@@ -1,0 +1,39 @@
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -182,6 +182,13 @@
+         const uint32_t* edge=source+15*view->stride;
+         const int sx=voxelX(view,wx,wy+16),sy=voxelY(view,wy+16,8);
+         const uint32_t key=(uint32_t)(wy+16-view->top+1)*512u;
++        const bool eastCutout=corners[i].x==19 && corners[i].y==115 &&
++            mx+1<s->vw && words[1]==0x1202u && words[s->vw+1]==0x120au &&
++            voxelRise(view,col+1,row)==0 && voxelRise(view,col+1,row+1)==0;
++        if (eastCutout) {
++            const uint32_t* water=source+16*view->stride;
++            voxelContinueWetSouthFace(view,col,row,water,view->stride,0xf800u,false);
++        }
+         for (int v=0;v<8;++v) {
+             const int y=sy+v;
+             if ((unsigned)y>=(unsigned)view->height) continue;
+@@ -196,7 +203,7 @@
+                     const int vertical=8+(corners[i].first ? v*3/4 : v/2);
+                     const unsigned light=voxelLedgeFaceShade(atlas,corners[i].x*16+u,v+1,228-v*5);
+                     view->out[pixel]=voxelShade(solidMaterialPixel(s,corners[i].word&1023,u,vertical,alpha),light);
+-                } else {
++                } else if (!eastCutout) {
+                     /* Contact shade follows the cutout to the live shore. */
+                     view->out[pixel]=voxelShade(shore[u],188+v*8);
+                 }
+@@ -218,8 +225,11 @@
+                 if ((unsigned)y>=(unsigned)view->height) continue;
+                 const unsigned pixel=y*view->width+x;
+                 if (view->depth[pixel]!=westKey || view->out[pixel]!=voxelShade(dry,155)) continue;
+-                /* Keep the softened snow surface connected to the toe. */
+-                const unsigned light=190+(unsigned)(y-top)*56u/(unsigned)(bottom-top+1);
++                /* The exposed west face stays shaded below its dry sand top. */
++                const bool westCutout=corners[i].x==3 && corners[i].y==124;
++                const unsigned ambient=westCutout ? 164u : 190u;
++                const unsigned variation=westCutout ? 26u : 56u;
++                const unsigned light=ambient+(unsigned)(y-top)*variation/(unsigned)(bottom-top+1);
+                 view->out[pixel]=voxelShade(dry,light);
+             }
+         }

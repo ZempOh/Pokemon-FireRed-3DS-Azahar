@@ -1,0 +1,137 @@
+diff --git a/app/src/main/cpp/pk_scenery_parquet_profiles.h b/app/src/main/cpp/pk_scenery_parquet_profiles.h
+--- a/app/src/main/cpp/pk_scenery_parquet_profiles.h
++++ b/app/src/main/cpp/pk_scenery_parquet_profiles.h
+@@ -3,18 +3,112 @@
+     uint32_t rom, primary, secondary, layout;
+     uint8_t group, map, width, height;
+     const uint32_t* floor;
++    bool wovenExit;
+ };
+ static const uint32_t parquet_floor_0[] = {0x00000000u, 0x00000000u, 0x000007d0u, 0x00001c0fu, 0x00001c0fu, 0x00001c0fu, 0x00001c0fu, 0x00000ffeu, 0x00000fc6u, 0x00000000u};
+-static const uint32_t parquet_floor_1[] = {0x00000000u, 0x00000000u, 0x000003a0u, 0x0000000eu, 0x00001c0eu, 0x00001c0eu, 0x00000c0cu, 0x00000ffcu, 0x00001fc6u, 0x00000000u};
+-static const uint32_t parquet_floor_2[] = {0x00000000u, 0x00000000u, 0x000007d0u, 0x00000607u, 0x00000607u, 0x00000607u, 0x00000206u, 0x000003c6u, 0x00000000u};
++static const uint32_t parquet_floor_1[] = {0x00000000u, 0x00000000u, 0x000007d0u, 0x00000607u, 0x00000607u, 0x00000607u, 0x00000206u, 0x000003c6u, 0x00000000u};
++static const uint32_t parquet_floor_2[] = {0x00000000u, 0x00000000u, 0x000006c0u, 0x00000607u, 0x00000607u, 0x00000607u, 0x00000206u, 0x000003c6u, 0x00000000u};
++static const uint32_t parquet_floor_3[] = {0x00000000u, 0x00000000u, 0x000003a0u, 0x0000000eu, 0x00001c0eu, 0x00001c0eu, 0x00000c0cu, 0x00000ffcu, 0x00001fc6u, 0x00000000u};
++static const uint32_t parquet_floor_4[] = {0x00000000u, 0x00000000u, 0x000008c0u, 0x000008beu, 0x00000e00u, 0x00000e00u, 0x00000e00u, 0x00000e04u, 0x00000ffeu};
++static const uint32_t parquet_floor_5[] = {0x00000000u, 0x00000000u, 0x000007d0u, 0x00000607u, 0x00000607u, 0x00000607u, 0x00000206u, 0x0000038eu, 0x00000000u};
++static const uint32_t parquet_floor_6[] = {0x00000000u, 0x00000000u, 0x000003e4u, 0x000007ffu, 0x0000078fu, 0x0000078fu, 0x0000038eu, 0x000003c6u, 0x00000000u};
++static const uint32_t parquet_floor_7[] = {0x00000000u, 0x00000000u, 0x00000818u, 0x000008beu, 0x00000e00u, 0x00000e00u, 0x00000e00u, 0x00000404u, 0x000005feu};
+ static const struct ParquetProfile parquet_profiles[] = {
+-    {0x25c3d89fu, 0x82d4bb4u, 0x82d4e84u, 0x82d5424u, 4, 2, 13, 10, parquet_floor_0},
+-    {0x5e704d77u, 0x82d4bb4u, 0x82d4c74u, 0x82d5200u, 4, 0, 13, 10, parquet_floor_1},
+-    {0x63478921u, 0x82d4bb4u, 0x82d4e84u, 0x8728c80u, 0, 0, 13, 10, parquet_floor_0},
+-    {0x6c5ee1b2u, 0x82d4bb4u, 0x82d4e84u, 0x82d5840u, 6, 4, 11, 9, parquet_floor_2},
+-    {0x964763c0u, 0x8316b6cu, 0x8316c2cu, 0x8317260u, 4, 0, 13, 10, parquet_floor_1},
+-    {0xb9465c5au, 0x82d4bb4u, 0x82d4bccu, 0x82d5200u, 4, 0, 13, 10, parquet_floor_1},
+-    {0xdd88761cu, 0x82d4bb4u, 0x82d4c74u, 0x82d5200u, 4, 0, 13, 10, parquet_floor_1},
+-    {0xf2d16ebdu, 0x82d4bb4u, 0x82d4c74u, 0x82d5200u, 4, 0, 13, 10, parquet_floor_1},
+-    {0xfba55dd8u, 0x82d4bb4u, 0x82d4c74u, 0x82d5200u, 4, 0, 13, 10, parquet_floor_1},
++    {0x25c3d89fu, 0x082d4bb4u, 0x082d4e84u, 0x082d5424u, 4, 2, 13, 10, parquet_floor_0, true},
++    {0x25c3d89fu, 0x082d4bb4u, 0x082d4e84u, 0x0833aeacu, 5, 0, 11, 9, parquet_floor_1, false},
++    {0x25c3d89fu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 4, 11, 9, parquet_floor_2, false},
++    {0x25c3d89fu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 7, 11, 9, parquet_floor_2, false},
++    {0x25c3d89fu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 1, 11, 9, parquet_floor_2, false},
++    {0x25c3d89fu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 18, 1, 11, 9, parquet_floor_2, false},
++    {0x25c3d89fu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 27, 0, 11, 9, parquet_floor_2, false},
++    {0x25c3d89fu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 29, 0, 11, 9, parquet_floor_2, false},
++    {0x5e704d77u, 0x082d4bb4u, 0x082d4c74u, 0x082d5200u, 4, 0, 13, 10, parquet_floor_3, true},
++    {0x5e704d77u, 0x082d4bb4u, 0x082d4c74u, 0x082d52fcu, 4, 1, 12, 9, parquet_floor_4, false},
++    {0x5e704d77u, 0x082d4bb4u, 0x082d4e84u, 0x082d5424u, 4, 2, 13, 10, parquet_floor_0, false},
++    {0x5e704d77u, 0x082d4bb4u, 0x082d4e84u, 0x0833aeacu, 5, 0, 11, 9, parquet_floor_1, false},
++    {0x5e704d77u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 4, 11, 9, parquet_floor_1, false},
++    {0x5e704d77u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 7, 11, 9, parquet_floor_1, false},
++    {0x5e704d77u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 1, 11, 9, parquet_floor_1, false},
++    {0x5e704d77u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 18, 1, 11, 9, parquet_floor_1, false},
++    {0x5e704d77u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 27, 0, 11, 9, parquet_floor_1, false},
++    {0x5e704d77u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 29, 0, 11, 9, parquet_floor_1, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x08728c80u, 0, 0, 13, 10, parquet_floor_0, true},
++    {0x63478921u, 0x082d4bb4u, 0x082d4c74u, 0x082d5200u, 4, 0, 13, 10, parquet_floor_3, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x082d5424u, 4, 2, 13, 10, parquet_floor_0, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x0833aeacu, 5, 0, 11, 9, parquet_floor_1, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x08725bb8u, 5, 7, 11, 9, parquet_floor_5, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x0872bfc4u, 5, 9, 11, 9, parquet_floor_6, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 4, 11, 9, parquet_floor_6, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 7, 11, 9, parquet_floor_6, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 1, 11, 9, parquet_floor_6, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 18, 1, 11, 9, parquet_floor_6, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 27, 0, 11, 9, parquet_floor_6, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 29, 0, 11, 9, parquet_floor_6, false},
++    {0x63478921u, 0x082d4bb4u, 0x082d4e84u, 0x0833aeacu, 42, 0, 11, 9, parquet_floor_1, false},
++    {0x6c5ee1b2u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 4, 11, 9, parquet_floor_1, true},
++    {0x6c5ee1b2u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 7, 11, 9, parquet_floor_1, false},
++    {0x6c5ee1b2u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 1, 11, 9, parquet_floor_1, false},
++    {0x6c5ee1b2u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 18, 1, 11, 9, parquet_floor_1, false},
++    {0x6c5ee1b2u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 27, 0, 11, 9, parquet_floor_1, false},
++    {0x6c5ee1b2u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 29, 0, 11, 9, parquet_floor_1, false},
++    {0x964763c0u, 0x08316b6cu, 0x08316c2cu, 0x08317260u, 4, 0, 13, 10, parquet_floor_3, true},
++    {0x964763c0u, 0x08316b6cu, 0x08316c2cu, 0x0831735cu, 4, 1, 12, 9, parquet_floor_4, false},
++    {0x964763c0u, 0x08316b6cu, 0x08316e3cu, 0x08317484u, 4, 2, 13, 10, parquet_floor_0, false},
++    {0x964763c0u, 0x08316b6cu, 0x08316e3cu, 0x0837d620u, 5, 0, 11, 9, parquet_floor_1, false},
++    {0x964763c0u, 0x08316b6cu, 0x08316e3cu, 0x083178a0u, 6, 4, 11, 9, parquet_floor_1, false},
++    {0x964763c0u, 0x08316b6cu, 0x08316e3cu, 0x083178a0u, 6, 7, 11, 9, parquet_floor_1, false},
++    {0x964763c0u, 0x08316b6cu, 0x08316e3cu, 0x083178a0u, 15, 1, 11, 9, parquet_floor_1, false},
++    {0x964763c0u, 0x08316b6cu, 0x08316e3cu, 0x083178a0u, 18, 1, 11, 9, parquet_floor_1, false},
++    {0x964763c0u, 0x08316b6cu, 0x08316e3cu, 0x083178a0u, 27, 0, 11, 9, parquet_floor_1, false},
++    {0x964763c0u, 0x08316b6cu, 0x08316e3cu, 0x083178a0u, 29, 0, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4bccu, 0x082d5200u, 4, 0, 13, 10, parquet_floor_3, true},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4c74u, 0x08885c0cu, 4, 1, 12, 9, parquet_floor_7, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 4, 2, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 4, 4, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 5, 0, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 5, 1, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 5, 6, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 5, 7, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 7, 6, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x088d0100u, 7, 8, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 7, 9, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x088d0230u, 7, 11, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 2, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 6, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 7, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 8, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 9, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 16, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 19, 2, 11, 9, parquet_floor_1, false},
++    {0xb9465c5au, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 19, 3, 11, 9, parquet_floor_1, false},
++    {0xdd88761cu, 0x082d4bb4u, 0x082d4c74u, 0x082d5200u, 4, 0, 13, 10, parquet_floor_3, true},
++    {0xdd88761cu, 0x082d4bb4u, 0x082d4c74u, 0x082d52fcu, 4, 1, 12, 9, parquet_floor_4, false},
++    {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x082d5424u, 4, 2, 13, 10, parquet_floor_0, false},
++    {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x0833aeacu, 5, 0, 11, 9, parquet_floor_1, false},
++    {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 4, 11, 9, parquet_floor_1, false},
++    {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 7, 11, 9, parquet_floor_1, false},
++    {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 1, 11, 9, parquet_floor_1, false},
++    {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 18, 1, 11, 9, parquet_floor_1, false},
++    {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 27, 0, 11, 9, parquet_floor_1, false},
++    {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 29, 0, 11, 9, parquet_floor_1, false},
++    {0xf2d16ebdu, 0x082d4bb4u, 0x082d4c74u, 0x082d5200u, 4, 0, 13, 10, parquet_floor_3, true},
++    {0xf2d16ebdu, 0x082d4bb4u, 0x082d4c74u, 0x082d52fcu, 4, 1, 12, 9, parquet_floor_4, false},
++    {0xf2d16ebdu, 0x082d4bb4u, 0x082d4e84u, 0x082d5424u, 4, 2, 13, 10, parquet_floor_0, false},
++    {0xf2d16ebdu, 0x082d4bb4u, 0x082d4e84u, 0x0833aeacu, 5, 0, 11, 9, parquet_floor_1, false},
++    {0xf2d16ebdu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 4, 11, 9, parquet_floor_1, false},
++    {0xf2d16ebdu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 7, 11, 9, parquet_floor_1, false},
++    {0xf2d16ebdu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 1, 11, 9, parquet_floor_1, false},
++    {0xf2d16ebdu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 18, 1, 11, 9, parquet_floor_1, false},
++    {0xf2d16ebdu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 27, 0, 11, 9, parquet_floor_1, false},
++    {0xf2d16ebdu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 29, 0, 11, 9, parquet_floor_1, false},
++    {0xfba55dd8u, 0x082d4bb4u, 0x082d4c74u, 0x082d5200u, 4, 0, 13, 10, parquet_floor_3, true},
++    {0xfba55dd8u, 0x082d4bb4u, 0x082d4c74u, 0x082d52fcu, 4, 1, 12, 9, parquet_floor_4, false},
++    {0xfba55dd8u, 0x082d4bb4u, 0x082d4e84u, 0x082d5424u, 4, 2, 13, 10, parquet_floor_0, false},
++    {0xfba55dd8u, 0x082d4bb4u, 0x082d4e84u, 0x0833aeacu, 5, 0, 11, 9, parquet_floor_1, false},
++    {0xfba55dd8u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 4, 11, 9, parquet_floor_1, false},
++    {0xfba55dd8u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 7, 11, 9, parquet_floor_1, false},
++    {0xfba55dd8u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 15, 1, 11, 9, parquet_floor_1, false},
++    {0xfba55dd8u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 18, 1, 11, 9, parquet_floor_1, false},
++    {0xfba55dd8u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 27, 0, 11, 9, parquet_floor_1, false},
++    {0xfba55dd8u, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 29, 0, 11, 9, parquet_floor_1, false},
+ };
+diff --git a/app/src/main/cpp/pk_scenery_indoor_parquet.h b/app/src/main/cpp/pk_scenery_indoor_parquet.h
+--- a/app/src/main/cpp/pk_scenery_indoor_parquet.h
++++ b/app/src/main/cpp/pk_scenery_indoor_parquet.h
+@@ -53,5 +53,5 @@
+     const struct ParquetProfile* p = parquetProfile(s);
+     if (!p) return;
+ #if VOXEL_DOOR_MAT_TEXTURE_SIZE
+-    sceneryDoorwayMat(s,v,cellX,cellY,texture);
++    if (p->wovenExit) sceneryDoorwayMat(s,v,cellX,cellY,texture);
+ #endif

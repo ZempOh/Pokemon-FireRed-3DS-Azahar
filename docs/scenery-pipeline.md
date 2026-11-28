@@ -1938,3 +1938,20 @@ battle HUD, and unverified actor slots on their existing path.
 At Kindle Road's four reviewed cutouts, sample the live shore under the rock
 side and fade its contact shade toward the original water rim. Keep the
 overhead snow mask and unaffected wave phases.
+
+The shared 256-pixel waterbed sampler now supports native English Gen 1
+overworld wave quadrants. The audited cohort covers 23 maps per cartridge.
+Use Route 12 in Red, Blue, and Yellow to check visible runtime samples and the
+native 2D control.
+
+Exact floor layouts admit 88 additional parquet rooms across nine GBA titles.
+Five replay scenes cover the newly admitted mask shapes. Check each native
+room and warp exclusion in the registry and retain the old exit-mat guards.
+The offshore reef registry shares two complete 2-by-2 shapes across seven GBA
+titles. Admission requires matched source layers, palette, and a complete
+native water ring. Mixed shore and boundary cases remain separate.
+
+The Lass and six GBA battle rear bindings require exact cartridge art and
+palette identity. Check native and standard controls, the visible rear
+position, and the image outside the owned battle sprite regions. These scenes
+can run in the same signed session as parquet, reef, and Gen 1 water fixtures.

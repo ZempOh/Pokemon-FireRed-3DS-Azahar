@@ -1,0 +1,123 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2,10 +2,15 @@
+ #include "pk_voxel_board_material.h"
+ #include "pk_gen1_boardwalks.h"
+ #include "pk_water_surface.h"
++#include "pk_voxel_waterbed.h"
+ #include "pk_voxel_ledge_material.h"
+ #include "pk_voxel_interior_material.h"
+ #include "pk_wide_solid.h"
+ #include "pk_voxel_botanical.h"
++
++#ifndef SCENERY_GEN1_OVERWORLD_WATER
++#define SCENERY_GEN1_OVERWORLD_WATER 1
++#endif
+
+ #ifndef SCENERY_GEN1_VOLUME_BLOOMS
+ #define SCENERY_GEN1_VOLUME_BLOOMS 1
+@@ -653,30 +658,66 @@
+     }
+ }
+
+-static bool gbPalletWaterTile(const struct GbSnap* snap, int tx, int ty) {
+-    // This is an exact Pallet Town source window in world 8x8 tile units.
+-    return tx >= 20 && tx < 28 && ty >= 40 && ty < 48 && gbTile(snap,tx,ty)==0x14;
+-}
+-
+-static void gbPalletWater(const struct GbSnap* snap, const struct VoxelView* view,
+-                          const uint32_t* art, uint32_t* floor, int width, int height) {
++static bool gbSurfaceWaterTile(const struct GbSnap* snap, int tx, int ty, bool includeOverworld) {
++    /* The atlas follows tile 0x14 in the live native Overworld tileset.
++     * Other quadrants in a mixed bank, boardwalk, or reef keep their art. */
++    bool within=includeOverworld
++        ? (unsigned)(tx-12)<(unsigned)snap->w*4 && (unsigned)(ty-12)<(unsigned)snap->h*4
++        : tx>=20 && tx<28 && ty>=40 && ty<48;
++    return within && gbTile(snap,tx,ty)==0x14;
++}
++
++static void gbSurfaceWater(const struct GbSnap* snap, const struct VoxelView* view,
++                           const uint32_t* art, uint32_t* floor, int width, int height,
++                           bool includeOverworld) {
++#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
++    const uint8_t* waterbed=includeOverworld ? voxelWaterbedTexture() : NULL;
++    unsigned samples=0;
++#endif
+     for (int top=0;top<height;top+=8) for(int left=0;left<width;left+=8) {
+         int tx=(view->left+left)/8, ty=(view->top+top)/8;
+-        if (!gbPalletWaterTile(snap,tx,ty)) continue;
++        if (!gbSurfaceWaterTile(snap,tx,ty,includeOverworld)) continue;
+         int east=1,west=1,north=1,south=1;
+-        while(east<4 && gbPalletWaterTile(snap,tx+east,ty)) ++east;
+-        while(west<4 && gbPalletWaterTile(snap,tx-west,ty)) ++west;
+-        while(north<4 && gbPalletWaterTile(snap,tx,ty-north)) ++north;
+-        while(south<4 && gbPalletWaterTile(snap,tx,ty+south)) ++south;
++        while(east<4 && gbSurfaceWaterTile(snap,tx+east,ty,includeOverworld)) ++east;
++        while(west<4 && gbSurfaceWaterTile(snap,tx-west,ty,includeOverworld)) ++west;
++        while(north<4 && gbSurfaceWaterTile(snap,tx,ty-north,includeOverworld)) ++north;
++        while(south<4 && gbSurfaceWaterTile(snap,tx,ty+south,includeOverworld)) ++south;
+         for(int y=0;y<8;++y) for(int x=0;x<8;++x) {
+             int bank=(north-1)*8+y;
+             int edge=waterNearer(waterNearer(west*8-8+x,east*8-1-x),
+                                  waterNearer(bank,south*8-1-y));
+             int at=(top+y)*width+left+x, mirror=top+y-2*bank-1;
+             uint32_t reflected=(unsigned)mirror<(unsigned)height ? art[mirror*width+left+x] : 0x00aaaaaau;
+-            floor[at]=waterSurfacePixel(floor[at],reflected,tx*8+x,ty*8+y,edge,bank);
+-        }
+-    }
++            uint32_t water=includeOverworld ? redTint(art[at],&redStyles[RED_WATER]) : floor[at];
++            floor[at]=waterSurfacePixel(water,reflected,tx*8+x,ty*8+y,edge,bank);
++#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
++            if (waterbed && edge>=3 && edge<16) {
++                const int wx=tx*8+x,wy=ty*8+y;
++                floor[at]=voxelWaterbedPixel(waterbed,floor[at],wx,wy,edge);
++                const int screenX=voxelX(view,wx,wy),screenY=voxelY(view,wy,0);
++                if ((unsigned)screenX<(unsigned)view->width && (unsigned)screenY<(unsigned)view->height)
++                    ++samples;
++            }
++#endif
++        }
++    }
++#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
++#ifdef __ANDROID__
++    static uint32_t loggedCrc;
++    static int loggedMap=-1;
++    int map=gbRam(gbCfg[GB_YCOORD]-3);
++    if (samples && (loggedCrc!=gbGen1BattleCrc || loggedMap!=map)) {
++        loggedCrc=gbGen1BattleCrc;
++        loggedMap=map;
++        __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "voxel gen1 waterbed atlas crc=%08x map=%d source=%dx%d target=%dx%d samples=%u",
++            gbGen1BattleCrc,map,VOXEL_WATERBED_TEXTURE_SIZE,VOXEL_WATERBED_TEXTURE_SIZE,
++            view->width,view->height,samples);
++    }
++#else
++    (void)samples;
++#endif
++#endif
+ }
+
+ /* A short west-wall penumbra for the three source-verified Pallet houses.
+@@ -699,7 +740,7 @@
+             if ((unsigned)col>=(unsigned)v->cols) continue;
+             int source=row*v->cols+col;
+             if (materials[source]!=RED_FIELD || details[source]!=RED_DETAIL_NONE ||
+-                gbPalletWaterTile(snap,wx/8,wy/8)) continue;
++                gbSurfaceWaterTile(snap,wx/8,wy/8,false)) continue;
+             int px=voxelX(v,wx,wy);
+             if ((unsigned)px>=(unsigned)v->width) continue;
+             int at=py*v->width+px;
+@@ -815,7 +856,12 @@
+         }
+     }
+     const struct VoxelGroundMaterial groundMaterial = {groundCells, 0, 0};
+-    if (pallet) gbPalletWater(snap,&view,art,floor,w,h);
++    bool includeOverworld=false;
++#if SCENERY_GEN1_OVERWORLD_WATER
++    includeOverworld=!pallet && snap->tileset==0 && classicTiles && !gbWinPart && !gbR->d.sgbRenderMode &&
++        (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
++#endif
++    if (pallet || includeOverworld) gbSurfaceWater(snap,&view,art,floor,w,h,includeOverworld);
+     voxelTerrainWithGround(&view, floor, classicTiles ? &groundMaterial : 0);
+     if (classicTiles) redRoute12Boardwalks(snap,&view,alpha);
+     const int border=96;

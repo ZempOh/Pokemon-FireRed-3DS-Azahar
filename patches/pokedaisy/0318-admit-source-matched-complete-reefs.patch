@@ -1,0 +1,185 @@
+diff --git a/app/src/main/cpp/pk_scenery_shared_reef_profiles.h b/app/src/main/cpp/pk_scenery_shared_reef_profiles.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_shared_reef_profiles.h
+@@ -0,0 +1,79 @@
++/* Generated from complete native reef owners and exact water rings. */
++static const struct SharedReefMap sharedReefMaps[] = {
++    {0x5e704d77u,0x082e1534u,0x082d4a94u,0x082d4b24u,48,40,3,5,1}, // fakemon
++    {0x5e704d77u,0x082f42b4u,0x082d4a94u,0x082d4b54u,24,60,3,37,3}, // fakemon
++    {0x5e704d77u,0x082f5598u,0x082d4a94u,0x082d4b6cu,120,20,3,38,3}, // fakemon
++    {0x5e704d77u,0x082f5f1cu,0x082d4a94u,0x082d4aacu,24,50,3,39,3}, // fakemon
++    {0x5e704d77u,0x083206c0u,0x082d4a94u,0x082d4b6cu,24,50,3,40,1}, // fakemon
++    {0x5e704d77u,0x08325d70u,0x082d4a94u,0x082d504cu,24,140,3,45,3}, // fakemon
++    {0x5e704d77u,0x0832a7dcu,0x082d4a94u,0x082d5064u,72,20,3,54,3}, // fakemon
++    {0x5e704d77u,0x0832b340u,0x082d4a94u,0x082d5064u,72,20,3,55,1}, // fakemon
++    {0x5e704d77u,0x0832d56cu,0x082d4a94u,0x082d507cu,24,80,3,58,3}, // fakemon
++    {0x5e704d77u,0x0832e0d0u,0x082d4a94u,0x082d507cu,72,20,3,59,1}, // fakemon
++    {0x5e704d77u,0x0833287cu,0x082d4a94u,0x082d507cu,120,40,3,62,2}, // fakemon
++    {0x5e704d77u,0x083355e8u,0x082d4a94u,0x082d507cu,144,20,3,65,1}, // fakemon
++    {0x63478921u,0x0832d56cu,0x082d4a94u,0x082d507cu,24,80,3,58,3}, // ash-gray
++    {0x63478921u,0x0832e0d0u,0x082d4a94u,0x082d504cu,72,20,3,59,1}, // ash-gray
++    {0x63478921u,0x08333020u,0x082d4a94u,0x082d504cu,24,40,3,63,3}, // ash-gray
++    {0x63478921u,0x083355e8u,0x082d4a94u,0x082d507cu,144,20,3,65,1}, // ash-gray
++    {0x63478921u,0x0877b0bcu,0x082d4a94u,0x082d504cu,100,20,3,93,1}, // ash-gray
++    {0x63478921u,0x0877c278u,0x082d4a94u,0x082d4fecu,28,46,3,39,3}, // ash-gray
++    {0x63478921u,0x0877fb8cu,0x082d4a94u,0x082d504cu,40,40,3,88,1}, // ash-gray
++    {0x63478921u,0x08782c38u,0x082d4a94u,0x082d4aacu,120,20,3,30,1}, // ash-gray
++    {0x964763c0u,0x083235c4u,0x08316a4cu,0x08316adcu,48,40,3,5,1}, // frlgplus
++    {0x964763c0u,0x08336434u,0x08316a4cu,0x08316b0cu,24,60,3,37,3}, // frlgplus
++    {0x964763c0u,0x08337718u,0x08316a4cu,0x08316b24u,120,20,3,38,3}, // frlgplus
++    {0x964763c0u,0x0833809cu,0x08316a4cu,0x08316a64u,24,50,3,39,3}, // frlgplus
++    {0x964763c0u,0x0836255cu,0x08316a4cu,0x08316b24u,24,50,3,40,1}, // frlgplus
++    {0x964763c0u,0x08367c1cu,0x08316a4cu,0x08317004u,24,140,3,45,3}, // frlgplus
++    {0x964763c0u,0x0836da64u,0x08316a4cu,0x0831710cu,72,20,3,54,3}, // frlgplus
++    {0x964763c0u,0x083707f4u,0x08316a4cu,0x08317124u,24,80,3,58,3}, // frlgplus
++    {0x964763c0u,0x083714e4u,0x08316a4cu,0x08317124u,78,21,3,59,1}, // frlgplus
++    {0x964763c0u,0x08374430u,0x08316a4cu,0x08317034u,42,40,3,62,2}, // frlgplus
++    {0x964763c0u,0x08377314u,0x08316a4cu,0x08317034u,144,20,3,65,1}, // frlgplus
++    {0xb9465c5au,0x082f2dccu,0x082d4a94u,0x082d4b84u,48,64,3,33,3}, // gaia
++    {0xb9465c5au,0x083189bcu,0x082d4a94u,0x082d4b9cu,120,40,3,34,3}, // gaia
++    {0xb9465c5au,0x0831e8d4u,0x082d4a94u,0x082d4b84u,88,42,3,9,2}, // gaia
++    {0xb9465c5au,0x08335370u,0x082d4a94u,0x082d4b84u,80,30,3,35,1}, // gaia
++    {0xb9465c5au,0x08349dc8u,0x082d4a94u,0x082d507cu,44,100,3,42,3}, // gaia
++    {0xb9465c5au,0x08896c18u,0x082d4a94u,0x082d4b24u,52,44,3,6,2}, // gaia
++    {0xb9465c5au,0x088afc48u,0x082d4a94u,0x082d4b54u,92,36,3,28,1}, // gaia
++    {0xb9465c5au,0x088b6fbcu,0x082d4a94u,0x082d4b24u,40,68,3,27,3}, // gaia
++    {0xb9465c5au,0x089bd640u,0x082d4a94u,0x082d4b9cu,56,120,3,36,3}, // gaia
++    {0xb9465c5au,0x08a92464u,0x082d4a94u,0x082d4b54u,60,62,3,30,2}, // gaia
++    {0xb9465c5au,0x08ae3530u,0x082d4a94u,0x082d4b84u,64,92,3,32,1}, // gaia
++    {0xb9465c5au,0x08efe080u,0x082d4a94u,0x082d4dc4u,52,58,3,17,2}, // gaia
++    {0xdd88761cu,0x082e1534u,0x082d4a94u,0x082d4b24u,48,40,3,5,1}, // firered
++    {0xdd88761cu,0x082f42b4u,0x082d4a94u,0x082d4b54u,24,60,3,37,3}, // firered
++    {0xdd88761cu,0x082f5598u,0x082d4a94u,0x082d4b6cu,120,20,3,38,3}, // firered
++    {0xdd88761cu,0x082f5f1cu,0x082d4a94u,0x082d4aacu,24,50,3,39,3}, // firered
++    {0xdd88761cu,0x083206c0u,0x082d4a94u,0x082d4b6cu,24,50,3,40,1}, // firered
++    {0xdd88761cu,0x08325d70u,0x082d4a94u,0x082d504cu,24,140,3,45,3}, // firered
++    {0xdd88761cu,0x0832a7dcu,0x082d4a94u,0x082d5064u,72,20,3,54,3}, // firered
++    {0xdd88761cu,0x0832b340u,0x082d4a94u,0x082d5064u,72,20,3,55,1}, // firered
++    {0xdd88761cu,0x0832d56cu,0x082d4a94u,0x082d507cu,24,80,3,58,3}, // firered
++    {0xdd88761cu,0x0832e0d0u,0x082d4a94u,0x082d507cu,72,20,3,59,1}, // firered
++    {0xdd88761cu,0x0833287cu,0x082d4a94u,0x082d507cu,120,40,3,62,2}, // firered
++    {0xdd88761cu,0x083355e8u,0x082d4a94u,0x082d507cu,144,20,3,65,1}, // firered
++    {0xf2d16ebdu,0x082e1534u,0x082d4a94u,0x082d4b24u,48,40,3,5,1}, // rocket
++    {0xf2d16ebdu,0x082f42b4u,0x082d4a94u,0x082d4b54u,24,60,3,37,3}, // rocket
++    {0xf2d16ebdu,0x082f5598u,0x082d4a94u,0x082d4b6cu,120,20,3,38,3}, // rocket
++    {0xf2d16ebdu,0x082f5f1cu,0x082d4a94u,0x082d4aacu,24,50,3,39,3}, // rocket
++    {0xf2d16ebdu,0x083206c0u,0x082d4a94u,0x082d4b6cu,24,50,3,40,1}, // rocket
++    {0xf2d16ebdu,0x0832a7dcu,0x082d4a94u,0x082d5064u,72,20,3,54,3}, // rocket
++    {0xf2d16ebdu,0x0832b340u,0x082d4a94u,0x082d5064u,72,20,3,55,1}, // rocket
++    {0xf2d16ebdu,0x0832e0d0u,0x082d4a94u,0x082d507cu,72,20,3,59,1}, // rocket
++    {0xf2d16ebdu,0x0833287cu,0x082d4a94u,0x082d507cu,120,40,3,62,2}, // rocket
++    {0xf2d16ebdu,0x083355e8u,0x082d4a94u,0x082d507cu,144,20,3,65,1}, // rocket
++    {0xfba55dd8u,0x082e1534u,0x082d4a94u,0x082d4b24u,48,40,3,5,1}, // radical
++    {0xfba55dd8u,0x082f42b4u,0x082d4a94u,0x082d4b54u,24,60,3,37,3}, // radical
++    {0xfba55dd8u,0x082f5598u,0x082d4a94u,0x082d4b6cu,120,20,3,38,3}, // radical
++    {0xfba55dd8u,0x082f5f1cu,0x082d4a94u,0x082d4aacu,24,50,3,39,3}, // radical
++    {0xfba55dd8u,0x083206c0u,0x082d4a94u,0x082d4b6cu,24,50,3,40,1}, // radical
++    {0xfba55dd8u,0x0832a7dcu,0x082d4a94u,0x082d5064u,72,20,3,54,3}, // radical
++    {0xfba55dd8u,0x0832b340u,0x082d4a94u,0x082d5064u,72,20,3,55,1}, // radical
++    {0xfba55dd8u,0x0832d56cu,0x082d4a94u,0x082d507cu,24,80,3,58,3}, // radical
++    {0xfba55dd8u,0x0832e0d0u,0x082d4a94u,0x082d507cu,72,20,3,59,1}, // radical
++    {0xfba55dd8u,0x0833287cu,0x082d4a94u,0x082d507cu,120,40,3,62,2}, // radical
++    {0xfba55dd8u,0x083355e8u,0x082d4a94u,0x082d507cu,144,20,3,65,1}, // radical
++};
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -33,6 +33,43 @@
+         raw[s->vw]==0x0518u && raw[s->vw+1]==0x0519u;
+ }
+
++/* Shared geometry is limited to audited maps and a complete same-height
++ * water ring. Kindle's authored peninsula and mixed reefs stay separate. */
++struct SharedReefMap {
++    uint32_t rom, layout, primary, secondary;
++    uint16_t width, height;
++    uint8_t group, map, shapes;
++};
++#include "pk_scenery_shared_reef_profiles.h"
++
++static uint8_t scenerySharedReefMap(const struct Snap* s,unsigned mapType) {
++    if (mapType<1 || mapType>3 || !F.mapHeader) return 0;
++    const uint32_t layout=r32(F.mapHeader);
++    for (size_t i=0;i<sizeof(sharedReefMaps)/sizeof(*sharedReefMaps);++i) {
++        const struct SharedReefMap* map=&sharedReefMaps[i];
++        if (map->rom==solidRom && map->layout==layout && map->primary==s->primary &&
++            map->secondary==s->secondary && map->group==s->group && map->map==s->num &&
++            map->width==s->width && map->height==s->height) return map->shapes;
++    }
++    return 0;
++}
++
++static bool sharedReefOwner(const struct Snap* s,int mx,int my,unsigned index,uint8_t shapes) {
++    if (index>=8 || !(shapes & (1u << (index/4)))) return false;
++    const unsigned quarter=index%4, first=index-quarter;
++    mx-=quarter&1;
++    my-=quarter/2;
++    if (mx<=MAP_OFFSET || my<=MAP_OFFSET || mx+2>=s->width+MAP_OFFSET ||
++        my+2>=s->height+MAP_OFFSET || mx+2>=s->vw || my+2>=s->vh) return false;
++    const uint16_t* words=s->vmap+my*s->vw+mx;
++    for (int dy=-1;dy<=2;++dy) for (int dx=-1;dx<=2;++dx) {
++        const bool center=(unsigned)dx<2u && (unsigned)dy<2u;
++        const uint16_t expected=center ? kindleReefCells[first+dy*2+dx].word : 0x112bu;
++        if (words[dy*s->vw+dx]!=expected) return false;
++    }
++    return true;
++}
++
+ static unsigned kindleReefHeight(unsigned i,int x,int y) {
+     unsigned quadrant=kindleReefCells[i].quadrant;
+     return marineRockHeight(&marineRockShapes[kindleReefCells[i].shape],
+@@ -41,7 +78,7 @@
+
+ static void sceneryKindleReefPrepare(const struct Snap* s,const struct VoxelView* view,
+                                       int cellX,int cellY,uint32_t alpha,uint8_t* rises,
+-                                      uint32_t* texture,uint8_t* models) {
++                                      uint32_t* texture,uint8_t* models,uint8_t sharedShapes) {
+     for (int row=0; row<view->rows; ++row) {
+         int my=cellY+row;
+         if ((unsigned)(my-MAP_OFFSET)>=(unsigned)s->height || my>=s->vh) continue;
+@@ -51,17 +88,18 @@
+             if (x>=s->width) {
+                 int conn=-1;
+                 /* Exact current-map border, including its stitched fallback. */
+-                if (blockIn(s,mx,my,&conn,false)==0x1d9 && conn<0)
++                if (!sharedShapes && blockIn(s,mx,my,&conn,false)==0x1d9 && conn<0)
+                     rises[row*view->cols+col]=0;
+                 continue;
+             }
+             uint16_t word=s->vmap[my*s->vw+mx];
+-            if (word==0x01d0 || word==0x01d9) {
++            if (!sharedShapes && (word==0x01d0 || word==0x01d9)) {
+                 rises[row*view->cols+col]=0;
+                 continue;
+             }
+             for (size_t i=0; i<sizeof(kindleReefCells)/sizeof(*kindleReefCells); ++i) {
+                 if (kindleReefCells[i].word!=word) continue;
++                if (sharedShapes && !sharedReefOwner(s,mx,my,(unsigned)i,sharedShapes)) break;
+                 if ((word==0x05f8u || word==0x05f9u) && !kindleWestShoreReef(s,mx,my)) break;
+                 bool visible=true;
+                 for (int y=0; y<16 && visible; ++y) for (int x=0; x<16; ++x)
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7303,10 +7303,11 @@
+     struct MarineRock marineRocks[marineRockCapacity];
+     int marineCount=sceneryMarineRocksPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,marineRocks,&marineCoast);
+     bool kindleReef=sceneryKindleReefMap(s) && solidGroundAligned(href,vref);
++    uint8_t sharedReef=solidGroundAligned(href,vref) ? scenerySharedReefMap(s,mapType) : 0;
+     uint8_t kindleModels[sizeof(rises)];
+-    if (kindleReef) {
++    if (kindleReef || sharedReef) {
+         memset(kindleModels,0,sizeof(kindleModels));
+-        sceneryKindleReefPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,kindleModels);
++        sceneryKindleReefPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,kindleModels,sharedReef);
+     }
+     if (marineCoast.width) coast=&marineCoast;
+ #endif
+@@ -7525,7 +7526,7 @@
+     for (int i=0; i<stoneCount; ++i) sceneryStoneDraw(s,&voxel,&stones[i],alpha);
+ #if SCENERY_GAIA_MARINE_ROCKS
+     for (int i=0; i<marineCount; ++i) sceneryMarineRockDraw(s,&voxel,&marineRocks[i],alpha);
+-    if (kindleReef) sceneryKindleReefDraw(s,&voxel,kindleModels,alpha);
++    if (kindleReef || sharedReef) sceneryKindleReefDraw(s,&voxel,kindleModels,alpha);
+ #endif
+ #if SCENERY_GAIA_MARINE_CLUSTER
+     for (int i=0;i<marineClusterCount;++i) sceneryMarineClusterDraw(s,&voxel,&marineClusters[i],alpha);

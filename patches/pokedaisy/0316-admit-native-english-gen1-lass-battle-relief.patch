@@ -1,0 +1,125 @@
+diff --git a/app/src/main/cpp/pk_gen1_battle_trainer.h b/app/src/main/cpp/pk_gen1_battle_trainer.h
+--- a/app/src/main/cpp/pk_gen1_battle_trainer.h
++++ b/app/src/main/cpp/pk_gen1_battle_trainer.h
+@@ -1,13 +1,13 @@
+ #pragma once
+
+-// The native Youngster acknowledgement uses the same picture and dialogue
++// Native standing acknowledgements share the registered pictures and dialogue
+ // in these three English cartridges. Each layout binds its own WRAM fields.
+ struct Gen1TrainerLayout {
+     uint32_t crc;
+     uint16_t trainerClass, picPointer, currentOpponent, firstSpecies, partySlot, linkState;
+ };
+
+-static const struct Gen1TrainerLayout gen1YoungsterLayouts[] = {
++static const struct Gen1TrainerLayout gen1TrainerLayouts[] = {
+     {0x9f7fdd53u,0xd031,0xd033,0xd059,0xcfd8,0xcfe8,0xd12b},
+     {0xd6da8a1au,0xd031,0xd033,0xd059,0xcfd8,0xcfe8,0xd12b},
+     {0x7d527d62u,0xd030,0xd032,0xd058,0xcfd7,0xcfe7,0xd12a},
+@@ -15,34 +15,52 @@
+
+ static const struct Gen1TrainerLayout* gbGen1TrainerLayout;
+ static bool gbGen1TrainerArmed;
+-static const uint32_t gen1YoungsterInk = 0x103169a8u;
++
+
+ static void gbGen1TrainerConfigure(uint32_t crc) {
+     gbGen1TrainerLayout=NULL;
+     gbGen1TrainerArmed=false;
+-    for (size_t i=0; i<sizeof gen1YoungsterLayouts/sizeof *gen1YoungsterLayouts; ++i)
+-        if (gen1YoungsterLayouts[i].crc==crc) {
+-            gbGen1TrainerLayout=&gen1YoungsterLayouts[i];
++    for (size_t i=0; i<sizeof gen1TrainerLayouts/sizeof *gen1TrainerLayouts; ++i)
++        if (gen1TrainerLayouts[i].crc==crc) {
++            gbGen1TrainerLayout=&gen1TrainerLayouts[i];
+             return;
+         }
+ }
+
+-static bool gbGen1TrainerStanding(const struct Gen1BattleOwnership* ownership) {
+-    const struct Gen1TrainerLayout* layout=gbGen1TrainerLayout;
+-    if (!ownership || !layout || gbR->d.sgbRenderMode || gbR->sgbBorders ||
+-        gbRam(ownership->battle)!=2 ||
+-        gbRam(layout->trainerClass)!=1 || gbRam(layout->currentOpponent)!=201 ||
+-        gbRam16(layout->picPointer)!=0x4000 || gbRam(layout->linkState) ||
+-        gbRam(layout->firstSpecies) || gbRam(layout->partySlot)!=255)
+-        return false;
+-
+-    // These are the native text tiles for “YOUNGSTER wants / to fight!”.
+-    // It is rendered after the intro slide and before the first Pokémon.
+-    static const uint8_t first[] = {0x98,0x8e,0x94,0x8d,0x86,0x92,0x93,0x84,0x91,0x7f,0xb6,0xa0,0xad,0xb3,0xb2};
+-    static const uint8_t second[] = {0xb3,0xae,0x7f,0xa5,0xa8,0xa6,0xa7,0xb3,0xe7};
+-    for (size_t i=0; i<sizeof first; ++i)
+-        if (gbRam(0xc3a0+14*20+1+i)!=first[i]) return false;
+-    for (size_t i=0; i<sizeof second; ++i)
+-        if (gbRam(0xc3a0+16*20+1+i)!=second[i]) return false;
+-    return true;
+-}
++/* Each row owns one native standing picture and its first dialogue line. */
++static const uint8_t gen1YoungsterText[] = {0x98,0x8e,0x94,0x8d,0x86,0x92,0x93,0x84,0x91,0x7f,0xb6,0xa0,0xad,0xb3,0xb2};
++static const uint8_t gen1LassText[] = {0x8b,0x80,0x92,0x92,0x7f,0xb6,0xa0,0xad,0xb3,0xb2};
++
++static const struct Gen1TrainerPicture {
++    uint32_t ink;
++    uint16_t pointer;
++    uint8_t trainerClass, textLength;
++    const uint8_t* text;
++} gen1TrainerPictures[] = {
++    {0x103169a8u,0x4000,1,sizeof gen1YoungsterText,gen1YoungsterText},
++    {0x3e6f2105u,0x4200,3,sizeof gen1LassText,gen1LassText},
++};
++
++static uint32_t gbGen1TrainerStanding(const struct Gen1BattleOwnership* ownership) {
++    const struct Gen1TrainerLayout* layout=gbGen1TrainerLayout;
++    if (!ownership || !layout || gbR->d.sgbRenderMode || gbR->sgbBorders ||
++        gbRam(ownership->battle)!=2 || gbRam(layout->linkState) ||
++        gbRam(layout->firstSpecies) || gbRam(layout->partySlot)!=255)
++        return 0;
++
++    unsigned trainerClass=gbRam(layout->trainerClass);
++    if (gbRam(layout->currentOpponent)!=200+trainerClass) return 0;
++    for (size_t row=0; row<sizeof gen1TrainerPictures/sizeof *gen1TrainerPictures; ++row) {
++        const struct Gen1TrainerPicture* p=&gen1TrainerPictures[row];
++        if (p->trainerClass!=trainerClass || p->pointer!=gbRam16(layout->picPointer)) continue;
++
++        // “wants / to fight!” is visible after the slide and before the first Pokémon.
++        for (size_t i=0; i<p->textLength; ++i)
++            if (gbRam(0xc3a0+14*20+1+i)!=p->text[i]) return 0;
++        static const uint8_t second[] = {0xb3,0xae,0x7f,0xa5,0xa8,0xa6,0xa7,0xb3,0xe7};
++        for (size_t i=0; i<sizeof second; ++i)
++            if (gbRam(0xc3a0+16*20+1+i)!=second[i]) return 0;
++        return p->ink;
++    }
++    return 0;
++}
+\ No newline at end of file
+diff --git a/app/src/main/cpp/pk_red_battle_pilot.h b/app/src/main/cpp/pk_red_battle_pilot.h
+--- a/app/src/main/cpp/pk_red_battle_pilot.h
++++ b/app/src/main/cpp/pk_red_battle_pilot.h
+@@ -108,12 +108,12 @@
+     uint32_t front=0;
+     uint8_t species=0;
+ #ifdef PK_BATTLE_TRAINER_DETAIL
+-    bool trainer=active && gbGen1TrainerStanding(gbGen1BattleBatchLayout);
+-    if (trainer!=gbGen1TrainerArmed) gbGen1BattleInvalid=true;
+-    gbGen1TrainerArmed=trainer;
++    uint32_t trainer=active ? gbGen1TrainerStanding(gbGen1BattleBatchLayout) : 0;
++    if ((trainer!=0)!=gbGen1TrainerArmed) gbGen1BattleInvalid=true;
++    gbGen1TrainerArmed=trainer!=0;
+     if (trainer) {
+         next=gbGen1BattleBatchLayout;
+-        front=gen1YoungsterInk;
++        front=trainer;
+     }
+ #endif
+     if (active && !next && gbGen1BattleBatchLayout) {
+@@ -154,7 +154,7 @@
+     if (gbGen1BattleInvalid || gbGen1BattleFrame+1!=gbB->video.frameCounter) return;
+ #ifdef PK_BATTLE_TRAINER_DETAIL
+     if (gbGen1TrainerArmed) {
+-        if (!gbGen1TrainerStanding(profile)) return;
++        if (gbGen1TrainerStanding(profile)!=gbGen1BattleFingerprint) return;
+     } else
+ #endif
+     if (gbRam(profile->enemy)!=gbGen1BattleSpecies || gbRam(profile->battle)!=1 ||

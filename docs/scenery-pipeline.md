@@ -1955,3 +1955,13 @@ The Lass and six GBA battle rear bindings require exact cartridge art and
 palette identity. Check native and standard controls, the visible rear
 position, and the image outside the owned battle sprite regions. These scenes
 can run in the same signed session as parquet, reef, and Gen 1 water fixtures.
+
+Safari's shared junction art uses separate root and tuft masks across 19
+placements in each of four cartridges. Preserve the adjacent canopy tips.
+The Sabulo Cross profiles connect 96 native moving-water edges, use authored
+stone on 23 cave feet, and bevel the original sand support under its island
+boulder. Review the far, mid, and island approaches for clipping and surf.
+For the angular indoor pot family, connect the modeled foliage and pot with
+a tapered stem that remains visible at the handheld's render resolutions.
+Keep the native dry top visible at Kindle Road and bevel only the source-owned
+synthetic lip over the moving water.

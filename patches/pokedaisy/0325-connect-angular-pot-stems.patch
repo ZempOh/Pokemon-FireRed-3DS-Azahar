@@ -1,0 +1,67 @@
+diff --git a/app/src/main/cpp/scenery_plant_geometry.h b/app/src/main/cpp/scenery_plant_geometry.h
+--- a/app/src/main/cpp/scenery_plant_geometry.h
++++ b/app/src/main/cpp/scenery_plant_geometry.h
+@@ -12,7 +12,8 @@
+     SceneryPlantVertex a,SceneryPlantVertex b,SceneryPlantVertex c,SceneryPlantVertex d) {
+     emit(ctx,&c,&b,&a);emit(ctx,&d,&c,&a);
+ }
+-static void SceneryPlant_EmitStyle(void *ctx,SceneryPlantTriangle emit,float height,float width,int rounded) {
++static void SceneryPlant_EmitStyle(void *ctx,SceneryPlantTriangle emit,float height,float width,
++                                   int rounded,float stemBase,float stemTip) {
+     static const float dx[9]={1,.7071068f,0,-.7071068f,-1,-.7071068f,0,.7071068f,1};
+     static const float dz[9]={0,.7071068f,1,.7071068f,0,-.7071068f,-1,-.7071068f,0};
+     const float radii[4]={.14f,.22f,.25f,.19f},levels[4]={0,.24f,.29f,.29f};
+@@ -37,17 +38,17 @@
+     for(int e=0;e<8;e+=2) {
+         int j=e+2;
+         SceneryPlant_Quad(ctx,emit,
+-            SceneryPlant_Point(dx[e]*width*.025f,height*.27f,dz[e]*width*.025f,2,200),
+-            SceneryPlant_Point(dx[j]*width*.025f,height*.27f,dz[j]*width*.025f,2,200),
+-            SceneryPlant_Point(dx[j]*width*.018f,height*.70f,dz[j]*width*.018f,2,220),
+-            SceneryPlant_Point(dx[e]*width*.018f,height*.70f,dz[e]*width*.018f,2,220));
++            SceneryPlant_Point(dx[e]*width*stemBase,height*.27f,dz[e]*width*stemBase,2,200),
++            SceneryPlant_Point(dx[j]*width*stemBase,height*.27f,dz[j]*width*stemBase,2,200),
++            SceneryPlant_Point(dx[j]*width*stemTip,height*.70f,dz[j]*width*stemTip,2,220),
++            SceneryPlant_Point(dx[e]*width*stemTip,height*.70f,dz[e]*width*stemTip,2,220));
+         SceneryPlantVertex center=SceneryPlant_Point(0,height*.27f,0,2,180);
+-        SceneryPlantVertex a=SceneryPlant_Point(dx[e]*width*.025f,height*.27f,dz[e]*width*.025f,2,180);
+-        SceneryPlantVertex b=SceneryPlant_Point(dx[j]*width*.025f,height*.27f,dz[j]*width*.025f,2,180);
++        SceneryPlantVertex a=SceneryPlant_Point(dx[e]*width*stemBase,height*.27f,dz[e]*width*stemBase,2,180);
++        SceneryPlantVertex b=SceneryPlant_Point(dx[j]*width*stemBase,height*.27f,dz[j]*width*stemBase,2,180);
+         emit(ctx,&center,&a,&b);
+         center=SceneryPlant_Point(0,height*.70f,0,2,220);
+-        a=SceneryPlant_Point(dx[e]*width*.018f,height*.70f,dz[e]*width*.018f,2,220);
+-        b=SceneryPlant_Point(dx[j]*width*.018f,height*.70f,dz[j]*width*.018f,2,220);
++        a=SceneryPlant_Point(dx[e]*width*stemTip,height*.70f,dz[e]*width*stemTip,2,220);
++        b=SceneryPlant_Point(dx[j]*width*stemTip,height*.70f,dz[j]*width*stemTip,2,220);
+         emit(ctx,&center,&b,&a);
+     }
+     if(rounded) {
+@@ -129,6 +130,6 @@
+
+
+ static inline void SceneryPlant_Emit(void *ctx,SceneryPlantTriangle emit,float height,float width) {
+-    SceneryPlant_EmitStyle(ctx,emit,height,width,0);
++    SceneryPlant_EmitStyle(ctx,emit,height,width,0,.025f,.018f);
+ }
+ #endif
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -233,7 +233,15 @@
+         }
+         struct SolidPlantContext ctx={v,p};
+         if(p->sculptedUrn) SceneryPlant_EmitUrn(&ctx,solidPlantTriangle,profile->height,profile->width);
+-        else SceneryPlant_EmitStyle(&ctx,solidPlantTriangle,profile->height,profile->width,profile->shape);
++        else {
++            /* The shared 16px angular pots need a stem wider than a raster
++             * sample. Keep the shape of their foliage, pot and floor. */
++            const bool connected=!profile->shape && profile->width==16 && profile->height==28 &&
++                ((profile->top==0x47 && profile->bottom==0x4f) ||
++                 (profile->top==0x57 && profile->bottom==0x5f));
++            SceneryPlant_EmitStyle(&ctx,solidPlantTriangle,profile->height,profile->width,profile->shape,
++                                   connected?.090f:.025f,connected?.061f:.018f);
++        }
+         return;
+     }
+     if(p->kind==10) {

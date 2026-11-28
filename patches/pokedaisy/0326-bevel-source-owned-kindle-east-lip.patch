@@ -1,0 +1,25 @@
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -197,12 +197,21 @@
+                 const int x=sx+u;
+                 if ((unsigned)x>=(unsigned)view->width) continue;
+                 const unsigned pixel=y*view->width+x;
+-                bool rock=u>=corners[i].first && u<corners[i].last;
++                /* Only the projected base bevels. Keep the authored cutoff
++                 * and dry top of the raised tile exactly as they were. */
++                const int bevel=eastCutout && v>=5 ? (v-3)/2 : 0;
++                const bool rock=u>=corners[i].first && u<corners[i].last-bevel;
+                 if (view->depth[pixel]!=key || view->out[pixel]!=voxelShade(edge[u],192)) continue;
+                 if (rock) {
+                     const int vertical=8+(corners[i].first ? v*3/4 : v/2);
+                     const unsigned light=voxelLedgeFaceShade(atlas,corners[i].x*16+u,v+1,228-v*5);
+                     view->out[pixel]=voxelShade(solidMaterialPixel(s,corners[i].word&1023,u,vertical,alpha),light);
++                } else if (eastCutout && u<corners[i].last) {
++                    const int phase=voxelWorldY(view,y,0);
++                    const int column=x-voxelX(view,wx,phase);
++                    const uint32_t* water=source+16*view->stride;
++                    view->out[pixel]=water[((phase-wy)&15)*view->stride+(column&15)];
++                    view->depth[pixel]=(uint32_t)(phase-view->top+1)*512u;
+                 } else if (!eastCutout) {
+                     /* Contact shade follows the cutout to the live shore. */
+                     view->out[pixel]=voxelShade(shore[u],188+v*8);

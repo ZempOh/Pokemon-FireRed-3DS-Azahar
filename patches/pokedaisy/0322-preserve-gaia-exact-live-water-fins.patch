@@ -1,0 +1,158 @@
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -28,13 +28,154 @@
+     {6,50,0,0x311du,0x112bu,0xffffu},
+     {7,50,0,0x311du,0x112bu,0xffffu},
+     {8,50,0,0x3218u,0x120cu,0xffffu},
+-};
++    {32,1,0,0x05d3u,0x112bu,0xffffu},
++    {44,1,0,0x05d3u,0x112bu,0xffffu},
++    {49,4,0,0x05d3u,0x112bu,0xffffu},
++    {50,4,0,0x05d4u,0x112bu,0xffffu},
++    {51,4,0,0x0518u,0x112bu,0xffffu},
++    {52,4,0,0x0519u,0x112bu,0xffffu},
++    {53,6,0,0x05d3u,0x112bu,0xffffu},
++    {54,6,0,0x05d4u,0x112bu,0xffffu},
++    {58,7,0,0x05d3u,0x112bu,0xffffu},
++    {35,9,0,0x05d4u,0x112bu,0xffffu},
++    {47,9,0,0x0519u,0x112bu,0xffffu},
++    {59,9,0,0x0518u,0x112bu,0xffffu},
++    {33,11,0,0x0518u,0x112bu,0xffffu},
++    {34,11,0,0x0519u,0x112bu,0xffffu},
++    {46,11,0,0x05d4u,0x112bu,0xffffu},
++    {60,13,0,0x05d3u,0x112bu,0xffffu},
++    {29,20,0,0x0518u,0x112bu,0xffffu},
++    {30,20,0,0x0609u,0x1204u,0xffffu},
++    {25,21,0,0x05d3u,0x112bu,0xffffu},
++    {26,21,0,0x05d4u,0x112bu,0xffffu},
++    {46,23,0,0x05d3u,0x112bu,0xffffu},
++    {47,23,0,0x05d4u,0x112bu,0xffffu},
++    {48,23,0,0x0518u,0x112bu,0xffffu},
++    {8,25,0,0x05d3u,0x112bu,0xffffu},
++    {9,25,0,0x05d4u,0x11fdu,0xffffu},
++    {17,25,0,0x05d3u,0x11feu,0xffffu},
++    {18,25,0,0x05d4u,0x112bu,0xffffu},
++    {5,28,0,0x0519u,0x112bu,0xffffu},
++    {1,29,0,0x0519u,0x112bu,0xffffu},
++    {3,30,0,0x05d3u,0x112bu,0xffffu},
++    {4,30,0,0x05d4u,0x112bu,0xffffu},
++    {11,33,0,0x0518u,0x112bu,0xffffu},
++    {12,33,0,0x0519u,0x112bu,0xffffu},
++    {13,34,0,0x0518u,0x112bu,0xffffu},
++    {14,34,0,0x0519u,0x112bu,0xffffu},
++    {5,35,0,0x05d3u,0x112bu,0xffffu},
++    {6,35,0,0x05d4u,0x112bu,0xffffu},
++    {15,35,0,0x05d3u,0x112bu,0xffffu},
++    {16,35,0,0x05d4u,0x112bu,0xffffu},
++    {17,35,0,0x0518u,0x112bu,0xffffu},
++    {18,35,0,0x0519u,0x112bu,0xffffu},
++    {29,36,0,0x05d3u,0x112bu,0xffffu},
++    {30,36,0,0x05d4u,0x112bu,0xffffu},
++    {25,37,0,0x0518u,0x112bu,0xffffu},
++    {26,37,0,0x0519u,0x112bu,0xffffu},
++    {27,37,0,0x05d3u,0x112bu,0xffffu},
++    {28,37,0,0x05d4u,0x112bu,0xffffu},
++    {45,38,0,0x05d3u,0x112bu,0xffffu},
++    {46,38,0,0x05d4u,0x112bu,0xffffu},
++    {66,46,0,0x0518u,0x112bu,0xffffu},
++    {31,47,0,0x05d3u,0x112bu,0xffffu},
++    {69,47,0,0x0518u,0x112bu,0xffffu},
++    {70,47,0,0x0519u,0x112bu,0xffffu},
++    {1,48,0,0x0519u,0x112bu,0xffffu},
++    {67,48,0,0x0518u,0x112bu,0xffffu},
++    {68,48,0,0x0519u,0x112bu,0xffffu},
++    {20,49,0,0x0518u,0x112bu,0xffffu},
++    {21,49,0,0x0519u,0x112bu,0xffffu},
++    {32,49,0,0x0518u,0x112bu,0xffffu},
++    {61,49,0,0x0608u,0x120au,0xffffu},
++    {62,49,0,0x0519u,0x112bu,0xffffu},
++    {18,50,0,0x0608u,0x120au,0xffffu},
++    {19,50,0,0x0519u,0x112bu,0xffffu},
++    {63,50,0,0x05d3u,0x112bu,0xffffu},
++    {64,50,0,0x05d4u,0x112bu,0xffffu},
++    {1,51,0,0x0518u,0x112bu,0xffffu},
++    {2,51,0,0x0519u,0x112bu,0xffffu},
++    {38,51,0,0x05d3u,0x112bu,0xffffu},
++    {39,51,0,0x05d4u,0x112bu,0xffffu},
++    {54,51,0,0x0518u,0x112bu,0xffffu},
++    {55,51,0,0x0519u,0x112bu,0xffffu},
++    {56,51,0,0x0518u,0x112bu,0xffffu},
++    {57,51,0,0x0519u,0x112bu,0xffffu},
++    {9,52,0,0x0518u,0x112bu,0xffffu},
++    {10,52,0,0x0519u,0x112bu,0xffffu},
++    {11,52,0,0x0518u,0x112bu,0xffffu},
++    {12,52,0,0x0519u,0x112bu,0xffffu},
++    {25,52,0,0x0518u,0x112bu,0xffffu},
++    {26,52,0,0x0519u,0x112bu,0xffffu},
++    {52,52,0,0x05d3u,0x112bu,0xffffu},
++    {53,52,0,0x05d4u,0x112bu,0xffffu},
++};
++
++struct SabuloWetWestFace {
++    uint8_t x,y;
++    uint16_t top,west,wet;
++};
++static const struct SabuloWetWestFace sabuloWetWestFaces[] = {
++    {8,27,0x310cu,0x112bu,0xffffu},
++    {8,30,0x311cu,0x112bu,0xffffu},
++    {32,31,0x310cu,0x112bu,0xffffu},
++    {28,32,0x310cu,0x112bu,0xffffu},
++    {28,33,0x311cu,0x112bu,0xffffu},
++    {29,34,0x311cu,0x112bu,0xffffu},
++    {33,36,0x320du,0x11fbu,0xffffu},
++    {33,37,0x311cu,0x112bu,0xffffu},
++    {52,45,0x310cu,0x112bu,0xffffu},
++    {5,46,0x310cu,0x112bu,0xffffu},
++    {52,46,0x3114u,0x112bu,0xffffu},
++    {4,47,0x310cu,0x112bu,0xffffu},
++    {52,47,0x3114u,0x112bu,0xffffu},
++    {52,48,0x311cu,0x112bu,0xffffu},
++    {4,50,0x311cu,0x112bu,0xffffu},
++};
++
++static void scenerySabuloWetWest(const struct Snap* s,const struct VoxelView* v,int cellX,int cellY) {
++    for (size_t i=0;i<sizeof(sabuloWetWestFaces)/sizeof(*sabuloWetWestFaces);++i) {
++        const struct SabuloWetWestFace* p=&sabuloWetWestFaces[i];
++        const int mx=MAP_OFFSET+p->x,my=MAP_OFFSET+p->y;
++        const int col=mx-cellX,row=my-cellY;
++        if (col<=0 || col>=v->cols || row<0 || row>=v->rows ||
++            mx<=0 || mx>=s->vw || my>=s->vh ||
++            voxelRise(v,col,row)!=8 || voxelRise(v,col-1,row)!=0) continue;
++        const uint16_t* raw=s->vmap+my*s->vw+mx;
++        if (raw[0]!=p->top || raw[-1]!=p->west ||
++            !sceneryCellVisible(col,row) || !sceneryCellVisible(col-1,row)) continue;
++        const int wx=v->left+col*16,wy=v->top+row*16;
++        const uint32_t* source=v->texture+row*16*v->stride+col*16;
++        const int firstX=voxelX(v,wx,wy),lastX=voxelX(v,wx,wy+15);
++        for (int x=firstX;x<=lastX;++x) {
++            if ((unsigned)x>=(unsigned)v->width) continue;
++            const int first=v->centreY+4*(x-(v->width/2+wx-v->centreX));
++            const int y0=first>wy?first:wy;
++            const int y1=first+3<wy+15?first+3:wy+15;
++            const int local=y1-wy;
++            if (!(p->wet&(1u<<local))) continue;
++            const uint32_t face=voxelShade(source[local*v->stride],155);
++            const uint32_t key=(uint32_t)(y1-v->top+1)*512u;
++            const int top=voxelY(v,y0,8), bottom=voxelY(v,y1,0);
++            for (int y=top;y<=bottom;++y) {
++                if ((unsigned)y>=(unsigned)v->height) continue;
++                const int at=y*v->width+x;
++                if (v->depth[at]!=key || v->out[at]!=face) continue;
++                const int liveY=voxelWorldY(v,y,0);
++                const int liveX=x-voxelX(v,wx-16,liveY);
++                v->out[at]=source[((liveY-wy)&15)*v->stride-16+(liveX&15)];
++                v->depth[at]=(uint32_t)(liveY-v->top+1)*512u;
++            }
++        }
++    }
++}
+
+ static void scenerySabuloWetSouthFaces(const struct Snap* s,const struct VoxelView* view,
+                                       int cellX,int cellY,uint32_t alpha) {
+     if (solidRom!=0xb9465c5au || s->group!=3 || s->num!=26 || !F.mapHeader ||
+         r32(F.mapHeader)!=0x0888f998u || s->primary!=0x082d4a94u || s->secondary!=0x082d4b24u ||
+         s->width!=72 || s->height!=54) return;
++    scenerySabuloWetWest(s,view,cellX,cellY);
+     for (size_t i=0;i<sizeof(sabuloWetSouthFaces)/sizeof(*sabuloWetSouthFaces);++i) {
+         const struct SabuloWetSouthFace* p=&sabuloWetSouthFaces[i];
+         const int x=MAP_OFFSET+p->x,y=MAP_OFFSET+p->y;

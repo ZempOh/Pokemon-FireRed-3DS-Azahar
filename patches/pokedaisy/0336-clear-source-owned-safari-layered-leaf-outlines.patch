@@ -1,0 +1,40 @@
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -19,6 +19,25 @@
+             return true;
+     }
+     return false;
++}
++
++/* Native outline ink on the already modeled layered crowns. */
++static unsigned scenerySafariOuterLeafMask(int id,int y) {
++    static const uint16_t masks[][16]={
++        {0x0002,0x0002,0x0002,0x600c,0x1e30,0x09c0,0x0000,0x0000,0x00c0,0x0130,0x0308,0x0404,0xfc04,0x03a4,0x00f0,0x0010},
++        {0x0000,0x0000,0x0000,0x1800,0xe000,0x0000,0x0000,0x8000,0x780e,0x0f80,0x0000,0x007f,0x0f80,0xf000,0x0000,0x0000},
++        {0x4000,0x8000,0x8000,0x4000,0x3800,0x0707,0x00fe,0x0003,0x0300,0x0c80,0x10c0,0x2020,0x2020,0x2507,0x0cf8,0x0f00},
++        {0x0002,0x0002,0x0002,0x600c,0x1e30,0x09c0,0x0000,0x0000,0x00c0,0x0130,0x0308,0x0404,0x0404,0xc0a4,0x3830,0x0e00},
++        {0x4000,0x8000,0x8000,0x4000,0x3800,0x0707,0x00fe,0x0003,0x0300,0x0c80,0x10c0,0x2020,0x2020,0x2503,0x0c1c,0x0070},
++    };
++    switch(id) {
++    case 0x320: return masks[0][y];
++    case 0x321: return masks[1][y];
++    case 0x322: return masks[2][y];
++    case 0x30b: return masks[3][y];
++    case 0x30c: return masks[4][y];
++    default: return 0;
++    }
+ }
+
+ static int scenerySafariCanopyPrepare(const struct Snap* s,const struct VoxelView* v,
+@@ -70,8 +89,9 @@
+
+         // Expose the original lower layer only where the reviewed cover belongs
+         // to this tree. The next row's mixed tips, turf and grass stay live.
+-        for (int y=0;y<44;++y) for (int x=0;x<3;++x) {
+-            unsigned mask=safariCanopyMask[y][x];
++        for (int y=0;y<48;++y) for (int x=0;x<3;++x) {
++            unsigned mask=y<44 ? safariCanopyMask[y][x] : 0;
++            if (y>=32) mask|=scenerySafariOuterLeafMask(native[2*s->vw+x]&1023,y-32);
+             if (!mask) continue;
+             uint32_t* dst=texture+(row*16+y)*v->stride+(col+x)*16;
+             /* The two baked variants get the lower grass from the audited

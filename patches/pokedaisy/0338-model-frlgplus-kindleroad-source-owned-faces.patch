@@ -1,0 +1,151 @@
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_frlg_kindleroad_faces.h
+@@ -0,0 +1,130 @@
++/* Verified native owners of FRLG+ Kindle Road's projected south faces. */
++#pragma once
++
++enum FrlgKindleFaceKind {
++    FRLG_KINDLE_WAVE,
++    FRLG_KINDLE_WAVE_EAST,
++    FRLG_KINDLE_STONE,
++};
++struct FrlgKindleFace {
++    uint8_t x,y,kind;
++    uint16_t top,front,columns;
++};
++static const struct FrlgKindleFace frlgKindleFaces[] = {
++    {0,12,FRLG_KINDLE_STONE,0x0759u,0x13bfu,0xffffu},
++    {1,13,FRLG_KINDLE_STONE,0x0758u,0x13bfu,0xffe0u},
++    {18,17,FRLG_KINDLE_STONE,0x0759u,0x13cdu,0xffffu},
++    {19,17,FRLG_KINDLE_STONE,0x0759u,0x13cdu,0xffffu},
++    {22,17,FRLG_KINDLE_STONE,0x075au,0x13cdu,0x07ffu},
++    {4,20,FRLG_KINDLE_WAVE,0x33b8u,0x112bu,0xffffu},
++    {5,20,FRLG_KINDLE_WAVE,0x33c1u,0x112bu,0xffffu},
++    {8,21,FRLG_KINDLE_WAVE,0x33c1u,0x112bu,0xffffu},
++    {9,21,FRLG_KINDLE_WAVE,0x33c1u,0x112bu,0xffffu},
++    {10,21,FRLG_KINDLE_WAVE,0x33c1u,0x112bu,0xffffu},
++    {11,21,FRLG_KINDLE_WAVE,0x33c1u,0x112bu,0xffffu},
++    {12,21,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++    {15,26,FRLG_KINDLE_WAVE,0x33b8u,0x112bu,0xffffu},
++    {16,27,FRLG_KINDLE_WAVE,0x33b8u,0x112bu,0xffffu},
++    {19,27,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++    {17,28,FRLG_KINDLE_WAVE,0x33b8u,0x112bu,0xffffu},
++    {18,28,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++    {22,70,FRLG_KINDLE_STONE,0x0759u,0x13cdu,0xffffu},
++    {23,70,FRLG_KINDLE_STONE,0x0759u,0x13cdu,0xffffu},
++    {20,77,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++    {19,80,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++    {17,96,FRLG_KINDLE_WAVE_EAST,0x33bcu,0x13c6u,0xff00u},
++    {18,96,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++    {18,115,FRLG_KINDLE_STONE,0x0759u,0x13cdu,0xffffu},
++    {19,115,FRLG_KINDLE_STONE,0x075au,0x13cdu,0x07ffu},
++    {17,119,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++    {16,121,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++    {0,122,FRLG_KINDLE_STONE,0x075cu,0x13bfu,0xffffu},
++    {11,122,FRLG_KINDLE_WAVE,0x33c1u,0x112bu,0xffffu},
++    {12,122,FRLG_KINDLE_WAVE,0x33c1u,0x112bu,0xffffu},
++    {13,122,FRLG_KINDLE_WAVE,0x33c1u,0x112bu,0xffffu},
++    {14,122,FRLG_KINDLE_WAVE,0x33c1u,0x112bu,0xffffu},
++    {15,122,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++    {1,123,FRLG_KINDLE_STONE,0x0758u,0x13cdu,0xffe0u},
++    {2,123,FRLG_KINDLE_STONE,0x075cu,0x13bfu,0xffffu},
++    {9,123,FRLG_KINDLE_WAVE_EAST,0x33bcu,0x13c6u,0xff00u},
++    {10,123,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++    {3,124,FRLG_KINDLE_STONE,0x0758u,0x13cdu,0xffe0u},
++    {6,124,FRLG_KINDLE_STONE,0x075cu,0x13cdu,0xffffu},
++    {7,124,FRLG_KINDLE_STONE,0x075cu,0x13cdu,0xffffu},
++    {8,124,FRLG_KINDLE_STONE,0x075au,0x13cdu,0x07ffu},
++    {15,133,FRLG_KINDLE_WAVE,0x33b8u,0x112bu,0xffffu},
++    {19,133,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++    {16,134,FRLG_KINDLE_WAVE,0x33b8u,0x112bu,0xffffu},
++    {17,134,FRLG_KINDLE_WAVE,0x33c1u,0x112bu,0xffffu},
++    {18,134,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
++};
++
++#if VOXEL_LEDGE_TEXTURE_SIZE == 256
++static unsigned frlgKindleStoneFace(const struct Snap* s,const struct VoxelView* v,
++                                    int col,int row,const struct FrlgKindleFace* face,uint32_t alpha) {
++    const int wx=v->left+col*16,wy=v->top+(row+1)*16;
++    const int sx=voxelX(v,wx,wy),sy=voxelY(v,wy,8);
++    if (sx>=v->width || sx+16<=0 || sy>=v->height || sy+8<=0) return 0;
++    const uint32_t key=(uint32_t)(wy-v->top+1)*512u;
++    const uint32_t* bottom=v->texture+(row*16+15)*v->stride+col*16;
++    const uint8_t* atlas=voxelLedgeTexture();
++    unsigned samples=0;
++    for (int dy=0;dy<8;++dy) {
++        const int y=sy+dy;
++        if ((unsigned)y>=(unsigned)v->height) continue;
++        for (int u=0;u<16;++u) {
++            const int x=sx+u;
++            if (!(face->columns&(1u<<u)) || (unsigned)x>=(unsigned)v->width) continue;
++            const int at=y*v->width+x;
++            if (v->depth[at]!=key || v->out[at]!=voxelShade(bottom[u],192)) continue;
++            const uint32_t rock=solidMaterialPixel(s,face->top&1023,u,6+dy,alpha);
++            const unsigned light=voxelLedgeFaceShade(atlas,face->x*16+u,dy+1,218-dy*5);
++            v->out[at]=voxelShade(rock,light);
++            ++samples;
++        }
++    }
++    return samples;
++}
++#endif
++
++static void sceneryFrlgKindleFaces(const struct Snap* s,const struct VoxelView* v,
++                                   int cellX,int cellY,uint32_t alpha) {
++#if VOXEL_LEDGE_TEXTURE_SIZE == 256
++    unsigned samples=0;
++#else
++    (void)alpha;
++#endif
++    for (size_t i=0;i<sizeof(frlgKindleFaces)/sizeof(*frlgKindleFaces);++i) {
++        const struct FrlgKindleFace* p=&frlgKindleFaces[i];
++        const int mx=MAP_OFFSET+p->x,my=MAP_OFFSET+p->y;
++        const int col=mx-cellX,row=my-cellY;
++        if (col<0 || col>=v->cols || row<0 || row+1>=v->rows ||
++            mx>=s->vw || my+1>=s->vh || voxelRise(v,col,row)!=8 || voxelRise(v,col,row+1)!=0) continue;
++        const uint16_t* raw=s->vmap+my*s->vw+mx;
++        if (raw[0]!=p->top || raw[s->vw]!=p->front ||
++            !sceneryCellVisible(col,row) || !sceneryCellVisible(col,row+1)) continue;
++        if (p->kind==FRLG_KINDLE_STONE) {
++#if VOXEL_LEDGE_TEXTURE_SIZE == 256
++            samples+=frlgKindleStoneFace(s,v,col,row,p,alpha);
++#endif
++            continue;
++        }
++        const int east=p->kind==FRLG_KINDLE_WAVE_EAST;
++        /* Mixed rim tiles borrow only the neighboring true wave plane. */
++        if (east && (mx+1>=s->vw || col+1>=v->cols || raw[s->vw+1]!=0x112bu ||
++                     voxelRise(v,col+1,row+1)!=0 || !sceneryCellVisible(col+1,row+1))) continue;
++        const uint32_t* wave=v->texture+(row+1)*16*v->stride+(col+east)*16;
++        voxelContinueWetSouthFace(v,col,row,wave,v->stride,p->columns,true);
++    }
++#if VOXEL_LEDGE_TEXTURE_SIZE == 256
++#ifdef __ANDROID__
++    static unsigned frames;
++    if (samples && !(frames++ & 255u))
++        __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "voxel frlg kindle cliff atlas crc=%08x map=%u/%u source=256x256 target=%dx%d samples=%u",
++            solidRom,(unsigned)s->group,(unsigned)s->num,v->width,v->height,samples);
++#else
++    (void)samples;
++#endif
++#endif
++}
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7259,6 +7259,7 @@
+ #include "pk_scenery_marine_rocks.h"
+ #if SCENERY_GAIA_MARINE_ROCKS
+ #include "pk_scenery_kindle_reef.h"
++#include "pk_scenery_frlg_kindleroad_faces.h"
+ #endif
+ #include "pk_scenery_marine_cluster.h"
+ #include "pk_scenery_sabulo_wet_faces.h"
+@@ -7566,6 +7567,7 @@
+ #endif
+ #if SCENERY_GAIA_MARINE_ROCKS
+     if (kindleReef) sceneryKindleShoreFaces(s,&voxel,cellX,cellY,alpha);
++    if (nativeWaterline && solidRom==0x964763c0u) sceneryFrlgKindleFaces(s,&voxel,cellX,cellY,alpha);
+ #endif
+     if (solidGroundAligned(href,vref)) scenerySabuloWetSouthFaces(s,&voxel,cellX,cellY,alpha);
+ #if VOXEL_DRY_CLIFF_TEXTURE_SIZE && VOXEL_LEDGE_TEXTURE_SIZE == 256

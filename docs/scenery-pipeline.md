@@ -1994,3 +1994,11 @@ Fakemon Kindle Road use the source-checked level water plane for the same
 native water and reef layout. FireRed Pallet's lab and two homes cast a
 graduated contact shadow onto their source-verified receiving ground.
 The shadow preserves facade and door pixels and writes no depth.
+
+The layered Safari crown masks now clear the source-owned outer leaf ink only
+where the existing crown mesh replaces it. FRLG+ Kindle uses native stone
+rows on verified south faces and preserves live waves below wet beach edges.
+The Gaia apron bevel exposes the original water at the lower clipped corners.
+Reuse the Pallet contact shading on 11 exact matching buildings in FRLG+,
+Fakemon, Radical, and Rocket Edition. Rocket's lab retains its source-specific
+handling until its distinct facade has a separate match.

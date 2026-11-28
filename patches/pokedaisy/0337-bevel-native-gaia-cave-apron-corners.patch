@@ -1,0 +1,91 @@
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -46,6 +46,10 @@
+     const uint8_t* samples;
+     uint32_t rom,layout;
+     const uint32_t* woodRows;
++};
++
++struct VoxelSouthBevel {
++    int col,row,cells;
+ };
+
+ struct VoxelView {
+@@ -60,6 +64,7 @@
+     const struct VoxelTerrainFaces* terrainFaces;
+     const struct VoxelTopTint* topTint;
+     const struct VoxelTableCloth* tableCloth;
++    const struct VoxelSouthBevel* southBevel;
+ };
+
+ static int voxelFloor(int n, int d) {
+@@ -360,9 +365,21 @@
+                     }
+                 } else
+ #endif
+-                for (int i = 0; i < width; i++) {
+-                    uint32_t color = voxelShade(src[i], 192);
+-                    for (int y = top; y < top + rise - front; y++) voxelPixel(v, x + i, y, y1, color);
++                {
++                    const struct VoxelSouthBevel* bevel=v->southBevel;
++                    const bool beveled=bevel && row==bevel->row && (unsigned)(col-bevel->col)<(unsigned)bevel->cells;
++                    for (int i = 0; i < width; i++) {
++                        uint32_t color = voxelShade(src[i], 192);
++                        int stop=top+rise-front;
++                        if (beveled) {
++                            const int pos=(col-bevel->col)*VOXEL_TILE+i;
++                            const int opposite=bevel->cells*VOXEL_TILE-1-pos;
++                            const int edge=pos<opposite?pos:opposite;
++                            static const uint8_t cut[]={4,3,2,2,1,1};
++                            if ((unsigned)edge<sizeof(cut)) stop-=cut[edge];
++                        }
++                        for (int y = top; y < stop; y++) voxelPixel(v, x + i, y, y1, color);
++                    }
+                 }
+             }
+ #if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
+--- a/app/src/main/cpp/pk_scenery_marine_cluster.h
++++ b/app/src/main/cpp/pk_scenery_marine_cluster.h
+@@ -235,6 +235,28 @@
+     marineSandFaces(s,v,col,row,0x2a0,32u*16u,true,true,alpha);
+ }
+
++/* Exact three-cell sand apron, with unobstructed water on both ends and
++ * below. Omit only the lower outside face corners before terrain draw, so
++ * the renderer's real animated underlay is left visible at their depths. */
++static bool scenerySabuloCaveSandBevel(const struct Snap* s,const struct VoxelView* v,
++                                      int cellX,int cellY,struct VoxelSouthBevel* out) {
++    if (solidRom!=0xb9465c5au || s->group!=3 || s->num!=26 || !F.mapHeader ||
++        r32(F.mapHeader)!=0x0888f998u || s->primary!=0x082d4a94u || s->secondary!=0x082d4b24u ||
++        s->width!=72 || s->height!=54) return false;
++    const int mx=MAP_OFFSET+31,my=MAP_OFFSET+22,col=mx-cellX,row=my-cellY;
++    if (col<=0 || col+3>=v->cols || row<0 || row+1>=v->rows || mx+3>=s->vw || my+1>=s->vh)
++        return false;
++    const uint16_t* p=s->vmap+my*s->vw+mx;
++    if (p[-1]!=0x1204u || p[3]!=0x11fau || voxelRise(v,col-1,row)!=0 || voxelRise(v,col+3,row)!=0 ||
++        !sceneryCellVisible(col-1,row) || !sceneryCellVisible(col+3,row)) return false;
++    for (int i=0;i<3;++i)
++        if (p[i]!=0x3115u || p[s->vw+i]!=0x11fbu || voxelRise(v,col+i,row)!=8 ||
++            voxelRise(v,col+i,row+1)!=0 || !sceneryCellVisible(col+i,row) || !sceneryCellVisible(col+i,row+1))
++            return false;
++    *out=(struct VoxelSouthBevel){col,row,3};
++    return true;
++}
++
+ /* The native dry apron south of the Sabulo cave shares the sand-face
+  * material with the boulder shoulder. Keep all three authored tops intact. */
+ static void scenerySabuloCaveSandApron(const struct Snap* s,const struct VoxelView* v,
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7547,6 +7547,11 @@
+     struct SceneryStone stones[sizeof(acrisiaStonePlacements)/sizeof(*acrisiaStonePlacements)];
+     int stoneCount=solidGroundAligned(href,vref)
+         ? sceneryAcrisiaStonesPrepare(s,&voxel,cellX,cellY,alpha,texture,stones) : 0;
++#if SCENERY_GAIA_MARINE_CLUSTER
++    struct VoxelSouthBevel sandBevel;
++    if (scenerySabuloCaveSandBevel(s,&voxel,cellX,cellY,&sandBevel) && solidGroundAligned(href,vref))
++        voxel.southBevel=&sandBevel;
++#endif
+     if (groundMask && aligned) {
+         uint8_t groundCells[sizeof(rises)];
+         for (int row=0; row<rows; ++row)

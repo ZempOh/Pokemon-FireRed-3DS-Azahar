@@ -1,0 +1,98 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5179,6 +5179,14 @@
+     return !(r32(opponent+0x50)&(1u<<21)) && ((shiny^(shiny>>16))&0xffffu)>=16;
+ }
+ 
++static const struct OwnedBattleFront* battleCfruUnownFront(void) {
++    const uint32_t personality=r32(0x02023c84u);
++    // Four two-bit fields select the native forms, from A through question mark.
++    unsigned form=(((personality>>18)&0xc0u) | ((personality>>12)&0x30u) |
++                   ((personality>>6)&0x0cu) | (personality&3u)) % 28u;
++    return solidRom==0xfba55dd8u ? &radicalUnownBattleFronts[form] : &unboundUnownBattleFronts[form];
++}
++
+ static const struct OwnedBattleFront* battleOwnedFront(void) {
+     const struct OwnedBattleFront* fronts;
+     switch (solidRom) {
+@@ -5192,9 +5200,10 @@
+     const bool cfru=fronts==radicalOwnedBattleFronts || fronts==unboundOwnedBattleFronts;
+     const unsigned count=cfru ? sizeof radicalOwnedBattleFronts/sizeof *radicalOwnedBattleFronts :
+                                sizeof gaiaKantoBattleFronts/sizeof *gaiaKantoBattleFronts;
+-    if (!species || species>=count || !fronts[species].art) return NULL;
+-    if (cfru && !battleCfruNaturalOpponent()) return NULL;
+-    return &fronts[species];
++    if (!species || species>=count) return NULL;
++    const struct OwnedBattleFront* pose=cfru && species==201 ? battleCfruUnownFront() : &fronts[species];
++    if (!pose->art || (cfru && !battleCfruNaturalOpponent())) return NULL;
++    return pose;
+ }
+ 
+ static bool battleKnownOwnedPose(const struct OwnedBattleFront* front,
+diff --git a/app/src/main/cpp/pk_owned_cfru_battle_fronts.h b/app/src/main/cpp/pk_owned_cfru_battle_fronts.h
+--- a/app/src/main/cpp/pk_owned_cfru_battle_fronts.h
++++ b/app/src/main/cpp/pk_owned_cfru_battle_fronts.h
+@@ -1,7 +1,7 @@
+ #pragma once
+ 
+ /* Exact normal fronts outside the shared CFRU table. */
+-static const struct OwnedBattleFront radicalOwnedBattleFronts[252] = {
++static const struct OwnedBattleFront radicalOwnedBattleFronts[412] = {
+     [3] = {0x44b9e30bu, 0xaeb4e997u, 12},
+     [7] = {0x7732253bu, 0x4ef47af9u, 20},
+     [8] = {0xb24b421au, 0xd46b2bdcu, 17},
+@@ -129,9 +129,22 @@
+     [249] = {0x8f54ff5eu, 0xbf458beau, 1},
+     [250] = {0xdd5caba0u, 0x5e97c14au, 1},
+     [251] = {0x67c2efe5u, 0xe416bc12u, 6},
+-};
+-
+-static const struct OwnedBattleFront unboundOwnedBattleFronts[252] = {
++    [277] = {0xe4cd6083u, 0x18da69d4u, 17},
++    [280] = {0x815626aau, 0x838fde94u, 19},
++    [283] = {0x34dd7b4du, 0x5b8d4af3u, 19},
++    [329] = {0xd95776b3u, 0x8bc07086u, 10},
++    [334] = {0x40d03b54u, 0xd1d44ae1u, 2},
++    [359] = {0x12652266u, 0x3fc26288u, 9},
++    [376] = {0x7d36b28fu, 0x0a6b7e8cu, 10},
++    [378] = {0x46d2bb56u, 0xd3f073eeu, 15},
++    [384] = {0x63250ec5u, 0x9aa6b46fu, 8},
++    [394] = {0xf582139au, 0x99074a5du, 8},
++    [397] = {0x43372bf7u, 0xfa095d72u, 11},
++    [400] = {0x3d9da61eu, 0x4f8236d7u, 18},
++    [406] = {0x62d68759u, 0x2ac9c395u, 2},
++};
++
++static const struct OwnedBattleFront unboundOwnedBattleFronts[412] = {
+     [3] = {0xd62fc001u, 0xaeb4e997u, 11},
+     [7] = {0xfd642fa1u, 0x39ff0fd2u, 20},
+     [8] = {0x9d214c10u, 0xd46b2bdcu, 15},
+@@ -259,4 +272,26 @@
+     [249] = {0x8f54ff5eu, 0xbf458beau, 1},
+     [250] = {0xdd5caba0u, 0x5e97c14au, 1},
+     [251] = {0x67c2efe5u, 0xe416bc12u, 6},
+-};
++    [277] = {0xe4cd6083u, 0x18da69d4u, 17},
++    [280] = {0x815626aau, 0x838fde94u, 19},
++    [283] = {0x34dd7b4du, 0x5b8d4af3u, 19},
++    [329] = {0xd95776b3u, 0x8bc07086u, 10},
++    [334] = {0x40d03b54u, 0xd1d44ae1u, 2},
++    [359] = {0x12652266u, 0x3fc26288u, 9},
++    [376] = {0x7d36b28fu, 0x0a6b7e8cu, 10},
++    [378] = {0x46d2bb56u, 0xd3f073eeu, 15},
++    [384] = {0x63250ec5u, 0x9aa6b46fu, 8},
++    [394] = {0xb10060e1u, 0xd460bce9u, 8},
++    [397] = {0x43372bf7u, 0xfa095d72u, 11},
++    [400] = {0x3d9da61eu, 0x4f8236d7u, 18},
++    [406] = {0x62d68759u, 0x683e880au, 2},
++};
++
++/* Unown keeps native species 201 and chooses art by its personality form. */
++static const struct OwnedBattleFront radicalUnownBattleFronts[28] = {
++    [27] = {0xa7becfaau, 0x0f728351u, 7},
++};
++
++static const struct OwnedBattleFront unboundUnownBattleFronts[28] = {
++    [5] = {0x37828f33u, 0x0f728351u, 11},
++};

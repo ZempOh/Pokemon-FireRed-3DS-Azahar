@@ -1,0 +1,15 @@
+diff --git a/app/src/main/cpp/pk_scenery_cave_contact_profiles.h b/app/src/main/cpp/pk_scenery_cave_contact_profiles.h
+--- a/app/src/main/cpp/pk_scenery_cave_contact_profiles.h
++++ b/app/src/main/cpp/pk_scenery_cave_contact_profiles.h
+@@ -21,6 +21,11 @@
+     {0x25c3d89fu,0x83130e4u,0x82d4a94u,0x82d4df4u,48,40,1,81,0,11}, // letsgo
+     {0x25c3d89fu,0x8314008u,0x82d4a94u,0x82d4df4u,48,40,1,82,0,11}, // letsgo
+     {0x25c3d89fu,0x8347a50u,0x82d4a94u,0x82d4df4u,32,24,1,122,0,0}, // letsgo
++    {0xdd88761cu,0x8347a50u,0x82d4a94u,0x82d4df4u,32,24,1,122,0,0}, // firered clear cave
++    {0x964763c0u,0x838a1c4u,0x8316a4cu,0x8316dacu,32,24,1,125,0,0}, // frlgplus clear cave
++    {0x5e704d77u,0x8347a50u,0x82d4a94u,0x82d4df4u,32,24,1,122,0,0}, // fakemon clear cave
++    {0xf2d16ebdu,0x8347a50u,0x82d4a94u,0x82d4df4u,32,24,1,122,0,0}, // rocket clear cave
++    {0xfba55dd8u,0x8347a50u,0x82d4a94u,0x82d4df4u,32,24,1,122,0,0}, // radical clear cave
+ };
+ 
+ /* Last source rock texel in each column with three contiguous rock rows. */

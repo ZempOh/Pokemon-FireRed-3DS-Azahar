@@ -1,0 +1,319 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5179,24 +5179,25 @@
+     return !(r32(opponent+0x50)&(1u<<21)) && ((shiny^(shiny>>16))&0xffffu)>=16;
+ }
+ 
+-static const struct OwnedKantoBattleFront* battleOwnedKantoFront(void) {
+-    const struct OwnedKantoBattleFront* fronts;
++static const struct OwnedBattleFront* battleOwnedFront(void) {
++    const struct OwnedBattleFront* fronts;
+     switch (solidRom) {
+     case 0xb9465c5au: fronts=gaiaKantoBattleFronts; break;
+     case 0x25c3d89fu: fronts=letsGoKantoBattleFronts; break;
+-    case 0xfba55dd8u: fronts=radicalDistinctKantoBattleFronts; break;
+-    case 0x4b3d4957u: fronts=unboundDistinctKantoBattleFronts; break;
++    case 0xfba55dd8u: fronts=radicalOwnedBattleFronts; break;
++    case 0x4b3d4957u: fronts=unboundOwnedBattleFronts; break;
+     default: return NULL;
+     }
+     unsigned species=battleOwnedSingleOpponent();
+-    if (!species || species>=sizeof gaiaKantoBattleFronts/sizeof *gaiaKantoBattleFronts || !fronts[species].art)
+-        return NULL;
+-    if ((fronts==radicalDistinctKantoBattleFronts || fronts==unboundDistinctKantoBattleFronts) &&
+-        !battleCfruNaturalOpponent()) return NULL;
++    const bool cfru=fronts==radicalOwnedBattleFronts || fronts==unboundOwnedBattleFronts;
++    const unsigned count=cfru ? sizeof radicalOwnedBattleFronts/sizeof *radicalOwnedBattleFronts :
++                               sizeof gaiaKantoBattleFronts/sizeof *gaiaKantoBattleFronts;
++    if (!species || species>=count || !fronts[species].art) return NULL;
++    if (cfru && !battleCfruNaturalOpponent()) return NULL;
+     return &fronts[species];
+ }
+ 
+-static bool battleKnownOwnedKantoPose(const struct OwnedKantoBattleFront* front,
++static bool battleKnownOwnedPose(const struct OwnedBattleFront* front,
+         uint32_t art, int y, const uint16_t* colors) {
+     return front && art==front->art && y==front->y &&
+         battleVolumeFingerprint((const uint8_t*)(colors+1),30)==front->palette;
+@@ -5348,7 +5349,7 @@
+     bool classic=solidRom==0xe4deb9beu;
+     const struct ClassicBattleFront* classicFront=classic ? battleClassicFront() : NULL;
+     const struct CfruBattleFront* cfruFront=battleCfruFront();
+-    const struct OwnedKantoBattleFront* ownedKantoFront=battleOwnedKantoFront();
++    const struct OwnedBattleFront* ownedFront=battleOwnedFront();
+     if (classic ? !classicFront : !sharedFronts && !profile) return;
+     const uint16_t* oam = lineOamBuf[0];
+     const uint8_t* vram = (const uint8_t*)G->video.vram;
+@@ -5363,7 +5364,7 @@
+         if (x != 144 || p != 2 || tile > 960) continue;
+         // A 64px OBJ can cross y=255 and continue at the top. Only a
+         // cartridge-owned pose with this exact raw anchor may use that clip.
+-        const bool wrap = y > 256-BATTLE_VOLUME_ART && ownedKantoFront && y==ownedKantoFront->y;
++        const bool wrap = y > 256-BATTLE_VOLUME_ART && ownedFront && y==ownedFront->y;
+         if (y >= BATTLE_TEXT_TOP && !wrap) continue;
+         const uint8_t* candidate = vram + 0x10000 + tile*32;
+         uint32_t candidateFingerprint = battleVolumeFingerprint(candidate, 2048);
+@@ -5374,7 +5375,7 @@
+             if (!battleSharedFireRedFront(candidateFingerprint, y, linePalBuf[0] + paletteBase)) continue;
+         } else if ((y != profile->y || candidateFingerprint != profile->fingerprint) &&
+                    !battleKnownCfruPose(cfruFront,candidateFingerprint,y,linePalBuf[0]+paletteBase) &&
+-                   !battleKnownOwnedKantoPose(ownedKantoFront,candidateFingerprint,y,linePalBuf[0]+paletteBase)) continue;
++                   !battleKnownOwnedPose(ownedFront,candidateFingerprint,y,linePalBuf[0]+paletteBase)) continue;
+         const uint16_t* matrix = oam + ((a[1] >> 9) & 31) * 16;
+         if (matrix[3] != 256 || matrix[7] || matrix[11] || matrix[15] != 256) return;
+         if (target >= 0) return;
+diff --git a/app/src/main/cpp/pk_owned_cfru_battle_fronts.h b/app/src/main/cpp/pk_owned_cfru_battle_fronts.h
+--- a/app/src/main/cpp/pk_owned_cfru_battle_fronts.h
++++ b/app/src/main/cpp/pk_owned_cfru_battle_fronts.h
+@@ -1,7 +1,7 @@
+ #pragma once
+ 
+-/* Original cartridge-specific normal fronts outside the shared CFRU table. */
+-static const struct OwnedKantoBattleFront radicalDistinctKantoBattleFronts[152] = {
++/* Exact normal fronts outside the shared CFRU table. */
++static const struct OwnedBattleFront radicalOwnedBattleFronts[252] = {
+     [3] = {0x44b9e30bu, 0xaeb4e997u, 12},
+     [7] = {0x7732253bu, 0x4ef47af9u, 20},
+     [8] = {0xb24b421au, 0xd46b2bdcu, 17},
+@@ -30,9 +30,108 @@
+     [135] = {0x6425ae20u, 0xeb9db163u, 17},
+     [145] = {0x1c6befd5u, 0xe9622916u, 4},
+     [151] = {0x5ca7d79cu, 0xd3b8a8f8u, 15},
++    [152] = {0x720e0b01u, 0xf43dfb12u, 18},
++    [153] = {0x982c8175u, 0xdd202fdau, 11},
++    [154] = {0x6201ea05u, 0x515febf0u, 8},
++    [155] = {0xcbce9ff2u, 0x3adecb5au, 22},
++    [156] = {0x6654d704u, 0xb0b8668fu, 17},
++    [157] = {0x65b73d81u, 0x2d23ece9u, 8},
++    [158] = {0xe2d08d1fu, 0xf178df84u, 22},
++    [159] = {0xa1585d87u, 0xc504ad12u, 13},
++    [160] = {0x3ce42fdau, 0x16b32caeu, 9},
++    [161] = {0x57d3a11du, 0x4b221deeu, 10},
++    [162] = {0x559f8869u, 0x16c58935u, 12},
++    [163] = {0x94313424u, 0x7f6582f6u, 20},
++    [164] = {0xd332631cu, 0xdc54dc40u, 10},
++    [165] = {0x56f60445u, 0x4cfb5cd1u, 17},
++    [166] = {0x42c08e3bu, 0x78274733u, 4},
++    [167] = {0x4ae435a4u, 0xa01511e1u, 26},
++    [168] = {0xfc366b6du, 0x7a3c2a60u, 16},
++    [169] = {0xf2b113bbu, 0x149de8adu, 4},
++    [170] = {0x5142550au, 0x69932db3u, 20},
++    [171] = {0xd25ff13eu, 0x13c3ef34u, 19},
++    [172] = {0x2381570bu, 0x3ec4fd66u, 22},
++    [173] = {0xc601a893u, 0xbd2e77abu, 27},
++    [174] = {0xc7f7d1dbu, 0xd9626d05u, 25},
++    [175] = {0xa99c1015u, 0x24cf5eceu, 25},
++    [176] = {0x132ececcu, 0x8982c6d4u, 16},
++    [177] = {0x84c14e08u, 0x2ad81ba9u, 22},
++    [178] = {0x612e88cdu, 0x2704529au, 8},
++    [179] = {0xd3a4128au, 0xa7e12963u, 20},
++    [180] = {0x84f48658u, 0x76985089u, 18},
++    [181] = {0xd99bf130u, 0xf504710bu, 10},
++    [182] = {0x481a7190u, 0x1c4a0235u, 21},
++    [183] = {0xe5b04311u, 0xd69db905u, 22},
++    [184] = {0x2c1aebe5u, 0x2e9c2db5u, 14},
++    [185] = {0x0fb1e35eu, 0x0b9dece3u, 15},
++    [186] = {0x8f19743au, 0xfc15dd31u, 13},
++    [187] = {0x843353c9u, 0x942b9182u, 8},
++    [188] = {0x85578b2bu, 0x11648873u, 11},
++    [189] = {0xd4c05bb3u, 0x3348fc22u, 3},
++    [190] = {0x9fd0e431u, 0xae623c8eu, 9},
++    [191] = {0xaa392d7bu, 0xf56515d2u, 25},
++    [192] = {0x251a07afu, 0xe73aa95fu, 16},
++    [193] = {0x908f94c9u, 0xab9b88f2u, 8},
++    [194] = {0xe9394e1cu, 0x7f832492u, 25},
++    [195] = {0xb10f4d7bu, 0x2a9db369u, 13},
++    [196] = {0x0f23ba61u, 0x302f5d4cu, 14},
++    [197] = {0x3c662185u, 0x66df54a7u, 17},
++    [198] = {0x3095d5cau, 0x2ad870a9u, 10},
++    [199] = {0xad1f7471u, 0xbdc11e2au, 8},
++    [200] = {0xa5d25ba7u, 0xfa54fcd0u, 7},
++    [202] = {0x17e77216u, 0x49774129u, 13},
++    [203] = {0x80cf9537u, 0x930e47edu, 8},
++    [204] = {0x0f6be067u, 0xd160b0fcu, 20},
++    [205] = {0x8335497cu, 0x59975cf3u, 16},
++    [206] = {0x5ad37c34u, 0xd717599du, 17},
++    [207] = {0x2973906bu, 0xf993792fu, 2},
++    [208] = {0xf51a85a8u, 0x80ecf879u, 8},
++    [209] = {0xdb4d71cdu, 0xd6190cb6u, 20},
++    [210] = {0x991935d5u, 0xce77b84fu, 12},
++    [211] = {0x571aa7fau, 0xce478393u, 16},
++    [212] = {0xf9518ab1u, 0xa8282284u, 10},
++    [213] = {0x52a39fbeu, 0x3571a8feu, 16},
++    [214] = {0x62371a1cu, 0x1afc20d0u, 9},
++    [215] = {0x718640c8u, 0x30175952u, 16},
++    [216] = {0xeb1b7b92u, 0x61a54da1u, 20},
++    [217] = {0xf38b2e59u, 0x53fe487fu, 8},
++    [218] = {0xbff9c87cu, 0x20ec5e72u, 20},
++    [219] = {0x3f251a74u, 0xe143a39fu, 14},
++    [220] = {0x29afb274u, 0x5fc1bf62u, 28},
++    [221] = {0xd088f156u, 0xc640f2eeu, 16},
++    [222] = {0x04f228f1u, 0x07a435cbu, 20},
++    [223] = {0x88f3b571u, 0x120f9346u, 19},
++    [224] = {0x43044975u, 0xfa53451cu, 15},
++    [225] = {0xc790d8e0u, 0x495be743u, 15},
++    [226] = {0x5dda70eeu, 0x0ca79f38u, 8},
++    [227] = {0x4423d33du, 0x6e655fc7u, 9},
++    [228] = {0x6c47f6c4u, 0x586ba4abu, 17},
++    [229] = {0xba6519fcu, 0xcdfc9f32u, 8},
++    [230] = {0x71502b3bu, 0x7cf750d0u, 9},
++    [231] = {0xcf5a7593u, 0xaa340629u, 24},
++    [232] = {0x286bb532u, 0xc0cadc2fu, 17},
++    [233] = {0xc8690ac3u, 0x48a42090u, 8},
++    [234] = {0x288a7d7cu, 0xde18270bu, 8},
++    [235] = {0xcd12a4d9u, 0xe325ba07u, 14},
++    [236] = {0xd3740341u, 0x01e4e523u, 17},
++    [237] = {0x10442ae7u, 0x3c79d8f0u, 15},
++    [238] = {0xd3e572acu, 0x204859bcu, 22},
++    [239] = {0x9c6b8814u, 0xefc58786u, 20},
++    [240] = {0x8684208bu, 0x4b706ca7u, 20},
++    [241] = {0x67010844u, 0xfe0aa509u, 16},
++    [242] = {0x7d0a3e56u, 0xea023c85u, 11},
++    [243] = {0x3443638bu, 0x9e8a7beau, 13},
++    [244] = {0xeeeb5d09u, 0x73b582cdu, 11},
++    [245] = {0x36b74974u, 0xc38bcf3bu, 11},
++    [246] = {0x68c6dfbcu, 0x0d535c16u, 18},
++    [247] = {0xba21c78bu, 0x866b4935u, 18},
++    [248] = {0x3d13596fu, 0xe103e37au, 8},
++    [249] = {0x8f54ff5eu, 0xbf458beau, 1},
++    [250] = {0xdd5caba0u, 0x5e97c14au, 1},
++    [251] = {0x67c2efe5u, 0xe416bc12u, 6},
+ };
+ 
+-static const struct OwnedKantoBattleFront unboundDistinctKantoBattleFronts[152] = {
++static const struct OwnedBattleFront unboundOwnedBattleFronts[252] = {
+     [3] = {0xd62fc001u, 0xaeb4e997u, 11},
+     [7] = {0xfd642fa1u, 0x39ff0fd2u, 20},
+     [8] = {0x9d214c10u, 0xd46b2bdcu, 15},
+@@ -61,4 +160,103 @@
+     [135] = {0x8b07cc82u, 0x62ed4519u, 17},
+     [145] = {0xc3f3a114u, 0xb1099774u, 4},
+     [151] = {0xbb6156f4u, 0xd3b8a8f8u, 3},
++    [152] = {0x65b7b4c8u, 0xf43dfb12u, 18},
++    [153] = {0x982c8175u, 0xdd202fdau, 11},
++    [154] = {0x6201ea05u, 0x515febf0u, 8},
++    [155] = {0xf01a263eu, 0x3adecb5au, 22},
++    [156] = {0x6654d704u, 0xb0b8668fu, 17},
++    [157] = {0x773d289fu, 0x7c6bcc61u, 8},
++    [158] = {0xe2bda760u, 0xf178df84u, 22},
++    [159] = {0x621fdf4au, 0xc504ad12u, 13},
++    [160] = {0x3ce42fdau, 0x16b32caeu, 9},
++    [161] = {0x57d3a11du, 0x4b221deeu, 10},
++    [162] = {0x559f8869u, 0x16c58935u, 12},
++    [163] = {0x94313424u, 0x7f6582f6u, 20},
++    [164] = {0xd332631cu, 0xdc54dc40u, 10},
++    [165] = {0x56f60445u, 0x4cfb5cd1u, 17},
++    [166] = {0x42c08e3bu, 0x78274733u, 4},
++    [167] = {0x4ae435a4u, 0xa01511e1u, 26},
++    [168] = {0xfc366b6du, 0x7a3c2a60u, 16},
++    [169] = {0xf2b113bbu, 0x149de8adu, 4},
++    [170] = {0x5142550au, 0x69932db3u, 20},
++    [171] = {0xd25ff13eu, 0x13c3ef34u, 19},
++    [172] = {0x2381570bu, 0x3ec4fd66u, 22},
++    [173] = {0xc601a893u, 0xbd2e77abu, 27},
++    [174] = {0xc7f7d1dbu, 0xd9626d05u, 25},
++    [175] = {0xa99c1015u, 0x24cf5eceu, 25},
++    [176] = {0x132ececcu, 0x8982c6d4u, 16},
++    [177] = {0x84c14e08u, 0x2ad81ba9u, 22},
++    [178] = {0x612e88cdu, 0x2704529au, 8},
++    [179] = {0xd3a4128au, 0xa7e12963u, 20},
++    [180] = {0x84f48658u, 0x76985089u, 18},
++    [181] = {0xd99bf130u, 0xf504710bu, 10},
++    [182] = {0x481a7190u, 0x1c4a0235u, 21},
++    [183] = {0xe5b04311u, 0xd69db905u, 22},
++    [184] = {0x2c1aebe5u, 0x2e9c2db5u, 14},
++    [185] = {0x0fb1e35eu, 0x0b9dece3u, 15},
++    [186] = {0x8f19743au, 0xfc15dd31u, 13},
++    [187] = {0x843353c9u, 0x942b9182u, 8},
++    [188] = {0x85578b2bu, 0x11648873u, 11},
++    [189] = {0xd4c05bb3u, 0x3348fc22u, 3},
++    [190] = {0x9fd0e431u, 0xae623c8eu, 9},
++    [191] = {0xaa392d7bu, 0xf56515d2u, 25},
++    [192] = {0x251a07afu, 0xe73aa95fu, 16},
++    [193] = {0x908f94c9u, 0xab9b88f2u, 8},
++    [194] = {0xe9394e1cu, 0x7f832492u, 25},
++    [195] = {0xb10f4d7bu, 0x2a9db369u, 13},
++    [196] = {0xc8a3b411u, 0x7cdc0e7du, 16},
++    [197] = {0xadbf09b0u, 0x66df54a7u, 17},
++    [198] = {0xb8bab42au, 0x6d3ad5eau, 10},
++    [199] = {0xad1f7471u, 0xbdc11e2au, 8},
++    [200] = {0xa5d25ba7u, 0xfa54fcd0u, 7},
++    [202] = {0x17e77216u, 0x49774129u, 13},
++    [203] = {0x80cf9537u, 0x930e47edu, 8},
++    [204] = {0x0f6be067u, 0xd160b0fcu, 20},
++    [205] = {0x8335497cu, 0x59975cf3u, 16},
++    [206] = {0x5ad37c34u, 0xd717599du, 17},
++    [207] = {0x2973906bu, 0xf993792fu, 2},
++    [208] = {0x0a9c2f56u, 0x84ac35ffu, 8},
++    [209] = {0xdb4d71cdu, 0xd6190cb6u, 20},
++    [210] = {0x991935d5u, 0xce77b84fu, 12},
++    [211] = {0x571aa7fau, 0xce478393u, 16},
++    [212] = {0xf9518ab1u, 0xa8282284u, 10},
++    [213] = {0x52a39fbeu, 0x3571a8feu, 16},
++    [214] = {0x62371a1cu, 0x1afc20d0u, 9},
++    [215] = {0x718640c8u, 0x30175952u, 16},
++    [216] = {0xeb1b7b92u, 0x61a54da1u, 20},
++    [217] = {0xf38b2e59u, 0x53fe487fu, 8},
++    [218] = {0xbff9c87cu, 0x20ec5e72u, 20},
++    [219] = {0x9144321au, 0xa883f13au, 14},
++    [220] = {0x29afb274u, 0x5fc1bf62u, 28},
++    [221] = {0xd088f156u, 0xc640f2eeu, 16},
++    [222] = {0x04f228f1u, 0x07a435cbu, 20},
++    [223] = {0x88f3b571u, 0x120f9346u, 19},
++    [224] = {0x43044975u, 0xfa53451cu, 15},
++    [225] = {0xc790d8e0u, 0x495be743u, 15},
++    [226] = {0x5dda70eeu, 0x0ca79f38u, 8},
++    [227] = {0x4423d33du, 0x6e655fc7u, 9},
++    [228] = {0xfd252ab4u, 0xecf7fa48u, 17},
++    [229] = {0xe8381af6u, 0x47c418a7u, 8},
++    [230] = {0x71502b3bu, 0x7cf750d0u, 9},
++    [231] = {0xcf5a7593u, 0xaa340629u, 24},
++    [232] = {0x286bb532u, 0xc0cadc2fu, 17},
++    [233] = {0xc8690ac3u, 0x48a42090u, 8},
++    [234] = {0x8f014f1fu, 0x3626864bu, 8},
++    [235] = {0xcd12a4d9u, 0xe325ba07u, 14},
++    [236] = {0xd3740341u, 0x01e4e523u, 17},
++    [237] = {0x10442ae7u, 0x3c79d8f0u, 15},
++    [238] = {0xd3e572acu, 0x204859bcu, 22},
++    [239] = {0x9c6b8814u, 0xefc58786u, 20},
++    [240] = {0x8684208bu, 0x4b706ca7u, 20},
++    [241] = {0x67010844u, 0xfe0aa509u, 16},
++    [242] = {0x7d0a3e56u, 0xea023c85u, 11},
++    [243] = {0x3443638bu, 0x9e8a7beau, 13},
++    [244] = {0xeeeb5d09u, 0x73b582cdu, 11},
++    [245] = {0x36b74974u, 0xc38bcf3bu, 11},
++    [246] = {0x5eee6157u, 0x0d535c16u, 18},
++    [247] = {0xba21c78bu, 0x866b4935u, 18},
++    [248] = {0x3d13596fu, 0xe103e37au, 8},
++    [249] = {0x8f54ff5eu, 0xbf458beau, 1},
++    [250] = {0xdd5caba0u, 0x5e97c14au, 1},
++    [251] = {0x67c2efe5u, 0xe416bc12u, 6},
+ };
+diff --git a/app/src/main/cpp/pk_owned_kanto_battle_fronts.h b/app/src/main/cpp/pk_owned_kanto_battle_fronts.h
+--- a/app/src/main/cpp/pk_owned_kanto_battle_fronts.h
++++ b/app/src/main/cpp/pk_owned_kanto_battle_fronts.h
+@@ -1,12 +1,12 @@
+ #pragma once
+ 
+ /* Exact normal stock OBJ art, visible palette, and native single-battle height. */
+-struct OwnedKantoBattleFront {
++struct OwnedBattleFront {
+     uint32_t art, palette;
+     uint8_t y;
+ };
+ 
+-static const struct OwnedKantoBattleFront gaiaKantoBattleFronts[152] = {
++static const struct OwnedBattleFront gaiaKantoBattleFronts[152] = {
+     [1] = {0xed74977du, 0xa415d138u, 17},
+     [2] = {0x50174813u, 0x51153defu, 13},
+     [3] = {0x44b9e30bu, 0xaeb4e997u, 11},
+@@ -160,7 +160,7 @@
+     [151] = {0xb206cc00u, 0xbed5f1d6u, 9},
+ };
+ 
+-static const struct OwnedKantoBattleFront letsGoKantoBattleFronts[152] = {
++static const struct OwnedBattleFront letsGoKantoBattleFronts[152] = {
+     [1] = {0xed74977du, 0xa415d138u, 22},
+     [2] = {0x50174813u, 0x51153defu, 16},
+     [3] = {0xe807b01bu, 0x3b38cfc3u, 11},

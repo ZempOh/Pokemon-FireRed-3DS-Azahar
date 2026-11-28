@@ -1,0 +1,27 @@
+diff --git a/app/src/main/cpp/pk_voxel_stump_material.h b/app/src/main/cpp/pk_voxel_stump_material.h
+--- a/app/src/main/cpp/pk_voxel_stump_material.h
++++ b/app/src/main/cpp/pk_voxel_stump_material.h
+@@ -26,6 +26,23 @@
+     {0x5e704d77u,0x832265cu,0x082d4a94u,0x082d504cu,24,40,3,14},
+     {0xfba55dd8u,0x832265cu,0x082d4a94u,0x082d504cu,24,40,3,14},
+     {0xf2d16ebdu,0x832265cu,0x082d4a94u,0x082d504cu,24,40,3,14},
++    {0x5e704d77u,0x832e0d0u,0x082d4a94u,0x082d507cu,72,20,3,59},
++    {0x5e704d77u,0x82df308u,0x082d4a94u,0x082d4adcu,48,40,3,2},
++    {0x5e704d77u,0x82f3750u,0x082d4a94u,0x082d4b3cu,60,20,3,36},
++    {0x5e704d77u,0x8323580u,0x082d4a94u,0x082d5064u,48,40,3,15},
++    {0x964763c0u,0x83714e4u,0x08316a4cu,0x08317124u,78,21,3,59},
++    {0x964763c0u,0x8321368u,0x08316a4cu,0x08316a94u,48,40,3,2},
++    {0x964763c0u,0x83358d0u,0x08316a4cu,0x08316af4u,60,20,3,36},
++    {0x964763c0u,0x83653bcu,0x08316a4cu,0x0831701cu,48,40,3,15},
++    {0xfba55dd8u,0x832e0d0u,0x082d4a94u,0x082d507cu,72,20,3,59},
++    {0xfba55dd8u,0x82df308u,0x082d4a94u,0x082d4adcu,48,40,3,2},
++    {0xfba55dd8u,0x82e925cu,0x082d4a94u,0x082d4af4u,48,40,3,23},
++    {0xfba55dd8u,0x874cc24u,0x082d4a94u,0x082d4b3cu,60,24,3,36},
++    {0xfba55dd8u,0x8323580u,0x082d4a94u,0x082d5064u,48,40,3,15},
++    {0xf2d16ebdu,0x832e0d0u,0x082d4a94u,0x082d507cu,72,20,3,59},
++    {0xf2d16ebdu,0x82df308u,0x082d4a94u,0x082d4adcu,48,40,3,2},
++    {0xf2d16ebdu,0x82f3750u,0x082d4a94u,0x082d4b3cu,60,20,3,36},
++    {0xf2d16ebdu,0x8323580u,0x082d4a94u,0x082d5064u,48,40,3,15},
+ };
+ 
+ static const uint8_t* voxelStumpTexture(bool cutFace) {

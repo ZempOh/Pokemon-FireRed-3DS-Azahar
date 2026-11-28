@@ -1,0 +1,46 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5863,12 +5863,13 @@
+ 
+ #if VOXEL_STUMP_TEXTURE_SIZE
+ static uint32_t sceneryStumpLayout(const struct Snap* s) {
+-    if (s->group!=1 || s->num || !F.mapHeader) return 0;
++    if (!F.mapHeader) return 0;
+     uint32_t layout=r32(F.mapHeader);
+     for (unsigned i=0;i<sizeof(voxelStumpLayouts)/sizeof(*voxelStumpLayouts);++i) {
+         const struct VoxelStumpLayout* p=&voxelStumpLayouts[i];
+         if (p->rom==solidRom && p->layout==layout && p->primary==s->primary &&
+-            p->secondary==s->secondary && p->width==s->width && p->height==s->height) return layout;
++            p->secondary==s->secondary && p->width==s->width && p->height==s->height &&
++            p->group==s->group && p->map==s->num) return layout;
+     }
+     return 0;
+ }
+diff --git a/app/src/main/cpp/pk_voxel_stump_material.h b/app/src/main/cpp/pk_voxel_stump_material.h
+--- a/app/src/main/cpp/pk_voxel_stump_material.h
++++ b/app/src/main/cpp/pk_voxel_stump_material.h
+@@ -14,14 +14,18 @@
+ struct VoxelStumpLayout {
+     uint32_t rom,layout,primary,secondary;
+     uint16_t width,height;
++    uint8_t group,map;
+ };
+ 
+ static const struct VoxelStumpLayout voxelStumpLayouts[] = {
+-    {0xdd88761cu,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69},
+-    {0x964763c0u,0x83405ecu,0x08316a4cu,0x08316d7cu,54,69},
+-    {0x5e704d77u,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69},
+-    {0xf2d16ebdu,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69},
+-    {0xfba55dd8u,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69},
++    {0xdd88761cu,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69,1,0},
++    {0x964763c0u,0x83405ecu,0x08316a4cu,0x08316d7cu,54,69,1,0},
++    {0x5e704d77u,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69,1,0},
++    {0xf2d16ebdu,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69,1,0},
++    {0xfba55dd8u,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69,1,0},
++    {0x5e704d77u,0x832265cu,0x082d4a94u,0x082d504cu,24,40,3,14},
++    {0xfba55dd8u,0x832265cu,0x082d4a94u,0x082d504cu,24,40,3,14},
++    {0xf2d16ebdu,0x832265cu,0x082d4a94u,0x082d504cu,24,40,3,14},
+ };
+ 
+ static const uint8_t* voxelStumpTexture(bool cutFace) {

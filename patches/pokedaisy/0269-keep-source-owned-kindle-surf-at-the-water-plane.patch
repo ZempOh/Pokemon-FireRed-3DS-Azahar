@@ -1,0 +1,69 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7330,6 +7330,9 @@
+         const struct VoxelGroundMaterial groundMaterial = {groundCells,cx,cy};
+         voxelTerrainSurfaces(&voxel,texture,&groundMaterial,span,coast);
+     } else voxelTerrainSurfaces(&voxel,texture,NULL,span,coast);
++#if SCENERY_GAIA_MARINE_ROCKS
++    if (kindleReef) sceneryKindleShoreFaces(s,&voxel,cellX,cellY);
++#endif
+ #if VOXEL_DRY_CLIFF_TEXTURE_SIZE && VOXEL_LEDGE_TEXTURE_SIZE == 256
+     if (solidGroundAligned(href,vref)) sceneryDryCliffFaces(s,&voxel,cellX,cellY,mapType,alpha);
+ #endif
+diff --git a/app/src/main/cpp/pk_scenery_kindle_reef.h b/app/src/main/cpp/pk_scenery_kindle_reef.h
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -9,6 +9,8 @@
+     {0x05cb,2,0}, {0x05cc,2,1}, {0x05d3,2,2}, {0x05d4,2,3},
+     {0x0613,0,1}, {0x061b,0,3},
+ };
++
++static const uint16_t* sceneryKindleDrySnowMask(const struct Snap* s,int x,int y);
+ 
+ static bool sceneryKindleReefMap(const struct Snap* s) {
+     return solidRom==0xfba55dd8u && s->group==3 && s->num==45 &&
+@@ -95,3 +97,43 @@
+     }
+ }
+ 
++
++/* A source-owned wet shore edge continues the live water behind its lip. */
++static void sceneryKindleShoreFaces(const struct Snap* s,const struct VoxelView* view,
++                                    int cellX,int cellY) {
++    for (int row=0; row+1<view->rows; ++row) {
++        int my=cellY+row;
++        if ((unsigned)(my-MAP_OFFSET)>=(unsigned)(s->height-1) || my+1>=s->vh) continue;
++        for (int col=0; col<view->cols; ++col) {
++            int mx=cellX+col;
++            if ((unsigned)(mx-MAP_OFFSET)>=(unsigned)s->width || mx>=s->vw) continue;
++            const uint16_t* words=s->vmap+my*s->vw+mx;
++            if ((words[0]!=0x311du && words[0]!=0x311eu) || words[s->vw]!=0x112bu ||
++                voxelRise(view,col,row)!=8 || voxelRise(view,col,row+1)!=0) continue;
++            const uint16_t* dry=sceneryKindleDrySnowMask(s,mx,my);
++            /* The original generic wall stretches a completely wet source row. */
++            if (!dry || dry[15]) continue;
++            int wx=view->left+col*16, wy=view->top+(row+1)*16;
++            int sx=voxelX(view,wx,wy), sy=voxelY(view,wy,8);
++            if (sx>=view->width || sx+16<=0 || sy>=view->height || sy+8<=0) continue;
++            const uint32_t key=(uint32_t)(wy-view->top+1)*512u;
++            const uint32_t* bottom=view->texture+(row*16+15)*view->stride+col*16;
++            const uint32_t* water=view->texture+(row+1)*16*view->stride+col*16;
++            for (int v=0; v<8; ++v) {
++                int y=sy+v;
++                if ((unsigned)y>=(unsigned)view->height) continue;
++                int phase=voxelWorldY(view,y,0);
++                int shift=sx-voxelX(view,wx,phase);
++                const uint32_t* live=water+((phase-wy)&15)*view->stride;
++                for (int u=0; u<16; ++u) {
++                    int x=sx+u;
++                    if ((unsigned)x>=(unsigned)view->width) continue;
++                    int at=y*view->width+x;
++                    if (view->depth[at]==key && view->out[at]==voxelShade(bottom[u],192))
++                        view->out[at]=live[(u+shift)&15];
++                }
++            }
++        }
++    }
++}
++

@@ -1,0 +1,66 @@
+diff --git a/app/src/main/cpp/pk_scenery_field_actor_profiles.h b/app/src/main/cpp/pk_scenery_field_actor_profiles.h
+--- a/app/src/main/cpp/pk_scenery_field_actor_profiles.h
++++ b/app/src/main/cpp/pk_scenery_field_actor_profiles.h
+@@ -5,7 +5,7 @@
+ struct NativeFieldActorProfile {
+     uint32_t crc, images, poses;
+     uint8_t local, graphics, group, map, width, palette;
+-    bool compact;
++    bool compact, shadeRestoredFace;
+ };
+ 
+ static const struct NativeFieldActorProfile nativeFieldActors[] = {
+@@ -25,7 +25,7 @@
+     {0x2be557a3u,0x08505dd4u,0x001u,3,7,0,0,16,4}, // better-emerald-2 npc
+     {0x25c3d89fu,0x0881042cu,0x1ffu,255,0,0,0,32,0}, // letsgo player
+     {0x25c3d89fu,0x08810b9cu,0x077u,1,23,3,0,32,1}, // letsgo npc
+-    {0x25c3d89fu,0x0881335cu,0x12fu,10,174,3,0,32,5}, // letsgo npc
++    {0x25c3d89fu,0x0881335cu,0x12fu,10,174,3,0,32,5,false,true}, // Pallet roof Beedrill
+     {0xfba55dd8u,0x08eb3810u,0x1ffu,255,0,0,0,16,0}, // radical player
+     {0x63478921u,0x083a1b40u,0xfffu,255,0,0,0,32,0}, // ash-gray player
+     {0xf2d16ebdu,0x083a1b40u,0xfffu,255,0,0,0,32,0}, // rocket player
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2177,6 +2177,20 @@
+     voxelSpritePixel(view,x,y,foot,order,color);
+ }
+ 
++/* A terrain-occluded flyer only retains its native-visible face. Light the
++ * projected lower-right bevel inside that face without extending its outline. */
++static uint32_t fieldActorRestoredFace(const struct FieldActorShell* shell,
++                                       const struct Piece* sprite,int x,int y,uint32_t ink) {
++    uint32_t bit=1u<<x;
++    if (!(shell->rim[y]&bit)) return ink;
++    uint32_t right=sprite->hflip ? bit>>1 : bit<<1;
++    int below=y+(sprite->vflip ? -1 : 1);
++    unsigned strength=256;
++    if (!(shell->rim[y]&right)) strength-=19;
++    if (!(shell->rim[below]&bit)) strength-=26;
++    return voxelShade(ink,strength);
++}
++
+ // The PPU's OBJ layer: per pixel the first opaque piece in OAM order wins among sprites,
+ // then shows if its priority is <= the front BG's.
+ static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, int x1, int y1, uint32_t* dst, int stride,
+@@ -2203,6 +2217,8 @@
+         const bool mayRound=voxel && p[i].world && solidActor;
+         const int nativePose=mayRound ? nativeFieldActorPose(&p[i],vram,oam) : -1;
+         const bool roundActor=mayRound && (p[i].roundedFollower || nativePose>=0);
++        const bool shadeRestoredFace=p[i].flyerDepth && nativePose>=0 &&
++                                     nativeFieldActors[p[i].nativeActor-1].shadeRestoredFace;
+         struct FieldActorShell shell;
+         int vx = 0, vy = 0;
+         if (voxel && p[i].world) {
+@@ -2346,7 +2362,10 @@
+                             // On the extension, the same OAM/window/BG priority
+                             // checks above have already admitted this source pixel.
+                             : p[i].flyerDepth==2 && !p[i].copy && (unsigned)Y<PK_WIDE_H;
+-                        if (owned) voxelRestoreNativeActorPixel(voxel,vx+xx,vy+yy,c);
++                        if (owned) {
++                            uint32_t face=shadeRestoredFace ? fieldActorRestoredFace(&shell,&p[i],px,py,c) : c;
++                            voxelRestoreNativeActorPixel(voxel,vx+xx,vy+yy,face);
++                        }
+                     }
+                 } else if (onFrame(p[i].x + xx, Y)) {
+                     int sx = p[i].x + xx - (voxel->centreX - voxel->width / 2);

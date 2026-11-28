@@ -1,0 +1,200 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6428,6 +6428,7 @@
+ #include "pk_scenery_cave_floor_material.h"
+ 
+ #include "pk_scenery_dry_cliffs.h"
++#include "pk_scenery_safari_canopy.h"
+ 
+ static void sceneryRoute212GardenFrost(const struct Snap* s,const struct VoxelView* v,
+                                       int cellX,int cellY,uint32_t* texture,uint32_t alpha) {
+@@ -7255,6 +7256,11 @@
+     SCENERY_FRAME_ADD(2,cost2,cost3);
+     static struct SolidTree trees[256];
+     int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity);
++#if SCENERY_SAFARI_CANOPY
++    static struct SolidTree safariCrowns[7];
++    const int safariCrownCount=scenerySafariCanopyMap(s,mapType) && solidGroundAligned(href,vref)
++        ? scenerySafariCanopyPrepare(s,&voxel,cellX,cellY,alpha,texture,safariCrowns) : 0;
++#endif
+     static struct SolidProp props[384];
+     int propCount=solidPropsPrepare(s,&voxel,cx,cy,texture,props,384,alpha);
+     SCENERY_FRAME_MARK(cost4);
+@@ -7311,6 +7317,9 @@
+     SCENERY_FRAME_ADD(4,cost4,cost5);
+     for(int i=0;i<buildingCount;i++)solidBuildingDraw(&voxel,&buildings[i]);
+     for(int i=0;i<treeCount;i++)solidTreeDraw(&voxel,&trees[i]);
++#if SCENERY_SAFARI_CANOPY
++    for(int i=0;i<safariCrownCount;++i)scenerySafariCanopyDraw(&voxel,&safariCrowns[i]);
++#endif
+     for(int i=0;i<propCount;i++)solidPropDraw(&voxel,&props[i]);
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);
+diff --git a/app/src/main/cpp/pk_scenery_safari_canopy.h b/app/src/main/cpp/pk_scenery_safari_canopy.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -0,0 +1,99 @@
++#pragma once
++
++#ifndef SCENERY_SAFARI_CANOPY
++#define SCENERY_SAFARI_CANOPY 1
++#endif
++
++#if SCENERY_SAFARI_CANOPY
++struct SafariCanopyMap { uint32_t crc,layout,primary,secondary; };
++#include "pk_scenery_safari_canopy_profiles.h"
++
++static bool scenerySafariCanopyMap(const struct Snap* s,unsigned mapType) {
++    if (mapType!=3 || s->group!=1 || s->num!=64 || s->width!=54 || s->height!=35 || !F.mapHeader)
++        return false;
++    const uint32_t layout=r32(F.mapHeader);
++    for (unsigned i=0; i<sizeof(safariCanopyMaps)/sizeof(*safariCanopyMaps); ++i) {
++        const struct SafariCanopyMap* p=&safariCanopyMaps[i];
++        if (p->crc==solidRom && p->layout==layout && p->primary==s->primary && p->secondary==s->secondary)
++            return true;
++    }
++    return false;
++}
++
++static int scenerySafariCanopyPrepare(const struct Snap* s,const struct VoxelView* v,
++                                      int cellX,int cellY,uint32_t alpha,uint32_t* texture,
++                                      struct SolidTree* crown) {
++    static const uint8_t anchors[]={15,18,21,24,30,33,39};
++    static const uint16_t crowns[2][3]={{0x0718,0x0719,0x071a},{0x0720,0x0721,0x0722}};
++    const int my=29+MAP_OFFSET, row=my-cellY;
++    if (row<0 || row+2>=v->rows || my+2>=s->vh) return 0;
++    int count=0;
++    for (unsigned i=0;i<sizeof(anchors);++i) {
++        const int mx=anchors[i]+MAP_OFFSET, col=mx-cellX;
++        if (col<0 || col+2>=v->cols || mx+2>=s->vw) continue;
++        const uint16_t* native=s->vmap+my*s->vw+mx;
++        if (memcmp(native+s->vw,crowns[0],sizeof(crowns[0])) ||
++            memcmp(native+2*s->vw,crowns[1],sizeof(crowns[1]))) continue;
++        bool cap=false;
++        for (unsigned k=0; k<sizeof(safariCanopyFringe)/sizeof(*safariCanopyFringe); ++k)
++            cap|=!memcmp(native,safariCanopyFringe[k],sizeof(safariCanopyFringe[k]));
++        for (int y=0;y<3 && cap;++y) for (int x=0;x<3;++x)
++            if (!sceneryCellVisible(col+x,row+y)) cap=false;
++        if (!cap) continue;
++
++        struct SolidTree* tree=&crown[count++];
++        tree->x=v->left+col*16; tree->y=v->top+row*16; tree->rise=voxelRise(v,col+1,row+2);
++        // Map only the opaque leaf interior over the volume. Live palette ramps
++        // supply the colors, including native time-of-day and palette fades.
++        for (int y=7;y<=25;++y) for (int x=7;x<=25;++x) {
++            const int u=12+(x-7)*22/18, t=19+(y-7)*15/18;
++            const int id=native[(t/16)*s->vw+u/16]&1023;
++            const uint32_t ink=solidMaterialPixel(s,id,u&15,t&15,alpha);
++            tree->art[y*32+x]=climateSourceFoliage(ink,2);
++        }
++        tree->art[43*32+15]=solidMaterialPixel(s,native[2*s->vw+1]&1023,0,8,alpha);
++
++        // Expose the original lower layer only where the reviewed cover belongs
++        // to this tree. The next row's mixed tips, turf and grass stay live.
++        for (int y=0;y<44;++y) for (int x=0;x<3;++x) {
++            unsigned mask=safariCanopyMask[y][x];
++            if (!mask) continue;
++            uint32_t* dst=texture+(row*16+y)*v->stride+(col+x)*16;
++            int id=native[(y/16)*s->vw+x]&1023;
++            while (mask) {
++                unsigned px=(unsigned)__builtin_ctz(mask);
++                mask&=mask-1u;
++                dst[px]=climateGround(solidPlantGroundPixel(s,id,px,y&15,alpha,1),2);
++            }
++        }
++    }
++    return count;
++}
++
++static void scenerySafariCanopyDraw(const struct VoxelView* view, const struct SolidTree* tree) {
++    static const float dx[]={1,.70710678f,0,-.70710678f,-1,-.70710678f,0,.70710678f};
++    static const float dy[]={0,.70710678f,1,.70710678f,0,-.70710678f,-1,-.70710678f};
++    static const float rx[]={14,21,18,21,17,9,0}, ry[]={5,8,7,8,6,3,0};
++    static const float height[]={4,8,12,15,18,21,23};
++    static const uint8_t shadeByTier[]={182,192,198,212,222,234};
++    const int x=tree->x+24,y=tree->y+39,z=tree->rise;
++    const uint32_t bark=tree->art[43*32+15];
++    for (int py=-5;py<=5;++py) for (int px=-17;px<=17;++px) {
++        if (px*px*25+py*py*289>7225) continue;
++        int sx=voxelX(view,x+px,y+py), sy=voxelY(view,y+py,z);
++        if ((unsigned)sx>=(unsigned)view->width || (unsigned)sy>=(unsigned)view->height) continue;
++        voxelPixel(view,sx,sy,y+py,voxelShade(view->out[sy*view->width+sx],231));
++    }
++    voxelPropBox(view,x-4,y-2,8,5,z,6,bark);
++    for (int k=0;k<6;++k) for (int i=0;i<8;++i) {
++        const int j=(i+1)&7;
++        const struct SolidVertex a={x+dx[i]*rx[k],y+dy[i]*ry[k],z+height[k],8,24};
++        const struct SolidVertex b={x+dx[j]*rx[k],y+dy[j]*ry[k],z+height[k],24,24};
++        const struct SolidVertex c={x+dx[j]*rx[k+1],y+dy[j]*ry[k+1],z+height[k+1],24,8};
++        const struct SolidVertex d={x+dx[i]*rx[k+1],y+dy[i]*ry[k+1],z+height[k+1],8,8};
++        const unsigned shade=(unsigned)(shadeByTier[k]-14*dx[i]-7*dy[i]);
++        solidTriangle(view,tree,a,b,c,shade,0);
++        if (k<5) solidTriangle(view,tree,a,c,d,shade,0);
++    }
++}
++#endif
+diff --git a/app/src/main/cpp/pk_scenery_safari_canopy_profiles.h b/app/src/main/cpp/pk_scenery_safari_canopy_profiles.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_safari_canopy_profiles.h
+@@ -0,0 +1,58 @@
++// Generated from exact native Safari floor and canopy layer audit.
++static const struct SafariCanopyMap safariCanopyMaps[] = {
++    {0xdd88761cu,0x830ec24u,0x82d4a94u,0x82d4b54u},
++    {0x964763c0u,0x83509dcu,0x8316a4cu,0x8316b0cu},
++    {0x5e704d77u,0x830ec24u,0x82d4a94u,0x82d4b54u},
++    {0xf2d16ebdu,0x830ec24u,0x82d4a94u,0x82d4b54u},
++};
++static const uint16_t safariCanopyFringe[][3] = {
++    {0x3300, 0x3301, 0x3302},
++    {0x3300, 0x3301, 0x3312},
++    {0x3310, 0x3311, 0x3312},
++};
++static const uint16_t safariCanopyMask[44][3] = {
++    {0x0000, 0x0000, 0x0000},
++    {0x0000, 0x0000, 0x0000},
++    {0x0000, 0x0000, 0x0000},
++    {0x0000, 0x0000, 0x0000},
++    {0x0000, 0x0000, 0x0000},
++    {0x0000, 0x0000, 0x0000},
++    {0x0000, 0x0000, 0x0000},
++    {0x0000, 0x0000, 0x0000},
++    {0x0000, 0x0000, 0x0000},
++    {0x0000, 0x0000, 0x0000},
++    {0x0000, 0x0000, 0x0000},
++    {0x0000, 0x007f, 0x0000},
++    {0xfc00, 0x0fff, 0x0000},
++    {0xff00, 0xffff, 0x0007},
++    {0xffe0, 0xffff, 0x00ff},
++    {0xfff0, 0xffff, 0x0fff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfff8, 0xffff, 0xffff},
++    {0xfff0, 0xffff, 0xffff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfffc, 0xffff, 0xffff},
++    {0xfffc, 0xffff, 0xffff},
++    {0xfffe, 0xffff, 0x7fff},
++    {0xffff, 0xffff, 0x7fff},
++    {0xffff, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x7fff},
++    {0xfffe, 0xffff, 0xffff},
++    {0xfffe, 0xffff, 0xffff},
++    {0xfffc, 0xffff, 0x7fff},
++    {0xfff0, 0xffff, 0x3fff},
++    {0xffc0, 0xffff, 0x07ff},
++    {0xfe00, 0xffff, 0x00ff},
++    {0xfc00, 0xffff, 0x007f},
++    {0xfc00, 0x8001, 0x003f},
++    {0xf800, 0xf07f, 0x001f},
++    {0xf000, 0xffff, 0x000f},
++    {0xc000, 0xff80, 0x0003},
++};

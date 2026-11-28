@@ -1,0 +1,200 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6392,6 +6392,8 @@
+     return bridge;
+ }
+ 
++#include "pk_scenery_layered_bridges.h"
++
+ static const struct SceneryCaveContactProfile* sceneryCaveContactMap(const struct Snap* s) {
+     for (size_t i=0; i<sizeof(sceneryCaveContacts)/sizeof(*sceneryCaveContacts); ++i) {
+         const struct SceneryCaveContactProfile* p=&sceneryCaveContacts[i];
+@@ -7251,6 +7253,10 @@
+     struct DrescoMonument drescoMonument;
+     bool hasDrescoMonument=drescoMonumentPrepare(s,&voxel,cellX,cellY,href,vref,alpha,texture,&drescoMonument);
+ 
++    const struct LayeredBridgeProfile* layered=solidGroundAligned(href,vref) ? layeredBridgeFind(s) : NULL;
++    static struct LayeredBridgeRender layeredRender;
++    if (layered) layeredBridgePrepare(s,&voxel,layered,&layeredRender,cellX,cellY,texture,alpha);
++
+     SCENERY_FRAME_MARK(cost3);
+     SCENERY_FRAME_ADD(2,cost2,cost3);
+     static struct SolidTree trees[256];
+@@ -7299,6 +7305,7 @@
+ #endif
+     sceneryRoute12Terrace(s,&voxel,cellX,cellY,alpha);
+     if (span) voxelBridgeDraw(&voxel,span);
++    if (layered) layeredBridgeDraw(&voxel,&layeredRender,cx,cy);
+     if (solidGroundAligned(href,vref)) sceneryOdysseyTreads(s,&voxel,cellX,cellY);
+     if (caveContact) sceneryCaveFootVolume(s,&voxel,cellX,cellY);
+     if (scenerySouthLedgeMap(s) && solidGroundAligned(href,vref))
+diff --git a/app/src/main/cpp/pk_scenery_layered_bridges.h b/app/src/main/cpp/pk_scenery_layered_bridges.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_layered_bridges.h
+@@ -0,0 +1,143 @@
++/* Source-owned multi-row timber spans with native rail, plank and pier layers. */
++#pragma once
++
++enum { LAYERED_BRIDGE_COLUMNS = 10, LAYERED_BRIDGE_ROWS = 5 };
++enum LayeredBridgeRole { BRIDGE_BACK_RAIL, BRIDGE_FRONT_RAIL, BRIDGE_PIER, BRIDGE_ROLES };
++
++struct LayeredBridgeProfile {
++    uint32_t crc, layout, primary, secondary;
++    uint8_t group, map, mapWidth, mapHeight;
++    uint8_t x, y, width, rows;
++    uint16_t cells[LAYERED_BRIDGE_ROWS][LAYERED_BRIDGE_COLUMNS];
++};
++
++#include "pk_scenery_layered_bridge_profiles.h"
++
++struct LayeredBridgeRender {
++    const struct LayeredBridgeProfile* profile;
++    uint32_t ink[BRIDGE_ROLES][LAYERED_BRIDGE_COLUMNS * 16 * 16];
++    unsigned deckSamples;
++};
++
++static const struct LayeredBridgeProfile* layeredBridgeFind(const struct Snap* s) {
++    if (C[PK_WIDE_METATILE_SIZE]!=24 || !F.mapHeader) return NULL;
++    for (size_t i=0; i<sizeof(layeredBridgeProfiles)/sizeof(*layeredBridgeProfiles); ++i) {
++        const struct LayeredBridgeProfile* p=&layeredBridgeProfiles[i];
++        if (p->crc!=solidRom || p->group!=s->group || p->map!=s->num ||
++            p->primary!=s->primary || p->secondary!=s->secondary ||
++            p->mapWidth!=s->width || p->mapHeight!=s->height || p->layout!=r32(F.mapHeader) ||
++            p->x+p->width+MAP_OFFSET>s->vw || p->y+p->rows+MAP_OFFSET>s->vh) continue;
++        bool match=true;
++        for (int row=0; row<p->rows && match; ++row) {
++            const uint16_t* live=s->vmap+(p->y+row+MAP_OFFSET)*s->vw+p->x+MAP_OFFSET;
++            match=!memcmp(live,p->cells[row],p->width*sizeof(*live));
++        }
++        if (match) return p;
++    }
++    return NULL;
++}
++
++static unsigned layeredBridgeInk(uint16_t entry, unsigned x, unsigned y, int bg) {
++    unsigned px=(x&7)^((entry&0x400)?7:0);
++    unsigned py=(y&7)^((entry&0x800)?7:0);
++    unsigned off=bgChar[bg]+(entry&1023)*32+py*4+px/2;
++    if (off>=0x10000) return 0;
++    const uint8_t* vram=(const uint8_t*)G->video.vram;
++    unsigned ink=(vram[off]>>(4*(px&1)))&15;
++    return ink ? (entry>>12)*16u+ink : 0;
++}
++
++static bool layeredBridgePierWood(unsigned slot) {
++    /* Foam uses a different source slot even when the native palette fades. */
++    return slot==56 || slot==59 || slot==61;
++}
++
++static void layeredBridgePrepare(const struct Snap* s,const struct VoxelView* v,
++                                 const struct LayeredBridgeProfile* p,
++                                 struct LayeredBridgeRender* render,int cellX,int cellY,
++                                 uint32_t* texture,uint32_t alpha) {
++    render->profile=p;
++    render->deckSamples=0;
++    memset(render->ink,0,sizeof(render->ink));
++    int firstCol=p->x+MAP_OFFSET-cellX, firstRow=p->y+MAP_OFFSET-cellY;
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++    const uint8_t* wood=voxelDeckTexture();
++#endif
++    for (int row=0; row<p->rows; ++row) {
++        int vr=firstRow+row;
++        if ((unsigned)vr>=(unsigned)v->rows) continue;
++        bool deck=row>0 && row<p->rows-1;
++        int role=row==0 ? BRIDGE_BACK_RAIL : row==p->rows-2 ? BRIDGE_FRONT_RAIL :
++            row==p->rows-1 ? BRIDGE_PIER : -1;
++        int bg=role==BRIDGE_FRONT_RAIL ? 1 : 2;
++        for (int col=0; col<p->width; ++col) {
++            int vc=firstCol+col;
++            if ((unsigned)vc>=(unsigned)v->cols) continue;
++            int id=p->cells[row][col]&C[PK_WIDE_METATILE_MASK];
++            const uint16_t* surface=metatile(s,id,2);
++            const uint16_t* raised=metatile(s,id,bg);
++            for (int py=0; py<16; ++py) for (int px=0; px<16; ++px) {
++                int tx=vc*16+px, ty=vr*16+py;
++                if (holeBuf[ty][tx]) continue;
++                unsigned q=(py/8)*2+px/8;
++                uint32_t* dest=texture+ty*v->stride+tx;
++                unsigned ink=role<0 ? 0 : layeredBridgeInk(raised[q],px,py,bg);
++                if ((role==BRIDGE_PIER ? layeredBridgePierWood(ink) : ink!=0) &&
++                    *dest==color(P[ink],alpha)) {
++                    render->ink[role][py*p->width*16+col*16+px]=*dest;
++                    *dest=solidPlantGroundPixel(s,id,px,py,alpha,3-bg);
++                }
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++                if (deck && layeredBridgeInk(surface[q],px,py,2)==59 && *dest==color(P[59],alpha)) {
++                    *dest=voxelShade(*dest,voxelDeckSample(wood,col*16+px,(row-1)*16+py));
++                    int wy=v->top+ty, wx=v->left+tx;
++                    int sx=voxelX(v,wx,wy), sy=voxelY(v,wy,voxelRise(v,vc,vr));
++                    if ((unsigned)sx<(unsigned)v->width && (unsigned)sy<(unsigned)v->height)
++                        ++render->deckSamples;
++                }
++#else
++                (void)deck;
++                (void)surface;
++#endif
++            }
++        }
++    }
++}
++
++static void layeredBridgeDraw(const struct VoxelView* v,const struct LayeredBridgeRender* render,
++                              int cx,int cy) {
++    const struct LayeredBridgeProfile* p=render->profile;
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++    if (render->deckSamples)
++        voxelDeckProbe(p->crc,p->layout,v->width,v->height,render->deckSamples);
++#endif
++    int width=p->width*16, west=(p->x+MAP_OFFSET)*16-cx;
++    int north=(p->y+MAP_OFFSET)*16-cy;
++    for (int role=0; role<BRIDGE_ROLES; ++role) {
++        int row=role==BRIDGE_BACK_RAIL ? 0 : role==BRIDGE_FRONT_RAIL ? p->rows-2 : p->rows-1;
++        bool pier=role==BRIDGE_PIER;
++        int front=north+row*16+(pier ? 4 : 15);
++        if (front<v->top+4 || front>=v->top+v->rows*16) continue;
++        int rise=voxelRiseAt(v,west+width/2,north+(p->rows-2)*16);
++        for (int back=3; back>=0; --back) {
++            int wy=front-back;
++            int sx=voxelX(v,west,wy);
++            for (int py=0; py<16; ++py) {
++                int z=rise+(pier ? 3 : 15)-py;
++                /* Map elevation zero leaves the river and bridge at the same
++                 * nominal draw height. Within the source-owned pier silhouette,
++                 * use the river projection depth below the timber lip. */
++                int depth=wy;
++                if (pier && z<rise)
++                    depth=voxelWorldY(v,voxelY(v,wy,z),rise)+1;
++                int sy=voxelY(v,wy,z);
++                if ((unsigned)sy>=(unsigned)v->height) continue;
++                for (int px=0; px<width; ++px) {
++                    uint32_t ink=render->ink[role][py*width+px];
++                    if (ink) voxelPixel(v,sx+px,sy,depth,back ? voxelShade(ink,204) : ink);
++                }
++            }
++        }
++    }
++}
++
+diff --git a/app/src/main/cpp/pk_scenery_layered_bridge_profiles.h b/app/src/main/cpp/pk_scenery_layered_bridge_profiles.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_layered_bridge_profiles.h
+@@ -0,0 +1,16 @@
++/* Generated by generate_layered_bridge_profiles.py from exact source words. */
++static const struct LayeredBridgeProfile layeredBridgeProfiles[] = {
++    {0x558ae42fu,0x08f7987cu,0x08e3e21cu,0x08e3e9a4u,0,79,80,64,40,11,10,4,{
++        {0x067d,0x067e,0x067e,0x067e,0x067e,0x067e,0x067e,0x067e,0x067e,0x067f},
++        {0x3285,0x3286,0x3286,0x3286,0x3286,0x3286,0x3286,0x3286,0x3286,0x3287},
++        {0x328d,0x328e,0x328e,0x328e,0x328e,0x328e,0x328e,0x328e,0x328e,0x328f},
++        {0x0695,0x0696,0x0696,0x0696,0x0696,0x0696,0x0696,0x0696,0x0696,0x0697},
++    }},
++    {0x558ae42fu,0x08f7f764u,0x08e3e21cu,0x08e3eaacu,0,82,80,50,24,3,10,5,{
++        {0x0648,0x065b,0x065b,0x064b,0x0649,0x0649,0x0649,0x0649,0x0649,0x064a},
++        {0x3250,0x3251,0x3251,0x3251,0x3251,0x3251,0x3251,0x3251,0x3251,0x3252},
++        {0x3250,0x3251,0x3251,0x3251,0x3251,0x3251,0x3251,0x3251,0x3251,0x3252},
++        {0x3258,0x3259,0x3259,0x3259,0x3259,0x3259,0x3259,0x3259,0x3259,0x325a},
++        {0x0653,0x0663,0x064c,0x064d,0x0661,0x0661,0x0661,0x0661,0x0661,0x0662},
++    }},
++};

@@ -1687,10 +1687,20 @@ checks.
 The bridge generator now admits the source-owned Route 120 span in Modern
 Emerald, Seaglass, and Better Emerald 2, plus one native Ash Gray crossing.
 Validate each deck's exact approach and shoreline words and keep its native
-movement, deck art, and water pixels intact. Lazarus needs a working native
-Continue fixture before its matching span can be enrolled.
-Modern Emerald and Seaglass also share the independently matched Route 119
-deck and ocean underlay. Test the two route fixtures separately.
+movement, deck art, and water pixels intact. Modern Emerald and Seaglass
+also share the independently matched Route 119 deck and ocean underlay.
+Test the two route fixtures separately.
+
+The Lazarus bridge pass uses the playable local crossings on maps 0/79
+and 0/82. Their source has separate plank, rail, timber support, and foam
+layers. Regenerate the exact profiles with
+`tools/generate_layered_bridge_profiles.py --workspace <workspace> --header
+<generated header> --report <private audit>`. The renderer checks the ROM,
+layout, tilesets, and complete map-word rectangle before lifting the
+native rails and piers. Palette slot 49 retains the native foam. Test both
+crossing directions, winter foam, and the 256×256 deck material separately
+from the geometry. Map 0/82's lower deck row is the verified crossing.
+Stock maps 0/34 and 0/35 still lack a valid native Continue fixture.
 
 FireRed's original 151 player-side poses use the native species slot, exact
 art and palette fingerprints, and measured standing anchors. The shared batch
@@ -1766,3 +1776,37 @@ breaks, and rock-face texture separately at standard and wide zoom.
 Radical Red's Kindle Road uses separate per-pixel masks for dry sand. Match
 the complete source word, layout and map, and preserve the animated blue
 surf and yellow wet rim.
+
+The shared clear-cave skin uses its exact layout and native lighting state.
+Verify the dry floor and wall feet, preserved stairs and rock cues, and
+native walking. Keep the independent Flash-lit and unlit controls for the
+other source-matched Rock Tunnel layouts.
+
+Modern Emerald's Petalburg NPC and Let's Go's Pallet NPC need their exact
+source poses layered on top of the existing live owner checks. Seal a
+restart-stable native fixture before hardware review. Treat the Let's Go
+roof flyer as a separate occlusion case.
+
+The roof flyer keeps the native-visible foreground face where a roof hides
+the projected geometry. Check the bevel inside that silhouette and retain
+the roof's depth around its edges.
+
+Radical Red and Unbound use exact normal-palette Kanto and Johto opponent
+rows. The cartridge-specific rows use the same live source checks as the
+shared set. Confirm one stable native encounter per new source cohort and
+keep shiny, transformed and unreviewed Unown forms under their existing
+rendering guards.
+
+The cut-timber profiles share the source-owned bark and cut face across
+the five verified cartridges. Inspect both approaches and test collision.
+Keep the nearby floor, steel, and native 2D clear of the timber treatment.
+
+Separate wet shoreline tiles and native foam from cliff faces in the
+marine profile. Gaia's boundary rocks use their declared neighbors and
+native strip words. Kindle Road shares the source-matched reef geometry
+while keeping the wet beach projection at the live water level.
+
+Safari's wide trees use a three-column source cohort and a low, broad
+canopy. Verify the six native metatile words, the lower floor, the player's
+silhouette, and collision at the first canopy row. Keep separate holds for
+different crown and trunk patterns and incomplete edge shapes.

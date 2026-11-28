@@ -1,0 +1,291 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5861,6 +5861,19 @@
+     return solidMaterialPixel(context->snapshot,id,x,y,context->alpha);
+ }
+ 
++#if VOXEL_STUMP_TEXTURE_SIZE
++static uint32_t sceneryStumpLayout(const struct Snap* s) {
++    if (s->group!=1 || s->num || !F.mapHeader) return 0;
++    uint32_t layout=r32(F.mapHeader);
++    for (unsigned i=0;i<sizeof(voxelStumpLayouts)/sizeof(*voxelStumpLayouts);++i) {
++        const struct VoxelStumpLayout* p=&voxelStumpLayouts[i];
++        if (p->rom==solidRom && p->layout==layout && p->primary==s->primary &&
++            p->secondary==s->secondary && p->width==s->width && p->height==s->height) return layout;
++    }
++    return 0;
++}
++#endif
++
+ /* Ash Gray's Route 12 fence carries primary-only tiles and palettes across
+  * the west map join. Sample the live primary art on either side. */
+ static bool sceneryConnectedRail(const struct Snap* s,int connection,int id,int x,int y) {
+@@ -5887,6 +5900,9 @@
+ #if VOXEL_STEEL_TEXTURE_SIZE
+     const uint32_t fenceLayout=smallFixtures && F.mapHeader
+         ? voxelSteelLayout(solidRom,r32(F.mapHeader)) : 0;
++#endif
++#if VOXEL_STUMP_TEXTURE_SIZE
++    const uint32_t stumpLayout=smallFixtures ? sceneryStumpLayout(s) : 0;
+ #endif
+     /* Only metadata resets: cached pixels are rebuilt on each snapshot's first
+      * use, so palette animation, season switches and maps cannot retain old art. */
+@@ -5908,8 +5924,20 @@
+ #if VOXEL_STEEL_TEXTURE_SIZE
+                 p->fenceLayout=conn<0 && profile->shape==SCENERY_STEEL_FENCE ? fenceLayout : 0;
+                 p->fenceCrc=solidRom;
+-                p->fenceShiftX=cx;
+-                p->fenceShiftY=cy;
++#endif
++#if VOXEL_STUMP_TEXTURE_SIZE
++                p->stumpCrc=solidRom;
++                int mx=cellX+col,my=cellY+row;
++                const bool stump=stumpLayout && conn<0 && profile->shape==SCENERY_CUT_TIMBER &&
++                    profile->posts==1 && (id==0xea || id==0xf1) &&
++                    (unsigned)(mx-MAP_OFFSET)<(unsigned)s->width &&
++                    (unsigned)(my-MAP_OFFSET)<(unsigned)s->height &&
++                    mx<s->vw && my<s->vh && s->vmap[my*s->vw+mx]==(0x400u|(unsigned)id);
++                p->stumpLayout=stump ? stumpLayout : 0;
++#endif
++#if VOXEL_STEEL_TEXTURE_SIZE || VOXEL_STUMP_TEXTURE_SIZE
++                p->finishOriginX=cx;
++                p->finishOriginY=cy;
+ #endif
+                 struct SolidTree* t=&p->surface;
+                 t->x=v->left+col*16;t->y=v->top+row*16;t->rise=voxelRise(v,col,row);
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -7,6 +7,7 @@
+ #include "pk_voxel_bridge_deck.h"
+ 
+ #include "pk_voxel_steel_material.h"
++#include "pk_voxel_stump_material.h"
+ 
+ #define VOXEL_TILE 16
+ #define VOXEL_MAX_RISE 20
+@@ -136,9 +137,29 @@
+     voxelSpritePixel(v, x, y, foot, order, color);
+ }
+ 
++struct VoxelBoxMaterial {
++    const uint8_t* atlas;
++    int originX,originY;
++    unsigned samples,vertical,size;
++    bool growthRings;
++};
++
++#if VOXEL_STEEL_TEXTURE_SIZE || VOXEL_STUMP_TEXTURE_SIZE
++static inline unsigned voxelBoxTexel(struct VoxelBoxMaterial* finish,int u,int v,
++                                     int x,int y,int width,int height) {
++    if ((unsigned)x>=(unsigned)width || (unsigned)y>=(unsigned)height) return 256;
++    ++finish->samples;
++    const unsigned along=finish->vertical?v:u, across=finish->vertical?u:v;
++    const unsigned x8=finish->growthRings ? (u*51u+31u)&255u : (along*11u+5u)&255u;
++    const unsigned y8=finish->growthRings ? (v*51u+31u)&255u : (across*19u+7u)&255u;
++    const unsigned size=finish->size;
++    return finish->atlas[(y8*size/256u)*size+x8*size/256u];
++}
++#endif
++
+ // Small opaque props share the field projection and terrain depth buffer.
+ static void voxelPropBoxMaterial(const struct VoxelView* v, int x, int y, int w, int d,
+-                                 int z, int h, uint32_t material, struct VoxelMetalMaterial* metal) {
++                                 int z, int h, uint32_t material, struct VoxelBoxMaterial* finish) {
+     int front = y + d;
+     int limit = v->top + v->rows * VOXEL_TILE;
+     if (front < v->top || front >= limit) return;
+@@ -150,15 +171,15 @@
+         int sy = voxelY(v, wy, z+h);
+         for (int i = 0; i < w; ++i) {
+             uint32_t color = material;
+-#if VOXEL_STEEL_TEXTURE_SIZE
+-            if (metal) color = voxelShade(color, voxelMetalTexel(metal,x+i+metal->originX,wy+metal->originY,sx+i,sy,v->width,v->height));
++#if VOXEL_STEEL_TEXTURE_SIZE || VOXEL_STUMP_TEXTURE_SIZE
++            if (finish) color = voxelShade(color, voxelBoxTexel(finish,x+i+finish->originX,wy+finish->originY,sx+i,sy,v->width,v->height));
+ #endif
+             voxelPixel(v, sx+i, sy, wy, color);
+         }
+         for (int i = 1; i <= h; ++i) {
+             uint32_t color = side;
+-#if VOXEL_STEEL_TEXTURE_SIZE
+-            if (metal) color = voxelShade(color, voxelMetalTexel(metal,wy+metal->originY,z+h-i,sx,sy+i,v->width,v->height));
++#if VOXEL_STEEL_TEXTURE_SIZE || VOXEL_STUMP_TEXTURE_SIZE
++            if (finish) color = voxelShade(color, voxelBoxTexel(finish,wy+finish->originY,z+h-i,sx,sy+i,v->width,v->height));
+ #endif
+             voxelPixel(v, sx, sy+i, wy, color);
+         }
+@@ -168,8 +189,8 @@
+     for (int row = 0; row < h; ++row)
+         for (int col = 0; col < w; ++col) {
+             uint32_t color = face;
+-#if VOXEL_STEEL_TEXTURE_SIZE
+-            if (metal) color = voxelShade(color, voxelMetalTexel(metal,x+col+metal->originX,z+h-row,sx+col,sy+row,v->width,v->height));
++#if VOXEL_STEEL_TEXTURE_SIZE || VOXEL_STUMP_TEXTURE_SIZE
++            if (finish) color = voxelShade(color, voxelBoxTexel(finish,x+col+finish->originX,z+h-row,sx+col,sy+row,v->width,v->height));
+ #endif
+             voxelPixel(v, sx+col, sy+row, front, color);
+         }
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -14,7 +14,12 @@
+     uint32_t rockRom;
+ #if VOXEL_STEEL_TEXTURE_SIZE
+     uint32_t fenceCrc,fenceLayout;
+-    int fenceShiftX,fenceShiftY;
++#endif
++#if VOXEL_STUMP_TEXTURE_SIZE
++    uint32_t stumpCrc,stumpLayout;
++#endif
++#if VOXEL_STEEL_TEXTURE_SIZE || VOXEL_STUMP_TEXTURE_SIZE
++    int finishOriginX,finishOriginY;
+ #endif
+ };
+ struct SolidPlantContext { const struct VoxelView *view; const struct SolidProp *prop; };
+@@ -171,11 +176,12 @@
+     }
+     const int x=surface->x, y=surface->y+9, z=surface->rise;
+     const uint32_t sides=surface->art[0], cap=surface->art[1];
+-    struct VoxelMetalMaterial* metal=NULL;
++    struct VoxelBoxMaterial* metal=NULL;
+ #if VOXEL_STEEL_TEXTURE_SIZE
+-    struct VoxelMetalMaterial steel;
++    struct VoxelBoxMaterial steel;
+     if (prop->fenceLayout) {
+-        steel=(struct VoxelMetalMaterial){voxelSteelTexture(),prop->fenceShiftX,prop->fenceShiftY,0,0};
++        steel=(struct VoxelBoxMaterial){voxelSteelTexture(),prop->finishOriginX,prop->finishOriginY,0,0,
++                                       VOXEL_STEEL_TEXTURE_SIZE,false};
+         metal=&steel;
+     }
+ #endif
+@@ -198,6 +204,20 @@
+     }
+ #if VOXEL_STEEL_TEXTURE_SIZE
+     if (metal) steel.vertical=1;
++#endif
++#if VOXEL_STUMP_TEXTURE_SIZE
++    if (prop->stumpLayout) {
++        int foot=x+profile->x[0];
++        const unsigned size=VOXEL_STUMP_TEXTURE_SIZE;
++        struct VoxelBoxMaterial bark={voxelStumpTexture(false),prop->finishOriginX,prop->finishOriginY,0,1,size,false};
++        struct VoxelBoxMaterial cut={voxelStumpTexture(true),2-foot,2-y,0,0,size,true};
++        voxelPropBoxMaterial(view,foot-3,y-2,6,5,z,6,sides,&bark);
++        voxelPropBoxMaterial(view,foot-2,y-2,4,4,z+6,1,cap,&cut);
++        voxelPropBoxMaterial(view,foot-1,y-1,2,2,z+7,1,voxelShade(cap,224),&cut);
++        if (bark.samples || cut.samples)
++            voxelStumpProbe(prop->stumpCrc,prop->stumpLayout,view->width,view->height,bark.samples+cut.samples);
++        return;
++    }
+ #endif
+     for (int i=0; i<profile->posts; ++i) {
+         int foot=x+profile->x[i];
+diff --git a/app/src/main/cpp/pk_voxel_steel_material.h b/app/src/main/cpp/pk_voxel_steel_material.h
+--- a/app/src/main/cpp/pk_voxel_steel_material.h
++++ b/app/src/main/cpp/pk_voxel_steel_material.h
+@@ -4,12 +4,6 @@
+ #ifndef VOXEL_STEEL_TEXTURE_SIZE
+ #define VOXEL_STEEL_TEXTURE_SIZE 256
+ #endif
+-
+-struct VoxelMetalMaterial {
+-    const uint8_t* atlas;
+-    int originX, originY;
+-    unsigned samples, vertical;
+-};
+ 
+ #if VOXEL_STEEL_TEXTURE_SIZE
+ #include <stdbool.h>
+@@ -45,16 +39,6 @@
+     return atlas;
+ }
+ 
+-static inline unsigned voxelMetalTexel(struct VoxelMetalMaterial* metal,int u,int v,
+-                                       int x,int y,int width,int height) {
+-    if ((unsigned)x>=(unsigned)width || (unsigned)y>=(unsigned)height) return 256;
+-    ++metal->samples;
+-    enum { size=VOXEL_STEEL_TEXTURE_SIZE };
+-    const unsigned along=metal->vertical?v:u, across=metal->vertical?u:v;
+-    const unsigned x8=(along*11u+5u)&255u,y8=(across*19u+7u)&255u;
+-    return metal->atlas[(y8*size/256u)*size+x8*size/256u];
+-}
+-
+ static void voxelSteelProbe(uint32_t crc,uint32_t layout,int width,int height,unsigned samples) {
+ #ifdef __ANDROID__
+     static uint32_t previous,previousLayout;
+diff --git a/app/src/main/cpp/pk_voxel_stump_material.h b/app/src/main/cpp/pk_voxel_stump_material.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_voxel_stump_material.h
+@@ -0,0 +1,70 @@
++#pragma once
++#include <stdint.h>
++
++#ifndef VOXEL_STUMP_TEXTURE_SIZE
++#define VOXEL_STUMP_TEXTURE_SIZE 256
++#endif
++
++#if VOXEL_STUMP_TEXTURE_SIZE
++#include <stdbool.h>
++#ifdef __ANDROID__
++#include <android/log.h>
++#endif
++
++struct VoxelStumpLayout {
++    uint32_t rom,layout,primary,secondary;
++    uint16_t width,height;
++};
++
++static const struct VoxelStumpLayout voxelStumpLayouts[] = {
++    {0xdd88761cu,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69},
++    {0x964763c0u,0x83405ecu,0x08316a4cu,0x08316d7cu,54,69},
++    {0x5e704d77u,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69},
++    {0xf2d16ebdu,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69},
++    {0xfba55dd8u,0x82fe46cu,0x082d4a94u,0x082d4dc4u,54,69},
++};
++
++static const uint8_t* voxelStumpTexture(bool cutFace) {
++    enum { size=VOXEL_STUMP_TEXTURE_SIZE };
++    static uint8_t bark[size*size],cut[size*size];
++    static bool ready;
++    if (!ready) {
++        for (unsigned y=0;y<size;++y) for (unsigned x=0;x<size;++x) {
++            int u=(x*256u+128u)/size,v=(y*256u+128u)/size;
++            unsigned ridge=((unsigned)u*137u+(unsigned)(v/16)*13u)^((unsigned)u>>2);
++            unsigned fiber=(ridge&15u)+((u+v/32)&31u)/3u;
++            int dx=u-121,dy=v-139;
++            if (dx<0) dx=-dx;
++            if (dy<0) dy=-dy;
++            unsigned radius=(unsigned)(dx>dy ? dx+dy*3/8 : dy+dx*3/8);
++            unsigned ring=(radius+(unsigned)v/32u+(unsigned)(u^v)/64u)%29u;
++            unsigned pores=((u*19u)^(v*47u)^(u*v))&7u;
++            bark[y*size+x]=(uint8_t)(255u-fiber-pores);
++            cut[y*size+x]=(uint8_t)(255u-(ring<6u ? 28u : ring<11u ? 13u : 0u)-pores);
++        }
++        ready=true;
++    }
++    return cutFace ? cut : bark;
++}
++
++static void voxelStumpProbe(uint32_t crc,uint32_t layout,int width,int height,unsigned samples) {
++#ifdef __ANDROID__
++    static uint32_t previous;
++    static unsigned boxes;
++    if (previous!=crc) {
++        previous=crc;
++        boxes=0;
++    }
++    if (boxes++&511u) return;
++    __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++        "voxel cut timber atlas crc=%08x layout=%08x source=%ux%u target=%dx%d samples=%u",
++        crc,layout,(unsigned)VOXEL_STUMP_TEXTURE_SIZE,(unsigned)VOXEL_STUMP_TEXTURE_SIZE,width,height,samples);
++#else
++    (void)crc;
++    (void)layout;
++    (void)width;
++    (void)height;
++    (void)samples;
++#endif
++}
++#endif

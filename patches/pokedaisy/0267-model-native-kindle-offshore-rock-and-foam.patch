@@ -1,0 +1,136 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7090,6 +7090,9 @@
+ }
+ 
+ #include "pk_scenery_marine_rocks.h"
++#if SCENERY_GAIA_MARINE_ROCKS
++#include "pk_scenery_kindle_reef.h"
++#endif
+ #include "pk_scenery_marine_cluster.h"
+ 
+ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+@@ -7172,6 +7175,12 @@
+     struct VoxelRaisedStrip marineCoast={0};
+     struct MarineRock marineRocks[sizeof(marineRockPlacements)/sizeof(*marineRockPlacements)+1];
+     int marineCount=sceneryMarineRocksPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,marineRocks,&marineCoast);
++    bool kindleReef=sceneryKindleReefMap(s) && solidGroundAligned(href,vref);
++    uint8_t kindleModels[sizeof(rises)];
++    if (kindleReef) {
++        memset(kindleModels,0,sizeof(kindleModels));
++        sceneryKindleReefPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,kindleModels);
++    }
+     if (marineCoast.width) coast=&marineCoast;
+ #endif
+ #if SCENERY_GAIA_MARINE_CLUSTER
+@@ -7327,6 +7336,7 @@
+     for (int i=0; i<stoneCount; ++i) sceneryStoneDraw(s,&voxel,&stones[i],alpha);
+ #if SCENERY_GAIA_MARINE_ROCKS
+     for (int i=0; i<marineCount; ++i) sceneryMarineRockDraw(s,&voxel,&marineRocks[i],alpha);
++    if (kindleReef) sceneryKindleReefDraw(s,&voxel,kindleModels,alpha);
+ #endif
+ #if SCENERY_GAIA_MARINE_CLUSTER
+     for (int i=0;i<marineClusterCount;++i) sceneryMarineClusterDraw(s,&voxel,&marineClusters[i],alpha);
+diff --git a/app/src/main/cpp/pk_scenery_kindle_reef.h b/app/src/main/cpp/pk_scenery_kindle_reef.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -0,0 +1,97 @@
++/* Kindle Road's native small reef and open-water layers. */
++#pragma once
++
++static const struct {
++    uint16_t word;
++    uint8_t shape, quadrant;
++} kindleReefCells[] = {
++    {0x0510,0,0}, {0x0511,0,1}, {0x0518,0,2}, {0x0519,0,3},
++    {0x05cb,2,0}, {0x05cc,2,1}, {0x05d3,2,2}, {0x05d4,2,3},
++    {0x0613,0,1}, {0x061b,0,3},
++};
++
++static bool sceneryKindleReefMap(const struct Snap* s) {
++    return solidRom==0xfba55dd8u && s->group==3 && s->num==45 &&
++        s->primary==0x082d4a94u && s->secondary==0x082d504cu &&
++        s->width==24 && s->height==140 && F.mapHeader &&
++        r32(F.mapHeader)==0x08325d70u;
++}
++
++static unsigned kindleReefHeight(unsigned i,int x,int y) {
++    unsigned quadrant=kindleReefCells[i].quadrant;
++    return marineRockHeight(&marineRockShapes[kindleReefCells[i].shape],
++                            x+(quadrant&1u)*16,y+(quadrant>>1)*16);
++}
++
++static void sceneryKindleReefPrepare(const struct Snap* s,const struct VoxelView* view,
++                                      int cellX,int cellY,uint32_t alpha,uint8_t* rises,
++                                      uint32_t* texture,uint8_t* models) {
++    for (int row=0; row<view->rows; ++row) {
++        int my=cellY+row;
++        if ((unsigned)(my-MAP_OFFSET)>=(unsigned)s->height || my>=s->vh) continue;
++        for (int col=0; col<view->cols; ++col) {
++            int mx=cellX+col,x=mx-MAP_OFFSET;
++            if (x<0) continue;
++            if (x>=s->width) {
++                int conn=-1;
++                /* Exact current-map border, including its stitched fallback. */
++                if (blockIn(s,mx,my,&conn,false)==0x1d9 && conn<0)
++                    rises[row*view->cols+col]=0;
++                continue;
++            }
++            uint16_t word=s->vmap[my*s->vw+mx];
++            if (word==0x01d0 || word==0x01d9) {
++                rises[row*view->cols+col]=0;
++                continue;
++            }
++            for (size_t i=0; i<sizeof(kindleReefCells)/sizeof(*kindleReefCells); ++i) {
++                if (kindleReefCells[i].word!=word) continue;
++                bool visible=true;
++                for (int y=0; y<16 && visible; ++y) for (int x=0; x<16; ++x)
++                    if (kindleReefHeight(i,x,y) && holeBuf[row*16+y][col*16+x]) {
++                        visible=false;
++                        break;
++                    }
++                if (!visible) break;
++                models[row*view->cols+col]=(uint8_t)(i+1);
++                rises[row*view->cols+col]=0;
++                for (int y=0; y<16; ++y) for (int x=0; x<16; ++x) {
++                    if (!kindleReefHeight(i,x,y)) continue;
++                    size_t at=(size_t)(row*16+y)*view->stride+col*16+x;
++                    texture[at]=solidPlantGroundPixel(s,word&1023,x,y,alpha,1);
++                }
++                break;
++            }
++        }
++    }
++}
++
++static unsigned kindleReefNeighbor(unsigned i,int x,int y,unsigned adjacent) {
++    if ((unsigned)x<16u && (unsigned)y<16u) return kindleReefHeight(i,x,y);
++    return adjacent ? kindleReefHeight(adjacent-1,x&15,y&15) : 0;
++}
++
++static void sceneryKindleReefDraw(const struct Snap* s,const struct VoxelView* view,
++                                  const uint8_t* models,uint32_t alpha) {
++    for (int row=0; row<view->rows; ++row) for (int col=0; col<view->cols; ++col) {
++        int at=row*view->cols+col;
++        if (!models[at]) continue;
++        unsigned i=models[at]-1;
++        unsigned west=col>0 ? models[at-1] : 0;
++        unsigned south=row+1<view->rows ? models[at+view->cols] : 0;
++        int tile=kindleReefCells[i].word&1023;
++        for (int y=0; y<16; ++y) {
++            int wy=view->top+row*16+y;
++            if (voxelY(view,wy,0)<0 || voxelY(view,wy,8)>=view->height) continue;
++            for (int x=0; x<16; ++x) {
++                unsigned z=kindleReefHeight(i,x,y);
++                if (!z) continue;
++                int wx=view->left+col*16+x;
++                if ((unsigned)voxelX(view,wx,wy)>=(unsigned)view->width) continue;
++                marineRockDrawSample(view,wx,wy,z,kindleReefNeighbor(i,x-1,y,west),
++                    kindleReefNeighbor(i,x,y+1,south),solidMaterialPixel(s,tile,x,y,alpha));
++            }
++        }
++    }
++}
++

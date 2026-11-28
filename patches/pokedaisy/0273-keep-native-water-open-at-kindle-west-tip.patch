@@ -1,0 +1,49 @@
+diff --git a/app/src/main/cpp/pk_scenery_kindle_reef.h b/app/src/main/cpp/pk_scenery_kindle_reef.h
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -109,7 +109,14 @@
+             if ((unsigned)(mx-MAP_OFFSET)>=(unsigned)s->width || mx>=s->vw) continue;
+             const uint16_t* words=s->vmap+my*s->vw+mx;
+             if (voxelRise(view,col,row)!=8 || voxelRise(view,col,row+1)!=0) continue;
+-            const bool waterFace=(words[0]==0x311du || words[0]==0x311eu) && words[s->vw]==0x112bu;
++            /* The western point meets a second mixed tile. Its first six
++             * south-edge pixels are native sand. Continue only the wet ten. */
++            const bool westTip=mx==9+MAP_OFFSET && my==123+MAP_OFFSET &&
++                words[0]==0x3219u && words[s->vw]==0x1202u &&
++                words[1]==0x311eu && words[s->vw+1]==0x112bu &&
++                col+1<view->cols && voxelRise(view,col+1,row+1)==0;
++            const bool waterFace=westTip ||
++                ((words[0]==0x311du || words[0]==0x311eu) && words[s->vw]==0x112bu);
+ #if VOXEL_LEDGE_TEXTURE_SIZE == 256
+             const bool rockFace=(words[0]==0x0479u || words[0]==0x047cu || words[0]==0x04aau) &&
+                 words[s->vw]==0x11fbu;
+@@ -118,25 +125,26 @@
+             (void)alpha;
+ #endif
+             if (!waterFace && !rockFace) continue;
+-            if (waterFace) {
++            if (waterFace && !westTip) {
+                 const uint16_t* dry=sceneryKindleDrySnowMask(s,mx,my);
+                 /* The original generic wall stretches a completely wet source row. */
+                 if (!dry || dry[15]) continue;
+             }
++            const int first=westTip ? 6 : 0;
+             const int width=rockFace && words[0]==0x04aau ? 11 : 16;
+             int wx=view->left+col*16, wy=view->top+(row+1)*16;
+             int sx=voxelX(view,wx,wy), sy=voxelY(view,wy,8);
+             if (sx>=view->width || sx+width<=0 || sy>=view->height || sy+8<=0) continue;
+             const uint32_t key=(uint32_t)(wy-view->top+1)*512u;
+             const uint32_t* bottom=view->texture+(row*16+15)*view->stride+col*16;
+-            const uint32_t* water=view->texture+(row+1)*16*view->stride+col*16;
++            const uint32_t* water=view->texture+(row+1)*16*view->stride+(col+(int)westTip)*16;
+             for (int v=0; v<8; ++v) {
+                 int y=sy+v;
+                 if ((unsigned)y>=(unsigned)view->height) continue;
+                 int phase=voxelWorldY(view,y,0);
+                 int shift=sx-voxelX(view,wx,phase);
+                 const uint32_t* live=water+((phase-wy)&15)*view->stride;
+-                for (int u=0; u<width; ++u) {
++                for (int u=first; u<width; ++u) {
+                     int x=sx+u;
+                     if ((unsigned)x>=(unsigned)view->width) continue;
+                     int at=y*view->width+x;

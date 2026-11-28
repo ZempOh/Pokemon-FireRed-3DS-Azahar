@@ -1,0 +1,35 @@
+diff --git a/app/src/main/cpp/pk_scenery_safari_mixed_profiles.h b/app/src/main/cpp/pk_scenery_safari_mixed_profiles.h
+--- a/app/src/main/cpp/pk_scenery_safari_mixed_profiles.h
++++ b/app/src/main/cpp/pk_scenery_safari_mixed_profiles.h
+@@ -1,7 +1,10 @@
+ #pragma once
+ 
+ /* Generated from the matching tree overlay in each exact native mixed shape. */
+-enum { SAFARI_MIXED_CROWN_COUNT = 12 };
++#ifndef SCENERY_SAFARI_X45_LAST
++#define SCENERY_SAFARI_X45_LAST 1
++#endif
++enum { SAFARI_MIXED_CROWN_COUNT = 12 + SCENERY_SAFARI_X45_LAST };
+ static const uint16_t safariMixedLowerArt[2][3] = {{0x323,0x319,0x31a},{0x320,0x321,0x322}};
+ static const uint16_t safariMixedOwner[32][3] = {
+     {0x0000, 0xffff, 0x7fff},
+diff --git a/app/src/main/cpp/pk_scenery_safari_canopy.h b/app/src/main/cpp/pk_scenery_safari_canopy.h
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -90,13 +90,14 @@
+ static int scenerySafariMixedPrepare(const struct Snap* s,const struct VoxelView* view,
+                                      int cellX,int cellY,uint32_t alpha,uint32_t* texture,
+                                      struct SolidTree* crowns) {
+-    static const uint16_t bottom[3]={0x0720,0x06f6,0x06f7};
++
+     const uint16_t center=solidRom==0x964763c0u ? 0x0719:0x06fe;
+     const uint16_t top[3]={0x0723,center,0x06ff};
+     const int mx=45+MAP_OFFSET, col=mx-cellX;
+     if (col<0 || col+2>=view->cols || mx+2>=s->vw) return 0;
+     int count=0;
+-    for (int y=5; y<=27; y+=2) {
++    for (int y=5; y<=27+2*SCENERY_SAFARI_X45_LAST; y+=2) {
++        const uint16_t bottom[3]={0x0720,y==29?0x0721:0x06f6,0x06f7};
+         const int my=y+MAP_OFFSET, row=my-cellY;
+         if (row<0 || row+1>=view->rows || my+1>=s->vh) continue;
+         const int rise=voxelRise(view,col+1,row+1);

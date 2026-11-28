@@ -1,0 +1,115 @@
+diff --git a/app/src/main/cpp/pk_scenery_safari_canopy.h b/app/src/main/cpp/pk_scenery_safari_canopy.h
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -26,18 +26,32 @@
+                                       struct SolidTree* crown) {
+     static const uint16_t crowns[2][3]={{0x0718,0x0719,0x071a},{0x0720,0x0721,0x0722}};
+     int count=0;
+-    for (unsigned i=0;i<sizeof(safariCanopyAnchors)/sizeof(*safariCanopyAnchors);++i) {
+-        const int anchorX=safariCanopyAnchors[i][0], anchorY=safariCanopyAnchors[i][1];
++    for (unsigned i=0;i<SAFARI_LAYERED_COUNT+SAFARI_LAYERED_VARIANTS;++i) {
++        int anchorX,anchorY;
++        const uint16_t *expectedBottom=crowns[1],*expectedCrest=NULL,*bottomFloor=NULL;
++#if SCENERY_SAFARI_MIXED_LAYERED_CROWNS
++        if (i>=SAFARI_LAYERED_COUNT) {
++            const struct SafariLayeredVariant* p=&safariLayeredVariants[i-SAFARI_LAYERED_COUNT];
++            anchorX=p->x; anchorY=p->y;
++            expectedBottom=safariLayeredVariantWords[p->kind];
++            expectedCrest=p->crest;
++            bottomFloor=safariLayeredVariantFloor[p->kind];
++        } else
++#endif
++        {
++            anchorX=safariCanopyAnchors[i][0]; anchorY=safariCanopyAnchors[i][1];
++        }
+         const int my=anchorY-1+MAP_OFFSET, row=my-cellY;
+         if (row<0 || row+2>=v->rows || my+2>=s->vh) continue;
+         const int mx=anchorX+MAP_OFFSET, col=mx-cellX;
+         if (col<0 || col+2>=v->cols || mx+2>=s->vw) continue;
+         const uint16_t* native=s->vmap+my*s->vw+mx;
+         if (memcmp(native+s->vw,crowns[0],sizeof(crowns[0])) ||
+-            memcmp(native+2*s->vw,crowns[1],sizeof(crowns[1]))) continue;
+-        bool cap=false;
+-        for (unsigned k=0; k<sizeof(safariCanopyFringe)/sizeof(*safariCanopyFringe); ++k)
+-            cap|=!memcmp(native,safariCanopyFringe[k],sizeof(safariCanopyFringe[k]));
++            memcmp(native+2*s->vw,expectedBottom,sizeof(crowns[1]))) continue;
++        bool cap=expectedCrest && !memcmp(native,expectedCrest,sizeof(crowns[0]));
++        if (!expectedCrest)
++            for (unsigned k=0; k<sizeof(safariCanopyFringe)/sizeof(*safariCanopyFringe); ++k)
++                cap|=!memcmp(native,safariCanopyFringe[k],sizeof(safariCanopyFringe[k]));
+         for (int y=0;y<3 && cap;++y) for (int x=0;x<3;++x)
+             if (!sceneryCellVisible(col+x,row+y)) cap=false;
+         if (!cap) continue;
+@@ -52,7 +66,7 @@
+             const uint32_t ink=solidMaterialPixel(s,id,u&15,t&15,alpha);
+             tree->art[y*32+x]=climateSourceFoliage(ink,2);
+         }
+-        tree->art[43*32+15]=solidMaterialPixel(s,native[2*s->vw+1]&1023,0,8,alpha);
++        tree->art[43*32+15]=solidMaterialPixel(s,0x321,0,8,alpha);
+ 
+         // Expose the original lower layer only where the reviewed cover belongs
+         // to this tree. The next row's mixed tips, turf and grass stay live.
+@@ -60,7 +74,9 @@
+             unsigned mask=safariCanopyMask[y][x];
+             if (!mask) continue;
+             uint32_t* dst=texture+(row*16+y)*v->stride+(col+x)*16;
+-            int id=native[(y/16)*s->vw+x]&1023;
++            /* The two baked variants get the lower grass from the audited
++             * split companion only under the exact silhouette mask. */
++            int id=bottomFloor && y>=32 ? bottomFloor[x] : native[(y/16)*s->vw+x]&1023;
+             while (mask) {
+                 unsigned px=(unsigned)__builtin_ctz(mask);
+                 mask&=mask-1u;
+diff --git a/app/src/main/cpp/pk_scenery_safari_canopy_profiles.h b/app/src/main/cpp/pk_scenery_safari_canopy_profiles.h
+--- a/app/src/main/cpp/pk_scenery_safari_canopy_profiles.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy_profiles.h
+@@ -73,3 +73,37 @@
+     {33,30},
+     {39,30},
+ };
++
++#ifndef SCENERY_SAFARI_MIXED_LAYERED_CROWNS
++#define SCENERY_SAFARI_MIXED_LAYERED_CROWNS 1
++#endif
++
++enum { SAFARI_LAYERED_COUNT=sizeof(safariCanopyAnchors)/sizeof(*safariCanopyAnchors) };
++#if SCENERY_SAFARI_MIXED_LAYERED_CROWNS
++struct SafariLayeredVariant {
++    uint8_t x,y,kind;
++    uint16_t crest[3];
++};
++static const struct SafariLayeredVariant safariLayeredVariants[] = {
++    {6,12,0,{0x0708,0x0709,0x070a}},
++    {12,22,0,{0x3310,0x3311,0x3302}},
++    {9,30,1,{0x3310,0x3311,0x3312}},
++    {12,30,0,{0x3310,0x3311,0x3312}},
++    {27,30,0,{0x3310,0x3311,0x3312}},
++    {36,30,0,{0x3300,0x3301,0x3302}},
++    {42,30,2,{0x3310,0x3311,0x3312}},
++};
++enum { SAFARI_LAYERED_VARIANTS=sizeof(safariLayeredVariants)/sizeof(*safariLayeredVariants) };
++static const uint16_t safariLayeredVariantWords[3][3]={
++    {0x070b,0x0706,0x070c},
++    {0x06f5,0x0721,0x0722},
++    {0x0720,0x0721,0x06f7},
++};
++static const uint16_t safariLayeredVariantFloor[3][3]={
++    {0x30b,0x321,0x30c},
++    {0x320,0x321,0x322},
++    {0x320,0x321,0x322},
++};
++#else
++enum { SAFARI_LAYERED_VARIANTS=0 };
++#endif
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7457,7 +7457,7 @@
+     static struct SolidTree trees[256];
+     int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity);
+ #if SCENERY_SAFARI_CANOPY
+-    static struct SolidTree safariCrowns[sizeof(safariCanopyAnchors)/sizeof(*safariCanopyAnchors)];
++    static struct SolidTree safariCrowns[SAFARI_LAYERED_COUNT+SAFARI_LAYERED_VARIANTS];
+     const bool safariCanopyReady=scenerySafariCanopyMap(s,mapType) && solidGroundAligned(href,vref);
+     const int safariCrownCount=safariCanopyReady
+         ? scenerySafariCanopyPrepare(s,&voxel,cellX,cellY,alpha,texture,safariCrowns) : 0;

@@ -1,0 +1,172 @@
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -0,0 +1,60 @@
++/* Exact actively animated shoreline masks for Gaia's Sabulo Cross. */
++#pragma once
++
++struct SabuloWetSouthFace {
++    uint8_t x,y,lowerOnly;
++    uint16_t top,front,wet;
++};
++static const struct SabuloWetSouthFace sabuloWetSouthFaces[] = {
++    {8,30,0,0x311cu,0x112bu,0xffffu},
++    {9,30,0,0x3218u,0x1204u,0xffffu},
++    {13,31,0,0x3219u,0x120au,0xffffu},
++    {14,31,0,0x311du,0x112bu,0xffffu},
++    {15,31,0,0x311du,0x112bu,0xffffu},
++    {16,31,0,0x311eu,0x112bu,0xffffu},
++    {28,33,0,0x311cu,0x112bu,0xffffu},
++    {29,34,1,0x311cu,0x05cbu,0xffffu},
++    {30,34,1,0x311du,0x05ccu,0xffffu},
++    {31,34,0,0x3218u,0x1204u,0xffffu},
++    {37,35,0,0x311eu,0x112bu,0xffffu},
++    {36,36,0,0x311eu,0x112bu,0xffffu},
++    {33,37,0,0x311cu,0x112bu,0xffffu},
++    {34,37,0,0x311du,0x112bu,0xffffu},
++    {35,37,0,0x311eu,0x112bu,0xffffu},
++    {52,48,0,0x311cu,0x112bu,0xffffu},
++    {53,48,0,0x3218u,0x1204u,0xffffu},
++    {4,50,0,0x311cu,0x112bu,0xffffu},
++    {5,50,0,0x311du,0x112bu,0xffffu},
++    {6,50,0,0x311du,0x112bu,0xffffu},
++    {7,50,0,0x311du,0x112bu,0xffffu},
++    {8,50,0,0x3218u,0x120cu,0xffffu},
++};
++
++static void scenerySabuloWetSouthFaces(const struct Snap* s,const struct VoxelView* view,
++                                      int cellX,int cellY,uint32_t alpha) {
++    if (solidRom!=0xb9465c5au || s->group!=3 || s->num!=26 || !F.mapHeader ||
++        r32(F.mapHeader)!=0x0888f998u || s->primary!=0x082d4a94u || s->secondary!=0x082d4b24u ||
++        s->width!=72 || s->height!=54) return;
++    for (size_t i=0;i<sizeof(sabuloWetSouthFaces)/sizeof(*sabuloWetSouthFaces);++i) {
++        const struct SabuloWetSouthFace* p=&sabuloWetSouthFaces[i];
++        const int x=MAP_OFFSET+p->x,y=MAP_OFFSET+p->y;
++        const int col=x-cellX,row=y-cellY;
++        if (col<0 || row<0 || col>=view->cols || row+1>=view->rows ||
++            x>=s->vw || y+1>=s->vh || voxelRise(view,col,row)!=8 || voxelRise(view,col,row+1)!=0) continue;
++        const uint16_t* native=s->vmap+y*s->vw+x;
++        if (native[0]!=p->top || native[s->vw]!=p->front ||
++            !sceneryCellVisible(col,row) || !sceneryCellVisible(col,row+1)) continue;
++        const uint32_t* water=view->texture+(row+1)*16*view->stride+col*16;
++        int stride=view->stride;
++        uint32_t lower[16*16];
++        // These two native reefs have a separately animated lower wave.
++        // Continue it, rather than duplicating the foreground rock or foam.
++        if (p->lowerOnly) {
++            for (int v=0;v<16;++v) for (int u=0;u<16;++u)
++                lower[v*16+u]=solidPlantGroundPixel(s,p->front&1023,u,v,alpha,1);
++            water=lower;
++            stride=16;
++        }
++        voxelContinueWetSouthFace(view,col,row,water,stride,p->wet,true);
++    }
++}
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -231,6 +231,32 @@
+     uint32_t crc, layout;
+ #endif
+ };
++
++/* A curated wet face uses the phase of the live native water plane. A
++ * synthetic wet wall can also relinquish the depth of the discarded face. */
++static void voxelContinueWetSouthFace(const struct VoxelView* view,int col,int row,
++                                      const uint32_t* water,int stride,unsigned wet,bool dropDepth) {
++    const int wx=view->left+col*16,wy=view->top+(row+1)*16;
++    const int sx=voxelX(view,wx,wy),sy=voxelY(view,wy,8);
++    if (sx>=view->width || sx+16<=0 || sy>=view->height || sy+8<=0) return;
++    const uint32_t key=(uint32_t)(wy-view->top+1)*512u;
++    const uint32_t* bottom=view->texture+(row*16+15)*view->stride+col*16;
++    for (int v=0;v<8;++v) {
++        const int y=sy+v;
++        if ((unsigned)y>=(unsigned)view->height) continue;
++        const int phase=voxelWorldY(view,y,0);
++        const int shift=sx-voxelX(view,wx,phase);
++        const uint32_t* live=water+((phase-wy)&15)*stride;
++        for (int u=0;u<16;++u) {
++            const int x=sx+u;
++            if (!(wet&(1u<<u)) || (unsigned)x>=(unsigned)view->width) continue;
++            const int at=y*view->width+x;
++            if (view->depth[at]!=key || view->out[at]!=voxelShade(bottom[u],192)) continue;
++            view->out[at]=live[(u+shift)&15];
++            if (dropDepth) view->depth[at]=(uint32_t)(phase-view->top+1)*512u;
++        }
++    }
++}
+ 
+ static void voxelTerrainSurfaces(const struct VoxelView* v, const uint32_t* floor,
+                                  const struct VoxelGroundMaterial* ground,
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -220,38 +220,33 @@
+                 /* The original generic wall stretches a completely wet source row. */
+                 if (!dry || dry[15]) continue;
+             }
+-            const int first=westTip ? 6 : 0;
++            if (waterFace) {
++                const uint32_t* water=view->texture+(row+1)*16*view->stride+(col+(int)westTip)*16;
++                voxelContinueWetSouthFace(view,col,row,water,view->stride,westTip ? 0xffc0u : 0xffffu,false);
++                continue;
++            }
++#if VOXEL_LEDGE_TEXTURE_SIZE == 256
+             const int width=rockFace && words[0]==0x04aau ? 11 : 16;
+             int wx=view->left+col*16, wy=view->top+(row+1)*16;
+             int sx=voxelX(view,wx,wy), sy=voxelY(view,wy,8);
+             if (sx>=view->width || sx+width<=0 || sy>=view->height || sy+8<=0) continue;
+             const uint32_t key=(uint32_t)(wy-view->top+1)*512u;
+             const uint32_t* bottom=view->texture+(row*16+15)*view->stride+col*16;
+-            const uint32_t* water=view->texture+(row+1)*16*view->stride+(col+(int)westTip)*16;
+             for (int v=0; v<8; ++v) {
+                 int y=sy+v;
+                 if ((unsigned)y>=(unsigned)view->height) continue;
+-                int phase=voxelWorldY(view,y,0);
+-                int shift=sx-voxelX(view,wx,phase);
+-                const uint32_t* live=water+((phase-wy)&15)*view->stride;
+-                for (int u=first; u<width; ++u) {
++                for (int u=0; u<width; ++u) {
+                     int x=sx+u;
+                     if ((unsigned)x>=(unsigned)view->width) continue;
+                     int at=y*view->width+x;
+                     if (view->depth[at]!=key || view->out[at]!=voxelShade(bottom[u],192)) continue;
+-                    if (waterFace) {
+-                        view->out[at]=live[(u+shift)&15];
+-                    }
+-#if VOXEL_LEDGE_TEXTURE_SIZE == 256
+-                    else {
+-                        uint32_t rock=solidMaterialPixel(s,words[0]&1023,u,8+v,alpha);
+-                        unsigned light=voxelLedgeFaceShade(voxelLedgeTexture(),(mx-MAP_OFFSET)*16+u,v+1,228-v*5);
+-                        view->out[at]=voxelShade(rock,light);
+-                    }
+-#endif
++                    uint32_t rock=solidMaterialPixel(s,words[0]&1023,u,8+v,alpha);
++                    unsigned light=voxelLedgeFaceShade(voxelLedgeTexture(),(mx-MAP_OFFSET)*16+u,v+1,228-v*5);
++                    view->out[at]=voxelShade(rock,light);
+                 }
+             }
+-        }
+-    }
+-}
+-
++#endif
++        }
++    }
++}
++
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7220,6 +7220,7 @@
+ #include "pk_scenery_kindle_reef.h"
+ #endif
+ #include "pk_scenery_marine_cluster.h"
++#include "pk_scenery_sabulo_wet_faces.h"
+ 
+ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+                       uint32_t* out, struct PkWideView v, uint32_t alpha) {
+@@ -7517,6 +7518,7 @@
+ #if SCENERY_GAIA_MARINE_ROCKS
+     if (kindleReef) sceneryKindleShoreFaces(s,&voxel,cellX,cellY,alpha);
+ #endif
++    if (solidGroundAligned(href,vref)) scenerySabuloWetSouthFaces(s,&voxel,cellX,cellY,alpha);
+ #if VOXEL_DRY_CLIFF_TEXTURE_SIZE && VOXEL_LEDGE_TEXTURE_SIZE == 256
+     if (solidGroundAligned(href,vref)) sceneryDryCliffFaces(s,&voxel,cellX,cellY,mapType,alpha);
+ #endif

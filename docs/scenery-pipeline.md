@@ -1897,19 +1897,44 @@ dry path at the east fixture uses a separate exact nine-cell snow mask and
 the same seasonal fade as the surrounding ground. Partial canopies and corner
 periods stay open for review.
 
+The mixed layered follow-up binds three lower-floor variants to seven exact
+placements per cartridge. Compare the central, west, and north views and retain
+the neighboring foliage. Baked-side substitutions have their own source art.
+The final Safari map row has twelve repeated three-tile crown tops per
+cartridge. The shallower mesh preserves ownership of the neighboring border.
+
 Gaia's coastal hedge crowns and trunks use exact upper and lower source masks
 and their native ground height. Confirm the hedge close-up and crossing separately.
 The Sabulo reef foundation pass matches complete dry rock components and the
 west mixed reef's indexed wet layer before replacing rectangular terrain
 faces. The east split reef also retains its narrow, source-indexed stone wall.
 Check open water motion and the individual shore variants separately.
+The wet shoreline follow-up distinguishes fully wet south edges from real dry
+sand ledges. The boulder and pebble profiles return the scenery to its native
+land height. Use the same Surf dismount and the blocked step beside the pebble
+as interaction controls.
+The next pass covers all 186 complete upper-and-lower hedge pairs in Sabulo
+Cross's three connected groups. Cull offscreen geometry and keep the remaining
+baked and overwater art on separate masks. The 16 flattened crowns match the
+layered source, and the 14 overwater tops keep native wave samples beneath.
+
+Batch work by exact source art and renderer family. Use the source inventories
+to check mapped variants and representative Thor fixtures to verify the
+family in both engines. Run the complete cartridge field matrix alongside
+targeted changes within one signed-app session. Keep the full release checks
+on the same exact candidate.
 At Kindle Road, the three reviewed corner profiles use rock-side pigment on
 their extruded faces while preserving native surf colors and dry snow masks.
 The eight shared woven tabletop scenes sample their HD material only on the
-verified top cloth. Odyssey uses separate source art.
+verified top cloth. Odyssey samples the shared texture pipeline with its own
+wood mask on the rail and feet. Keep the dish and rug pixels unchanged.
 
 English Red, Blue, and Yellow use the shared cupped flower mesh at the original
 animated flower quadrant. The native 2D path and masked overlays retain their
 own rendering. The source-lit Youngster and Viridian Mart's clerk and Youngster
 each require their exact art and ownership checks. Keep shop dialogue, the
 battle HUD, and unverified actor slots on their existing path.
+
+At Kindle Road's four reviewed cutouts, sample the live shore under the rock
+side and fade its contact shade toward the original water rim. Keep the
+overhead snow mask and unaffected wave phases.

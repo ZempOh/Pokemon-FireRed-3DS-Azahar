@@ -1,0 +1,185 @@
+--- a/app/src/main/cpp/pk_scenery_coastal_hedge_profiles.h
++++ b/app/src/main/cpp/pk_scenery_coastal_hedge_profiles.h
+@@ -1,13 +1,56 @@
+-/* Generated from Gaia's exact Sabulo Cross layered hedge source. */
++/* Generated from exact layered crown and trunk ownership in Gaia's Sabulo Cross. */
+ #pragma once
+ 
+-enum { COASTAL_HEDGE_X=50, COASTAL_HEDGE_Y=23, COASTAL_HEDGE_WIDTH=7, COASTAL_HEDGE_ROWS=4 };
+-static const uint16_t coastalHedgeWords[COASTAL_HEDGE_ROWS][COASTAL_HEDGE_WIDTH] = {
+-    {0x301b, 0x301b, 0x301b, 0x0422, 0x0422, 0x0422, 0x0422},
+-    {0x0422, 0x0422, 0x0422, 0x0422, 0x0422, 0x0422, 0x0422},
+-    {0x0422, 0x0422, 0x0422, 0x0422, 0x0422, 0x0422, 0x0422},
+-    {0x0423, 0x0423, 0x0423, 0x0423, 0x0423, 0x0423, 0x0423},
++enum { COASTAL_HEDGE_MAP_W=72, COASTAL_HEDGE_MAP_H=54 };
++struct CoastalHedgePair { uint16_t upper,lower; };
++struct CoastalHedgePlacement { uint8_t x,y,pair; };
++static const struct CoastalHedgePair coastalHedgePairs[] = {
++    {0x301bu,0x0422u},
++    {0x0422u,0x0422u},
++    {0x0422u,0x0423u},
+ };
++static const struct CoastalHedgePlacement coastalHedgePlacements[] = {
++    {62,15,1}, {63,15,1}, {64,15,1}, {65,15,1}, {66,15,1}, {67,15,1},
++    {68,15,1}, {69,15,1}, {70,15,1}, {71,15,1},
++    {62,16,2}, {63,16,2}, {64,16,2}, {65,16,2}, {66,16,2}, {67,16,2},
++    {68,16,2}, {69,16,2}, {70,16,2}, {71,16,2},
++    {55,17,1}, {56,17,1}, {57,17,1}, {58,17,1},
++    {55,18,1}, {56,18,1}, {57,18,1}, {58,18,1},
++    {55,19,1}, {56,19,1}, {57,19,1}, {58,19,1}, {59,19,0}, {60,19,0},
++    {61,19,0}, {62,19,0}, {63,19,0}, {64,19,0},
++    {53,20,1}, {54,20,1}, {55,20,1}, {56,20,1}, {57,20,1}, {58,20,1},
++    {59,20,1}, {60,20,1}, {61,20,1}, {62,20,1}, {63,20,1}, {64,20,1},
++    {53,21,1}, {54,21,1}, {55,21,1}, {56,21,1}, {57,21,1}, {58,21,1},
++    {59,21,1}, {60,21,1}, {61,21,1}, {62,21,1}, {63,21,1}, {64,21,1},
++    {53,22,1}, {54,22,1}, {55,22,1}, {56,22,1}, {57,22,1}, {58,22,1},
++    {59,22,1}, {60,22,1}, {61,22,1}, {62,22,1}, {63,22,1}, {64,22,1},
++    {50,23,0}, {51,23,0}, {52,23,0}, {53,23,1}, {54,23,1}, {55,23,1},
++    {56,23,1}, {57,23,1}, {58,23,1}, {59,23,1}, {60,23,1}, {61,23,1},
++    {62,23,2}, {63,23,2}, {64,23,2},
++    {50,24,1}, {51,24,1}, {52,24,1}, {53,24,1}, {54,24,1}, {55,24,1},
++    {56,24,1}, {57,24,1}, {58,24,1}, {59,24,1}, {60,24,1}, {61,24,1},
++    {69,24,0}, {70,24,0}, {71,24,0},
++    {50,25,2}, {51,25,2}, {52,25,2}, {53,25,2}, {54,25,2}, {55,25,2},
++    {56,25,2}, {57,25,1}, {58,25,1}, {59,25,2}, {60,25,2}, {61,25,2},
++    {69,25,1}, {70,25,1}, {71,25,1},
++    {57,26,1}, {58,26,1}, {69,26,1}, {70,26,1}, {71,26,1},
++    {57,27,2}, {58,27,2}, {69,27,1}, {70,27,1}, {71,27,1},
++    {69,28,1}, {70,28,1}, {71,28,1},
++    {69,29,1}, {70,29,1}, {71,29,1},
++    {69,30,1}, {70,30,1}, {71,30,1},
++    {67,31,1}, {68,31,1}, {69,31,1}, {70,31,1}, {71,31,1},
++    {67,32,1}, {68,32,1}, {69,32,1}, {70,32,1}, {71,32,1},
++    {61,33,1}, {62,33,1}, {63,33,1}, {64,33,1}, {65,33,1}, {66,33,1},
++    {67,33,1}, {68,33,1}, {69,33,1}, {70,33,1}, {71,33,1},
++    {61,34,2}, {62,34,2}, {63,34,2}, {64,34,1}, {65,34,1}, {66,34,1},
++    {67,34,1}, {68,34,1}, {69,34,1}, {70,34,1}, {71,34,1},
++    {64,35,1}, {65,35,1}, {66,35,1}, {67,35,1}, {68,35,1}, {69,35,1},
++    {70,35,1}, {71,35,1},
++    {64,36,2}, {65,36,2}, {66,36,2}, {67,36,2}, {68,36,2}, {69,36,2},
++    {70,36,2}, {71,36,2},
++};
++enum { COASTAL_HEDGE_CAPACITY=sizeof(coastalHedgePlacements)/sizeof(*coastalHedgePlacements) };
++
+ static const uint16_t coastalHedgeUpper[16] = {
+     0x03c0, 0x0ff0, 0x1ff8, 0x1ff8, 0x3ffc, 0x7ffe, 0x7ffe, 0x3ffc,
+     0x7ffe, 0xffff, 0xffff, 0xffff, 0xffff, 0x7ffe, 0x7ffe, 0x7ffe,
+--- a/app/src/main/cpp/pk_scenery_coastal_hedge.h
++++ b/app/src/main/cpp/pk_scenery_coastal_hedge.h
+@@ -5,7 +5,7 @@
+ 
+ struct CoastalHedgeCrown { int x,y,rise; };
+ struct CoastalHedgeDraw {
+-    struct CoastalHedgeCrown crowns[COASTAL_HEDGE_WIDTH*(COASTAL_HEDGE_ROWS-1)];
++    struct CoastalHedgeCrown crowns[COASTAL_HEDGE_CAPACITY];
+     struct SolidTree material;
+     unsigned count;
+ };
+@@ -16,54 +16,64 @@
+         s->secondary==0x082d4b24u && F.mapHeader && r32(F.mapHeader)==0x0888f998u;
+ }
+ 
++static bool coastalHedgeFramed(const struct VoxelView* v,int col,int row) {
++    const int x=v->left+col*16,y=v->top+row*16;
++    const int z0=voxelRise(v,col,row),z1=voxelRise(v,col,row+1);
++    const int z=z0>z1 ? z0 : z1;
++    return voxelX(v,x,y)-3 < v->width &&
++        voxelX(v,x+16,y+32)+3 > 0 &&
++        voxelY(v,y,z+20)-3 < v->height && voxelY(v,y+32,0)+3 > 0;
++}
++
++static void coastalHedgeClear(const struct Snap* s,const struct VoxelView* v,
++                              int col,int row,int id,uint32_t alpha,uint32_t* texture,
++                              bool upper,bool lower) {
++    for (int y=0;y<16;++y) {
++        const unsigned covered=id==0x23 ? 0u : coastalHedgeUpper[y];
++        const unsigned branches=id==0x1b ? 0u : coastalHedgeLower[y];
++        // A native crown from an inactive owner still covers its neighbor's trunk.
++        unsigned clear=(upper ? covered : 0u) | (lower ? branches & (upper ? 0xffffu : ~covered) : 0u);
++        while (clear) {
++            const unsigned x=(unsigned)__builtin_ctz(clear),bit=1u<<x;
++            clear&=clear-1;
++            const bool trunk=branches&bit;
++            // 0x11 provides the source grass color beneath the woody pixels.
++            const int floor=trunk && lower ? 0x11 : id;
++            const uint32_t ink=solidPlantGroundPixel(s,floor,(int)x,y,alpha,1);
++            texture[(row*16+y)*v->stride+col*16+x]=trunk && !lower ? ink : climateGround(ink,2);
++        }
++    }
++}
++
+ static void sceneryCoastalHedgePrepare(const struct Snap* s,const struct VoxelView* v,
+                                       int cellX,int cellY,uint32_t alpha,uint32_t* texture,
+                                       struct CoastalHedgeDraw* draw) {
+-    enum { x0=COASTAL_HEDGE_X+MAP_OFFSET, y0=COASTAL_HEDGE_Y+MAP_OFFSET };
+-    if (x0+COASTAL_HEDGE_WIDTH>s->vw || y0+COASTAL_HEDGE_ROWS>s->vh) return;
+-    for (int row=0;row<COASTAL_HEDGE_ROWS;++row) {
+-        const uint16_t* native=s->vmap+(y0+row)*s->vw+x0;
+-        if (memcmp(native,coastalHedgeWords[row],sizeof(coastalHedgeWords[row]))) return;
+-    }
+-    bool active[COASTAL_HEDGE_ROWS-1][COASTAL_HEDGE_WIDTH]={0};
+-    for (int row=0;row<COASTAL_HEDGE_ROWS-1;++row) {
+-        const int r=y0+row-cellY;
+-        if (r<0 || r+1>=v->rows) continue;
+-        for (int col=0;col<COASTAL_HEDGE_WIDTH;++col) {
+-            const int c=x0+col-cellX;
+-            if (c<0 || c>=v->cols || !sceneryCellVisible(c,r) || !sceneryCellVisible(c,r+1)) continue;
+-            const int y=v->top+(r+1)*16+5, x=v->left+c*16+8;
+-            const int rise=voxelRise(v,c,r+1);
+-            active[row][col]=true;
+-            draw->crowns[draw->count++]=(struct CoastalHedgeCrown){x,y,rise};
+-        }
++    bool active[COASTAL_HEDGE_MAP_H][COASTAL_HEDGE_MAP_W]={0};
++    for (size_t i=0;i<COASTAL_HEDGE_CAPACITY;++i) {
++        const struct CoastalHedgePlacement* p=&coastalHedgePlacements[i];
++        const int mx=MAP_OFFSET+p->x,my=MAP_OFFSET+p->y;
++        const int col=mx-cellX,row=my-cellY;
++        if (col<0 || col>=v->cols || row<0 || row+1>=v->rows ||
++            mx>=s->vw || my+1>=s->vh || !coastalHedgeFramed(v,col,row)) continue;
++        const struct CoastalHedgePair* kind=&coastalHedgePairs[p->pair];
++        const uint16_t* native=s->vmap+my*s->vw+mx;
++        if (native[0]!=kind->upper || native[s->vw]!=kind->lower ||
++            !sceneryCellVisible(col,row) || !sceneryCellVisible(col,row+1)) continue;
++        active[p->y][p->x]=true;
++        draw->crowns[draw->count++]=(struct CoastalHedgeCrown){
++            v->left+col*16+8,v->top+(row+1)*16+5,voxelRise(v,col,row+1)
++        };
+     }
+     if (!draw->count) return;
+-    for (int row=0;row<COASTAL_HEDGE_ROWS;++row) {
+-        const int r=y0+row-cellY;
+-        if (r<0 || r>=v->rows) continue;
+-        for (int col=0;col<COASTAL_HEDGE_WIDTH;++col) {
+-            const int c=x0+col-cellX;
+-            const bool upper=row<COASTAL_HEDGE_ROWS-1 && active[row][col];
+-            const bool lower=row>0 && active[row-1][col];
+-            if (!upper && !lower) continue;
+-            const int id=coastalHedgeWords[row][col]&1023;
+-            for (int y=0;y<16;++y) {
+-                const unsigned covered=id==0x23 ? 0u : coastalHedgeUpper[y];
+-                const unsigned branches=id==0x1b ? 0u : coastalHedgeLower[y];
+-                // When the neighboring crown stays native, leave it over the hidden trunk.
+-                unsigned clear=(upper ? covered : 0u) | (lower ? branches & (upper ? 0xffffu : ~covered) : 0u);
+-                while (clear) {
+-                    const unsigned x=(unsigned)__builtin_ctz(clear),bit=1u<<x;
+-                    clear&=clear-1;
+-                    const bool trunk=branches&bit;
+-                    // 0x11 is the same authored grass pigment at the adjacent open clearing.
+-                    const int floor=trunk && lower ? 0x11 : id;
+-                    const uint32_t ink=solidPlantGroundPixel(s,floor,(int)x,y,alpha,1);
+-                    texture[(r*16+y)*v->stride+c*16+x]=trunk && !lower ? ink : climateGround(ink,2);
+-                }
+-            }
+-        }
++    for (size_t i=0;i<COASTAL_HEDGE_CAPACITY;++i) {
++        const struct CoastalHedgePlacement* p=&coastalHedgePlacements[i];
++        if (!active[p->y][p->x]) continue;
++        const int col=MAP_OFFSET+p->x-cellX,row=MAP_OFFSET+p->y-cellY;
++        const struct CoastalHedgePair* kind=&coastalHedgePairs[p->pair];
++        const bool fromAbove=p->y>0 && active[p->y-1][p->x];
++        coastalHedgeClear(s,v,col,row,kind->upper&1023,alpha,texture,true,fromAbove);
++        if (!active[p->y+1][p->x])
++            coastalHedgeClear(s,v,col,row+1,kind->lower&1023,alpha,texture,false,true);
+     }
+     // The winter contribution follows the same real calendar as the ground.
+     // Sheltered sides keep more evergreen pigment than exposed cap snow.

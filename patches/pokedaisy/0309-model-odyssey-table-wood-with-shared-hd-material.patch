@@ -1,0 +1,125 @@
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -45,6 +45,7 @@
+     int x,y;
+     const uint8_t* samples;
+     uint32_t rom,layout;
++    const uint32_t* woodRows;
+ };
+ 
+ struct VoxelView {
+@@ -345,7 +346,9 @@
+ #endif
+             const unsigned tintStart=v->topTint ? v->topTint->firstTintedRow[row*v->cols+col] : 0;
+ #if VOXEL_TABLE_CLOTH_SIZE
+-            const bool clothColumn=cloth && x0+16>cloth->x+4 && x0<cloth->x+28;
++            const uint32_t* woodRows=cloth ? cloth->woodRows : NULL;
++            const int start=woodRows ? 0:4, end=woodRows ? 32:28;
++            const bool clothColumn=cloth && x0+16>cloth->x+start && x0<cloth->x+end;
+ #endif
+             // The top uses nearest-neighbor texels, including the engine's animated palette and tile data.
+             for (int y = base; y < voxelY(v, y1, rise); y++) {
+@@ -355,10 +358,12 @@
+                 const uint8_t* relief = ground && ground->cells[row * v->cols + col]
+                     ? atlas + voxelGroundTexel((worldY + ground->offsetY) * 4) * VOXEL_GROUND_TEXTURE_SIZE : 0;
+ #if VOXEL_TABLE_CLOTH_SIZE
+-                const unsigned clothV=clothColumn ? (unsigned)(worldY-cloth->y-4) : 20u;
+-                const uint8_t* weave=clothV<20u
+-                    ? cloth->samples + ((clothV*VOXEL_TABLE_CLOTH_SIZE+8u)/20u)*VOXEL_TABLE_CLOTH_SIZE
++                const unsigned clothV=clothColumn ? (unsigned)(worldY-cloth->y-(woodRows?24:4)) : 20u;
++                const unsigned rowLimit=woodRows ? 8u:20u;
++                const uint8_t* weave=clothV<rowLimit
++                    ? cloth->samples + ((clothV*VOXEL_TABLE_CLOTH_SIZE+8u)/rowLimit)*VOXEL_TABLE_CLOTH_SIZE
+                     : NULL;
++                const uint32_t owned=woodRows && weave ? woodRows[clothV]:0x00ffffffu;
+ #endif
+                 const bool tint=tintStart && (unsigned)(worldY-y0)>=tintStart-1u;
+                 for (int i = 0; i < width; i++) {
+@@ -378,9 +383,10 @@
+ #endif
+ #if VOXEL_TABLE_CLOTH_SIZE
+                     if (weave) {
+-                        unsigned clothU=(unsigned)(x0+i-cloth->x-4);
+-                        if (clothU<24u) {
+-                            shade=shade*weave[(clothU*VOXEL_TABLE_CLOTH_SIZE+8u)/24u]/256u;
++                        unsigned clothU=(unsigned)(x0+i-cloth->x-start);
++                        if (clothU<32u && (owned & (1u<<clothU))) {
++                            const unsigned pitch=woodRows ? 32u:24u;
++                            shade=shade*weave[(clothU*VOXEL_TABLE_CLOTH_SIZE+8u)/pitch]/256u;
+ #if defined(__ANDROID__)
+                             if ((unsigned)(x+i)<(unsigned)v->width && (unsigned)y<(unsigned)v->height)
+                                 ++clothSamples;
+@@ -408,8 +414,8 @@
+         }
+         if (!(sampledFrames++ & 255u))
+             __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
+-                "voxel tablecloth atlas crc=%08x layout=%08x source=%ux%u target=%dx%d samples=%u",
+-                cloth->rom,cloth->layout,(unsigned)VOXEL_TABLE_CLOTH_SIZE,
++                "voxel %s atlas crc=%08x layout=%08x source=%ux%u target=%dx%d samples=%u",
++                cloth->woodRows ? "table wood":"tablecloth",cloth->rom,cloth->layout,(unsigned)VOXEL_TABLE_CLOTH_SIZE,
+                 (unsigned)VOXEL_TABLE_CLOTH_SIZE,v->width,v->height,clothSamples);
+     }
+ #endif
+diff --git a/app/src/main/cpp/pk_scenery_table_cloth.h b/app/src/main/cpp/pk_scenery_table_cloth.h
+--- a/app/src/main/cpp/pk_scenery_table_cloth.h
++++ b/app/src/main/cpp/pk_scenery_table_cloth.h
+@@ -20,11 +20,47 @@
+     return atlas;
+ }
+ 
++#ifndef VOXEL_ODYSSEY_TABLE_WOOD
++#define VOXEL_ODYSSEY_TABLE_WOOD 1
++#endif
++#if VOXEL_ODYSSEY_TABLE_WOOD
++/* A separate wood material for Odyssey's exposed dining table rail and feet. */
++static const uint32_t odysseyTableWoodRows[8] = {
++    0x3ffffffcu, 0x3ffffffcu, 0x3ffffffcu, 0x3ffffffcu, 0x00000000u, 0x18000018u, 0x18000018u, 0x00000000u
++};
++static const uint8_t* diningTableWoodAtlas(void) {
++    enum { size=VOXEL_TABLE_CLOTH_SIZE };
++    static uint8_t atlas[size*size];
++    static bool ready;
++    if (ready) return atlas;
++    for (unsigned y=0;y<size;++y) for (unsigned x=0;x<size;++x) {
++        unsigned u=(x*256u+128u)/size, v=(y*256u+128u)/size;
++        // Coarse horizontal fibers bend around the slower, irregular grain.
++        unsigned bend=((u*u+7u*u)>>9)&7u;
++        unsigned grain=((v+bend)>>3)*109u + (u>>5)*37u;
++        unsigned streak=((grain^(grain>>4))&15u) + ((u*13u+v*17u)&3u);
++        unsigned fine=((v+bend)&7u)<2u ? 11u:0u;
++        atlas[y*size+x]=(uint8_t)(255u-streak-fine);
++    }
++    ready=true;
++    return atlas;
++}
++#endif
++
+ static bool sceneryDiningTableCloth(const struct Snap* s,const struct VoxelView* view,
+                                     int cellX,int cellY,struct VoxelTableCloth* cloth) {
+     const struct DiningChairRoom* room=sceneryDiningChairRoom(s);
+-    // The narrow Odyssey fixture has different art despite reusing the words.
+-    if (!room || !room->blueTableCloth) return false;
++    if (!room) return false;
++    const uint32_t* woodRows=NULL;
++    const uint8_t* samples;
++    if (room->blueTableCloth) samples=diningTableClothAtlas();
++#if VOXEL_ODYSSEY_TABLE_WOOD
++    else if (room->crc==0x6c5ee1b2u && room->layout==0x082d5840u) {
++        samples=diningTableWoodAtlas();
++        woodRows=odysseyTableWoodRows;
++    }
++#endif
++    else return false;
+     const int x=room->left+1+MAP_OFFSET,y=4+MAP_OFFSET;
+     if (x+1>=s->vw || y+1>=s->vh) return false;
+     const uint16_t* tile=s->vmap+y*s->vw+x;
+@@ -32,7 +68,7 @@
+         tile[s->vw]!=0x0454u || tile[s->vw+1]!=0x0455u) return false;
+     const int col=x-cellX,row=y-cellY;
+     *cloth=(struct VoxelTableCloth){view->left+col*16,view->top+row*16,
+-                                  diningTableClothAtlas(),solidRom,room->layout};
++                                  samples,solidRom,room->layout,woodRows};
+     return true;
+ }
+ #endif

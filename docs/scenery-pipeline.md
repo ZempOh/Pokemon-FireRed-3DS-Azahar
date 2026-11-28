@@ -345,6 +345,24 @@ ROM CRC, primary tileset and both metatiles, samples live palette colors, and ke
 the original lower floor/wall layer. Unbound's rounded topiary uses the second
 shared shape. These profiles establish recognition, not complete scenery coverage.
 
+Unbound Frozen Heights uses the shared stoneware urn with a thicker rim,
+visible trunk and layered foliage. The adapter requires the exact indoor map,
+tilesets and four matching upper/lower metatile pairs in layout `4/8`. It samples
+separate pink, trunk and foliage inks from the original art. Reuse the signed
+Frozen Heights state for indoor Auto and winter comparisons, with native 2D
+and walking controls. The host geometry and runtime header must match.
+
+Safari scenery combines free-standing 3×2 canopy meshes with relief for opaque
+crowns painted into native terrain. For the painted crowns, verify a complete
+source-owned body and mask leaves against its layered reference. Restrict local
+depth and shading to that footprint so inherited ground, borders and foreground
+actors retain their ownership. Check native 2D, 3D and full-size winter captures.
+
+The shared Kanto dining chairs use their exact mirrored source upholstery and
+native floor layer. Nine verified room layouts share the chair prop geometry.
+Keep each table, rug, warp tile and NPC outside the prop mask. Reuse the parquet
+room fixtures and control for native walking through passable chair cells.
+
 ## Findings that must not be rediscovered
 
 - Better Emerald 2's accepted archive is CRC32 `2be557a3`, SHA-256
@@ -1797,6 +1815,12 @@ shared set. Confirm one stable native encounter per new source cohort and
 keep shiny, transformed and unreviewed Unown forms under their existing
 rendering guards.
 
+The HD GBA opponent front uses the source texel carried by each projected
+surface sample. This keeps the relief texture aligned with the moving sprite.
+The broader light follows the silhouette and preserves native palette ownership.
+Compare Venusaur and clipped Zubat to verify the projected outline, HUD and
+opposing sprites, and repeat the alternate-form guard in Unown scenes.
+
 The cut-timber profiles share the source-owned bark and cut face across
 the five verified cartridges. Inspect both approaches and test collision.
 Keep the nearby floor, steel, and native 2D clear of the timber treatment.
@@ -1805,6 +1829,18 @@ Separate wet shoreline tiles and native foam from cliff faces in the
 marine profile. Gaia's boundary rocks use their declared neighbors and
 native strip words. Kindle Road shares the source-matched reef geometry
 while keeping the wet beach projection at the live water level.
+Gaia's northwest reefs in the native east connection use the same primary
+art and palette as three registered shape families. Verify both resumed Surf
+views and the native boundary guard. Keep shoreline and separate outcrops
+outside those six exact owner groups.
+The southwest mixed reef also requires its native rim and two lower reef
+companions. Use the matched 480×270 Kindle zoom capture when reviewing the
+southwest cliff foot, since a narrower viewport excludes that part of the shore.
+
+At the Fresco Isles bridge on Lazarus `0/82`, the middle pier run shares
+its lower water artwork with the river tile immediately south. Match both
+words before aligning their presentation heights. Retain the pier timbers, native
+foam, and deck collision. Repeat the unaffected bridge `0/79` as a control.
 
 Safari's wide trees use a three-column source cohort and a low, broad
 canopy. Verify the six native metatile words, the lower floor, the player's

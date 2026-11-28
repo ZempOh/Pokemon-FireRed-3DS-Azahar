@@ -1,0 +1,43 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index be1ead9..c4f9a59 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7337,7 +7337,7 @@ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+ 
+     const struct LayeredBridgeProfile* layered=solidGroundAligned(href,vref) ? layeredBridgeFind(s) : NULL;
+     static struct LayeredBridgeRender layeredRender;
+-    if (layered) layeredBridgePrepare(s,&voxel,layered,&layeredRender,cellX,cellY,texture,alpha);
++    if (layered) layeredBridgePrepare(s,&voxel,layered,&layeredRender,cellX,cellY,rises,texture,alpha);
+ 
+     SCENERY_FRAME_MARK(cost3);
+     SCENERY_FRAME_ADD(2,cost2,cost3);
+diff --git a/app/src/main/cpp/pk_scenery_layered_bridges.h b/app/src/main/cpp/pk_scenery_layered_bridges.h
+index 0981bc8..6065590 100644
+--- a/app/src/main/cpp/pk_scenery_layered_bridges.h
++++ b/app/src/main/cpp/pk_scenery_layered_bridges.h
+@@ -55,7 +55,7 @@ static bool layeredBridgePierWood(unsigned slot) {
+ static void layeredBridgePrepare(const struct Snap* s,const struct VoxelView* v,
+                                  const struct LayeredBridgeProfile* p,
+                                  struct LayeredBridgeRender* render,int cellX,int cellY,
+-                                 uint32_t* texture,uint32_t alpha) {
++                                 uint8_t* rises,uint32_t* texture,uint32_t alpha) {
+     render->profile=p;
+     render->deckSamples=0;
+     memset(render->ink,0,sizeof(render->ink));
+@@ -73,7 +73,15 @@ static void layeredBridgePrepare(const struct Snap* s,const struct VoxelView* v,
+         for (int col=0; col<p->width; ++col) {
+             int vc=firstCol+col;
+             if ((unsigned)vc>=(unsigned)v->cols) continue;
+-            int id=p->cells[row][col]&C[PK_WIDE_METATILE_MASK];
++            const uint16_t word=p->cells[row][col];
++            /* Fresco's middle pier row carries the same native river layer
++             * as the water immediately south. Keep only that run at water level. */
++            if (p->map==82 && role==BRIDGE_PIER && word==0x0661u) {
++                const int x=p->x+col+MAP_OFFSET, south=p->y+row+1+MAP_OFFSET;
++                if (south<s->vh && s->vmap[south*s->vw+x]==0x1170u)
++                    rises[vr*v->cols+vc]=0;
++            }
++            int id=word&C[PK_WIDE_METATILE_MASK];
+             const uint16_t* surface=metatile(s,id,2);
+             const uint16_t* raised=metatile(s,id,bg);
+             for (int py=0; py<16; ++py) for (int px=0; px<16; ++px) {

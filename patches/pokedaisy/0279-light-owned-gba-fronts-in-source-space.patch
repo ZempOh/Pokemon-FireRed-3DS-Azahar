@@ -1,0 +1,200 @@
+diff --git a/app/src/main/cpp/pk_battle_volume.h b/app/src/main/cpp/pk_battle_volume.h
+--- a/app/src/main/cpp/pk_battle_volume.h
++++ b/app/src/main/cpp/pk_battle_volume.h
+@@ -9,8 +9,10 @@
+ 
+ struct BattleVolumePixel {
+     float depth;
+-    uint8_t ink, light, face;
+-};
++    uint32_t ink:4, light:8, face:3, u:8, v:8;
++};
++
++_Static_assert(sizeof(struct BattleVolumePixel)==8,"Battle sprite cache pixel size");
+ 
+ struct BattleVolume {
+     struct BattleVolumePixel pixels[BATTLE_VOLUME_SIZE][BATTLE_VOLUME_SIZE];
+@@ -52,7 +54,7 @@
+ 
+ static void battleVolumeTriangle(struct BattleVolumePixel* surface, int scale, struct BattleVolumeVertex a,
+         struct BattleVolumeVertex b, struct BattleVolumeVertex c, uint8_t ink, uint8_t light,
+-        uint8_t face, float yaw, float pitch) {
++        uint8_t face, float yaw, float pitch, int cellX, int cellY, bool sourceUv) {
+     struct BattleVolumeVertex v[3] = {a, b, c};
+     for (int i = 0; i < 3; ++i) {
+         v[i].x += BATTLE_VOLUME_MARGIN + v[i].z * yaw;
+@@ -76,20 +78,30 @@
+         if (u < -.0001f || w < -.0001f || r < -.0001f) continue;
+         float z = u*a.z + w*b.z + r*c.z;
+         struct BattleVolumePixel* pixel = &surface[y*width+x];
+-        if (!pixel->ink || z < pixel->depth)
+-            *pixel = (struct BattleVolumePixel){ z, ink, light, face };
++        if (!pixel->ink || z < pixel->depth) {
++            *pixel = (struct BattleVolumePixel){ .depth=z, .ink=ink, .light=light, .face=face };
++            if (sourceUv) {
++                // Inverse of the linear projection at the winning surface depth.
++                // Clamp the border to the emitting cell, including side faces.
++                int s=(int)((x+.5f)*(4.f/BATTLE_DETAIL_SCALE)-4*BATTLE_VOLUME_MARGIN-z*yaw*4.f);
++                int t=(int)((y+.5f)*(4.f/BATTLE_DETAIL_SCALE)-4*BATTLE_VOLUME_MARGIN-z*pitch*4.f);
++                int left=cellX*4, top=cellY*4;
++                pixel->u=s<left ? left : s>left+3 ? left+3 : s;
++                pixel->v=t<top ? top : t>top+3 ? top+3 : t;
++            }
++        }
+     }
+ }
+ 
+ static void battleVolumeQuad(struct BattleVolumePixel* surface, int scale, struct BattleVolumeVertex a,
+         struct BattleVolumeVertex b, struct BattleVolumeVertex c, struct BattleVolumeVertex d,
+-        uint8_t ink, uint8_t light, uint8_t face, float yaw, float pitch) {
+-    battleVolumeTriangle(surface, scale, a, b, c, ink, light, face, yaw, pitch);
+-    battleVolumeTriangle(surface, scale, a, c, d, ink, light, face, yaw, pitch);
++        uint8_t ink, uint8_t light, uint8_t face, float yaw, float pitch, int cellX, int cellY, bool sourceUv) {
++    battleVolumeTriangle(surface, scale, a, b, c, ink, light, face, yaw, pitch, cellX, cellY, sourceUv);
++    battleVolumeTriangle(surface, scale, a, c, d, ink, light, face, yaw, pitch, cellX, cellY, sourceUv);
+ }
+ 
+ static void battleVolumeRaster(struct BattleVolumePixel* surface, int scale,
+-        uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART], const uint8_t* art, float yaw, float pitch) {
++        uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART], const uint8_t* art, float yaw, float pitch, bool sourceUv) {
+     uint8_t depths[64][64];
+     int width = BATTLE_VOLUME_SIZE * scale;
+     memset(surface, 0, (size_t)width*width*sizeof(*surface));
+@@ -114,34 +126,34 @@
+         struct BattleVolumeVertex a = {x,y,0}, b = {x+1,y,0};
+         struct BattleVolumeVertex c = {x+1,y+1,0}, d = {x,y+1,0};
+         uint8_t light = 237 + size*3;
+-        battleVolumeQuad(surface,scale,a,b,c,d,ink,light,1,yaw,pitch);
++        battleVolumeQuad(surface,scale,a,b,c,d,ink,light,1,yaw,pitch,x,y,sourceUv);
+         struct BattleVolumeVertex A={x,y,size}, B={x+1,y,size};
+         struct BattleVolumeVertex C={x+1,y+1,size}, D={x,y+1,size};
+-        battleVolumeQuad(surface,scale,A,B,C,D,ink,170,5,yaw,pitch);
++        battleVolumeQuad(surface,scale,A,B,C,D,ink,170,5,yaw,pitch,x,y,sourceUv);
+         unsigned east = battleVolumeThickness(depths,x+1,y), north = battleVolumeThickness(depths,x,y-1);
+         unsigned west = battleVolumeThickness(depths,x-1,y), south = battleVolumeThickness(depths,x,y+1);
+         if (size > east) {
+             b.z = c.z = east;
+-            battleVolumeQuad(surface,scale,b,c,C,B,ink,175,2,yaw,pitch);
++            battleVolumeQuad(surface,scale,b,c,C,B,ink,175,2,yaw,pitch,x,y,sourceUv);
+         }
+         if (size > north) {
+             a.z = b.z = north;
+-            battleVolumeQuad(surface,scale,a,b,B,A,ink,254,3,yaw,pitch);
++            battleVolumeQuad(surface,scale,a,b,B,A,ink,254,3,yaw,pitch,x,y,sourceUv);
+         }
+         if (size > west) {
+             a.z = d.z = west;
+-            battleVolumeQuad(surface,scale,a,d,D,A,ink,202,4,yaw,pitch);
++            battleVolumeQuad(surface,scale,a,d,D,A,ink,202,4,yaw,pitch,x,y,sourceUv);
+         }
+         if (size > south) {
+             c.z = d.z = south;
+-            battleVolumeQuad(surface,scale,c,d,D,C,ink,154,6,yaw,pitch);
++            battleVolumeQuad(surface,scale,c,d,D,C,ink,154,6,yaw,pitch,x,y,sourceUv);
+         }
+     }
+ }
+ 
+ 
+ static void battleVolumeBuild(struct BattleVolume* mesh, const uint8_t* art, float yaw, float pitch) {
+-    battleVolumeRaster(&mesh->pixels[0][0],1,mesh->mask,art,yaw,pitch);
++    battleVolumeRaster(&mesh->pixels[0][0],1,mesh->mask,art,yaw,pitch,false);
+ }
+ 
+ static uint8_t battleVolumeNeighbor(const uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART], int x, int y) {
+@@ -150,9 +162,10 @@
+ 
+ /* Slope a small relief ramp at the original ink boundaries. The live palette still owns
+  * every color. Four texels span a source pixel so the lighting does not step with the game grid. */
+-static inline void battleVolumeDetailBuild(struct BattleVolumeDetail* detail, const uint8_t* art, float yaw, float pitch) {
++static inline void battleVolumeDetailBuildMaterial(struct BattleVolumeDetail* detail, const uint8_t* art,
++                                                 float yaw, float pitch, bool sourceUv) {
+     uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART];
+-    battleVolumeRaster(&detail->pixels[0][0],BATTLE_DETAIL_SCALE,mask,art,yaw,pitch);
++    battleVolumeRaster(&detail->pixels[0][0],BATTLE_DETAIL_SCALE,mask,art,yaw,pitch,sourceUv);
+     for (int y=0; y<BATTLE_VOLUME_ART; ++y) for (int x=0; x<BATTLE_VOLUME_ART; ++x) {
+         unsigned ink=mask[y][x];
+         int left=battleVolumeNeighbor(mask,x-1,y)!=ink;
+@@ -163,6 +176,11 @@
+             detail->material[y*4+v][x*4+u]=(uint8_t)(128 + left*(3-u)*2 - right*u*2 +
+                                                     top*(3-v)*4 - bottom*v*4);
+     }
++}
++
++static inline void battleVolumeDetailBuild(struct BattleVolumeDetail* detail,const uint8_t* art,
++                                           float yaw,float pitch) {
++    battleVolumeDetailBuildMaterial(detail,art,yaw,pitch,false);
+ }
+ 
+ static inline bool battleVolumeDetailCovers(const struct BattleVolumeDetail* detail,int x,int y) {
+@@ -183,3 +201,45 @@
+     int light=(int)pixel->light + detail->material[v][u] - 128;
+     return light < 0 ? 0 : light > 255 ? 255 : (unsigned)light;
+ }
++
++static inline unsigned battleVolumeSurfaceLight(const struct BattleVolumeDetail* detail,
++        const struct BattleVolumePixel* pixel) {
++    unsigned u=pixel->u, v=pixel->v;
++#ifdef PK_BATTLE_RELIEF_CONTROL
++    u=(u&~3u)+1;
++    v=(v&~3u)+1;
++#endif
++    int light=(int)pixel->light+detail->material[v][u]-128;
++    return light < 0 ? 0 : light > 255 ? 255 : (unsigned)light;
++}
++
++/* Light the silhouette envelope from upper left. A wider distance field
++ * gives the body a curved read while retaining the authored one-pixel edges.
++ * Apply the broad lobe to front surfaces only so geometry keeps its own sides. */
++static inline void battleVolumeFrontLightBuild(struct BattleVolumeDetail* detail,const uint8_t* art) {
++    uint8_t height[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART];
++    for (int y=0;y<BATTLE_VOLUME_ART;++y) for (int x=0;x<BATTLE_VOLUME_ART;++x) {
++        unsigned left=battleVolumeThickness(height,x-1,y)+1;
++        unsigned above=battleVolumeThickness(height,x,y-1)+1;
++        unsigned h=left<above ? left : above;
++        height[y][x]=battleVolumeInk(art,x,y) ? (h<16 ? h : 16) : 0;
++    }
++    for (int y=BATTLE_VOLUME_ART-1;y>=0;--y) for (int x=BATTLE_VOLUME_ART-1;x>=0;--x) {
++        unsigned right=battleVolumeThickness(height,x+1,y)+1;
++        unsigned below=battleVolumeThickness(height,x,y+1)+1;
++        if (right<height[y][x]) height[y][x]=right;
++        if (below<height[y][x]) height[y][x]=below;
++    }
++    for (int v=0;v<BATTLE_DETAIL_SIZE;++v) for (int u=0;u<BATTLE_DETAIL_SIZE;++u) {
++        struct BattleVolumePixel* p=&detail->pixels[v][u];
++        if (p->face!=1) continue;
++        int x=p->u/4, y=p->v/4;
++        if (height[y][x]<2) continue;
++        int gx=(int)battleVolumeThickness(height,x+3,y)-(int)battleVolumeThickness(height,x-3,y);
++        int gy=(int)battleVolumeThickness(height,x,y+3)-(int)battleVolumeThickness(height,x,y-3);
++        int broad=3*gx+5*gy-28;
++        if (broad<-62) broad=-62;
++        int light=(int)p->light+broad;
++        p->light=light>255 ? 255 : light;
++    }
++}
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5281,7 +5281,10 @@
+         cache->detailReady=false;
+     }
+     if (detailed && !cache->detailReady) {
+-        battleVolumeDetailBuild(detail,target->art,yaw,-.39f);
++        battleVolumeDetailBuildMaterial(detail,target->art,yaw,-.39f,!target->back);
++#ifndef PK_BATTLE_PROBE_UV_ONLY
++        if (!target->back) battleVolumeFrontLightBuild(detail,target->art);
++#endif
+         cache->detailReady=true;
+     }
+     uint8_t blocked[BATTLE_VOLUME_SIZE][BATTLE_VOLUME_SIZE] = {0};
+@@ -5325,7 +5328,8 @@
+                 for (int sy=0; sy<2; ++sy) for (int sx=0; sx<2; ++sx) {
+                     const struct BattleVolumePixel* subpixel=&detail->pixels[row*2+sy][col*2+sx];
+                     if (!subpixel->ink || (!live && subpixel->face==1)) continue;
+-                    unsigned light=battleVolumeDetailLight(detail,subpixel,col*2+sx,row*2+sy);
++                    unsigned light=target->back ? battleVolumeDetailLight(detail,subpixel,col*2+sx,row*2+sy)
++                                                : battleVolumeSurfaceLight(detail,subpixel);
+                     uint32_t ink=color(P[palette+subpixel->ink],alpha);
+                     samples[sy*2+sx]=(native&0xff000000u)|(voxelShade(ink,light)&0x00ffffffu);
+                 }

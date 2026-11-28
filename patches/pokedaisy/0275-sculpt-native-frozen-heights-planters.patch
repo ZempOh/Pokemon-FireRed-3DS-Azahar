@@ -1,0 +1,103 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5931,6 +5931,16 @@
+         (unsigned)(y-neighbor->oy)<(unsigned)neighbor->h;
+ }
+ 
++static bool sceneryFrozenPlanter(const struct Snap* s,int x,int y) {
++    if (solidRom!=0x4b3d4957u || !F.mapHeader || r32(F.mapHeader)!=0x08731a50u ||
++        s->group!=4 || s->num!=8 || s->width!=21 || s->height!=11 ||
++        s->primary!=0x082d4bb4u || s->secondary!=0x082d4c74u ||
++        x!=MAP_OFFSET || y<MAP_OFFSET+2 || y>MAP_OFFSET+8 ||
++        (y-MAP_OFFSET)%2 || x>=s->vw || y+1>=s->vh) return false;
++    const uint16_t* cell=s->vmap+y*s->vw+x;
++    return cell[0]==0x308bu && cell[s->vw]==0x0493u;
++}
++
+ static int solidPropsPrepare(const struct Snap* s,struct VoxelView* v,int cx,int cy,
+                              uint32_t* texture,struct SolidProp* props,int cap,uint32_t alpha) {
+     int letsgo=solidRom==0x25c3d89f && s->primary==0x082d4a94;
+@@ -6014,8 +6024,14 @@
+             struct SolidTree *t=&p->surface;
+             const struct SolidPlantProfile *model=&solidPlantProfiles[profile];
+             t->x=v->left+col*16;t->y=v->top+row*16;t->rise=voxelRise(v,col,row+1);
+-            for(int ink=0;ink<6;ink++) {
+-                int x=model->ink[ink*2],y=model->ink[ink*2+1];
++            p->sculptedUrn=sceneryFrozenPlanter(s,cellX+col,cellY+row);
++            static const uint8_t urnInk[]={
++                7,11, 7,6, 7,20, 6,27, 6,26, 5,22, 7,14, 6,5,
++            };
++            const uint8_t* coords=p->sculptedUrn ? urnInk : model->ink;
++            int inks=p->sculptedUrn ? (int)(sizeof(urnInk)/2) : 6;
++            for(int ink=0;ink<inks;ink++) {
++                int x=coords[ink*2],y=coords[ink*2+1];
+                 t->art[ink]=solidMaterialPixel(s,y<16?id:below,x,y&15,alpha);
+             }
+             // Framed furniture retains the game's full artwork, not leaf swatches.
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -11,6 +11,7 @@
+ struct SolidProp {
+     struct SolidTree surface;
+     int kind,plantProfile,fixtureProfile;
++    bool sculptedUrn;
+     uint32_t rockRom;
+ #if VOXEL_STEEL_TEXTURE_SIZE
+     uint32_t fenceCrc,fenceLayout;
+@@ -283,7 +284,8 @@
+             return;
+         }
+         struct SolidPlantContext ctx={v,p};
+-        SceneryPlant_EmitStyle(&ctx,solidPlantTriangle,profile->height,profile->width,profile->shape);
++        if(p->sculptedUrn) SceneryPlant_EmitUrn(&ctx,solidPlantTriangle,profile->height,profile->width);
++        else SceneryPlant_EmitStyle(&ctx,solidPlantTriangle,profile->height,profile->width,profile->shape);
+         return;
+     }
+     if(p->kind==10) {
+diff --git a/app/src/main/cpp/scenery_plant_geometry.h b/app/src/main/cpp/scenery_plant_geometry.h
+--- a/app/src/main/cpp/scenery_plant_geometry.h
++++ b/app/src/main/cpp/scenery_plant_geometry.h
+@@ -93,6 +93,41 @@
+         }
+     }
+ }
++/* A thick stoneware urn and independently shaded foliage around the trunk.
++ * Ink 6 is the lower foliage shadow; ink 7 is the upper foliage midtone. */
++static void SceneryPlant_UrnBand(void *ctx,SceneryPlantTriangle emit,float width,float height,
++                                float r0,float r1,float h0,float h1,int ink,int light) {
++    static const float x[9]={1,.7071068f,0,-.7071068f,-1,-.7071068f,0,.7071068f,1};
++    static const float z[9]={0,.7071068f,1,.7071068f,0,-.7071068f,-1,-.7071068f,0};
++    for(int e=0;e<8;e++) {
++        int shade=light-(int)(11*x[e]+8*z[e]);
++        SceneryPlantVertex a=SceneryPlant_Point(x[e]*width*r0,height*h0,z[e]*width*r0,ink,shade);
++        SceneryPlantVertex b=SceneryPlant_Point(x[e+1]*width*r0,height*h0,z[e+1]*width*r0,ink,shade);
++        SceneryPlantVertex c=SceneryPlant_Point(x[e+1]*width*r1,height*h1,z[e+1]*width*r1,ink,shade);
++        SceneryPlantVertex d=SceneryPlant_Point(x[e]*width*r1,height*h1,z[e]*width*r1,ink,shade);
++        if(r0==0) emit(ctx,&d,&c,&a);
++        else if(r1==0) emit(ctx,&c,&b,&a);
++        else SceneryPlant_Quad(ctx,emit,a,b,c,d);
++    }
++}
++
++static void SceneryPlant_EmitUrn(void *ctx,SceneryPlantTriangle emit,float height,float width) {
++    SceneryPlant_UrnBand(ctx,emit,width,height,0,.24f,0,0,3,190);
++    SceneryPlant_UrnBand(ctx,emit,width,height,.24f,.34f,0,.09f,3,197);
++    SceneryPlant_UrnBand(ctx,emit,width,height,.34f,.40f,.09f,.23f,3,224);
++    SceneryPlant_UrnBand(ctx,emit,width,height,.40f,.41f,.23f,.30f,4,221);
++    SceneryPlant_UrnBand(ctx,emit,width,height,.41f,.31f,.30f,.325f,4,238);
++    SceneryPlant_UrnBand(ctx,emit,width,height,.31f,.27f,.325f,.27f,3,170);
++    SceneryPlant_UrnBand(ctx,emit,width,height,.27f,0,.27f,.27f,5,211);
++    SceneryPlant_UrnBand(ctx,emit,width,height,.08f,.058f,.27f,.65f,2,226);
++    const float r[7]={0,.23f,.40f,.48f,.38f,.22f,0};
++    const float h[7]={.43f,.47f,.55f,.68f,.81f,.91f,.98f};
++    const unsigned char ink[6]={6,6,0,7,1,1},light[6]={201,218,228,231,225,235};
++    for(int k=0;k<6;k++)
++        SceneryPlant_UrnBand(ctx,emit,width,height,r[k],r[k+1],h[k],h[k+1],ink[k],light[k]);
++}
++
++
+ static inline void SceneryPlant_Emit(void *ctx,SceneryPlantTriangle emit,float height,float width) {
+     SceneryPlant_EmitStyle(ctx,emit,height,width,0);
+ }

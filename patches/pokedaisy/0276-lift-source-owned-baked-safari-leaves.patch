@@ -1,0 +1,184 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6429,6 +6429,7 @@
+ 
+ #include "pk_scenery_dry_cliffs.h"
+ #include "pk_scenery_safari_canopy.h"
++#include "pk_scenery_safari_baked.h"
+ 
+ static void sceneryRoute212GardenFrost(const struct Snap* s,const struct VoxelView* v,
+                                       int cellX,int cellY,uint32_t* texture,uint32_t alpha) {
+@@ -7293,6 +7294,10 @@
+         const struct VoxelGroundMaterial groundMaterial = {groundCells,cx,cy};
+         voxelTerrainSurfaces(&voxel,texture,&groundMaterial,span,coast);
+     } else voxelTerrainSurfaces(&voxel,texture,NULL,span,coast);
++#if SCENERY_SAFARI_BAKED_RELIEF && SCENERY_SAFARI_CANOPY
++    if (scenerySafariCanopyMap(s,mapType) && solidGroundAligned(href,vref))
++        scenerySafariBakedRelief(s,&voxel,cellX,cellY);
++#endif
+ #if SCENERY_GAIA_MARINE_ROCKS
+     if (kindleReef) sceneryKindleShoreFaces(s,&voxel,cellX,cellY,alpha);
+ #endif
+diff --git a/app/src/main/cpp/pk_scenery_safari_baked.h b/app/src/main/cpp/pk_scenery_safari_baked.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_safari_baked.h
+@@ -0,0 +1,124 @@
++#pragma once
++
++#ifndef SCENERY_SAFARI_BAKED_RELIEF
++#define SCENERY_SAFARI_BAKED_RELIEF 1
++#endif
++
++#if SCENERY_SAFARI_BAKED_RELIEF && SCENERY_SAFARI_CANOPY
++#include "pk_scenery_safari_baked_profiles.h"
++
++enum { SAFARI_BAKED_W = 48, SAFARI_BAKED_H = 24, SAFARI_BAKED_SCREEN_W = 56,
++       SAFARI_BAKED_SCREEN_H = 18 };
++
++static unsigned safariBakedLobe(int x,int y,int u,int v) {
++    const int a=x-u,b=y-v;
++    const int d=a*a*169+b*b*441;
++    return d < 74529 ? (unsigned)(74529-d)*112u/74529u : 0;
++}
++
++static unsigned safariBakedHeight(int x,int y) {
++    unsigned left=safariBakedLobe(x,y,16,11);
++    unsigned right=safariBakedLobe(x,y,32,13)*7u/8u;
++    unsigned front=safariBakedLobe(x,y,24,19)*3u/4u;
++    unsigned peak=left>right ? left:right;
++    return peak>front ? peak:front;
++}
++
++static void safariBakedReliefTables(const uint8_t** heights,const uint8_t** light) {
++    static uint8_t height[SAFARI_BAKED_H][SAFARI_BAKED_W];
++    static uint8_t slope[SAFARI_BAKED_H][SAFARI_BAKED_W];
++    static bool ready;
++    if (!ready) {
++        for (int y=0;y<SAFARI_BAKED_H;++y) for (int x=0;x<SAFARI_BAKED_W;++x) {
++            const int dx=(int)safariBakedHeight(x-1,y)-(int)safariBakedHeight(x+1,y);
++            const int dy=(int)safariBakedHeight(x,y-1)-(int)safariBakedHeight(x,y+1);
++            const int shade=235+dx/2+dy*3/5-(y>17?5:0);
++            height[y][x]=(uint8_t)((safariBakedHeight(x,y)+8u)/16u);
++            slope[y][x]=(uint8_t)(shade>255 ? 255:shade<182 ? 182:shade);
++        }
++        ready=true;
++    }
++    *heights=height[0];
++    *light=slope[0];
++}
++
++/* Preserve the footprint of the opaque source art. Inside it, a real height
++ * field projects eligible leaf samples into a separate per-crown depth buffer.
++ * The terrain, silhouette and actor depth buffer retain native ownership. */
++static unsigned safariBakedReliefDraw(const struct VoxelView* v,int wx,int wy,int rise) {
++    const int left=voxelX(v,wx,wy), top=voxelY(v,wy,rise);
++    if (left+SAFARI_BAKED_SCREEN_W<=0 || left>=v->width ||
++        top+SAFARI_BAKED_SCREEN_H<=0 || top>=v->height) return 0;
++    uint8_t owned[SAFARI_BAKED_SCREEN_H][SAFARI_BAKED_SCREEN_W]={0};
++    uint8_t surface[SAFARI_BAKED_SCREEN_H][SAFARI_BAKED_SCREEN_W]={0};
++    const uint8_t *height,*light;
++    safariBakedReliefTables(&height,&light);
++    unsigned drawn=0;
++    for (int sy=0;sy<SAFARI_BAKED_SCREEN_H;++sy) {
++        const int y=top+sy;
++        if ((unsigned)y>=(unsigned)v->height) continue;
++        const int worldY=voxelWorldY(v,y,rise), srcY=worldY-wy;
++        if ((unsigned)srcY>=SAFARI_BAKED_H) continue;
++        const int x=voxelX(v,wx,worldY);
++        const uint32_t baseDepth=(uint32_t)(worldY-v->top+1)*512u;
++        for (int tile=0;tile<3;++tile) {
++            unsigned leaf=safariBakedLeafRows[srcY][tile];
++            while (leaf) {
++                const int srcX=tile*16+(int)__builtin_ctz(leaf);
++                leaf&=leaf-1u;
++                const int px=x+srcX;
++                if ((unsigned)px>=(unsigned)v->width) continue;
++                const int at=y*v->width+px;
++                if (v->depth[at]!=baseDepth) continue;
++                owned[sy][px-left]=1;
++                v->out[at]=voxelShade(v->out[at],light[srcY*SAFARI_BAKED_W+srcX]);
++            }
++        }
++    }
++    for (int y=0;y<SAFARI_BAKED_H;++y) {
++        const int worldY=wy+y, x=voxelX(v,wx,worldY);
++        const uint32_t* src=v->texture+(worldY-v->top)*v->stride+wx-v->left;
++        for (int tile=0;tile<3;++tile) {
++            unsigned leaf=safariBakedLeafRows[y][tile];
++            while (leaf) {
++                const int u=tile*16+(int)__builtin_ctz(leaf);
++                leaf&=leaf-1u;
++                const int sample=y*SAFARI_BAKED_W+u;
++                const int lift=height[sample];
++                if (!lift) continue;
++                const int depthY=voxelY(v,worldY,rise+lift), dy=depthY-top;
++                const int dx=x+u-left;
++                if ((unsigned)dy>=SAFARI_BAKED_SCREEN_H || !owned[dy][dx] || surface[dy][dx]>(unsigned)y)
++                    continue;
++                surface[dy][dx]=(uint8_t)(y+1);
++                v->out[depthY*v->width+x+u]=voxelShade(src[u],light[sample]);
++                ++drawn;
++            }
++        }
++    }
++    return drawn;
++}
++
++static void scenerySafariBakedRelief(const struct Snap* s,const struct VoxelView* view,
++                                      int cellX,int cellY) {
++    const int my=32+MAP_OFFSET, row=my-cellY;
++    if (row<0 || row+1>=view->rows || my+1>=s->vh) return;
++    const uint16_t center=solidRom==0x964763c0u ? 0x0719:0x06fe;
++    const uint16_t body[2][3]={{0x06fd,center,0x06ff},{0x06f5,0x06f6,0x06f7}};
++    for (unsigned i=0;i<sizeof(safariBakedAnchors);++i) {
++        const int mx=safariBakedAnchors[i]+MAP_OFFSET, col=mx-cellX;
++        if (col<0 || col+2>=view->cols || mx+2>=s->vw) continue;
++        const uint16_t* native=s->vmap+my*s->vw+mx;
++        if (memcmp(native,body[0],sizeof(body[0])) ||
++            memcmp(native+s->vw,body[1],sizeof(body[1]))) continue;
++        const int rise=voxelRise(view,col,row);
++        bool matching=true;
++        for (int y=0;y<2 && matching;++y) for (int x=0;x<3;++x)
++            if (!sceneryCellVisible(col+x,row+y) || voxelRise(view,col+x,row+y)!=rise)
++                matching=false;
++        if (!matching) continue;
++        unsigned n=safariBakedReliefDraw(view,view->left+col*16,view->top+row*16,rise);
++        (void)n;
++    }
++}
++#endif
+diff --git a/app/src/main/cpp/pk_scenery_safari_baked_profiles.h b/app/src/main/cpp/pk_scenery_safari_baked_profiles.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_safari_baked_profiles.h
+@@ -0,0 +1,28 @@
++// Exact baked leaf pixels matched to independently separated native overlay art.
++static const uint8_t safariBakedAnchors[] = {9, 15, 18, 21, 24, 30, 33, 39, 42};
++static const uint16_t safariBakedLeafRows[24][3] = {
++    {0xfff0, 0xffff, 0x0fff},
++    {0xfff0, 0xffff, 0x7fff},
++    {0xffe0, 0xffff, 0x7fff},
++    {0xfff0, 0xffff, 0x3fff},
++    {0xffe0, 0xffff, 0x3fff},
++    {0xfff0, 0xffff, 0x3fff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfffc, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x067f},
++    {0xfff8, 0xffff, 0x01ff},
++    {0xfff0, 0xffff, 0x0fff},
++    {0xfff8, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x3fff},
++    {0xfffc, 0xffff, 0x7fff},
++    {0xfffc, 0xffff, 0x7fff},
++    {0x9ff0, 0xe7ff, 0x3fff},
++    {0xe1c0, 0x1fff, 0x07ff},
++    {0xf000, 0xffff, 0x00f8},
++    {0xe000, 0xffff, 0x0001},
++    {0x0000, 0x7fff, 0x0000},
++};

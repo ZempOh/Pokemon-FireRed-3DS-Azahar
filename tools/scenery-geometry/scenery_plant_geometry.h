@@ -93,6 +93,41 @@ static void SceneryPlant_EmitStyle(void *ctx,SceneryPlantTriangle emit,float hei
         }
     }
 }
+/* A thick stoneware urn and independently shaded foliage around the trunk.
+ * Ink 6 is the lower foliage shadow; ink 7 is the upper foliage midtone. */
+static void SceneryPlant_UrnBand(void *ctx,SceneryPlantTriangle emit,float width,float height,
+                                float r0,float r1,float h0,float h1,int ink,int light) {
+    static const float x[9]={1,.7071068f,0,-.7071068f,-1,-.7071068f,0,.7071068f,1};
+    static const float z[9]={0,.7071068f,1,.7071068f,0,-.7071068f,-1,-.7071068f,0};
+    for(int e=0;e<8;e++) {
+        int shade=light-(int)(11*x[e]+8*z[e]);
+        SceneryPlantVertex a=SceneryPlant_Point(x[e]*width*r0,height*h0,z[e]*width*r0,ink,shade);
+        SceneryPlantVertex b=SceneryPlant_Point(x[e+1]*width*r0,height*h0,z[e+1]*width*r0,ink,shade);
+        SceneryPlantVertex c=SceneryPlant_Point(x[e+1]*width*r1,height*h1,z[e+1]*width*r1,ink,shade);
+        SceneryPlantVertex d=SceneryPlant_Point(x[e]*width*r1,height*h1,z[e]*width*r1,ink,shade);
+        if(r0==0) emit(ctx,&d,&c,&a);
+        else if(r1==0) emit(ctx,&c,&b,&a);
+        else SceneryPlant_Quad(ctx,emit,a,b,c,d);
+    }
+}
+
+static void SceneryPlant_EmitUrn(void *ctx,SceneryPlantTriangle emit,float height,float width) {
+    SceneryPlant_UrnBand(ctx,emit,width,height,0,.24f,0,0,3,190);
+    SceneryPlant_UrnBand(ctx,emit,width,height,.24f,.34f,0,.09f,3,197);
+    SceneryPlant_UrnBand(ctx,emit,width,height,.34f,.40f,.09f,.23f,3,224);
+    SceneryPlant_UrnBand(ctx,emit,width,height,.40f,.41f,.23f,.30f,4,221);
+    SceneryPlant_UrnBand(ctx,emit,width,height,.41f,.31f,.30f,.325f,4,238);
+    SceneryPlant_UrnBand(ctx,emit,width,height,.31f,.27f,.325f,.27f,3,170);
+    SceneryPlant_UrnBand(ctx,emit,width,height,.27f,0,.27f,.27f,5,211);
+    SceneryPlant_UrnBand(ctx,emit,width,height,.08f,.058f,.27f,.65f,2,226);
+    const float r[7]={0,.23f,.40f,.48f,.38f,.22f,0};
+    const float h[7]={.43f,.47f,.55f,.68f,.81f,.91f,.98f};
+    const unsigned char ink[6]={6,6,0,7,1,1},light[6]={201,218,228,231,225,235};
+    for(int k=0;k<6;k++)
+        SceneryPlant_UrnBand(ctx,emit,width,height,r[k],r[k+1],h[k],h[k+1],ink[k],light[k]);
+}
+
+
 static inline void SceneryPlant_Emit(void *ctx,SceneryPlantTriangle emit,float height,float width) {
     SceneryPlant_EmitStyle(ctx,emit,height,width,0);
 }

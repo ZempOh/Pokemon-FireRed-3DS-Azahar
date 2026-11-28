@@ -1,0 +1,131 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6826,6 +6826,8 @@
+     }
+ }
+ 
++#include "pk_scenery_dining_chairs.h"
++
+ static bool scenerySouthLedgeMap(const struct Snap* s) {
+     if (!F.mapHeader || r8(F.mapHeader+0x17)!=3 || r8(F.mapHeader+0x16)!=2) return false;
+     for (size_t n=0; n<sizeof(scenerySouthLedgeMaps)/sizeof(*scenerySouthLedgeMaps); ++n) {
+@@ -7354,6 +7356,9 @@
+     SCENERY_FRAME_ADD(3,cost3,cost4);
+     const uint32_t* groundMask = sceneryOutdoor(solidRom,s->group,s->num,(int)mapType)
+         ? sceneryGroundSurface(solidRom,s->primary,s->secondary) : NULL;
++    struct DiningChair diningChairs[4];
++    int diningChairCount=solidGroundAligned(href,vref)
++        ? sceneryDiningChairsPrepare(s,&voxel,cellX,cellY,alpha,texture,diningChairs) : 0;
+     const struct SceneryBridgeProfile* profile=solidBridgeProfile(s);
+     bool aligned=(profile || groundMask) && solidGroundAligned(href,vref);
+     struct VoxelBridgeSpan bridge;
+@@ -7413,6 +7418,7 @@
+     for(int i=0;i<safariCrownCount;++i)scenerySafariCanopyDraw(&voxel,&safariCrowns[i]);
+ #endif
+     for(int i=0;i<propCount;i++)solidPropDraw(&voxel,&props[i]);
++    for (int i=0;i<diningChairCount;++i) sceneryDiningChairDraw(&voxel,&diningChairs[i]);
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);
+     drawObjects(s, cx, cy, left, top, right, bottom, texture, w, alpha, &voxel);
+diff --git a/app/src/main/cpp/pk_scenery_dining_chairs.h b/app/src/main/cpp/pk_scenery_dining_chairs.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_dining_chairs.h
+@@ -0,0 +1,79 @@
++/* Mirrored blue dining chairs modeled in the verified indoor room layouts. */
++#pragma once
++
++struct DiningChairRoom {
++    uint32_t crc,layout,primary,secondary;
++    uint8_t group,map,width,height,left;
++};
++
++#include "pk_scenery_dining_chair_profiles.h"
++
++struct DiningChair {
++    int x,y,z;
++    bool mirrored;
++    uint32_t frame,pad,edge,foot;
++};
++
++static const struct DiningChairRoom* sceneryDiningChairRoom(const struct Snap* s) {
++    if (!F.mapHeader || r8(F.mapHeader+0x17)!=8) return NULL;
++    for (size_t i=0;i<sizeof(diningChairRooms)/sizeof(*diningChairRooms);++i) {
++        const struct DiningChairRoom* p=&diningChairRooms[i];
++        if (p->crc==solidRom && p->group==s->group && p->map==s->num &&
++            p->width==s->width && p->height==s->height &&
++            p->primary==s->primary && p->secondary==s->secondary && p->layout==r32(F.mapHeader))
++            return p;
++    }
++    return NULL;
++}
++
++static int sceneryDiningChairsPrepare(const struct Snap* s,const struct VoxelView* view,
++                                      int cellX,int cellY,uint32_t alpha,uint32_t* texture,
++                                      struct DiningChair* out) {
++    const struct DiningChairRoom* room=sceneryDiningChairRoom(s);
++    if (!room) return 0;
++    int left=room->left+MAP_OFFSET, north=4+MAP_OFFSET;
++    if (left+3>=s->vw || north+1>=s->vh) return 0;
++    for (int y=0;y<2;y++) {
++        const uint16_t* raw=s->vmap+(north+y)*s->vw+left;
++        if (raw[0]!=0x304bu || raw[3]!=0x304eu ||
++            raw[1]!=(y ? 0x0454u : 0x044cu) || raw[2]!=(y ? 0x0455u : 0x044du))
++            return 0;
++    }
++    int count=0;
++    for (int side=0;side<2;side++) for (int i=0;i<2;i++) {
++        int col=left+side*3-cellX,row=north+i-cellY;
++        if ((unsigned)col>=(unsigned)view->cols || (unsigned)row>=(unsigned)view->rows ||
++            !sceneryCellVisible(col,row)) continue;
++        int id=side ? 0x4e : 0x4b;
++        int x=side ? 13 : 2;
++        out[count++]=(struct DiningChair){
++            view->left+col*16,view->top+row*16,voxelRise(view,col,row),side!=0,
++            solidMaterialPixel(s,id,x,13,alpha),solidMaterialPixel(s,id,x,1,alpha),
++            solidMaterialPixel(s,id,x,7,alpha),solidMaterialPixel(s,id,side ? 12 : 3,14,alpha)
++        };
++        for (int y=0;y<16;y++) for (int x=0;x<16;x++)
++            texture[(row*16+y)*view->stride+col*16+x]=solidPlantGroundPixel(s,id,x,y,alpha,1);
++    }
++    return count;
++}
++
++static int diningChairX(const struct DiningChair* c,int offset,int width) {
++    return c->x+(c->mirrored ? 16-offset-width : offset);
++}
++
++static void sceneryDiningChairDraw(const struct VoxelView* v,const struct DiningChair* c) {
++    /* Backrest faces the table on either side. All four legs meet native rug level. */
++    for (int row=0;row<2;row++) {
++        int y=c->y+7+row*6;
++        voxelPropBox(v,diningChairX(c,2,2),y,2,2,c->z,10,c->frame);
++        voxelPropBox(v,diningChairX(c,10,2),y,2,2,c->z,5,c->frame);
++        voxelPropBox(v,diningChairX(c,2,2),y,2,2,c->z,1,c->foot);
++        voxelPropBox(v,diningChairX(c,10,2),y,2,2,c->z,1,c->foot);
++    }
++    voxelPropBox(v,diningChairX(c,2,10),c->y+6,10,9,c->z+4,2,c->frame);
++    voxelPropBox(v,diningChairX(c,3,8),c->y+7,8,7,c->z+6,1,c->pad);
++    voxelPropBox(v,diningChairX(c,2,3),c->y+6,3,9,c->z+7,6,c->frame);
++    voxelPropBox(v,diningChairX(c,3,2),c->y+7,2,7,c->z+8,4,c->edge);
++    voxelPropBox(v,diningChairX(c,3,2),c->y+7,2,7,c->z+12,1,c->pad);
++}
++
+diff --git a/app/src/main/cpp/pk_scenery_dining_chair_profiles.h b/app/src/main/cpp/pk_scenery_dining_chair_profiles.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_dining_chair_profiles.h
+@@ -0,0 +1,12 @@
++/* Verified native room geometry and source layers in the existing doorway fixtures. */
++static const struct DiningChairRoom diningChairRooms[] = {
++    {0xdd88761cu,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5},
++    {0x964763c0u,0x08317260u,0x08316b6cu,0x08316c2cu,4,0,13,10,5},
++    {0x25c3d89fu,0x082d5424u,0x082d4bb4u,0x082d4e84u,4,2,13,10,5},
++    {0xfba55dd8u,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5},
++    {0xf2d16ebdu,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5},
++    {0xb9465c5au,0x082d5200u,0x082d4bb4u,0x082d4bccu,4,0,13,10,5},
++    {0x5e704d77u,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5},
++    {0x6c5ee1b2u,0x082d5840u,0x082d4bb4u,0x082d4e84u,6,4,11,9,4},
++    {0x63478921u,0x08728c80u,0x082d4bb4u,0x082d4e84u,0,0,13,10,5},
++};

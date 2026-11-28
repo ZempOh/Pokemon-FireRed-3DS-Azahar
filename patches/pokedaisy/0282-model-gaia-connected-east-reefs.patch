@@ -1,0 +1,123 @@
+diff --git a/app/src/main/cpp/pk_scenery_marine_rocks.h b/app/src/main/cpp/pk_scenery_marine_rocks.h
+--- a/app/src/main/cpp/pk_scenery_marine_rocks.h
++++ b/app/src/main/cpp/pk_scenery_marine_rocks.h
+@@ -97,6 +97,8 @@
+     return true;
+ }
+ 
++#include "pk_scenery_aerous_east_rocks.h"
++
+ static int sceneryMarineRocksPrepare(const struct Snap* s, const struct VoxelView* view,
+                                      int cellX, int cellY, uint32_t alpha,
+                                      uint8_t* rises, uint32_t* texture,
+@@ -129,6 +131,8 @@
+         *coast=(struct VoxelRaisedStrip){col,row,2,marineRockCoastWidth};
+         ++count;
+     }
++
++    count+=sceneryAerousEastRocksPrepare(s,view,cellX,cellY,alpha,rises,texture,rocks+count);
+     return count;
+ }
+ 
+diff --git a/app/src/main/cpp/pk_scenery_marine_rock_profiles.h b/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
+--- a/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
++++ b/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
+@@ -173,3 +173,15 @@
+     return s->vmap[(y-1)*s->vw+x-1]==0x04dau &&
+            s->vmap[(y+2)*s->vw+x-1]==0x04e2u;
+ }
++
++/* Adjacent exact map 3/26, as seen across the Aerous east connection. */
++static const struct MarineRockPlacement marineAerousEastPlacements[] = {
++    {0, 28, 0, {0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x05d4u, 0x112bu, 0x05e3u, 0x112bu}},
++    {2, 27, 1, {0x112bu, 0x112bu, 0x112bu, 0x05cbu, 0x112bu, 0x0511u, 0x0510u, 0x0518u}},
++    {4, 27, 0, {0x112bu, 0x112bu, 0x05ccu, 0x112bu, 0x05dcu, 0x05e4u, 0x112bu, 0x05dbu}},
++    {3, 29, 2, {0x05e4u, 0x0518u, 0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x112bu}},
++    {6, 28, 1, {0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x0519u, 0x112bu, 0x3114u, 0x3114u}},
++    {6, 25, 1, {0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x05d3u, 0x112bu}},
++};
++enum { marineRockCapacity=sizeof(marineRockPlacements)/sizeof(*marineRockPlacements)+1+
++    sizeof(marineAerousEastPlacements)/sizeof(*marineAerousEastPlacements) };
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7218,7 +7218,7 @@
+     const struct VoxelRaisedStrip* coast=NULL;
+ #if SCENERY_GAIA_MARINE_ROCKS
+     struct VoxelRaisedStrip marineCoast={0};
+-    struct MarineRock marineRocks[sizeof(marineRockPlacements)/sizeof(*marineRockPlacements)+1];
++    struct MarineRock marineRocks[marineRockCapacity];
+     int marineCount=sceneryMarineRocksPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,marineRocks,&marineCoast);
+     bool kindleReef=sceneryKindleReefMap(s) && solidGroundAligned(href,vref);
+     uint8_t kindleModels[sizeof(rises)];
+diff --git a/app/src/main/cpp/pk_scenery_aerous_east_rocks.h b/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
+@@ -0,0 +1,66 @@
++/* Six source-owned offshore rocks visible in the east connection from Aerous. */
++#pragma once
++
++static bool marineAerousEastLink(const struct Conn* c,int east) {
++    return c->degree==1 && c->dir==4 && c->group==3 && c->num==26 &&
++        c->header==0x083508d4u && r32(c->header)==0x0888f998u &&
++        c->primary==0x082d4a94u && c->secondary==0x082d4b24u &&
++        c->ox==east && c->oy==MAP_OFFSET-4 && c->w==72 && c->h==54;
++}
++
++static uint16_t marineAerousEastWord(const struct Snap* s,const struct Conn* c,int x,int y) {
++    if (x<0) {
++        int my=c->oy+y;
++        int mx=c->ox+x;
++        if ((unsigned)my>=(unsigned)s->vh || (unsigned)mx>=(unsigned)s->vw) return 0;
++        return s->vmap[my*s->vw+mx];
++    }
++    return r16(c->data+2*(uint32_t)(y*c->w+x));
++}
++
++static bool marineAerousEastRock(const struct Snap* s,int index,const struct MarineRockPlacement* p,
++                                 const struct MarineRockShape* shape) {
++    const struct Conn* c=&s->conn[index];
++    int x=p->x,y=p->y;
++    if (!y || x+2>=c->w || y+2>=c->h) return false;
++    for (int i=0;i<2;i++) {
++        const uint16_t* e=p->edge;
++        if (marineAerousEastWord(s,c,x+i,y-1)!=e[i] ||
++            marineAerousEastWord(s,c,x+i,y+2)!=e[i+2] ||
++            marineAerousEastWord(s,c,x-1,y+i)!=e[i+4] ||
++            marineAerousEastWord(s,c,x+2,y+i)!=e[i+6]) return false;
++        for (int j=0;j<2;j++) {
++            uint16_t word=shape->words[i*2+j];
++            int owner;
++            const int visible=blockIn(s,c->ox+x+j,c->oy+y+i,&owner,false);
++            if (marineAerousEastWord(s,c,x+j,y+i)!=word ||
++                owner!=index || visible!=(word&1023)) return false;
++        }
++    }
++    return true;
++}
++
++static int sceneryAerousEastRocksPrepare(const struct Snap* s,const struct VoxelView* view,
++                                        int cellX,int cellY,uint32_t alpha,uint8_t* rises,
++                                        uint32_t* texture,struct MarineRock* rocks) {
++    for (int index=0;index<s->nconn;index++) {
++        const struct Conn* c=&s->conn[index];
++        if (!marineAerousEastLink(c,s->width+MAP_OFFSET)) continue;
++        int count=0;
++        for(size_t i=0;i<sizeof(marineAerousEastPlacements)/sizeof(*marineAerousEastPlacements);i++) {
++            const struct MarineRockPlacement* p=&marineAerousEastPlacements[i];
++            const struct MarineRockShape* shape=&marineRockShapes[p->shape];
++            int col=c->ox+p->x-cellX,row=c->oy+p->y-cellY;
++            if (col<0 || row<0 || col+1>=view->cols || row+1>=view->rows ||
++                !marineAerousEastRock(s,index,p,shape)) continue;
++            /* Both maps use these exact primary metatiles, tiles and live
++             * palettes. The secondary tilesets do not own their surf or foam. */
++            if (marineRockPrepare(s,view,col,row,alpha,rises,texture,shape,shape->words,false,&rocks[count]))
++                ++count;
++        }
++        return count;
++    }
++    return 0;
++}
++
++

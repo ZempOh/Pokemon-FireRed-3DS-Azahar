@@ -8,6 +8,7 @@ typedef struct {Point a,b;int count;} Edge;
 static Edge edges[1000];static int used,triangles;static double volume;
 static double component[10];
 static int rounded;
+typedef struct { unsigned inks; int triangles; float rimWidth, leafWidth; } UrnCheck;
 static int cmp(Point a,Point b){if(a.x!=b.x)return a.x<b.x?-1:1;if(a.y!=b.y)return a.y<b.y?-1:1;return a.z==b.z?0:a.z<b.z?-1:1;}
 static Point point(const SceneryPlantVertex*p){return(Point){lroundf(p->x*10000),lroundf(p->y*10000),lroundf(p->z*10000)};}
 static void edge(Point a,Point b){
@@ -26,6 +27,27 @@ static void emit(void*ctx,const SceneryPlantVertex*a,const SceneryPlantVertex*b,
  double part=(a->x*(b->y*c->z-b->z*c->y)+a->y*(b->z*c->x-b->x*c->z)+a->z*(b->x*c->y-b->y*c->x))/6.;
  volume+=part;component[triangles<=64?0:triangles<=80?1:rounded?2:2+(triangles-81)/8]+=part;
 }
+
+static void emitUrn(void *ctx, const SceneryPlantVertex *a,
+                    const SceneryPlantVertex *b, const SceneryPlantVertex *c) {
+    UrnCheck *check = ctx;
+    const SceneryPlantVertex *vertices[] = {a, b, c};
+    const float ux = b->x - a->x, uy = b->y - a->y, uz = b->z - a->z;
+    const float vx = c->x - a->x, vy = c->y - a->y, vz = c->z - a->z;
+    const float area2 = hypotf(hypotf(uy*vz - uz*vy, uz*vx - ux*vz), ux*vy - uy*vx);
+    assert(isfinite(area2) && area2 > 0.001f);
+    for (int i = 0; i < 3; ++i) {
+        const SceneryPlantVertex *p = vertices[i];
+        assert(p->y >= 0 && p->y <= 28 && fabsf(p->x) <= 8 && fabsf(p->z) <= 8);
+        assert(p->ink < 8);
+        check->inks |= 1u << p->ink;
+        const float width = fmaxf(fabsf(p->x), fabsf(p->z));
+        if (p->ink == 4) check->rimWidth = fmaxf(width, check->rimWidth);
+        if (p->ink == 0) check->leafWidth = fmaxf(width, check->leafWidth);
+    }
+    ++check->triangles;
+}
+
 int main(void){
  SceneryPlant_Emit(NULL,emit,28,16);
  for(int i=0;i<used;i++)assert(edges[i].count==2);
@@ -38,4 +60,9 @@ int main(void){
  for(int i=0;i<3;i++)assert(component[i]>0);
  assert(triangles==128);
  printf("Rounded topiary: %d triangles, %d closed edges; bounds/materials passed\n",triangles,used);
+ UrnCheck urn = {0};
+ SceneryPlant_EmitUrn(&urn, emitUrn, 28, 16);
+ assert(urn.triangles == 192 && urn.inks == 0xff);
+ assert(urn.rimWidth > 6.5f && urn.leafWidth > urn.rimWidth);
+ printf("Stoneware urn: %d nondegenerate triangles, eight source inks and raised foliage passed\n", urn.triangles);
 }

@@ -1,0 +1,48 @@
+diff --git a/app/src/main/cpp/pk_scenery_kindle_reef.h b/app/src/main/cpp/pk_scenery_kindle_reef.h
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -8,6 +8,7 @@
+     {0x0510,0,0}, {0x0511,0,1}, {0x0518,0,2}, {0x0519,0,3},
+     {0x05cb,2,0}, {0x05cc,2,1}, {0x05d3,2,2}, {0x05d4,2,3},
+     {0x0613,0,1}, {0x061b,0,3},
++    {0x05f8,0,0}, {0x05f9,0,1},
+ };
+ 
+ static const uint16_t* sceneryKindleDrySnowMask(const struct Snap* s,int x,int y);
+@@ -17,6 +18,19 @@
+         s->primary==0x082d4a94u && s->secondary==0x082d504cu &&
+         s->width==24 && s->height==140 && F.mapHeader &&
+         r32(F.mapHeader)==0x08325d70u;
++}
++
++/* These upper quadrants keep the normal soft reef stone and foam, with
++ * their own native beach color and live surf below the rock layer. */
++static bool kindleWestShoreReef(const struct Snap* s,int mx,int my) {
++    const int west=4+MAP_OFFSET,north=125+MAP_OFFSET;
++    if ((mx!=west && mx!=west+1) || my!=north || west+2>=s->vw || north+1>=s->vh)
++        return false;
++    const uint16_t* raw=s->vmap+north*s->vw+west;
++    return raw[0]==0x05f8u && raw[1]==0x05f9u &&
++        raw[-1]==0x11fbu && raw[2]==0x11fbu &&
++        raw[-s->vw]==0x047cu && raw[1-s->vw]==0x047cu &&
++        raw[s->vw]==0x0518u && raw[s->vw+1]==0x0519u;
+ }
+ 
+ static unsigned kindleReefHeight(unsigned i,int x,int y) {
+@@ -48,6 +62,7 @@
+             }
+             for (size_t i=0; i<sizeof(kindleReefCells)/sizeof(*kindleReefCells); ++i) {
+                 if (kindleReefCells[i].word!=word) continue;
++                if ((word==0x05f8u || word==0x05f9u) && !kindleWestShoreReef(s,mx,my)) break;
+                 bool visible=true;
+                 for (int y=0; y<16 && visible; ++y) for (int x=0; x<16; ++x)
+                     if (kindleReefHeight(i,x,y) && holeBuf[row*16+y][col*16+x]) {
+@@ -119,7 +134,7 @@
+                 ((words[0]==0x311du || words[0]==0x311eu) && words[s->vw]==0x112bu);
+ #if VOXEL_LEDGE_TEXTURE_SIZE == 256
+             const bool rockFace=(words[0]==0x0479u || words[0]==0x047cu || words[0]==0x04aau) &&
+-                words[s->vw]==0x11fbu;
++                (words[s->vw]==0x11fbu || (words[0]==0x047cu && kindleWestShoreReef(s,mx,my+1)));
+ #else
+             const bool rockFace=false;
+             (void)alpha;

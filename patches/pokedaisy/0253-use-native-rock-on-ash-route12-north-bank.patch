@@ -1,0 +1,12 @@
+diff --git a/app/src/main/cpp/pk_scenery_turf_south_faces.h b/app/src/main/cpp/pk_scenery_turf_south_faces.h
+--- a/app/src/main/cpp/pk_scenery_turf_south_faces.h
++++ b/app/src/main/cpp/pk_scenery_turf_south_faces.h
+@@ -34,6 +34,8 @@
+ 
+ static const struct SceneryTerrainFaceRun sceneryAshCanalRock[] = {
+     {-1,19,27,0x03ff,{0x1120,0x1123,0x1123},VOXEL_FACE_SOUTH_ROCK,0x071,0},
++    {-1,28,28,0x0479,{0x1123,0x1123,0x1123},VOXEL_FACE_SOUTH_ROCK,0x079,0x08307840},
++    {-1,29,29,0x047a,{0x1123,0x1123,0x1123},VOXEL_FACE_SOUTH_ROCK,0x07a,0x08307840},
+     {-2,32,32,0x0470,{0x112c,0x112c,0x112c},VOXEL_FACE_WEST_ROCK,0x070,0x08307840},
+     {-1,32,32,0x0470,{0x112c,0x112c,0x112c},VOXEL_FACE_WEST_ROCK,0x070,0x08307840},
+     {0,32,32,0x0470,{0x112c,0x112c,0x112c},VOXEL_FACE_WEST_ROCK,0x070,0},

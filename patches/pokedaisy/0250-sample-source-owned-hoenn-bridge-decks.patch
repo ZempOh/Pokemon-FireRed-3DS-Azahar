@@ -1,0 +1,180 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6314,6 +6314,22 @@
+     bridge->x=x*VOXEL_TILE-cx; bridge->y=y*VOXEL_TILE-cy;
+     bridge->width=(p->width-2)*VOXEL_TILE;
+     bridge->rise=terrainRise(s,x,y); bridge->spacing=p->pierSpacing;
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++    bridge->crc=p->crc;
++    bridge->deckMask=NULL;
++    bridge->layout=0;
++    if (F.mapHeader) {
++        const uint32_t layout=r32(F.mapHeader);
++        for (size_t i=0; i<sizeof(voxelDeckProfiles)/sizeof(*voxelDeckProfiles); ++i) {
++            const struct VoxelDeckProfile* material=&voxelDeckProfiles[i];
++            if (p->crc==material->crc && layout==material->layout) {
++                bridge->deckMask=material->mask;
++                bridge->layout=layout;
++                break;
++            }
++        }
++    }
++#endif
+     int mid=p->cells[1][1] & C[PK_WIDE_METATILE_MASK];
+     bridge->beam=solidMaterialPixel(s,mid,p->inkX,p->inkY,alpha);
+     for (int y=0; y<VOXEL_TILE; ++y) for (int x=0; x<VOXEL_TILE; ++x)
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -4,6 +4,7 @@
+ #include <stdint.h>
+ #include "pk_voxel_ground_material.h"
+ #include "pk_voxel_ledge_material.h"
++#include "pk_voxel_bridge_deck.h"
+ 
+ #define VOXEL_TILE 16
+ #define VOXEL_MAX_RISE 20
+@@ -164,6 +165,10 @@
+     int x, y, width, rise, spacing;
+     uint32_t beam;
+     uint32_t water[VOXEL_TILE * VOXEL_TILE];
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++    const uint16_t* deckMask;
++    uint32_t crc, layout;
++#endif
+ };
+ 
+ static void voxelTerrainSurfaces(const struct VoxelView* v, const uint32_t* floor,
+@@ -173,6 +178,10 @@
+     const uint8_t* atlas = ground ? voxelGroundTexture() : 0;
+ #if VOXEL_LEDGE_TEXTURE_SIZE
+     const uint8_t* faceAtlas = v->terrainFaces ? voxelLedgeTexture() : NULL;
++#endif
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++    const uint8_t* deckAtlas = bridge && bridge->deckMask ? voxelDeckTexture() : NULL;
++    unsigned deckSamples = 0;
+ #endif
+     // The floor fills the output. The projection bounds in pk_wide.c include every sample.
+     for (int y = 0; y < v->height; y++) {
+@@ -262,6 +271,11 @@
+                     for (int y = top; y < top + rise - front; y++) voxelPixel(v, x + i, y, y1, color);
+                 }
+             }
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++            // Only the raised walkable deck owns these pixels. Underlay, skirts and piers
++            // are drawn separately and retain their live native colors.
++            const uint16_t* deck = deckAtlas && openBridge ? bridge->deckMask : NULL;
++#endif
+             // The top uses nearest-neighbor texels, including the engine's animated palette and tile data.
+             for (int y = base; y < voxelY(v, y1, rise); y++) {
+                 int worldY = voxelWorldY(v, y, rise);
+@@ -277,11 +291,21 @@
+                         shade = shade * (worldY == y0 ? 220u : 240u) / 256u;
+                     if (relief)
+                         shade = shade * relief[voxelGroundTexel((x0 + ground->offsetX + i) * 4)] / 256u;
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++                    if (deck && (deck[worldY-y0] & (1u << i)) &&
++                        (unsigned)(x+i)<(unsigned)v->width && (unsigned)y<(unsigned)v->height) {
++                        shade = shade * voxelDeckSample(deckAtlas,x0+i-bridge->x,worldY-y0) / 256u;
++                        ++deckSamples;
++                    }
++#endif
+                     voxelPixel(v, x + i, y, worldY, voxelShade(src[i], shade));
+                 }
+             }
+         }
+     }
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++    if (deckSamples) voxelDeckProbe(bridge->crc,bridge->layout,v->width,v->height,deckSamples);
++#endif
+ }
+ 
+ static inline void voxelTerrainWithGround(const struct VoxelView* v, const uint32_t* floor,
+diff --git a/app/src/main/cpp/pk_voxel_bridge_deck.h b/app/src/main/cpp/pk_voxel_bridge_deck.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_voxel_bridge_deck.h
+@@ -0,0 +1,69 @@
++#pragma once
++#include <stdint.h>
++
++#ifndef VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++#define VOXEL_BRIDGE_DECK_TEXTURE_SIZE 256
++#endif
++
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++#include <stdbool.h>
++#ifdef __ANDROID__
++#include <android/log.h>
++#endif
++
++struct VoxelDeckProfile {
++    uint32_t crc, layout;
++    uint16_t mask[16];
++};
++
++#include "pk_voxel_bridge_deck_profiles.h"
++
++/* Original fine wood grain runs in the direction of the source planks. Native
++ * color, knots, dark gaps and perimeter trim provide the base appearance. */
++static const uint8_t* voxelDeckTexture(void) {
++    enum { size = VOXEL_BRIDGE_DECK_TEXTURE_SIZE };
++    static uint8_t atlas[size*size];
++    static bool ready;
++    if (ready) return atlas;
++    for (unsigned y=0; y<size; ++y) for (unsigned x=0; x<size; ++x) {
++        const unsigned u=(x*256u+128u)/size, v=(y*256u+128u)/size;
++        const unsigned grain=(v*73u+(v>>3)*17u+((u+2u*v)>>4)*13u)^(v>>1);
++        const unsigned fibers=(grain^(grain>>5))&15u;
++        const unsigned pores=((u*19u)^(v*7u)^(u*v))&7u;
++        const unsigned edge = (v&31u)<6u ? 11u : (v&31u)>24u ? 7u : 0u;
++        atlas[y*size+x]=(uint8_t)(255u-fibers-pores-edge);
++    }
++    ready=true;
++    return atlas;
++}
++
++static inline unsigned voxelDeckSample(const uint8_t* atlas, unsigned x, unsigned y) {
++    enum { size = VOXEL_BRIDGE_DECK_TEXTURE_SIZE };
++    const unsigned u=((y*14u+(x/8u)*37u+5u)&255u)*size/256u;
++    const unsigned v=((x*4u+3u)&255u)*size/256u;
++    return atlas[v*size+u];
++}
++
++static void voxelDeckProbe(uint32_t crc,uint32_t layout,int width,int height,unsigned samples) {
++#ifdef __ANDROID__
++    static uint32_t previous, previousLayout;
++    static unsigned draws;
++    if (previous!=crc || previousLayout!=layout) {
++        previous=crc;
++        previousLayout=layout;
++        draws=0;
++    }
++    if (draws++ & 255u) return;
++    __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++        "voxel bridge deck atlas crc=%08x layout=%08x source=%ux%u target=%dx%d samples=%u",
++        crc,layout,(unsigned)VOXEL_BRIDGE_DECK_TEXTURE_SIZE,(unsigned)VOXEL_BRIDGE_DECK_TEXTURE_SIZE,
++        width,height,samples);
++#else
++    (void)crc;
++    (void)layout;
++    (void)width;
++    (void)height;
++    (void)samples;
++#endif
++}
++#endif
+diff --git a/app/src/main/cpp/pk_voxel_bridge_deck_profiles.h b/app/src/main/cpp/pk_voxel_bridge_deck_profiles.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_voxel_bridge_deck_profiles.h
+@@ -0,0 +1,8 @@
++// Generated from exact locally verified native bridge deck art.
++static const struct VoxelDeckProfile voxelDeckProfiles[] = {
++    {0x263a1187u, 0x08c50b8cu, {0x0000, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x5e5e, 0x3c3c, 0x7e7e, 0x7e7e, 0x0000, 0x0000}},
++    {0x14465a33u, 0x08abf4e4u, {0x0000, 0x7a7a, 0x3a3a, 0x3232, 0x3a3a, 0x3e3e, 0x7e7e, 0x7e7e, 0x3e3e, 0x7a7a, 0x3a3a, 0x3232, 0x3232, 0x3636, 0x0000, 0x0000}},
++    {0x263a1187u, 0x08c52aecu, {0x0000, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x5e5e, 0x3c3c, 0x7e7e, 0x7e7e, 0x0000, 0x0000}},
++    {0x14465a33u, 0x08ac1444u, {0x0000, 0x7a7a, 0x3a3a, 0x3232, 0x3a3a, 0x3e3e, 0x7e7e, 0x7e7e, 0x3e3e, 0x7a7a, 0x3a3a, 0x3232, 0x3232, 0x3636, 0x0000, 0x0000}},
++    {0x2be557a3u, 0x08404924u, {0x0000, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x7e7e, 0x5e5e, 0x3c3c, 0x7e7e, 0x7e7e, 0x0000, 0x0000}},
++};

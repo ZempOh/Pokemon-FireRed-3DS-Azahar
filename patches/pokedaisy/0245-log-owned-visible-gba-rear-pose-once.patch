@@ -1,0 +1,50 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5196,6 +5196,9 @@
+         const struct BattleVolumeTarget* target, struct BattleVolumeCache* cache) {
+     const bool detailed=pk_wide_battle_detail_requested();
+     if (!detailed && target->back) return;
++#ifdef __ANDROID__
++    bool visibleRearDetail=false;
++#endif
+     const int ox=target->x, oy=target->y, palette=target->palette;
+     struct BattleVolume* mesh=&cache->mesh;
+     struct BattleVolumeDetail* detail=&cache->detail;
+@@ -5256,6 +5259,12 @@
+                     uint32_t ink=color(P[palette+subpixel->ink],alpha);
+                     samples[sy*2+sx]=(native&0xff000000u)|(voxelShade(ink,light)&0x00ffffffu);
+                 }
++#ifdef __ANDROID__
++                if (target->back && !visibleRearDetail) {
++                    visibleRearDetail=samples[0]!=*dst || samples[1]!=*dst ||
++                                      samples[2]!=*dst || samples[3]!=*dst;
++                }
++#endif
+                 pk_wide_battle_detail_pixel(x,y,samples);
+             }
+             if (!target->back && pixel->ink && (live || pixel->face!=1)) {
+@@ -5266,6 +5275,23 @@
+         }
+     }
+     useLive();
++#ifdef __ANDROID__
++    if (visibleRearDetail && (unsigned)oy < PK_WIDE_H) {
++        static uint32_t loggedRom,loggedArt;
++        static bool loggedY[PK_WIDE_H];
++        if (loggedRom!=solidRom || loggedArt!=target->fingerprint) {
++            loggedRom=solidRom;
++            loggedArt=target->fingerprint;
++            memset(loggedY,0,sizeof(loggedY));
++        }
++        if (!loggedY[oy]) {
++            loggedY[oy]=true;
++            __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++                "voxel pokemon rear crc=%08x art=%08x x=%d y=%d visible=1",
++                solidRom,target->fingerprint,ox,oy);
++        }
++    }
++#endif
+ }
+ 
+ static void battleVolumeDraw(const uint32_t* frame, uint32_t* out, struct PkWideView v, uint32_t alpha) {

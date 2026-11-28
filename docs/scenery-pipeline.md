@@ -1721,3 +1721,48 @@ shared dry sand cliff profile samples the authored rock face and 256×256
 ledge material across five cartridges. Match exact height, direction, map,
 and metatile data. Trace Ash Gray's upper canal wall separately and preserve
 the authored caps and waterbed through both automatic and winter captures.
+
+Classic, Better Emerald 2, Modern Emerald, and Dragon's Den share the
+256×256 material for source-matched Strength and Smash rocks. Require the
+exact native object graphics and palette. Pair the head-on capture with a
+side view when an actor or follower occludes the rock. Follow the Strength
+object through its new tile, then use a separate Smash fixture to verify
+the native object disappears and the player can cross its tile.
+
+Gaia and Let's Go share source-owned Kanto opponent fronts. Require the
+game's native live art, palette and anchor before drawing. Preserve the
+opponent's native animation and test the HUD and player-side pixels in
+matched 2D, Standard and HD frames. The three wrapped Let's Go anchors use
+the native signed screen origin. Clip only after matching visible samples
+and keep off-screen rows, adjacent layers and alternate palettes guarded.
+
+Unbound's twin orange flowers share the native primary tile and turf across
+sixteen reviewed tileset pairs. Preserve petal and center colors under
+seasonal coverage. The separate native snow tile with the same numerical ID
+has a different primary tileset and keeps its own art.
+
+For Hoenn Routes 119 and 120, the shared high-resolution timber material
+samples only source-owned deck pixels. Verify the two approaches, center
+deck, source water and native movement together. Ash Gray uses a different
+deck and remains a control for the Hoenn material profile.
+
+Viridian steel rails and posts sample the metal material on five exact
+layouts. Check both approaches, collision, and an unenrolled map on the
+same cartridge before admitting another fence profile.
+
+In Ash Gray's Route 12 canal, the seasonal policy follows native water
+ownership through mixed green palette waves and waterfall cells. Test at
+the observed local time as well as winter. On the north map connection,
+the two lower rock faces must sample their native cap art and remain clear
+of neighboring wave pixels.
+
+Gaia's outer southeast rock uses a separate six-cell source shape. Check
+the edge-cropped and centered views alongside the white shoreline rock, the
+nearby gold edge, the pier and the connected reef.
+
+Keep winter tint on the exact dry top fragments at Safari. The two native
+terraces share sand and trim in a single metatile. Check the trim, stair
+breaks, and rock-face texture separately at standard and wide zoom.
+Radical Red's Kindle Road uses separate per-pixel masks for dry sand. Match
+the complete source word, layout and map, and preserve the animated blue
+surf and yellow wet rim.

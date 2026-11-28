@@ -1022,5 +1022,31 @@
       169,
       171
     ]
+  },
+  {
+    "game": "unbound",
+    "rom_crc32": "4b3d4957",
+    "rom_sha256": "7aa25bbf568f7cfcf6ee1cf2e9e6ff637350b3d0705c2375cabb6baa7d9739f7",
+    "primary": "0x082d4a94",
+    "secondary": "0x0",
+    "id": 4,
+    "kind": 13,
+    "ground": 1,
+    "ink": [
+      8,
+      5,
+      4,
+      2,
+      4,
+      4
+    ],
+    "source_sha256": "709d3d568321a8ac0bf289ee5e8ee9cd4c45e82351fd5d2da8b8007f562abcae",
+    "ground_sha256": "9866574495253bfdee05a5835a322a31ea246c0183e4cf38ae0d008238700df1",
+    "reviewed": true,
+    "palette_inks": [
+      40,
+      42,
+      33
+    ]
   }
 ]

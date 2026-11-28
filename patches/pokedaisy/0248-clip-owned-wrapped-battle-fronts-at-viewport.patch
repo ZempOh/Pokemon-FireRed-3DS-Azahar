@@ -1,0 +1,38 @@
+diff --git a/app/src/main/cpp/pk_owned_kanto_battle_fronts.h b/app/src/main/cpp/pk_owned_kanto_battle_fronts.h
+index 99e82d0..f2114c2 100644
+--- a/app/src/main/cpp/pk_owned_kanto_battle_fronts.h
++++ b/app/src/main/cpp/pk_owned_kanto_battle_fronts.h
+@@ -309,4 +309,7 @@ static const struct OwnedKantoBattleFront letsGoKantoBattleFronts[152] = {
+     [149] = {0x607962d6u, 0x9a3e4abbu, 5},
+     [150] = {0x5d0c71aeu, 0x85b14dccu, 2},
+     [151] = {0x0dbbd7b6u, 0xe3115a26u, 9},
++    [41] = {0x8bdad920u, 0xbf23b085u, 253},
++    [109] = {0x034c5a1au, 0x3ee5cdfau, 255},
++    [142] = {0x5f41a444u, 0x055e3c69u, 253},
+ };
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index b7d38de..ad2e239 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5319,7 +5319,11 @@ static void battleVolumeDraw(const uint32_t* frame, uint32_t* out, struct PkWide
+         if ((a[0] & 0xff00) != 0x0100 || (a[1] & 0xc000) != 0xc000) continue;
+         int x = a[1] & 511, y = a[0] & 255;
+         int p = (a[2] >> 10) & 3, tile = a[2] & 1023;
+-        if (x != 144 || p != 2 || tile > 960 || y >= BATTLE_TEXT_TOP) continue;
++        if (x != 144 || p != 2 || tile > 960) continue;
++        // A 64px OBJ can cross y=255 and continue at the top. Only a
++        // cartridge-owned pose with this exact raw anchor may use that clip.
++        const bool wrap = y > 256-BATTLE_VOLUME_ART && ownedKantoFront && y==ownedKantoFront->y;
++        if (y >= BATTLE_TEXT_TOP && !wrap) continue;
+         const uint8_t* candidate = vram + 0x10000 + tile*32;
+         uint32_t candidateFingerprint = battleVolumeFingerprint(candidate, 2048);
+         int paletteBase = 256 + (a[2] >> 12)*16;
+@@ -5333,7 +5337,7 @@ static void battleVolumeDraw(const uint32_t* frame, uint32_t* out, struct PkWide
+         const uint16_t* matrix = oam + ((a[1] >> 9) & 31) * 16;
+         if (matrix[3] != 256 || matrix[7] || matrix[11] || matrix[15] != 256) return;
+         if (target >= 0) return;
+-        target = k; ox = x; oy = y; palette = paletteBase; art = candidate;
++        target = k; ox = x; oy = wrap ? y-256 : y; palette = paletteBase; art = candidate;
+         fingerprint = candidateFingerprint;
+     }
+     if (target < 0) return;

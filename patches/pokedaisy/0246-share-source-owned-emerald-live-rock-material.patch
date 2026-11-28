@@ -1,0 +1,40 @@
+diff --git a/app/src/main/cpp/pk_scenery_rock_material_profiles.h b/app/src/main/cpp/pk_scenery_rock_material_profiles.h
+--- a/app/src/main/cpp/pk_scenery_rock_material_profiles.h
++++ b/app/src/main/cpp/pk_scenery_rock_material_profiles.h
+@@ -1,7 +1,7 @@
+-// Exact native frames with verified FireRed rock artwork and palette.
++// Exact native frames with verified native rock artwork and palette.
+ #pragma once
+ 
+-static bool sceneryFireRedRockMaterial(uint32_t rom,uint32_t images) {
++static bool sceneryLiveRockMaterial(uint32_t rom,uint32_t images) {
+     switch (rom) {
+     case 0x63478921u: // ash-gray
+         return images==0x83a1698u || images==0x83a16b8u;
+@@ -17,6 +17,14 @@
+         return images==0x8812094u;
+     case 0xf2d16ebdu: // rocket
+         return images==0x83a1698u;
++    case 0xe4deb9beu: // classic
++        return images==0x885fc7cu || images==0x885fc5cu;
++    case 0x2be557a3u: // better-emerald-2
++        return images==0x8506f7cu || images==0x8506f5cu;
++    case 0xcec21496u: // dragonsden
++        return images==0x8b96d30u || images==0x8b96d10u;
++    case 0x263a1187u: // modern-emerald
++        return images==0x8803460u || images==0x8803440u;
+     default: return false;
+     }
+ }
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -1592,7 +1592,7 @@
+             if (profile) {
+                 propKind[id]=profile->kind; propLeaf[id]=profile->leaf; propBark[id]=profile->bark;
+                 rockMaterial[id]=(profile->kind==7 || profile->kind==8) &&
+-                    sceneryFireRedRockMaterial(solidRom,imageTable);
++                    sceneryLiveRockMaterial(solidRom,imageTable);
+             }
+         }
+     }

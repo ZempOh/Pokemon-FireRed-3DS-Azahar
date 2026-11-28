@@ -1,0 +1,259 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5883,6 +5883,10 @@
+     int profiled=sceneryGroundPropsTileset(solidRom,s->primary,s->secondary);
+     const struct SceneryFixtureGroup* smallFixtures=scenerySmallFixtureGroup(solidRom,s->primary,s->secondary);
+     if(!letsgo&&!radical&&!snow&&!unboundGreen&&!indoor&&!profiled&&!smallFixtures)return 0;
++#if VOXEL_STEEL_TEXTURE_SIZE
++    const uint32_t fenceLayout=smallFixtures && F.mapHeader
++        ? voxelSteelLayout(solidRom,r32(F.mapHeader)) : 0;
++#endif
+     /* Only metadata resets: cached pixels are rebuilt on each snapshot's first
+      * use, so palette animation, season switches and maps cannot retain old art. */
+     struct SceneryMaterialCache materials;
+@@ -5900,6 +5904,12 @@
+                 struct SolidProp* p=&props[count++];
+                 p->kind=SOLID_SMALL_FIXTURE;
+                 p->fixtureProfile=index;
++#if VOXEL_STEEL_TEXTURE_SIZE
++                p->fenceLayout=conn<0 && profile->shape==SCENERY_STEEL_FENCE ? fenceLayout : 0;
++                p->fenceCrc=solidRom;
++                p->fenceShiftX=cx;
++                p->fenceShiftY=cy;
++#endif
+                 struct SolidTree* t=&p->surface;
+                 t->x=v->left+col*16;t->y=v->top+row*16;t->rise=voxelRise(v,col,row);
+                 for (int i=0; i<2; ++i)
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -5,6 +5,8 @@
+ #include "pk_voxel_ground_material.h"
+ #include "pk_voxel_ledge_material.h"
+ #include "pk_voxel_bridge_deck.h"
++
++#include "pk_voxel_steel_material.h"
+ 
+ #define VOXEL_TILE 16
+ #define VOXEL_MAX_RISE 20
+@@ -129,8 +131,8 @@
+ }
+ 
+ // Small opaque props share the field projection and terrain depth buffer.
+-static void voxelPropBox(const struct VoxelView* v, int x, int y, int w, int d,
+-                         int z, int h, uint32_t material) {
++static void voxelPropBoxMaterial(const struct VoxelView* v, int x, int y, int w, int d,
++                                 int z, int h, uint32_t material, struct VoxelMetalMaterial* metal) {
+     int front = y + d;
+     int limit = v->top + v->rows * VOXEL_TILE;
+     if (front < v->top || front >= limit) return;
+@@ -140,14 +142,36 @@
+     for (int wy = back; wy < front; ++wy) {
+         int sx = voxelX(v, x, wy);
+         int sy = voxelY(v, wy, z+h);
+-        for (int i = 0; i < w; ++i) voxelPixel(v, sx+i, sy, wy, material);
+-        for (int i = 1; i <= h; ++i) voxelPixel(v, sx, sy+i, wy, side);
++        for (int i = 0; i < w; ++i) {
++            uint32_t color = material;
++#if VOXEL_STEEL_TEXTURE_SIZE
++            if (metal) color = voxelShade(color, voxelMetalTexel(metal,x+i+metal->originX,wy+metal->originY,sx+i,sy,v->width,v->height));
++#endif
++            voxelPixel(v, sx+i, sy, wy, color);
++        }
++        for (int i = 1; i <= h; ++i) {
++            uint32_t color = side;
++#if VOXEL_STEEL_TEXTURE_SIZE
++            if (metal) color = voxelShade(color, voxelMetalTexel(metal,wy+metal->originY,z+h-i,sx,sy+i,v->width,v->height));
++#endif
++            voxelPixel(v, sx, sy+i, wy, color);
++        }
+     }
+     int sx = voxelX(v, x, front);
+     int sy = voxelY(v, front, z+h);
+     for (int row = 0; row < h; ++row)
+-        for (int col = 0; col < w; ++col)
+-            voxelPixel(v, sx+col, sy+row, front, face);
++        for (int col = 0; col < w; ++col) {
++            uint32_t color = face;
++#if VOXEL_STEEL_TEXTURE_SIZE
++            if (metal) color = voxelShade(color, voxelMetalTexel(metal,x+col+metal->originX,z+h-row,sx+col,sy+row,v->width,v->height));
++#endif
++            voxelPixel(v, sx+col, sy+row, front, color);
++        }
++}
++
++static inline void voxelPropBox(const struct VoxelView* v, int x, int y, int w, int d,
++                                int z, int h, uint32_t material) {
++    voxelPropBoxMaterial(v,x,y,w,d,z,h,material,NULL);
+ }
+ 
+ static void voxelGrassTuft(const struct VoxelView* v, int x, int y, int z,
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -8,7 +8,15 @@
+ #include "pk_scenery_plant_profiles.h"
+ #include "pk_scenery_ground_props.h"
+ #include "pk_scenery_small_fixtures.h"
+-struct SolidProp { struct SolidTree surface; int kind,plantProfile,fixtureProfile; uint32_t rockRom; };
++struct SolidProp {
++    struct SolidTree surface;
++    int kind,plantProfile,fixtureProfile;
++    uint32_t rockRom;
++#if VOXEL_STEEL_TEXTURE_SIZE
++    uint32_t fenceCrc,fenceLayout;
++    int fenceShiftX,fenceShiftY;
++#endif
++};
+ struct SolidPlantContext { const struct VoxelView *view; const struct SolidProp *prop; };
+ static void solidPlantTriangle(void *opaque,const SceneryPlantVertex *a,
+                                const SceneryPlantVertex *b,const SceneryPlantVertex *c) {
+@@ -163,34 +171,49 @@
+     }
+     const int x=surface->x, y=surface->y+9, z=surface->rise;
+     const uint32_t sides=surface->art[0], cap=surface->art[1];
++    struct VoxelMetalMaterial* metal=NULL;
++#if VOXEL_STEEL_TEXTURE_SIZE
++    struct VoxelMetalMaterial steel;
++    if (prop->fenceLayout) {
++        steel=(struct VoxelMetalMaterial){voxelSteelTexture(),prop->fenceShiftX,prop->fenceShiftY,0,0};
++        metal=&steel;
++    }
++#endif
+     if (profile->rail==SCENERY_FENCE_WEST_TO_SOUTH) {
+         int post=profile->x[0];
+-        voxelPropBox(view,x,y,post+1,2,z+3,2,sides);
+-        voxelPropBox(view,x+post-1,y,2,7,z+3,2,sides);
++        voxelPropBoxMaterial(view,x,y,post+1,2,z+3,2,sides,metal);
++        voxelPropBoxMaterial(view,x+post-1,y,2,7,z+3,2,sides,metal);
+     } else if (profile->rail==SCENERY_FENCE_NORTH_END) {
+-        voxelPropBox(view,x+profile->x[0]-1,surface->y,2,11,z+3,2,sides);
++        voxelPropBoxMaterial(view,x+profile->x[0]-1,surface->y,2,11,z+3,2,sides,metal);
+     } else if (profile->rail==SCENERY_FENCE_SOUTH_END) {
+-        voxelPropBox(view,x+profile->x[0]-1,y,2,7,z+3,2,sides);
++        voxelPropBoxMaterial(view,x+profile->x[0]-1,y,2,7,z+3,2,sides,metal);
+     } else if (profile->rail && profile->rail!=2) {
+-        voxelPropBox(view,x,y,16,2,z+3,2,sides);
++        voxelPropBoxMaterial(view,x,y,16,2,z+3,2,sides,metal);
+     }
+     if (profile->rail>=2 && profile->rail<SCENERY_FENCE_WEST_TO_SOUTH) {
+         int post=profile->rail==4 || profile->rail==6 ? profile->posts-1 : 0;
+         int start=profile->rail==2 || profile->rail>=5 ? 0 : 9;
+         int end=profile->rail>=5 ? 11 : 16;
+-        voxelPropBox(view,x+profile->x[post]-1,surface->y+start,2,end-start,z+3,2,sides);
+-    }
++        voxelPropBoxMaterial(view,x+profile->x[post]-1,surface->y+start,2,end-start,z+3,2,sides,metal);
++    }
++#if VOXEL_STEEL_TEXTURE_SIZE
++    if (metal) steel.vertical=1;
++#endif
+     for (int i=0; i<profile->posts; ++i) {
+         int foot=x+profile->x[i];
+         if (profile->shape==SCENERY_STEEL_FENCE) {
+-            voxelPropBox(view,foot-2,y-1,4,4,z,7,sides);
+-            voxelPropBox(view,foot-1,y,2,2,z+7,1,cap);
++            voxelPropBoxMaterial(view,foot-2,y-1,4,4,z,7,sides,metal);
++            voxelPropBoxMaterial(view,foot-1,y,2,2,z+7,1,cap,NULL);
+         } else {
+-            voxelPropBox(view,foot-3,y-2,6,5,z,6,sides);
+-            voxelPropBox(view,foot-2,y-2,4,4,z+6,1,cap);
+-            voxelPropBox(view,foot-1,y-1,2,2,z+7,1,voxelShade(cap,224));
+-        }
+-    }
++            voxelPropBoxMaterial(view,foot-3,y-2,6,5,z,6,sides,metal);
++            voxelPropBoxMaterial(view,foot-2,y-2,4,4,z+6,1,cap,NULL);
++            voxelPropBoxMaterial(view,foot-1,y-1,2,2,z+7,1,voxelShade(cap,224),NULL);
++        }
++    }
++#if VOXEL_STEEL_TEXTURE_SIZE
++    if (metal && steel.samples)
++        voxelSteelProbe(prop->fenceCrc,prop->fenceLayout,view->width,view->height,steel.samples);
++#endif
+ }
+ 
+ static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
+diff --git a/app/src/main/cpp/pk_voxel_steel_material.h b/app/src/main/cpp/pk_voxel_steel_material.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_voxel_steel_material.h
+@@ -0,0 +1,79 @@
++#pragma once
++#include <stdint.h>
++
++#ifndef VOXEL_STEEL_TEXTURE_SIZE
++#define VOXEL_STEEL_TEXTURE_SIZE 256
++#endif
++
++struct VoxelMetalMaterial {
++    const uint8_t* atlas;
++    int originX, originY;
++    unsigned samples, vertical;
++};
++
++#if VOXEL_STEEL_TEXTURE_SIZE
++#include <stdbool.h>
++#ifdef __ANDROID__
++#include <android/log.h>
++#endif
++
++static uint32_t voxelSteelLayout(uint32_t crc,uint32_t layout) {
++    static const uint32_t reviewed[][2] = {
++        {0xe4deb9beu,0x0854f1e0u}, /* Classic */
++        {0xdd88761cu,0x082de3e4u}, /* FireRed */
++        {0x964763c0u,0x08320444u}, /* FRLG+ */
++        {0xfba55dd8u,0x082de3e4u}, /* Radical Red */
++        {0xcec21496u,0x087c2f0cu}, /* Dragon's Den */
++    };
++    for (unsigned i=0;i<sizeof(reviewed)/sizeof(*reviewed);++i)
++        if (reviewed[i][0]==crc && reviewed[i][1]==layout) return layout;
++    return 0;
++}
++
++static const uint8_t* voxelSteelTexture(void) {
++    enum { size=VOXEL_STEEL_TEXTURE_SIZE };
++    static uint8_t atlas[size*size];
++    static bool ready;
++    if (ready) return atlas;
++    for (unsigned y=0;y<size;++y) for (unsigned x=0;x<size;++x) {
++        const unsigned u=(x*256u+128u)/size,v=(y*256u+128u)/size;
++        const unsigned brush=((v*83u+(u>>5)*11u)^(v>>2))&15u;
++        const unsigned fleck=((u*127u+v*331u)^(u*v*19u))&7u;
++        atlas[y*size+x]=(uint8_t)(255u-brush-fleck);
++    }
++    ready=true;
++    return atlas;
++}
++
++static inline unsigned voxelMetalTexel(struct VoxelMetalMaterial* metal,int u,int v,
++                                       int x,int y,int width,int height) {
++    if ((unsigned)x>=(unsigned)width || (unsigned)y>=(unsigned)height) return 256;
++    ++metal->samples;
++    enum { size=VOXEL_STEEL_TEXTURE_SIZE };
++    const unsigned along=metal->vertical?v:u, across=metal->vertical?u:v;
++    const unsigned x8=(along*11u+5u)&255u,y8=(across*19u+7u)&255u;
++    return metal->atlas[(y8*size/256u)*size+x8*size/256u];
++}
++
++static void voxelSteelProbe(uint32_t crc,uint32_t layout,int width,int height,unsigned samples) {
++#ifdef __ANDROID__
++    static uint32_t previous,previousLayout;
++    static unsigned boxes;
++    if (crc!=previous || layout!=previousLayout) {
++        previous=crc;
++        previousLayout=layout;
++        boxes=0;
++    }
++    if (boxes++ & 4095u) return;
++    __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++        "voxel steel fence atlas crc=%08x layout=%08x source=%ux%u target=%dx%d samples=%u",
++        crc,layout,(unsigned)VOXEL_STEEL_TEXTURE_SIZE,(unsigned)VOXEL_STEEL_TEXTURE_SIZE,width,height,samples);
++#else
++    (void)crc;
++    (void)layout;
++    (void)width;
++    (void)height;
++    (void)samples;
++#endif
++}
++#endif

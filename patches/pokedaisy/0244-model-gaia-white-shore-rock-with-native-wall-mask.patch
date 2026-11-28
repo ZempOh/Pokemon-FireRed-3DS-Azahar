@@ -1,0 +1,228 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7008,9 +7008,12 @@
+ #endif
+     if (sceneryWaterMap(s,mapType) && solidGroundAligned(href,vref))
+         sceneryWaterDraw(s,&voxel,cellX,cellY,texture);
++    const struct VoxelRaisedStrip* coast=NULL;
+ #if SCENERY_GAIA_MARINE_ROCKS
+-    struct MarineRock marineRocks[sizeof(marineRockPlacements)/sizeof(*marineRockPlacements)];
+-    int marineCount=sceneryMarineRocksPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,marineRocks);
++    struct VoxelRaisedStrip marineCoast={0};
++    struct MarineRock marineRocks[sizeof(marineRockPlacements)/sizeof(*marineRockPlacements)+1];
++    int marineCount=sceneryMarineRocksPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,marineRocks,&marineCoast);
++    if (marineCoast.width) coast=&marineCoast;
+ #endif
+ #if SCENERY_GAIA_MARINE_CLUSTER
+     struct MarineCluster marineClusters[marineClusterCapacity];
+@@ -7135,8 +7138,8 @@
+             groundCells[(drescoBenches[k].row+row)*cols+drescoBenches[k].col]=1;
+         solidActorContactShadows(&voxel,groundCells,texture);
+         const struct VoxelGroundMaterial groundMaterial = {groundCells,cx,cy};
+-        voxelTerrainSurfaces(&voxel,texture,&groundMaterial,span);
+-    } else voxelTerrainSurfaces(&voxel,texture,NULL,span);
++        voxelTerrainSurfaces(&voxel,texture,&groundMaterial,span,coast);
++    } else voxelTerrainSurfaces(&voxel,texture,NULL,span,coast);
+ #if VOXEL_DRY_CLIFF_TEXTURE_SIZE && VOXEL_LEDGE_TEXTURE_SIZE == 256
+     if (solidGroundAligned(href,vref)) sceneryDryCliffFaces(s,&voxel,cellX,cellY,mapType,alpha);
+ #endif
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -156,6 +156,10 @@
+     voxelPropBox(v, x+1, y, 2, 2, z, 5, base);
+ }
+ 
++struct VoxelRaisedStrip {
++    int col, row, rows, width;
++};
++
+ struct VoxelBridgeSpan {
+     int x, y, width, rise, spacing;
+     uint32_t beam;
+@@ -164,7 +168,8 @@
+ 
+ static void voxelTerrainSurfaces(const struct VoxelView* v, const uint32_t* floor,
+                                  const struct VoxelGroundMaterial* ground,
+-                                 const struct VoxelBridgeSpan* bridge) {
++                                 const struct VoxelBridgeSpan* bridge,
++                                 const struct VoxelRaisedStrip* strip) {
+     const uint8_t* atlas = ground ? voxelGroundTexture() : 0;
+ #if VOXEL_LEDGE_TEXTURE_SIZE
+     const uint8_t* faceAtlas = v->terrainFaces ? voxelLedgeTexture() : NULL;
+@@ -197,6 +202,9 @@
+         for (int col = v->cols - 1; col >= 0; col--) {
+             int rise = voxelRise(v, col, row);
+             if (!rise) continue;
++            int width=VOXEL_TILE;
++            if (strip && col==strip->col && (unsigned)(row-strip->row)<(unsigned)strip->rows)
++                width=strip->width;
+             int x0 = v->left + col * VOXEL_TILE;
+             int left = voxelRise(v, col - 1, row), front = voxelRise(v, col, row + 1);
+             int base = voxelY(v, y0, rise);
+@@ -242,14 +250,14 @@
+                         if ((face & VOXEL_FACE_SOUTH_ROCK) && v->terrainFaces->rock)
+                             material=v->terrainFaces->rock+(layer*VOXEL_TILE/height)*VOXEL_TILE;
+                         unsigned light=228u-34u*(unsigned)layer/(unsigned)height;
+-                        for (int i=0; i<VOXEL_TILE; ++i) {
++                        for (int i=0; i<width; ++i) {
+                             unsigned shade=voxelLedgeFaceShade(faceAtlas,across+i,layer+1,light);
+                             voxelPixel(v,x+i,top+layer,y1,voxelShade(material[i],shade));
+                         }
+                     }
+                 } else
+ #endif
+-                for (int i = 0; i < VOXEL_TILE; i++) {
++                for (int i = 0; i < width; i++) {
+                     uint32_t color = voxelShade(src[i], 192);
+                     for (int y = top; y < top + rise - front; y++) voxelPixel(v, x + i, y, y1, color);
+                 }
+@@ -261,7 +269,7 @@
+                 const uint32_t* src = v->texture + (worldY - v->top) * v->stride + col * VOXEL_TILE;
+                 const uint8_t* relief = ground && ground->cells[row * v->cols + col]
+                     ? atlas + voxelGroundTexel((worldY + ground->offsetY) * 4) * VOXEL_GROUND_TEXTURE_SIZE : 0;
+-                for (int i = 0; i < VOXEL_TILE; i++) {
++                for (int i = 0; i < width; i++) {
+                     // Combine existing contact shadows with the reviewed floor's relief.
+                     unsigned shade = 256;
+                     if (i < 2 && left > rise) shade = i == 0 ? 220 : 240;
+@@ -278,7 +286,7 @@
+ 
+ static inline void voxelTerrainWithGround(const struct VoxelView* v, const uint32_t* floor,
+                                    const struct VoxelGroundMaterial* ground) {
+-    voxelTerrainSurfaces(v,floor,ground,0);
++    voxelTerrainSurfaces(v,floor,ground,0,0);
+ }
+ 
+ static void voxelBridgeDraw(const struct VoxelView* view, const struct VoxelBridgeSpan* bridge) {
+diff --git a/app/src/main/cpp/pk_scenery_marine_rocks.h b/app/src/main/cpp/pk_scenery_marine_rocks.h
+--- a/app/src/main/cpp/pk_scenery_marine_rocks.h
++++ b/app/src/main/cpp/pk_scenery_marine_rocks.h
+@@ -33,6 +33,7 @@
+ 
+ struct MarineRock {
+     const struct MarineRockShape* shape;
++    const uint16_t* words;
+     int x, y;
+ };
+ 
+@@ -42,7 +43,7 @@
+ }
+ 
+ static bool marineRockPlacementMatches(const struct Snap* s, int x, int y,
+-                                      const struct MarineRockShape* shape,
++                                      const uint16_t* words,
+                                       const struct MarineRockPlacement* placement) {
+     if (x <= 0 || y <= 0 || x + 2 >= s->vw || y + 2 >= s->vh) return false;
+     const uint16_t* source=s->vmap+y*s->vw+x;
+@@ -52,7 +53,27 @@
+             source[i*s->vw-1]!=edge[4+i] || source[i*s->vw+2]!=edge[6+i])
+             return false;
+         for (int j=0; j<2; ++j)
+-            if (source[i*s->vw+j]!=shape->words[i*2+j]) return false;
++            if (source[i*s->vw+j]!=words[i*2+j]) return false;
++    }
++    return true;
++}
++
++static bool marineRockPrepare(const struct Snap* s,const struct VoxelView* view,
++                              int col,int row,uint32_t alpha,uint8_t* rises,uint32_t* texture,
++                              const struct MarineRockShape* shape,const uint16_t* words,
++                              bool retainCoast,struct MarineRock* rock) {
++    for (int y=0;y<32;++y) for (int x=0;x<32;++x)
++        if (marineRockHeight(shape,x,y) && holeBuf[row*16+y][col*16+x]) return false;
++
++    *rock=(struct MarineRock){shape,words,view->left+col*16,view->top+row*16};
++    for (int y=0;y<2;++y) for (int x=(int)retainCoast;x<2;++x)
++        rises[(row+y)*view->cols+col+x]=0;
++    for (int y=0;y<32;++y) for (int x=0;x<32;++x) {
++        if (!marineRockHeight(shape,x,y)) continue;
++        int tile=words[y/16*2+x/16]&1023;
++        size_t at=(size_t)(row*16+y)*view->stride+col*16+x;
++        // Sample the original animated lower layer only beneath owned pixels.
++        texture[at]=solidPlantGroundPixel(s,tile,x&15,y&15,alpha,1);
+     }
+     return true;
+ }
+@@ -60,7 +81,7 @@
+ static int sceneryMarineRocksPrepare(const struct Snap* s, const struct VoxelView* view,
+                                      int cellX, int cellY, uint32_t alpha,
+                                      uint8_t* rises, uint32_t* texture,
+-                                     struct MarineRock* rocks) {
++                                     struct MarineRock* rocks,struct VoxelRaisedStrip* coast) {
+     if (solidRom!=0xb9465c5au || s->group!=3 || s->num!=3 ||
+         !F.mapHeader || r32(F.mapHeader)!=0x08a8a2a4u ||
+         s->primary!=0x082d4a94u || s->secondary!=0x082d4af4u ||
+@@ -75,28 +96,19 @@
+         // Include the complete neighborhood before changing either terrain
+         // or rock surface, including the off-screen source safety margin.
+         if (col<0 || row<0 || col+1>=view->cols || row+1>=view->rows ||
+-            !marineRockPlacementMatches(s,mx,my,shape,p)) continue;
+-
+-        bool overlap=false;
+-        for (int y=0; y<32 && !overlap; ++y)
+-            for (int x=0; x<32; ++x)
+-                if (marineRockHeight(shape,x,y) && holeBuf[row*16+y][col*16+x]) {
+-                    overlap=true;
+-                    break;
+-                }
+-        if (overlap) continue;
+-        rocks[count++]=(struct MarineRock){shape,view->left+col*16,view->top+row*16};
+-
+-        for (int y=0; y<2; ++y) for (int x=0; x<2; ++x)
+-            rises[(row+y)*view->cols+col+x]=0;
+-        for (int y=0; y<32; ++y) for (int x=0; x<32; ++x) {
+-            if (!marineRockHeight(shape,x,y)) continue;
+-            int tile=shape->words[y/16*2+x/16]&1023;
+-            size_t at=(size_t)(row*16+y)*view->stride+col*16+x;
+-            // Read the same cell's live animated lower layer. Blue corner and
+-            // wake details outside the opaque rock mask stay in the native frame.
+-            texture[at]=solidPlantGroundPixel(s,tile,x&15,y&15,alpha,1);
+-        }
++            !marineRockPlacementMatches(s,mx,my,shape->words,p)) continue;
++        if (marineRockPrepare(s,view,col,row,alpha,rises,texture,shape,shape->words,false,&rocks[count]))
++            ++count;
++    }
++    const struct MarineRockPlacement* p=&marineRockCoastPlacement;
++    int mx=MAP_OFFSET+p->x,my=MAP_OFFSET+p->y,col=mx-cellX,row=my-cellY;
++    if (col>=0 && row>=0 && col+1<view->cols && row+1<view->rows &&
++        marineRockPlacementMatches(s,mx,my,marineRockCoastWords,p) &&
++        marineRockSourceCoastMatches(s,mx,my) &&
++        marineRockPrepare(s,view,col,row,alpha,rises,texture,&marineRockShapes[p->shape],
++                          marineRockCoastWords,true,&rocks[count])) {
++        *coast=(struct VoxelRaisedStrip){col,row,2,marineRockCoastWidth};
++        ++count;
+     }
+     return count;
+ }
+@@ -107,7 +119,7 @@
+     for (int y=0; y<32; ++y) for (int x=0; x<32; ++x) {
+         unsigned height=marineRockHeight(shape,x,y);
+         if (!height) continue;
+-        int tile=shape->words[y/16*2+x/16]&1023;
++        int tile=rock->words[y/16*2+x/16]&1023;
+         uint32_t ink=solidMaterialPixel(s,tile,x&15,y&15,alpha);
+         unsigned west=marineRockHeight(shape,x-1,y), south=marineRockHeight(shape,x,y+1);
+         marineRockDrawSample(view,rock->x+x,rock->y+y,height,west,south,ink);
+diff --git a/app/src/main/cpp/pk_scenery_marine_rock_profiles.h b/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
+--- a/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
++++ b/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
+@@ -157,3 +157,17 @@
+     {76, 43, 0, {0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x05ccu, 0x05d4u, 0x05d3u, 0x112bu}},
+ #endif
+ };
++
++/* The 192 rock pixels match shape 0. The western four columns are the live
++ * shoreline overlay, exactly matching the 0x112a cells west of open water. */
++enum { marineRockCoastWidth=4 };
++static const struct MarineRockPlacement marineRockCoastPlacement = {
++    54, 28, 0, {0x112au,0x05e3u,0x112au,0x112bu,0x04dau,0x04dau,0x112bu,0x112bu},
++};
++static const uint16_t marineRockCoastWords[] = {0x0512u,0x0511u,0x051au,0x0519u};
++
++static bool marineRockSourceCoastMatches(const struct Snap* s,int x,int y) {
++    // The adjacent north/south shore transitions share the retained edge.
++    return s->vmap[(y-1)*s->vw+x-1]==0x04dau &&
++           s->vmap[(y+2)*s->vw+x-1]==0x04e2u;
++}

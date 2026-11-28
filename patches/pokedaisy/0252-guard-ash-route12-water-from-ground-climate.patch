@@ -1,0 +1,52 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6061,6 +6061,32 @@
+     return blockIn(s,x,y,&conn,false)==0x12b && conn<0;
+ }
+ 
++static bool sceneryAshCanalView(const struct Snap* s) {
++    return solidRom==0x63478921u && s->group==3 && s->num==38 &&
++        F.mapHeader && r32(F.mapHeader)==0x082f5598u &&
++        s->primary==0x082d4a94u && s->secondary==0x082d4b6cu &&
++        s->width==120 && s->height==20;
++}
++
++/* Native canal tiles share an animated water underlay and inert rocky rims.
++ * The live game's warm palette can make the water pass the turf hue test. */
++static bool sceneryAshCanalWater(const struct Snap* s,int x,int y,int conn,int id) {
++    switch (id) {
++    case 0x120: case 0x123: case 0x127: case 0x12a:
++    case 0x12b: case 0x12c: case 0x12f: case 0x131:
++        break;
++    default:
++        return false;
++    }
++    if ((unsigned)x>=(unsigned)s->vw || (unsigned)y>=(unsigned)s->vh ||
++        s->vmap[y*s->vw+x]!=(0x1000u|(unsigned)id)) return false;
++    if (conn<0) return true;
++    const struct Conn* edge=&s->conn[conn];
++    return edge->degree==1 && edge->dir==2 && edge->group==1 && edge->num==48 &&
++        edge->primary==0x082d4a94u && edge->secondary==0x082d4adcu &&
++        r32(edge->header)==0x08307840u;
++}
++
+ static int sceneryWaterReach(const struct Snap* s, int x, int y, int dx, int dy) {
+     int hop=1;
+     while(hop<3 && sceneryWaterCell(s,x+hop*dx,y+hop*dy)) ++hop;
+@@ -7042,6 +7068,7 @@
+         s->primary==0x082d4a94u && s->secondary==0x082d4ac4u;
+     unsigned winterLeafOpacity=0;
+     if (voxelClimate.seasonBlend) {
++        const bool ashCanal=sceneryAshCanalView(s);
+         if (solidRom==0x558ae42f &&
+             (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition)) &&
+             solidGroundAligned(href,vref)) {
+@@ -7051,6 +7078,7 @@
+         }
+         for(int row=0;row<rows;row++)for(int col=0;col<cols;col++) {
+             int conn,id=blockIn(s,cellX+col,cellY+row,&conn,false);
++            if (ashCanal && sceneryAshCanalWater(s,cellX+col,cellY+row,conn,id)) continue;
+             /* Primary basic ground cells only: secondary IDs can be furniture,
+              * walls or roofs in another tileset. Blue water stays unchanged. */
+             uint32_t primary=conn>=0?s->conn[conn].primary:s->primary;

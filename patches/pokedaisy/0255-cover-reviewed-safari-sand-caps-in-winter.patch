@@ -1,0 +1,141 @@
+diff --git a/app/src/main/cpp/pk_scenery_dry_cliffs.h b/app/src/main/cpp/pk_scenery_dry_cliffs.h
+--- a/app/src/main/cpp/pk_scenery_dry_cliffs.h
++++ b/app/src/main/cpp/pk_scenery_dry_cliffs.h
+@@ -5,9 +5,37 @@
+ #define VOXEL_DRY_CLIFF_TEXTURE_SIZE 256
+ #endif
+ 
+-#if VOXEL_DRY_CLIFF_TEXTURE_SIZE && VOXEL_LEDGE_TEXTURE_SIZE == 256
+ #include "pk_scenery_dry_cliff_profiles.h"
+ 
++#ifndef SCENERY_SAFARI_TERRACE_SNOW
++#define SCENERY_SAFARI_TERRACE_SNOW 1
++#endif
++
++static const struct DryCliffMap* sceneryDryCliffMap(const struct Snap* s,unsigned mapType) {
++    if (mapType!=3 || !F.mapHeader) return NULL;
++    const uint32_t layout=r32(F.mapHeader);
++    for (size_t i=0;i<sizeof(dryCliffMaps)/sizeof(*dryCliffMaps);++i) {
++        const struct DryCliffMap* p=&dryCliffMaps[i];
++        if (p->rom==solidRom && p->layout==layout && p->primary==s->primary &&
++            p->secondary==s->secondary && p->group==s->group && p->map==s->num &&
++            p->width==s->width && p->height==s->height) return p;
++    }
++    return NULL;
++}
++
++#if SCENERY_SAFARI_TERRACE_SNOW
++/* The four exact Safari layouts share mixed native tile 0x207. Its first two
++ * rows are rock trim; the other 14 rows are the same sand as the south cell. */
++static bool scenerySafariSandCap(const struct Snap* s,int x,int y) {
++    if ((unsigned)(x-MAP_OFFSET)>=(unsigned)s->width || (unsigned)(y-MAP_OFFSET)>=(unsigned)(s->height-1))
++        return false;
++    if (x>=s->vw || y+1>=s->vh) return false;
++    const uint16_t* cell=s->vmap+y*s->vw+x;
++    return cell[0]==0x4207u && cell[s->vw]==0x40d9u;
++}
++#endif
++
++#if VOXEL_DRY_CLIFF_TEXTURE_SIZE && VOXEL_LEDGE_TEXTURE_SIZE == 256
+ static inline unsigned dryCliffTexel(unsigned value) {
+     enum { step=256u/VOXEL_DRY_CLIFF_TEXTURE_SIZE };
+     return (value&255u)/step*step+step/2u;
+@@ -15,18 +43,7 @@
+ 
+ static void sceneryDryCliffFaces(const struct Snap* s,const struct VoxelView* view,
+                                  int cellX,int cellY,unsigned mapType,uint32_t alpha) {
+-    if (mapType!=3 || !F.mapHeader) return;
+-    const struct DryCliffMap* profile=NULL;
+-    uint32_t layout=r32(F.mapHeader);
+-    for (size_t i=0;i<sizeof(dryCliffMaps)/sizeof(*dryCliffMaps);++i) {
+-        const struct DryCliffMap* p=&dryCliffMaps[i];
+-        if (p->rom==solidRom && p->layout==layout && p->primary==s->primary &&
+-            p->secondary==s->secondary && p->group==s->group && p->map==s->num &&
+-            p->width==s->width && p->height==s->height) {
+-            profile=p;
+-            break;
+-        }
+-    }
++    const struct DryCliffMap* profile=sceneryDryCliffMap(s,mapType);
+     if (!profile) return;
+ 
+     const uint8_t* atlas=voxelLedgeTexture();
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7150,6 +7150,14 @@
+     const bool radicalViridian=solidRom==0xfba55dd8u && s->group==3 && s->num==1 &&
+         F.mapHeader && r32(F.mapHeader)==0x082de3e4u &&
+         s->primary==0x082d4a94u && s->secondary==0x082d4ac4u;
++#if SCENERY_SAFARI_TERRACE_SNOW
++    const bool safariSnow = s->group==1 && s->num==64 && voxelClimate.seasonBlend &&
++        (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition)) &&
++        solidGroundAligned(href,vref) && sceneryDryCliffMap(s,mapType);
++    uint8_t safariCapRows[sizeof(rises)];
++    const struct VoxelTopTint safariTint = {safariCapRows,climateGround};
++    if (safariSnow) voxel.topTint=&safariTint;
++#endif
+     unsigned winterLeafOpacity=0;
+     if (voxelClimate.seasonBlend) {
+         const bool ashCanal=sceneryAshCanalView(s);
+@@ -7198,6 +7206,11 @@
+                     }
+                 }
+             }
++#if SCENERY_SAFARI_TERRACE_SNOW
++            const bool sandyCap=safariSnow && id==0x207 && conn<0 &&
++                scenerySafariSandCap(s,cellX+col,cellY+row) && sceneryCellVisible(col,row);
++            if (safariSnow) safariCapRows[row*cols+col]=sandyCap ? 2 : 0;
++#endif
+             for(int y=0;y<16;y++)for(int x=0;x<16;x++) {
+                 int sy = row*16+y, sx = col*16+x;
+                 size_t at=(size_t)sy*w+sx;
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -30,6 +30,11 @@
+     const uint8_t* cells;
+     const uint32_t* rock;
+     int offsetX, offsetY;
++};
++
++struct VoxelTopTint {
++    const uint8_t* firstTintedRow; // 0 leaves the cell unmodified
++    uint32_t (*landColor)(uint32_t,int);
+ };
+ 
+ struct VoxelView {
+@@ -42,6 +47,7 @@
+     const uint8_t* rises;
+     const uint8_t* hiddenSouthFaces;
+     const struct VoxelTerrainFaces* terrainFaces;
++    const struct VoxelTopTint* topTint;
+ };
+ 
+ static int voxelFloor(int n, int d) {
+@@ -300,6 +306,7 @@
+             // are drawn separately and retain their live native colors.
+             const uint16_t* deck = deckAtlas && openBridge ? bridge->deckMask : NULL;
+ #endif
++            const unsigned tintStart=v->topTint ? v->topTint->firstTintedRow[row*v->cols+col] : 0;
+             // The top uses nearest-neighbor texels, including the engine's animated palette and tile data.
+             for (int y = base; y < voxelY(v, y1, rise); y++) {
+                 int worldY = voxelWorldY(v, y, rise);
+@@ -307,6 +314,7 @@
+                 const uint32_t* src = v->texture + (worldY - v->top) * v->stride + col * VOXEL_TILE;
+                 const uint8_t* relief = ground && ground->cells[row * v->cols + col]
+                     ? atlas + voxelGroundTexel((worldY + ground->offsetY) * 4) * VOXEL_GROUND_TEXTURE_SIZE : 0;
++                const bool tint=tintStart && (unsigned)(worldY-y0)>=tintStart;
+                 for (int i = 0; i < width; i++) {
+                     // Combine existing contact shadows with the reviewed floor's relief.
+                     unsigned shade = 256;
+@@ -322,7 +330,8 @@
+                         ++deckSamples;
+                     }
+ #endif
+-                    voxelPixel(v, x + i, y, worldY, voxelShade(src[i], shade));
++                    uint32_t ink=tint ? v->topTint->landColor(src[i],2) : src[i];
++                    voxelPixel(v, x + i, y, worldY, voxelShade(ink, shade));
+                 }
+             }
+         }

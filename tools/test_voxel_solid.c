@@ -80,6 +80,7 @@ int main(void) {
         {0xdd88761c,0x082d4a94,{15,11,9}},
         {0x63478921,0x082d4a94,{4,11,9}},
         {0xb9465c5a,0x082d4a94,{3,9,9}},
+        {0x4b3d4957,0x082d4a94,{40,42,33}},
         {0x558ae42f,0x08e3e21c,{35,43,42}},
         {0x263a1187,0x08bb3ac8,{35,41,41}},
         {0x6c5ee1b2,0x082d4a94,{4,11,9}},
@@ -112,6 +113,9 @@ int main(void) {
         assert(!memcmp(p->paletteInk,expected,sizeof(p->paletteInk)));
     }
     assert(stableCount==sizeof(stableFlowers)/sizeof(stableFlowers[0]));
+    const struct SceneryGroundProp* orangeFlowers=sceneryGroundProp(0x4b3d4957,0x082d4a94,0x082d4af4,4);
+    assert(orangeFlowers && orangeFlowers->ground==1);
+    assert(!sceneryGroundProp(0x4b3d4957,0x08725ab4,0,4));
     // Native snow and striped ice carry different terrain under identical rocks.
     const struct SceneryGroundProp* snowRock=sceneryGroundProp(0x4b3d4957,0x08725ab4,0,0x24);
     const struct SceneryGroundProp* iceRock=sceneryGroundProp(0x4b3d4957,0x08725ab4,0,0x53);

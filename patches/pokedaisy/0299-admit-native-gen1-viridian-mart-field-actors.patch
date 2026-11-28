@@ -1,0 +1,22 @@
+diff --git a/app/src/main/cpp/pk_gen1_field_actor_relief.h b/app/src/main/cpp/pk_gen1_field_actor_relief.h
+--- a/app/src/main/cpp/pk_gen1_field_actor_relief.h
++++ b/app/src/main/cpp/pk_gen1_field_actor_relief.h
+@@ -49,13 +49,14 @@
+ static int gbActorSourceOwner(const struct GbSnap* snap, const struct GbObj* o,
+                                uint32_t table, const uint8_t* live, bool mirror) {
+     const int x=o->x-(mirror?8:0), y=o->y;
+-    int found=-1;
++    int found=-1;
++    // The verified Mart object list puts the clerk and Youngster in slots 1 and 2.
++    const bool viridianMart=gbRam(gbCgb ? 0xd35d : 0xd35e)==42;
+     for (int slot=0;slot<15;++slot) {
+         const uint8_t* state=&snap->spr1[slot*16];
+         const unsigned id=state[0], frame=state[2];
+-        // Red, Pallet's girl, and Yellow's Vermilion gambler are the
+-        // independently exercised atlas rows. Unsupported actors retain relief.
+-        if (id!=1 && id!=0x0d && !(id==0x0b && gbCgb)) continue;
++        const bool martActor=viridianMart && ((id==0x26 && slot==1) || (id==0x04 && slot==2));
++        if (id!=1 && id!=0x0d && !(id==0x0b && gbCgb) && !martActor) continue;
+         if (frame>=0xa0 || abs((int)state[4]-y)>2 || abs((int)state[6]-x)>2) continue;
+         // OAM can be a frame behind RAM. Choose the visible pose from OAM,
+         // but require its original sprite's native VRAM slot and exact ink.

@@ -1615,6 +1615,15 @@ separately so removed objects do not reappear in the projected view.
   58,238 exact art groups. 6,508 had matches across multiple GBA profiles.
   Reuse these matches to reduce source review. Each admitted family still
   needs native behavior and full-size scene checks.
+- Use `--recover-layouts` for headers with invalid direct layout pointers.
+  The audit requires a uniquely matching native layout-ID table checked against
+  independently validated maps. These layouts restore 37 entries to the source
+  inventory across Ash Gray, Better Emerald 2, and Rocket Edition. Four entries
+  remain unresolved. Static warp sources are retained, and dynamic script
+  warps, native play, and geometry still require separate checks.
+- Native input then confirmed both Rocket doors into layout `315` and the
+  Landsend City door into layout `59` in Better Emerald 2. Keep the paired host
+  warp, destination layout pointer, arrival coordinates, and state controls.
 - The shared Gen 1 sign and Cut-tree profiles use exact live metatiles.
   Red and Yellow host replays used the native Pokémon menu to clear the
   tree and cross its former tile. Source audit covers all 23 revisions.
@@ -1880,3 +1889,27 @@ trunk. Only the original opaque tree footprint receives reconstructed floor,
 using two ground colors from the native palette. The revealed floor is an
 approximation because the source stores baked crowns. Compare with the volume
 option disabled to check neighboring visible floor and collision.
+
+The larger Safari pass uses the same closed canopy mesh for complete regular
+and alternate source patterns. Match the six native cells per crown and the
+repeating southern border phase before replacing the painted tree. The verified
+dry path at the east fixture uses a separate exact nine-cell snow mask and
+the same seasonal fade as the surrounding ground. Partial canopies and corner
+periods stay open for review.
+
+Gaia's coastal hedge crowns and trunks use exact upper and lower source masks
+and their native ground height. Confirm the hedge close-up and crossing separately.
+The Sabulo reef foundation pass matches complete dry rock components and the
+west mixed reef's indexed wet layer before replacing rectangular terrain
+faces. The east split reef also retains its narrow, source-indexed stone wall.
+Check open water motion and the individual shore variants separately.
+At Kindle Road, the three reviewed corner profiles use rock-side pigment on
+their extruded faces while preserving native surf colors and dry snow masks.
+The eight shared woven tabletop scenes sample their HD material only on the
+verified top cloth. Odyssey uses separate source art.
+
+English Red, Blue, and Yellow use the shared cupped flower mesh at the original
+animated flower quadrant. The native 2D path and masked overlays retain their
+own rendering. The source-lit Youngster and Viridian Mart's clerk and Youngster
+each require their exact art and ownership checks. Keep shop dialogue, the
+battle HUD, and unverified actor slots on their existing path.

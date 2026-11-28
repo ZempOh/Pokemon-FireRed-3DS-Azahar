@@ -1,0 +1,88 @@
+diff --git a/app/src/main/cpp/pk_scenery_kindle_reef.h b/app/src/main/cpp/pk_scenery_kindle_reef.h
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -113,9 +113,84 @@
+ }
+ 
+ 
++#ifndef SCENERY_KINDLE_CLIPPED_TOES
++#define SCENERY_KINDLE_CLIPPED_TOES 1
++#endif
++
++#if SCENERY_KINDLE_CLIPPED_TOES && VOXEL_LEDGE_TEXTURE_SIZE == 256
++static void sceneryKindleRoundedToes(const struct Snap* s,const struct VoxelView* view,
++                                      int cellX,int cellY,uint32_t alpha) {
++    static const struct {
++        uint8_t x,y,first,last;
++        uint16_t word,west;
++    } corners[]={
++        {1,123,5,16,0x04a8,0x1204},
++        {3,124,5,16,0x04a8,0x11fc},
++        {8,124,0,11,0x04aa,0x047c},
++    };
++    const uint8_t* atlas=voxelLedgeTexture();
++    for (unsigned i=0;i<sizeof(corners)/sizeof(*corners);++i) {
++        const int mx=corners[i].x+MAP_OFFSET,my=corners[i].y+MAP_OFFSET;
++        const int col=mx-cellX,row=my-cellY;
++        if (col<0 || row<0 || col>=view->cols || row+1>=view->rows ||
++            mx>=s->vw || my+1>=s->vh || voxelRise(view,col,row)!=8 ||
++            voxelRise(view,col,row+1)!=0) continue;
++        const uint16_t* words=s->vmap+my*s->vw+mx;
++        if (words[0]!=corners[i].word || words[s->vw]!=0x11fbu || words[-1]!=corners[i].west ||
++            !sceneryCellVisible(col,row) || !sceneryCellVisible(col,row+1)) continue;
++        const int wx=view->left+col*16,wy=view->top+row*16;
++        const uint32_t* source=view->texture+row*16*view->stride+col*16;
++        const uint32_t* edge=source+15*view->stride;
++        const int sx=voxelX(view,wx,wy+16),sy=voxelY(view,wy+16,8);
++        const uint32_t key=(uint32_t)(wy+16-view->top+1)*512u;
++        for (int v=0;v<8;++v) {
++            const int y=sy+v;
++            if ((unsigned)y>=(unsigned)view->height) continue;
++            const uint32_t* shore=source+(16+v)*view->stride;
++            for (int u=0;u<16;++u) {
++                const int x=sx+u;
++                if ((unsigned)x>=(unsigned)view->width) continue;
++                const unsigned pixel=y*view->width+x;
++                bool rock=u>=corners[i].first && u<corners[i].last;
++                if (view->depth[pixel]!=key || view->out[pixel]!=voxelShade(edge[u],192)) continue;
++                if (rock) {
++                    const int vertical=8+(corners[i].first ? v*3/4 : v/2);
++                    const unsigned light=voxelLedgeFaceShade(atlas,corners[i].x*16+u,v+1,228-v*5);
++                    view->out[pixel]=voxelShade(solidMaterialPixel(s,corners[i].word&1023,u,vertical,alpha),light);
++                } else {
++                    view->out[pixel]=shore[u];
++                }
++            }
++        }
++        /* The left column of 04a8 is native sand. The renderer's west wall
++         * beneath it is synthetic. Keep the native dry-season color above. */
++        if (!corners[i].first || col==0 || voxelRise(view,col-1,row)!=0) continue;
++        const int xStart=voxelX(view,wx,wy), xEnd=voxelX(view,wx,wy+15);
++        for (int x=xStart;x<=xEnd;++x) {
++            if ((unsigned)x>=(unsigned)view->width) continue;
++            const int first=view->centreY+4*(x-(view->width/2+wx-view->centreX));
++            const int worldY=first+3<wy+15 ? first+3 : wy+15;
++            const int top=voxelY(view,first>wy?first:wy,8);
++            const int bottom=voxelY(view,worldY,0);
++            const uint32_t dry=source[(worldY-wy)*view->stride];
++            const uint32_t westKey=(uint32_t)(worldY-view->top+1)*512u;
++            for (int y=top;y<=bottom;++y) {
++                if ((unsigned)y>=(unsigned)view->height) continue;
++                const unsigned pixel=y*view->width+x;
++                if (view->depth[pixel]!=westKey || view->out[pixel]!=voxelShade(dry,155)) continue;
++                view->out[pixel]=dry;
++            }
++        }
++    }
++}
++#endif
++
+ /* A source-owned wet shore edge continues the live water behind its lip. */
+ static void sceneryKindleShoreFaces(const struct Snap* s,const struct VoxelView* view,
+                                     int cellX,int cellY,uint32_t alpha) {
++#if SCENERY_KINDLE_CLIPPED_TOES && VOXEL_LEDGE_TEXTURE_SIZE == 256
++    sceneryKindleRoundedToes(s,view,cellX,cellY,alpha);
++#endif
+     for (int row=0; row+1<view->rows; ++row) {
+         int my=cellY+row;
+         if ((unsigned)(my-MAP_OFFSET)>=(unsigned)(s->height-1) || my+1>=s->vh) continue;

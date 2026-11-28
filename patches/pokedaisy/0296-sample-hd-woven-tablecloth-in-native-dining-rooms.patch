@@ -1,0 +1,207 @@
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -36,6 +36,15 @@
+ struct VoxelTopTint {
+     const uint8_t* firstTintedRow; // 0 leaves the cell unmodified, otherwise source row plus one
+     uint32_t (*landColor)(uint32_t,int);
++};
++
++#ifndef VOXEL_TABLE_CLOTH_SIZE
++#define VOXEL_TABLE_CLOTH_SIZE 256
++#endif
++struct VoxelTableCloth {
++    int x,y;
++    const uint8_t* samples;
++    uint32_t rom,layout;
+ };
+ 
+ struct VoxelView {
+@@ -49,6 +58,7 @@
+     const uint8_t* hiddenSouthFaces;
+     const struct VoxelTerrainFaces* terrainFaces;
+     const struct VoxelTopTint* topTint;
++    const struct VoxelTableCloth* tableCloth;
+ };
+ 
+ static int voxelFloor(int n, int d) {
+@@ -233,6 +243,12 @@
+ #if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
+     const uint8_t* deckAtlas = bridge && bridge->deckMask ? voxelDeckTexture() : NULL;
+     unsigned deckSamples = 0;
++#endif
++#if VOXEL_TABLE_CLOTH_SIZE
++    const struct VoxelTableCloth* cloth=v->tableCloth;
++#if defined(__ANDROID__)
++    unsigned clothSamples=0;
++#endif
+ #endif
+     // The floor fills the output. The projection bounds in pk_wide.c include every sample.
+     for (int y = 0; y < v->height; y++) {
+@@ -328,6 +344,9 @@
+             const uint16_t* deck = deckAtlas && openBridge ? bridge->deckMask : NULL;
+ #endif
+             const unsigned tintStart=v->topTint ? v->topTint->firstTintedRow[row*v->cols+col] : 0;
++#if VOXEL_TABLE_CLOTH_SIZE
++            const bool clothColumn=cloth && x0+16>cloth->x+4 && x0<cloth->x+28;
++#endif
+             // The top uses nearest-neighbor texels, including the engine's animated palette and tile data.
+             for (int y = base; y < voxelY(v, y1, rise); y++) {
+                 int worldY = voxelWorldY(v, y, rise);
+@@ -335,6 +354,12 @@
+                 const uint32_t* src = v->texture + (worldY - v->top) * v->stride + col * VOXEL_TILE;
+                 const uint8_t* relief = ground && ground->cells[row * v->cols + col]
+                     ? atlas + voxelGroundTexel((worldY + ground->offsetY) * 4) * VOXEL_GROUND_TEXTURE_SIZE : 0;
++#if VOXEL_TABLE_CLOTH_SIZE
++                const unsigned clothV=clothColumn ? (unsigned)(worldY-cloth->y-4) : 20u;
++                const uint8_t* weave=clothV<20u
++                    ? cloth->samples + ((clothV*VOXEL_TABLE_CLOTH_SIZE+8u)/20u)*VOXEL_TABLE_CLOTH_SIZE
++                    : NULL;
++#endif
+                 const bool tint=tintStart && (unsigned)(worldY-y0)>=tintStart-1u;
+                 for (int i = 0; i < width; i++) {
+                     // Combine existing contact shadows with the reviewed floor's relief.
+@@ -351,6 +376,18 @@
+                         ++deckSamples;
+                     }
+ #endif
++#if VOXEL_TABLE_CLOTH_SIZE
++                    if (weave) {
++                        unsigned clothU=(unsigned)(x0+i-cloth->x-4);
++                        if (clothU<24u) {
++                            shade=shade*weave[(clothU*VOXEL_TABLE_CLOTH_SIZE+8u)/24u]/256u;
++#if defined(__ANDROID__)
++                            if ((unsigned)(x+i)<(unsigned)v->width && (unsigned)y<(unsigned)v->height)
++                                ++clothSamples;
++#endif
++                        }
++                    }
++#endif
+                     uint32_t ink=tint ? v->topTint->landColor(src[i],2) : src[i];
+                     voxelPixel(v, x + i, y, worldY, voxelShade(ink, shade));
+                 }
+@@ -359,6 +396,22 @@
+     }
+ #if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
+     if (deckSamples) voxelDeckProbe(bridge->crc,bridge->layout,v->width,v->height,deckSamples);
++#endif
++#if VOXEL_TABLE_CLOTH_SIZE && defined(__ANDROID__)
++    if (clothSamples) {
++        static uint32_t prevRom,prevLayout;
++        static unsigned sampledFrames;
++        if (prevRom!=cloth->rom || prevLayout!=cloth->layout) {
++            prevRom=cloth->rom;
++            prevLayout=cloth->layout;
++            sampledFrames=0;
++        }
++        if (!(sampledFrames++ & 255u))
++            __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++                "voxel tablecloth atlas crc=%08x layout=%08x source=%ux%u target=%dx%d samples=%u",
++                cloth->rom,cloth->layout,(unsigned)VOXEL_TABLE_CLOTH_SIZE,
++                (unsigned)VOXEL_TABLE_CLOTH_SIZE,v->width,v->height,clothSamples);
++    }
+ #endif
+ }
+ 
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6904,6 +6904,7 @@
+ }
+ 
+ #include "pk_scenery_dining_chairs.h"
++#include "pk_scenery_table_cloth.h"
+ 
+ static bool scenerySouthLedgeMap(const struct Snap* s) {
+     if (!F.mapHeader || r8(F.mapHeader+0x17)!=3 || r8(F.mapHeader+0x16)!=2) return false;
+@@ -7469,6 +7470,11 @@
+     SCENERY_FRAME_ADD(3,cost3,cost4);
+     const uint32_t* groundMask = sceneryOutdoor(solidRom,s->group,s->num,(int)mapType)
+         ? sceneryGroundSurface(solidRom,s->primary,s->secondary) : NULL;
++#if VOXEL_TABLE_CLOTH_SIZE
++    struct VoxelTableCloth diningCloth;
++    if (solidGroundAligned(href,vref) && sceneryDiningTableCloth(s,&voxel,cellX,cellY,&diningCloth))
++        voxel.tableCloth=&diningCloth;
++#endif
+     struct DiningChair diningChairs[4];
+     int diningChairCount=solidGroundAligned(href,vref)
+         ? sceneryDiningChairsPrepare(s,&voxel,cellX,cellY,alpha,texture,diningChairs) : 0;
+diff --git a/app/src/main/cpp/pk_scenery_table_cloth.h b/app/src/main/cpp/pk_scenery_table_cloth.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_table_cloth.h
+@@ -0,0 +1,38 @@
++/* Original woven relief for the exact blue gingham tabletop. */
++#pragma once
++
++#if VOXEL_TABLE_CLOTH_SIZE
++static const uint8_t* diningTableClothAtlas(void) {
++    enum { size=VOXEL_TABLE_CLOTH_SIZE };
++    static uint8_t atlas[size*size];
++    static bool ready;
++    if (ready) return atlas;
++    for (unsigned y=0;y<size;++y) for (unsigned x=0;x<size;++x) {
++        unsigned u=(x*256u+128u)/size, v=(y*256u+128u)/size;
++        unsigned warp=(u+((v>>3)&1u)*3u)&7u;
++        unsigned weft=(v+((u>>3)&1u)*3u)&7u;
++        unsigned thread=((u>>3)^(v>>3))&1u ? warp : weft;
++        unsigned rib=thread<3u ? 18u-thread*4u : 3u;
++        unsigned slub=(((u>>2)*11u)^((v>>2)*17u))&7u;
++        atlas[y*size+x]=(uint8_t)(255u-rib-slub);
++    }
++    ready=true;
++    return atlas;
++}
++
++static bool sceneryDiningTableCloth(const struct Snap* s,const struct VoxelView* view,
++                                    int cellX,int cellY,struct VoxelTableCloth* cloth) {
++    const struct DiningChairRoom* room=sceneryDiningChairRoom(s);
++    // The narrow Odyssey fixture has different art despite reusing the words.
++    if (!room || !room->blueTableCloth) return false;
++    const int x=room->left+1+MAP_OFFSET,y=4+MAP_OFFSET;
++    if (x+1>=s->vw || y+1>=s->vh) return false;
++    const uint16_t* tile=s->vmap+y*s->vw+x;
++    if (tile[0]!=0x044cu || tile[1]!=0x044du ||
++        tile[s->vw]!=0x0454u || tile[s->vw+1]!=0x0455u) return false;
++    const int col=x-cellX,row=y-cellY;
++    *cloth=(struct VoxelTableCloth){view->left+col*16,view->top+row*16,
++                                  diningTableClothAtlas(),solidRom,room->layout};
++    return true;
++}
++#endif
+diff --git a/app/src/main/cpp/pk_scenery_dining_chairs.h b/app/src/main/cpp/pk_scenery_dining_chairs.h
+--- a/app/src/main/cpp/pk_scenery_dining_chairs.h
++++ b/app/src/main/cpp/pk_scenery_dining_chairs.h
+@@ -4,6 +4,7 @@
+ struct DiningChairRoom {
+     uint32_t crc,layout,primary,secondary;
+     uint8_t group,map,width,height,left;
++    bool blueTableCloth;
+ };
+ 
+ #include "pk_scenery_dining_chair_profiles.h"
+diff --git a/app/src/main/cpp/pk_scenery_dining_chair_profiles.h b/app/src/main/cpp/pk_scenery_dining_chair_profiles.h
+--- a/app/src/main/cpp/pk_scenery_dining_chair_profiles.h
++++ b/app/src/main/cpp/pk_scenery_dining_chair_profiles.h
+@@ -1,12 +1,12 @@
+ /* Verified native room geometry and source layers in the existing doorway fixtures. */
+ static const struct DiningChairRoom diningChairRooms[] = {
+-    {0xdd88761cu,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5},
+-    {0x964763c0u,0x08317260u,0x08316b6cu,0x08316c2cu,4,0,13,10,5},
+-    {0x25c3d89fu,0x082d5424u,0x082d4bb4u,0x082d4e84u,4,2,13,10,5},
+-    {0xfba55dd8u,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5},
+-    {0xf2d16ebdu,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5},
+-    {0xb9465c5au,0x082d5200u,0x082d4bb4u,0x082d4bccu,4,0,13,10,5},
+-    {0x5e704d77u,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5},
+-    {0x6c5ee1b2u,0x082d5840u,0x082d4bb4u,0x082d4e84u,6,4,11,9,4},
+-    {0x63478921u,0x08728c80u,0x082d4bb4u,0x082d4e84u,0,0,13,10,5},
++    {0xdd88761cu,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5,true},
++    {0x964763c0u,0x08317260u,0x08316b6cu,0x08316c2cu,4,0,13,10,5,true},
++    {0x25c3d89fu,0x082d5424u,0x082d4bb4u,0x082d4e84u,4,2,13,10,5,true},
++    {0xfba55dd8u,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5,true},
++    {0xf2d16ebdu,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5,true},
++    {0xb9465c5au,0x082d5200u,0x082d4bb4u,0x082d4bccu,4,0,13,10,5,true},
++    {0x5e704d77u,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,5,true},
++    {0x6c5ee1b2u,0x082d5840u,0x082d4bb4u,0x082d4e84u,6,4,11,9,4,false},
++    {0x63478921u,0x08728c80u,0x082d4bb4u,0x082d4e84u,0,0,13,10,5,true},
+ };

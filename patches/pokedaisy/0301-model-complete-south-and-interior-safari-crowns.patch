@@ -1,0 +1,175 @@
+diff --git a/app/src/main/cpp/pk_scenery_safari_regular_volume.h b/app/src/main/cpp/pk_scenery_safari_regular_volume.h
+--- a/app/src/main/cpp/pk_scenery_safari_regular_volume.h
++++ b/app/src/main/cpp/pk_scenery_safari_regular_volume.h
+@@ -79,7 +79,7 @@
+ struct SafariRegularFramePixel { uint32_t color,depth; bool owned; };
+ 
+ static void scenerySafariRegularDraw(const struct VoxelView* view,const struct SolidTree* tree,
+-                                     const uint32_t floor[2]) {
++                                     const uint32_t floor[2],const uint16_t owned[32][3]) {
+     const int x=voxelX(view,tree->x,tree->y)-4, y=voxelY(view,tree->y,tree->rise)-4;
+     if (x>=view->width || y>=view->height || x+SAFARI_REGULAR_CLIP_W<=0 || y+SAFARI_REGULAR_CLIP_H<=0) return;
+     const int x0=x>0?x:0, y0=y>0?y:0;
+@@ -95,7 +95,7 @@
+             const int at=sy*view->width+sx, localX=sx-anchor;
+             p->color=view->out[at]; p->depth=view->depth[at];
+             p->owned=(unsigned)localX<48 && (unsigned)localY<32 && view->depth[at]==floorDepth &&
+-                    (safariRegularOwned[localY][localX/16] & (1u<<(localX&15)));
++                    (owned[localY][localX/16] & (1u<<(localX&15)));
+             // The baked source has no clean buried floor. Reconstruct the
+             // newly visible base with its two actual forest edge pigments.
+             if (p->owned) {
+@@ -118,4 +118,119 @@
+         view->out[at]=p->color; view->depth[at]=p->depth;
+     }
+ }
+-#endif
++#ifndef SCENERY_SAFARI_COMPLETE_VOLUMES
++#define SCENERY_SAFARI_COMPLETE_VOLUMES 1
++#endif
++#if SCENERY_SAFARI_COMPLETE_VOLUMES && SCENERY_SAFARI_BAKED_RELIEF
++
++/* Only native alternate-tree pixels with matching ownership in the split source.
++ * Keep the small mixed foliage/bark cues that have no split counterpart. */
++static const uint16_t safariAlternateOwned[32][3] = {
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfff8, 0xffff, 0xffff},
++    {0xfff0, 0xffff, 0xffff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfffc, 0xffff, 0xffff},
++    {0xfffc, 0xffff, 0xffff},
++    {0xfffe, 0xffff, 0x7fff},
++    {0xffff, 0xffff, 0x7fff},
++    {0xffff, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x7fff},
++    {0xfffe, 0xffff, 0xffff},
++    {0xfffe, 0xffff, 0xffff},
++    {0xfffc, 0xffff, 0x7fff},
++    {0xfff0, 0xffff, 0x3fff},
++    {0xffc0, 0xffff, 0x07ff},
++    {0xfe00, 0xffff, 0x00ff},
++    {0xfc00, 0xffff, 0x007f},
++    {0xfcc0, 0xffff, 0x033f},
++    {0xf9f0, 0xffff, 0x0f9f},
++    {0xf3f8, 0xffff, 0x1fcf},
++    {0xc7fc, 0xff80, 0x3fe3},
++    {0x07bc, 0x3000, 0x3de0},
++    {0x00bc, 0x4000, 0x3d83},
++    {0x0038, 0x0000, 0x1c18},
++    {0x0000, 0x0000, 0x0000},
++};
++
++static bool scenerySafariCompleteBounds(const struct VoxelView* v,int col,int row,int* rise) {
++    if (col<0 || row<0 || col+2>=v->cols || row+1>=v->rows) return false;
++    const int x=v->left+col*16,y=v->top+row*16;
++    *rise=voxelRise(v,col,row);
++    const int sx=voxelX(v,x,y),sy=voxelY(v,y,*rise);
++    if (sx<=-58 || sx>=v->width+4 || sy<=-28 || sy>=v->height+4) return false;
++    for (int i=0;i<2;++i) for (int j=0;j<3;++j)
++        if (voxelRise(v,col+j,row+i)!=*rise || !sceneryCellVisible(col+j,row+i)) return false;
++    return true;
++}
++
++static void scenerySafariCompleteMaterial(const struct Snap* s,struct SolidTree* tree,
++                                         uint16_t center,uint32_t alpha) {
++    for (int v=7;v<=25;++v) for (int u=7;u<=25;++u) {
++        const uint32_t texel=solidMaterialPixel(s,center&1023,(u-7)*15/18,(v-7)*15/18,alpha);
++        tree->art[v*32+u]=climateSourceFoliage(texel,2);
++    }
++    tree->art[43*32+15]=solidMaterialPixel(s,0x2f6,8,11,alpha);
++}
++
++static void scenerySafariCompleteVolumes(const struct Snap* s,const struct VoxelView* v,
++                                         int cellX,int cellY,uint32_t alpha,const uint32_t floor[2]) {
++    const uint16_t center=solidRom==0x964763c0u ? 0x0719 : 0x06fe;
++    const uint16_t top[3]={0x06fd,center,0x06ff};
++    static const uint16_t lower[2][3]={{0x06f5,0x06f6,0x06f7},{0x0705,0x0706,0x0707}};
++    struct SolidTree tree;
++    bool materialReady=false;
++    for (unsigned i=0;i<sizeof(safariBakedPlacements)/sizeof(*safariBakedPlacements);++i) {
++        const struct SafariBakedPlacement* p=&safariBakedPlacements[i];
++        if (p->y==32) continue;  // The existing exact central cohort is drawn first.
++        const int x=p->x+MAP_OFFSET,y=p->y+MAP_OFFSET,col=x-cellX,row=y-cellY;
++        int rise;
++        if (!scenerySafariCompleteBounds(v,col,row,&rise) || x+2>=s->vw || y+1>=s->vh) continue;
++        const uint16_t* native=s->vmap+y*s->vw+x;
++        if (memcmp(native,top,sizeof(top)) || memcmp(native+s->vw,lower[p->kind],sizeof(lower[0]))) continue;
++        if (!materialReady) {
++            scenerySafariCompleteMaterial(s,&tree,center,alpha);
++            materialReady=true;
++        }
++        tree.x=v->left+col*16; tree.y=v->top+row*16; tree.rise=rise;
++        scenerySafariRegularDraw(v,&tree,floor,p->kind ? safariAlternateOwned:safariRegularOwned);
++    }
++
++    if (!safariBakedBorderPattern(s,center)) return;
++    // The exact 3Ã—2 pattern repeats only south of the map here. Keep the
++    // x45 geometry, east fringe, west/north edges and all corners separate.
++    int y=s->height+MAP_OFFSET;
++    if (y<cellY) y=cellY;
++    if ((y-MAP_OFFSET)%2==0) ++y;
++    int x0=MAP_OFFSET;
++    if (x0<cellX) x0+=(cellX-x0+2)/3*3;
++    for (;y+1<cellY+v->rows;y+=2)
++        for (int x=x0;x+2<cellX+v->cols && x+2<MAP_OFFSET+s->width;x+=3) {
++            const int col=x-cellX,row=y-cellY;
++            int rise;
++            if (!scenerySafariCompleteBounds(v,col,row,&rise)) continue;
++            bool source=true;
++            for (int j=0;j<3 && source;++j) {
++                int connection;
++                source=blockIn(s,x+j,y,&connection,false)==(top[j]&1023) && connection<0 &&
++                       blockIn(s,x+j,y+1,&connection,false)==(lower[0][j]&1023) && connection<0;
++            }
++            if (!source) continue;
++            if (!materialReady) {
++                scenerySafariCompleteMaterial(s,&tree,center,alpha);
++                materialReady=true;
++            }
++            tree.x=v->left+col*16; tree.y=v->top+row*16; tree.rise=rise;
++            scenerySafariRegularDraw(v,&tree,floor,safariRegularOwned);
++        }
++}
++#endif
++
++#endif
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6578,9 +6578,9 @@
+ 
+ #include "pk_scenery_dry_cliffs.h"
+ #include "pk_scenery_safari_canopy.h"
++#include "pk_scenery_safari_baked.h"
+ #include "pk_scenery_safari_regular_volume.h"
+ #include "pk_scenery_coastal_hedge.h"
+-#include "pk_scenery_safari_baked.h"
+ 
+ static void sceneryRoute212GardenFrost(const struct Snap* s,const struct VoxelView* v,
+                                       int cellX,int cellY,uint32_t* texture,uint32_t alpha) {
+@@ -7524,13 +7524,16 @@
+     for (int i=0;i<safariMixedCrownCount;++i)
+         scenerySafariCanopyDraw(&voxel,&safariMixedCrowns[i],&safariMixedShape);
+ #if SCENERY_SAFARI_REGULAR_VOLUME
+-    if (safariRegularCount) {
++    if (safariCanopyReady) {
+         const uint32_t forestFloor[2]={
+             climateGround(color(P[190],alpha),2),
+             climateGround(color(P[185],alpha),2)
+         };
+         for (unsigned i=0;i<safariRegularCount;++i)
+-            scenerySafariRegularDraw(&voxel,&safariRegular[i],forestFloor);
++            scenerySafariRegularDraw(&voxel,&safariRegular[i],forestFloor,safariRegularOwned);
++#if SCENERY_SAFARI_COMPLETE_VOLUMES && SCENERY_SAFARI_BAKED_RELIEF
++        scenerySafariCompleteVolumes(s,&voxel,cellX,cellY,alpha,forestFloor);
++#endif
+     }
+ #endif
+ #endif

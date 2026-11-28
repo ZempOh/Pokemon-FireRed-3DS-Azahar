@@ -1,0 +1,97 @@
+diff --git a/app/src/main/cpp/pk_scenery_dry_cliffs.h b/app/src/main/cpp/pk_scenery_dry_cliffs.h
+--- a/app/src/main/cpp/pk_scenery_dry_cliffs.h
++++ b/app/src/main/cpp/pk_scenery_dry_cliffs.h
+@@ -9,6 +9,9 @@
+ 
+ #ifndef SCENERY_SAFARI_TERRACE_SNOW
+ #define SCENERY_SAFARI_TERRACE_SNOW 1
++#endif
++#ifndef SCENERY_SAFARI_EAST_PATH_SNOW
++#define SCENERY_SAFARI_EAST_PATH_SNOW 1
+ #endif
+ 
+ static const struct DryCliffMap* sceneryDryCliffMap(const struct Snap* s,unsigned mapType) {
+@@ -32,6 +35,17 @@
+     if (x>=s->vw || y+1>=s->vh) return false;
+     const uint16_t* cell=s->vmap+y*s->vw+x;
+     return cell[0]==0x4207u && cell[s->vw]==0x40d9u;
++}
++#endif
++
++#if SCENERY_SAFARI_EAST_PATH_SNOW
++/* These nine raised tops contain dry sand in every source texel.
++ * The separately authored water, edges, item sprites and roof stay native. */
++static bool scenerySafariEastDryPath(const struct Snap* s,int x,int y) {
++    if (y!=17+MAP_OFFSET || x<35+MAP_OFFSET || x>43+MAP_OFFSET ||
++        x>=s->vw || y+1>=s->vh) return false;
++    const uint16_t* cell=s->vmap+y*s->vw+x;
++    return cell[0]==0x433au && cell[s->vw]==0x40d9u;
+ }
+ #endif
+ 
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -34,7 +34,7 @@
+ };
+ 
+ struct VoxelTopTint {
+-    const uint8_t* firstTintedRow; // 0 leaves the cell unmodified
++    const uint8_t* firstTintedRow; // 0 leaves the cell unmodified, otherwise source row plus one
+     uint32_t (*landColor)(uint32_t,int);
+ };
+ 
+@@ -335,7 +335,7 @@
+                 const uint32_t* src = v->texture + (worldY - v->top) * v->stride + col * VOXEL_TILE;
+                 const uint8_t* relief = ground && ground->cells[row * v->cols + col]
+                     ? atlas + voxelGroundTexel((worldY + ground->offsetY) * 4) * VOXEL_GROUND_TEXTURE_SIZE : 0;
+-                const bool tint=tintStart && (unsigned)(worldY-y0)>=tintStart;
++                const bool tint=tintStart && (unsigned)(worldY-y0)>=tintStart-1u;
+                 for (int i = 0; i < width; i++) {
+                     // Combine existing contact shadows with the reviewed floor's relief.
+                     unsigned shade = 256;
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7332,13 +7332,16 @@
+     const bool radicalViridian=solidRom==0xfba55dd8u && s->group==3 && s->num==1 &&
+         F.mapHeader && r32(F.mapHeader)==0x082de3e4u &&
+         s->primary==0x082d4a94u && s->secondary==0x082d4ac4u;
+-#if SCENERY_SAFARI_TERRACE_SNOW
++#if SCENERY_SAFARI_TERRACE_SNOW || SCENERY_SAFARI_EAST_PATH_SNOW
+     const bool safariSnow = s->group==1 && s->num==64 && voxelClimate.seasonBlend &&
+         (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition)) &&
+         solidGroundAligned(href,vref) && sceneryDryCliffMap(s,mapType);
+     uint8_t safariCapRows[sizeof(rises)];
+     const struct VoxelTopTint safariTint = {safariCapRows,climateGround};
+     if (safariSnow) voxel.topTint=&safariTint;
++#if SCENERY_SAFARI_EAST_PATH_SNOW
++    const bool safariEastPathSnow=safariSnow && outdoor && !nativeWeather;
++#endif
+ #endif
+     unsigned winterLeafOpacity=0;
+     if (voxelClimate.seasonBlend) {
+@@ -7401,10 +7404,20 @@
+                     }
+                 }
+             }
++#if SCENERY_SAFARI_TERRACE_SNOW || SCENERY_SAFARI_EAST_PATH_SNOW
++            if (safariSnow) {
++                uint8_t tintStart=0;
+ #if SCENERY_SAFARI_TERRACE_SNOW
+-            const bool sandyCap=safariSnow && id==0x207 && conn<0 &&
+-                scenerySafariSandCap(s,cellX+col,cellY+row) && sceneryCellVisible(col,row);
+-            if (safariSnow) safariCapRows[row*cols+col]=sandyCap ? 2 : 0;
++                if (id==0x207 && conn<0 && scenerySafariSandCap(s,cellX+col,cellY+row) &&
++                    sceneryCellVisible(col,row)) tintStart=3;
++#endif
++#if SCENERY_SAFARI_EAST_PATH_SNOW
++                if (safariEastPathSnow && id==0x33a && conn<0 &&
++                    scenerySafariEastDryPath(s,cellX+col,cellY+row) &&
++                    sceneryCellVisible(col,row)) tintStart=1;
++#endif
++                safariCapRows[row*cols+col]=tintStart;
++            }
+ #endif
+             for(int y=0;y<16;y++)for(int x=0;x<16;x++) {
+                 int sy = row*16+y, sx = col*16+x;

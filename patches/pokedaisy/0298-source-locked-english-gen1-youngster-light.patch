@@ -1,0 +1,18 @@
+diff --git a/app/src/main/cpp/pk_red_battle_pilot.h b/app/src/main/cpp/pk_red_battle_pilot.h
+--- a/app/src/main/cpp/pk_red_battle_pilot.h
++++ b/app/src/main/cpp/pk_red_battle_pilot.h
+@@ -185,8 +185,12 @@
+     const bool detailed=pk_wide_battle_detail_requested() &&
+         pk_wide_sprite_detail_knows(gbGen1BattleCrc);
+     // The English opponent palettes retain their authored tone separation.
+-    // Trainer art and all other owners keep the existing projected light.
+-    const bool sourceLit=gbGen1BattleSpecies && (gbGen1BattleCrc==0x9f7fdd53u ||
++    // Owned trainer art uses the same source-locked light as owned Pokémon.
++    bool ownedFront=gbGen1BattleSpecies!=0;
++#ifdef PK_BATTLE_TRAINER_DETAIL
++    ownedFront=ownedFront || gbGen1TrainerArmed;
++#endif
++    const bool sourceLit=ownedFront && (gbGen1BattleCrc==0x9f7fdd53u ||
+         gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
+     static uint32_t meshFingerprint;
+     if (meshFingerprint!=fingerprint || (detailed && (!detailReady || detailSourceLit!=sourceLit))) {

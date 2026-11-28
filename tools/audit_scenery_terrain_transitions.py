@@ -13,6 +13,7 @@ import re
 import struct
 import zlib
 
+from audit_gba_layout_fallbacks import audit_layouts
 from scenery_inputs import resolve_input
 from scenery_inventory import MapArt
 
@@ -88,7 +89,25 @@ def accumulate_shared_art(shared, game, pairs):
             game_row["source_variants"] += row["variants"]
 
 
-def inventory_game(workspace, cap, maximum, include_art=False):
+def source_maps(art, inventory, recover_layouts):
+    pairs = {(row["primary"], row["secondary"]): list(row["maps"]) for row in inventory["tileset_pairs"]}
+    holds = inventory.get("failures", [])
+    recovered = []
+    if recover_layouts and holds:
+        proof = audit_layouts(art, inventory)
+        holds = []
+        for row in proof["cases"]:
+            if row["status"] != "source_layout_recovered":
+                holds.append(row)
+                continue
+            recovered.append(row)
+            cells = {key: row[key] for key in ("group", "map", "header", "width", "height")}
+            cells.update(layout=row["table_layout"], direct_layout=row["direct_layout"])
+            pairs.setdefault((row["primary"], row["secondary"]), []).append(cells)
+    return pairs, holds, recovered
+
+
+def inventory_game(workspace, cap, maximum, include_art=False, recover_layouts=False):
     game = cap["game"]
     rom, inventory = resolve_input(workspace, game)
     art = MapArt(rom)
@@ -97,17 +116,18 @@ def inventory_game(workspace, cap, maximum, include_art=False):
     art.numbers = inventory["numbers"]
     id_mask = art.numbers["mask"]
     assert not id_mask & 0xf000
+    source_pairs, holds, recovered = source_maps(art, inventory, recover_layouts)
     result = {"game": game, "crc32": crc, "source_sha256": inventory["rom_sha256"],
-              "map_inventory_holds": inventory.get("failures", []), "pairs": []}
-    for tileset in inventory["tileset_pairs"]:
-        primary, secondary = (int(tileset[key], 16) for key in ("primary", "secondary"))
+              "map_inventory_holds": holds, "recovered_source_layouts": recovered, "pairs": []}
+    for (primary_text, secondary_text), map_rows in source_pairs.items():
+        primary, secondary = int(primary_text, 16), int(secondary_text, 16)
         variants = defaultdict(lambda: {"count": 0, "example": None})
         cells = Counter()
         rooms = []
-        for row in tileset["maps"]:
+        for row in map_rows:
             header, layout = (int(row[key], 16) for key in ("header", "layout"))
             width, height = row["width"], row["height"]
-            assert art.word(header) == layout
+            assert art.word(header) == int(row.get("direct_layout", row["layout"]), 16)
             assert (art.word(layout), art.word(layout + 4)) == (width, height)
             assert (art.word(layout + 16), art.word(layout + 20)) == (primary, secondary)
             mode = art.read(header + 0x17, 1)[0]
@@ -133,7 +153,7 @@ def inventory_game(workspace, cap, maximum, include_art=False):
             rooms.append({"group": row["group"], "map": row["map"], "map_type": mode,
                           "cells": len(grid), "raw_height_boundaries": changes})
         result["pairs"].append({
-            "primary": tileset["primary"], "secondary": tileset["secondary"], "maps": rooms,
+            "primary": primary_text, "secondary": secondary_text, "maps": rooms,
             "used_ground_and_structure_ids": flatten(cells, "map_type", "metatile", "raw_layer"),
             "boundary_variants": [dict(map_type=kind, direction=axis, cell=hex(a), neighbor=hex(b),
                                        projected_height_delta=delta, **record)
@@ -154,6 +174,7 @@ def main():
     parser.add_argument("--runtime", type=Path, required=True, help="Source snapshot used by the exact renderer")
     parser.add_argument("--games", nargs="+")
     parser.add_argument("--group-art", action="store_true", help="Hash exact source-art pairs for visible height changes")
+    parser.add_argument("--recover-layouts", action="store_true", help="Recover invalid direct layouts through the witnessed native table")
     args = parser.parse_args()
     header = (args.runtime / "app/src/main/cpp/pk_wide_voxel.h").read_text(encoding="utf-8")
     maximum = int(re.search(r"^#define VOXEL_MAX_RISE (\d+)$", header, re.MULTILINE)[1])
@@ -166,11 +187,12 @@ def main():
     shared = defaultdict(dict)
     for game in dict.fromkeys(args.games or caps):
         cap = caps[game]
-        data = inventory_game(args.workspace, cap, maximum, args.group_art)
+        data = inventory_game(args.workspace, cap, maximum, args.group_art, args.recover_layouts)
         path = args.output / f"{cap['game']}.json"
         path.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
         summary[cap["game"]] = {
             "crc32": data["crc32"], "map_inventory_holds": len(data["map_inventory_holds"]),
+            "recovered_source_layouts": len(data["recovered_source_layouts"]),
             "maps": sum(len(p["maps"]) for p in data["pairs"]),
             "tileset_pairs": len(data["pairs"]),
             "raw_height_boundary_variants": sum(len(p["boundary_variants"]) for p in data["pairs"]),

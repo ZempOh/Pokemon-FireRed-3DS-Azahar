@@ -1,0 +1,258 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -4,6 +4,12 @@
+ #include "pk_water_surface.h"
+ #include "pk_voxel_ledge_material.h"
+ #include "pk_voxel_interior_material.h"
++#include "pk_wide_solid.h"
++#include "pk_voxel_botanical.h"
++
++#ifndef SCENERY_GEN1_VOLUME_BLOOMS
++#define SCENERY_GEN1_VOLUME_BLOOMS 1
++#endif
+ 
+ // Reviewed Pallet material cells for the exact US/EU Red cartridge.
+ // Units are 16 source pixels; the live map has a three-block border.
+@@ -830,6 +836,14 @@
+         redHouse(&view,art,h->x*16,h->y*16,h->width*16,h->rows*16,
+                  h->rows==4 ? 24 : 20,alpha,roofTexture);
+     }
++#if SCENERY_GEN1_VOLUME_BLOOMS
++    const uint32_t crc=gbGen1BattleCrc;
++    const bool volumeBlooms=!gbR->d.sgbRenderMode && !gbWinPart &&
++        (crc==0x9f7fdd53u || crc==0xd6da8a1au || crc==0x7d527d62u);
++    struct SolidTree flowerArt;
++    flowerArt.art[0]=climateLeafColor(alpha|RED_COLOR(101,171,108));
++    flowerArt.art[2]=alpha|RED_COLOR(244,198,116);
++#endif
+     for (int row=0; row<rows; ++row) {
+         for (int col=0; col<cols; ++col) {
+             int x=view.left+col*16, y=view.top+row*16;
+@@ -870,6 +884,18 @@
+             for (int tile=0; tile<4; ++tile) {
+                 if (!(flower & (1u<<tile))) continue;
+                 int fx=x+(tile%2)*8+3, fy=y+(tile/2)*8+3;
++#if SCENERY_GEN1_VOLUME_BLOOMS
++                if (volumeBlooms) {
++                    /* The source tile still animates. Read its top-center ink
++                     * from the actual background instead of a fixed palette. */
++                    int index=(fy-2-view.top)*view.stride+fx+1-view.left;
++                    const uint32_t source=art[index];
++                    unsigned tone=224+(source&255u)/8u;
++                    flowerArt.art[1]=voxelShade(alpha|RED_COLOR(241,153,173),tone);
++                    flowerBloomScaled(&view,&flowerArt,fx,fy,0,((x+y)/16)&1,.72f);
++                    continue;
++                }
++#endif
+                 redBox(&view,fx,fy,2,2,0,3,climateLeafColor(alpha|RED_COLOR(91,155,101)));
+                 redBox(&view,fx-1,fy-1,4,4,3,2,alpha|RED_COLOR(213,127,143));
+             }
+--- /dev/null
++++ b/app/src/main/cpp/pk_voxel_botanical.h
+@@ -0,0 +1,94 @@
++#pragma once
++
++/* Closed props use native world depth and the caller's live material inks. */
++static void propFace(const struct VoxelView* v,const struct SolidTree* t,
++                     struct SolidVertex a,struct SolidVertex b,struct SolidVertex c,
++                     struct SolidVertex d,unsigned shade) {
++    solidTriangle(v,t,a,b,c,shade,0); solidTriangle(v,t,a,c,d,shade,0);
++}
++
++static unsigned propMound(const struct VoxelView* v,const struct SolidTree* t,
++                      float x,float y,float z,float radius,float height,int rock,int inkX,int inkY,
++                      const uint8_t* relief) {
++    static const float dx[8]={1,.707107f,0,-.707107f,-1,-.707107f,0,.707107f};
++    static const float dy[8]={0,.707107f,1,.707107f,0,-.707107f,-1,-.707107f};
++    const float rr[4]={.72f,1,.68f,0},hh[4]={0,.32f,.78f,1};
++    unsigned sampled=0;
++    for(int band=0;band<3;band++)for(int e=0;e<8;e++) {
++        int j=(e+1)&7;
++        float ra=radius*rr[band],rb=radius*rr[band+1];
++        float skew=rock?(e%3==0?.88f:1):1,skewj=rock?(j%3==0?.88f:1):1;
++        struct SolidVertex a={x+dx[e]*ra*skew,y+dy[e]*ra,z+hh[band]*height,8+dx[e]*6,16+dy[e]*6};
++        struct SolidVertex b={x+dx[j]*ra*skewj,y+dy[j]*ra,z+hh[band]*height,8+dx[j]*6,16+dy[j]*6};
++        struct SolidVertex c={x+dx[j]*rb*skewj,y+dy[j]*rb,z+hh[band+1]*height,8+dx[j]*4,12+dy[j]*4};
++        struct SolidVertex d={x+dx[e]*rb*skew,y+dy[e]*rb,z+hh[band+1]*height,8+dx[e]*4,12+dy[e]*4};
++        if(rock) {
++            // Prepared prop art stretches each source row three times. Map
++            // the lower sprite onto the sides and its crown onto the cap.
++            // Sampling only rows 4-7 erased snow rocks' dark stone bases.
++            a.u=8.5f+dx[e]*3;b.u=8.5f+dx[j]*3;
++            c.u=8.5f+dx[j]*2;d.u=8.5f+dx[e]*2;
++            const float rockV[4]={40.5f,36.5f,30.5f,12.5f};
++            a.v=b.v=rockV[band];
++            c.v=d.v=rockV[band+1];
++        }
++        if(inkX>=0){a.u=b.u=c.u=d.u=inkX+.5f;a.v=b.v=c.v=d.v=inkY+.5f;}
++        unsigned shade=170+band*22+(e<4?15:0);
++        if (relief) {
++            sampled+=solidTriangleMaterial(v,t,a,b,c,shade,0,relief);
++            sampled+=solidTriangleMaterial(v,t,a,c,d,shade,0,relief);
++        } else propFace(v,t,a,b,c,d,shade);
++    }
++    return sampled;
++}
++
++// Four-sided tapered stalks, with a leaned tip: volume remains visible from
++// either side instead of rotating a single textured rectangle toward the camera.
++static void propBlade(const struct VoxelView* v,const struct SolidTree* t,
++                      float x,float y,float z,float h,float lean,int colorX,int colorY) {
++    const float dx[4]={-1,0,1,0},dy[4]={0,-.65f,0,.65f};
++    struct SolidVertex tip={x+lean,y+.6f,z+h,colorX+.5f,colorY+.5f};
++    for(int i=0;i<4;i++) {
++        int j=(i+1)&3;
++        struct SolidVertex a={x+dx[i],y+dy[i],z,colorX+.5f,colorY+.5f};
++        struct SolidVertex b={x+dx[j],y+dy[j],z,colorX+.5f,colorY+.5f};
++        solidTriangle(v,t,a,b,tip,180+i*20,0);
++    }
++}
++
++/* A petal has its own cupped top, edge and underside. Place the stem and
++ * blossom at their registered ground anchor and shade their sides with the live ink. */
++static void flowerPetal(const struct VoxelView* v,const struct SolidTree* t,
++                       float x,float y,float z,float dx,float dy,
++                       float length,float width,float curl,int ink,unsigned shade) {
++    const float u=ink+.5f, w=.5f;
++    struct SolidVertex root={x,y,z,u,w};
++    struct SolidVertex left={x+dx*length*.6f-dy*width,y+dy*length*.6f+dx*width,z+curl*.48f,u,w};
++    struct SolidVertex tip={x+dx*length,y+dy*length,z+curl,u,w};
++    struct SolidVertex right={x+dx*length*.6f+dy*width,y+dy*length*.6f-dx*width,z+curl*.48f,u,w};
++    struct SolidVertex shape[4]={root,left,tip,right};
++    propFace(v,t,root,left,tip,right,shade);
++    struct SolidVertex base=root;
++    base.z-=1.35f;
++    for (int i=0;i<4;++i)
++        solidTriangle(v,t,shape[i],shape[(i+1)&3],base,shade-38,0);
++}
++
++static void flowerBloomScaled(const struct VoxelView* v,const struct SolidTree* t,
++                       float x,float y,float z,int bloom,float scale) {
++    static const float dx[5]={0,.95106f,.58779f,-.58779f,-.95106f};
++    static const float dy[5]={-1,-.30902f,.80902f,.80902f,-.30902f};
++    static const unsigned light[5]={240,226,201,188,218};
++    const float height=(bloom ? 9.0f : 7.3f)*scale;
++    const int direction=bloom ? 1 : -1;
++    const float tilt=direction*.65f*scale;
++    propBlade(v,t,x,y,z,height,tilt,0,0);
++    flowerPetal(v,t,x,y,z+1.8f*scale,direction*.92f,.39f,2.8f*scale,.8f*scale,1.6f*scale,0,210);
++    flowerPetal(v,t,x,y,z+3.1f*scale,-direction*.87f,-.5f,2.4f*scale,.72f*scale,1.3f*scale,0,235);
++    for(int i=0;i<5;++i) {
++        float curl=1.55f+(i==1 || i==4 ? .75f : 0);
++        flowerPetal(v,t,x+tilt,y+.6f*scale,z+height-.5f*scale,dx[i]*direction,dy[i],
++                    4.0f*scale,1.86f*scale,curl*scale,1,light[i]);
++    }
++    propMound(v,t,x+tilt,y+.6f*scale,z+height-.35f*scale,1.43f*scale,1.40f*scale,0,2,0,NULL);
++}
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -53,97 +53,7 @@
+         ((top==0x2f0 && bottom==0x2f8) || (top==0x2f2 && bottom==0x2fa));
+ }
+ 
+-static void propFace(const struct VoxelView* v,const struct SolidTree* t,
+-                     struct SolidVertex a,struct SolidVertex b,struct SolidVertex c,
+-                     struct SolidVertex d,unsigned shade) {
+-    solidTriangle(v,t,a,b,c,shade,0); solidTriangle(v,t,a,c,d,shade,0);
+-}
+-
+-static unsigned propMound(const struct VoxelView* v,const struct SolidTree* t,
+-                      float x,float y,float z,float radius,float height,int rock,int inkX,int inkY,
+-                      const uint8_t* relief) {
+-    static const float dx[8]={1,.707107f,0,-.707107f,-1,-.707107f,0,.707107f};
+-    static const float dy[8]={0,.707107f,1,.707107f,0,-.707107f,-1,-.707107f};
+-    const float rr[4]={.72f,1,.68f,0},hh[4]={0,.32f,.78f,1};
+-    unsigned sampled=0;
+-    for(int band=0;band<3;band++)for(int e=0;e<8;e++) {
+-        int j=(e+1)&7;
+-        float ra=radius*rr[band],rb=radius*rr[band+1];
+-        float skew=rock?(e%3==0?.88f:1):1,skewj=rock?(j%3==0?.88f:1):1;
+-        struct SolidVertex a={x+dx[e]*ra*skew,y+dy[e]*ra,z+hh[band]*height,8+dx[e]*6,16+dy[e]*6};
+-        struct SolidVertex b={x+dx[j]*ra*skewj,y+dy[j]*ra,z+hh[band]*height,8+dx[j]*6,16+dy[j]*6};
+-        struct SolidVertex c={x+dx[j]*rb*skewj,y+dy[j]*rb,z+hh[band+1]*height,8+dx[j]*4,12+dy[j]*4};
+-        struct SolidVertex d={x+dx[e]*rb*skew,y+dy[e]*rb,z+hh[band+1]*height,8+dx[e]*4,12+dy[e]*4};
+-        if(rock) {
+-            // Prepared prop art stretches each source row three times. Map
+-            // the lower sprite onto the sides and its crown onto the cap.
+-            // Sampling only rows 4-7 erased snow rocks' dark stone bases.
+-            a.u=8.5f+dx[e]*3;b.u=8.5f+dx[j]*3;
+-            c.u=8.5f+dx[j]*2;d.u=8.5f+dx[e]*2;
+-            const float rockV[4]={40.5f,36.5f,30.5f,12.5f};
+-            a.v=b.v=rockV[band];
+-            c.v=d.v=rockV[band+1];
+-        }
+-        if(inkX>=0){a.u=b.u=c.u=d.u=inkX+.5f;a.v=b.v=c.v=d.v=inkY+.5f;}
+-        unsigned shade=170+band*22+(e<4?15:0);
+-        if (relief) {
+-            sampled+=solidTriangleMaterial(v,t,a,b,c,shade,0,relief);
+-            sampled+=solidTriangleMaterial(v,t,a,c,d,shade,0,relief);
+-        } else propFace(v,t,a,b,c,d,shade);
+-    }
+-    return sampled;
+-}
+-
+-// Four-sided tapered stalks, with a leaned tip: volume remains visible from
+-// either side instead of rotating a single textured rectangle toward the camera.
+-static void propBlade(const struct VoxelView* v,const struct SolidTree* t,
+-                      float x,float y,float z,float h,float lean,int colorX,int colorY) {
+-    const float dx[4]={-1,0,1,0},dy[4]={0,-.65f,0,.65f};
+-    struct SolidVertex tip={x+lean,y+.6f,z+h,colorX+.5f,colorY+.5f};
+-    for(int i=0;i<4;i++) {
+-        int j=(i+1)&3;
+-        struct SolidVertex a={x+dx[i],y+dy[i],z,colorX+.5f,colorY+.5f};
+-        struct SolidVertex b={x+dx[j],y+dy[j],z,colorX+.5f,colorY+.5f};
+-        solidTriangle(v,t,a,b,tip,180+i*20,0);
+-    }
+-}
+-
+-/* A petal has its own cupped top, edge and underside. Place the stem and
+- * blossom at their registered ground anchor and shade their sides with the live ink. */
+-static void flowerPetal(const struct VoxelView* v,const struct SolidTree* t,
+-                       float x,float y,float z,float dx,float dy,
+-                       float length,float width,float curl,int ink,unsigned shade) {
+-    const float u=ink+.5f, w=.5f;
+-    struct SolidVertex root={x,y,z,u,w};
+-    struct SolidVertex left={x+dx*length*.6f-dy*width,y+dy*length*.6f+dx*width,z+curl*.48f,u,w};
+-    struct SolidVertex tip={x+dx*length,y+dy*length,z+curl,u,w};
+-    struct SolidVertex right={x+dx*length*.6f+dy*width,y+dy*length*.6f-dx*width,z+curl*.48f,u,w};
+-    struct SolidVertex shape[4]={root,left,tip,right};
+-    propFace(v,t,root,left,tip,right,shade);
+-    struct SolidVertex base=root;
+-    base.z-=1.35f;
+-    for (int i=0;i<4;++i)
+-        solidTriangle(v,t,shape[i],shape[(i+1)&3],base,shade-38,0);
+-}
+-
+-static void flowerBloom(const struct VoxelView* v,const struct SolidTree* t,
+-                       float x,float y,float z,int bloom) {
+-    static const float dx[5]={0,.95106f,.58779f,-.58779f,-.95106f};
+-    static const float dy[5]={-1,-.30902f,.80902f,.80902f,-.30902f};
+-    static const unsigned light[5]={240,226,201,188,218};
+-    const float height=bloom ? 9.0f : 7.3f;
+-    const int direction=bloom ? 1 : -1;
+-    const float tilt=direction*.65f;
+-    propBlade(v,t,x,y,z,height,tilt,0,0);
+-    flowerPetal(v,t,x,y,z+1.8f,direction*.92f,.39f,2.8f,.8f,1.6f,0,210);
+-    flowerPetal(v,t,x,y,z+3.1f,-direction*.87f,-.5f,2.4f,.72f,1.3f,0,235);
+-    for(int i=0;i<5;++i) {
+-        float curl=1.55f+(i==1 || i==4 ? .75f : 0);
+-        flowerPetal(v,t,x+tilt,y+.6f,z+height-.5f,dx[i]*direction,dy[i],
+-                    4.0f,1.86f,curl,1,light[i]);
+-    }
+-    propMound(v,t,x+tilt,y+.6f,z+height-.35f,1.43f,1.40f,0,2,0,NULL);
+-}
++#include "pk_voxel_botanical.h"
+ 
+ enum { SOLID_SMALL_FIXTURE = 14, SOLID_TIMBER_PALING = 15 };
+ 
+@@ -283,8 +193,8 @@
+     const struct SolidTree* t=&p->surface;
+     float x=t->x+8,y=t->y+9,z=t->rise;
+     if(p->kind==13) {
+-        flowerBloom(v,t,x-4,y-2,z,0);
+-        flowerBloom(v,t,x+4,y+2,z,1);
++        flowerBloomScaled(v,t,x-4,y-2,z,0,1.0f);
++        flowerBloomScaled(v,t,x+4,y+2,z,1,1.0f);
+         return;
+     }
+     if(p->kind==12) {

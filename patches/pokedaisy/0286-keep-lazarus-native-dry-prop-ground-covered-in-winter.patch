@@ -1,0 +1,129 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -52,6 +52,7 @@
+ #include "pk_scenery_ocean_routes.h"
+ #include "pk_scenery_ground_patterns.h"
+ #include "pk_scenery_dry_snow_masks.h"
++#include "pk_scenery_lazarus_sand_snow.h"
+ #include "pk_scenery_ground_surface.h"
+ #include "pk_scenery_bridges.h"
+ #include "pk_scenery_winter_leaves.h"
+@@ -6240,6 +6241,25 @@
+     return NULL;
+ }
+ 
++static bool sceneryLazarusSandSnow(const struct Snap* s) {
++    if (solidRom!=0x558ae42fu || s->group!=0 || s->primary!=0x08e3e21cu ||
++        s->width!=80 || !F.mapHeader) return false;
++    const uint32_t layout=r32(F.mapHeader);
++    return (s->num==79 && s->height==64 && s->secondary==0x08e3e9a4u && layout==0x08f7987cu) ||
++           (s->num==82 && s->height==50 && s->secondary==0x08e3eaacu && layout==0x08f7f764u);
++}
++
++static const uint16_t* sceneryLazarusSandSnowMask(const struct Snap* s,int x,int y) {
++    if ((unsigned)(x-MAP_OFFSET)>=(unsigned)s->width ||
++        (unsigned)(y-MAP_OFFSET)>=(unsigned)s->height) return NULL;
++    const uint16_t word=s->vmap[y*s->vw+x];
++    for (size_t i=0;i<sizeof(lazarusSandCells)/sizeof(*lazarusSandCells);++i) {
++        const struct LazarusSandCell* cell=&lazarusSandCells[i];
++        if (cell->map==s->num && cell->word==word) return lazarusSandRows[cell->mask];
++    }
++    return NULL;
++}
++
+ static bool sceneryAshCanalView(const struct Snap* s) {
+     return solidRom==0x63478921u && s->group==3 && s->num==38 &&
+         F.mapHeader && r32(F.mapHeader)==0x082f5598u &&
+@@ -7289,6 +7309,12 @@
+         const bool ashCanal=sceneryAshCanalView(s);
+         const bool kindleDrySnow=(voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition)) &&
+             sceneryKindleDrySnow(s) && solidGroundAligned(href,vref);
++        const bool lazarusSandSnow=outdoor && !nativeWeather &&
++            (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition)) &&
++            solidGroundAligned(href,vref) && sceneryLazarusSandSnow(s);
++        // Both source tilesets use palette 5, indices 11 and 12, for dry sand.
++        const uint32_t sandLight=lazarusSandSnow ? color(P[91],alpha) : 0;
++        const uint32_t sandDark=lazarusSandSnow ? color(P[92],alpha) : 0;
+         if (solidRom==0x558ae42f &&
+             (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition)) &&
+             solidGroundAligned(href,vref)) {
+@@ -7312,7 +7338,11 @@
+             if(path!=2 && sceneryPatternLand(solidRom,primary,secondary,id,cellX+col,cellY+row,s,sceneryGroundRead))path=2;
+             int capRows=sceneryLandCapRows(solidRom,primary,id);
+             const uint16_t* landMask=path==2?0:scenerySecondaryLandMask(solidRom,primary,secondary,id);
+-            const uint16_t* drySnow=kindleDrySnow && conn<0 ? sceneryKindleDrySnowMask(s,cellX+col,cellY+row) : NULL;
++            const uint16_t* drySnow=NULL;
++            if (conn<0) {
++                if (kindleDrySnow) drySnow=sceneryKindleDrySnowMask(s,cellX+col,cellY+row);
++                else if (lazarusSandSnow) drySnow=sceneryLazarusSandSnowMask(s,cellX+col,cellY+row);
++            }
+             const uint16_t* leafMask = winterLeafOpacity && conn < 0
+                 ? sceneryWinterLeafMask(solidRom,primary,secondary,id) : NULL;
+             const uint16_t* radicalLeaves=NULL;
+@@ -7344,7 +7374,11 @@
+                 int sy = row*16+y, sx = col*16+x;
+                 size_t at=(size_t)sy*w+sx;
+                 int groundPixel=y<capRows || (landMask && (landMask[y]&(1u<<x)));
+-                int climateMaterial = (groundPixel || (drySnow && (drySnow[y]&(1u<<x)))) ? 2 : path;
++                // The live layer may show water where a static edge metatile shows sand.
++                const bool dryPixel=drySnow && (drySnow[y]&(1u<<x)) &&
++                    (!lazarusSandSnow || (!holeBuf[sy][sx] &&
++                     (texture[at]==sandLight || texture[at]==sandDark)));
++                int climateMaterial = (groundPixel || dryPixel) ? 2 : path;
+                 if (radicalLeaves && (radicalLeaves[y]&(1u<<x)) && !holeBuf[sy][sx]) {
+                     texture[at]=climateSourceFoliage(texture[at],climateMaterial);
+                 } else {
+diff --git a/app/src/main/cpp/pk_scenery_lazarus_sand_snow.h b/app/src/main/cpp/pk_scenery_lazarus_sand_snow.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_lazarus_sand_snow.h
+@@ -0,0 +1,48 @@
++/* Source-owned winter ground beneath exact Lazarus scenery words. */
++#pragma once
++
++struct LazarusSandCell { uint16_t word; uint8_t map, mask; };
++static const struct LazarusSandCell lazarusSandCells[] = {
++    {0x042eu, 79, 0},
++    {0x042fu, 79, 0},
++    {0x0436u, 79, 1},
++    {0x0437u, 79, 1},
++    {0x051bu, 79, 2},
++    {0x051cu, 79, 3},
++    {0x051du, 79, 4},
++    {0x0523u, 79, 5},
++    {0x0524u, 79, 6},
++    {0x052cu, 79, 7},
++    {0x052du, 79, 8},
++    {0x053du, 79, 9},
++    {0x0766u, 79, 10},
++    {0x0767u, 79, 10},
++    {0x042eu, 82, 0},
++    {0x0436u, 82, 1},
++    {0x0607u, 82, 11},
++    {0x0617u, 82, 12},
++    {0x0627u, 82, 13},
++    {0x111bu, 82, 2},
++    {0x311cu, 82, 3},
++    {0x3124u, 82, 6},
++    {0x313du, 82, 9},
++    {0x3245u, 82, 14},
++};
++
++static const uint16_t lazarusSandRows[][16] = {
++    {0xffffu, 0xc7e3u, 0x8181u, 0x0001u, 0x0000u, 0x0000u, 0x0000u, 0x8001u, 0xe007u, 0x8001u, 0x0000u, 0x0000u, 0x8001u, 0x0000u, 0x8001u, 0x0000u},
++    {0x8811u, 0xdc3bu, 0xfc3fu, 0xfc3fu, 0xf81fu, 0xf81fu, 0xf81fu, 0xf81fu, 0xf81fu, 0xf00fu, 0xe007u, 0xc003u, 0xc003u, 0xe007u, 0xf81fu, 0xffffu},
++    {0x0000u, 0x6000u, 0xf800u, 0xfc00u, 0xfc00u, 0xfe00u, 0xff00u, 0xfe00u, 0xfc00u, 0xfe00u, 0xfe00u, 0xfe00u, 0xfc00u, 0xfc00u, 0xfe00u, 0xfe00u},
++    {0x609eu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu},
++    {0x0003u, 0x0007u, 0x001fu, 0x003fu, 0x003fu, 0x007fu, 0x007fu, 0x003fu, 0x00ffu, 0x00ffu, 0x007fu, 0x007fu, 0x00ffu, 0x00ffu, 0x007fu, 0x007fu},
++    {0xfe00u, 0xfe00u, 0xff00u, 0xff00u, 0xfe00u, 0xfe00u, 0xff00u, 0xff00u, 0xfc00u, 0xfe00u, 0xfe00u, 0xfe00u, 0xfc00u, 0xfc00u, 0xfe00u, 0xfe00u},
++    {0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu},
++    {0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0x069eu, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u},
++    {0x003fu, 0x007fu, 0x007fu, 0x003fu, 0x003fu, 0x001fu, 0x0007u, 0x0003u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u},
++    {0xff9eu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu},
++    {0x609eu, 0xc7e3u, 0x8181u, 0x0001u, 0x0000u, 0x0000u, 0x0000u, 0x8001u, 0xe007u, 0x8001u, 0x0000u, 0x0000u, 0x8001u, 0x0000u, 0x8001u, 0x0000u},
++    {0xffffu, 0xffffu, 0xf24fu, 0xf00fu, 0xf00fu, 0xf00fu, 0xf81fu, 0xf81fu, 0x300cu, 0x0000u, 0x0000u, 0x8001u, 0x8001u, 0x8001u, 0x8421u, 0xffffu},
++    {0xffffu, 0xfc3fu, 0xf81fu, 0xf00fu, 0xe00fu, 0xe001u, 0xe000u, 0xe000u, 0xe000u, 0xc001u, 0x8001u, 0x8003u, 0x8007u, 0xc007u, 0xf807u, 0xfc0fu},
++    {0x8dffu, 0x00ffu, 0x81ffu, 0xe1ffu, 0xf0e1u, 0x8080u, 0x0001u, 0x800fu, 0xf81fu, 0xf81fu, 0xf00fu, 0xc003u, 0x8001u, 0x8001u, 0xc003u, 0xf00fu},
++    {0x0000u, 0x0000u, 0x0000u, 0x0000u, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu},
++};

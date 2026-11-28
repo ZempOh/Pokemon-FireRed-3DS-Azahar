@@ -1,0 +1,22 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index d71ef63..1417995 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5937,13 +5937,15 @@ static bool sceneryConnectedRail(const struct Snap* s,int connection,int id,int
+ }
+ 
+ static bool sceneryFrozenPlanter(const struct Snap* s,int x,int y) {
++    const int column=x-MAP_OFFSET;
+     if (solidRom!=0x4b3d4957u || !F.mapHeader || r32(F.mapHeader)!=0x08731a50u ||
+         s->group!=4 || s->num!=8 || s->width!=21 || s->height!=11 ||
+         s->primary!=0x082d4bb4u || s->secondary!=0x082d4c74u ||
+-        x!=MAP_OFFSET || y<MAP_OFFSET+2 || y>MAP_OFFSET+8 ||
++        (column!=0 && column!=s->width-1) || y<MAP_OFFSET+2 || y>MAP_OFFSET+8 ||
+         (y-MAP_OFFSET)%2 || x>=s->vw || y+1>=s->vh) return false;
+     const uint16_t* cell=s->vmap+y*s->vw+x;
+-    return cell[0]==0x308bu && cell[s->vw]==0x0493u;
++    if (column==0) return cell[0]==0x308bu && cell[s->vw]==0x0493u;
++    return cell[0]==0x308cu && cell[s->vw]==0x0494u;
+ }
+ 
+ #include "pk_scenery_viridian_timber_paling.h"

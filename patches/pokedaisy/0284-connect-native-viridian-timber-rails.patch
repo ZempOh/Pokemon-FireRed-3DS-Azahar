@@ -1,0 +1,142 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5945,6 +5945,8 @@
+     return cell[0]==0x308bu && cell[s->vw]==0x0493u;
+ }
+ 
++#include "pk_scenery_viridian_timber_paling.h"
++
+ static int solidPropsPrepare(const struct Snap* s,struct VoxelView* v,int cx,int cy,
+                              uint32_t* texture,struct SolidProp* props,int cap,uint32_t alpha) {
+     int letsgo=solidRom==0x25c3d89f && s->primary==0x082d4a94;
+@@ -5964,6 +5966,7 @@
+ #endif
+     /* Only metadata resets: cached pixels are rebuilt on each snapshot's first
+      * use, so palette animation, season switches and maps cannot retain old art. */
++    const bool timberPaling=sceneryViridianTimberPaling(s);
+     struct SceneryMaterialCache materials;
+     materials.count=0;materials.next=0;
+     struct SolidMaterialContext materialContext={s,alpha};
+@@ -5971,6 +5974,27 @@
+     for(int row=0;row<v->rows;row++)for(int col=0;col<v->cols;col++) {
+         int conn,id=blockIn(s,cellX+col,cellY+row,&conn,false),kind=0,ground=8;
+         if(conn>=0 && s->conn[conn].primary!=s->primary)continue;
++        const int timberRow=cellY+row-MAP_OFFSET;
++        if (timberPaling && conn<0 && count<cap && cellX+col==11+MAP_OFFSET &&
++            (unsigned)timberRow<5u) {
++            struct SolidProp* prop=&props[count++];
++            prop->kind=SOLID_TIMBER_PALING;
++            prop->fixtureProfile=timberRow;
++#if VOXEL_STUMP_TEXTURE_SIZE
++            prop->stumpCrc=solidRom;
++            prop->stumpLayout=stumpLayout;
++            prop->finishOriginX=cx;
++            prop->finishOriginY=cy;
++#endif
++            struct SolidTree* t=&prop->surface;
++            t->x=v->left+col*16;t->y=v->top+row*16;t->rise=voxelRise(v,col,row);
++            t->art[0]=solidMaterialPixel(s,id,11,8,alpha);
++            t->art[1]=solidMaterialPixel(s,id,12,4,alpha);
++            for (int y=0;y<16;y++) for (int x=0;x<16;x++)
++                texture[(row*16+y)*v->stride+col*16+x]=
++                    climateGround(solidPlantGroundPixel(s,id,x,y,alpha,1),2);
++            continue;
++        }
+         if (smallFixtures && count<cap && (conn<0 || s->conn[conn].secondary==s->secondary ||
+             sceneryConnectedRail(s,conn,id,cellX+col,cellY+row))) {
+             int index=scenerySmallFixture(smallFixtures,id);
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -145,7 +145,7 @@
+     propMound(v,t,x+tilt,y+.6f,z+height-.35f,1.43f,1.40f,0,2,0,NULL);
+ }
+ 
+-enum { SOLID_SMALL_FIXTURE = 14 };
++enum { SOLID_SMALL_FIXTURE = 14, SOLID_TIMBER_PALING = 15 };
+ 
+ /* A freestanding sign is a timber post and an extruded live face. The
+  * source mask keeps cut corners and holes in hand-authored sign artwork. */
+@@ -237,7 +237,45 @@
+ #endif
+ }
+ 
++static void solidTimberPalingDraw(const struct VoxelView* view,const struct SolidProp* prop) {
++    const struct SolidTree* surface=&prop->surface;
++    const int x=surface->x, y=surface->y, z=surface->rise;
++    const int end=prop->fixtureProfile;
++    const int start=end==0 ? 4 : 0;
++    const int last=end==4 ? 11 : 16;
++    struct VoxelBoxMaterial* barkMaterial=NULL;
++    struct VoxelBoxMaterial* cutMaterial=NULL;
++#if VOXEL_STUMP_TEXTURE_SIZE
++    const unsigned size=VOXEL_STUMP_TEXTURE_SIZE;
++    struct VoxelBoxMaterial bark={voxelStumpTexture(false),prop->finishOriginX,prop->finishOriginY,0,1,size,false};
++    struct VoxelBoxMaterial cut={voxelStumpTexture(true),0,0,0,0,size,true};
++    barkMaterial=&bark;
++    cutMaterial=&cut;
++#endif
++    voxelPropBoxMaterial(view,x+10,y+start,4,last-start,z+2,3,surface->art[0],barkMaterial);
++    for (int i=0;i<2;i++) {
++        int foot=x+(end==4 && i==0 ? 4 : 12);
++        int front=y+(end==4 ? 11 : 4+i*8);
++#if VOXEL_STUMP_TEXTURE_SIZE
++        cut.originX=2-foot;
++        cut.originY=2-front;
++#endif
++        voxelPropBoxMaterial(view,foot-3,front-2,6,5,z,6,surface->art[0],barkMaterial);
++        voxelPropBoxMaterial(view,foot-2,front-2,4,4,z+6,1,surface->art[1],cutMaterial);
++        voxelPropBoxMaterial(view,foot-1,front-1,2,2,z+7,1,voxelShade(surface->art[1],224),cutMaterial);
++    }
++#if VOXEL_STUMP_TEXTURE_SIZE
++    if (bark.samples || cut.samples)
++        voxelStumpProbe(prop->stumpCrc,prop->stumpLayout,view->width,view->height,bark.samples+cut.samples);
++#endif
++}
++
++
+ static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
++    if (p->kind==SOLID_TIMBER_PALING) {
++        solidTimberPalingDraw(v,p);
++        return;
++    }
+     if (p->kind==SOLID_SMALL_FIXTURE) {
+         solidSmallFixtureDraw(v,p);
+         return;
+diff --git a/app/src/main/cpp/pk_scenery_viridian_timber_paling.h b/app/src/main/cpp/pk_scenery_viridian_timber_paling.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_viridian_timber_paling.h
+@@ -0,0 +1,31 @@
++/* Source-owned five-cell timber paling on the east side of Viridian Gate. */
++#pragma once
++
++struct TimberPalingLayout {
++    uint32_t crc,layout,primary,secondary;
++};
++static const struct TimberPalingLayout viridianTimberPalings[] = {
++    {0xdd88761cu,0x082fe46cu,0x082d4a94u,0x082d4dc4u},
++    {0x964763c0u,0x083405ecu,0x08316a4cu,0x08316d7cu},
++    {0x5e704d77u,0x082fe46cu,0x082d4a94u,0x082d4dc4u},
++    {0xf2d16ebdu,0x082fe46cu,0x082d4a94u,0x082d4dc4u},
++    {0xfba55dd8u,0x082fe46cu,0x082d4a94u,0x082d4dc4u},
++};
++
++static bool sceneryViridianTimberPaling(const struct Snap* s) {
++    if (s->group!=1 || s->num!=0 || s->width!=54 || s->height!=69 ||
++        !F.mapHeader || 11+MAP_OFFSET>=s->vw || 5+MAP_OFFSET>=s->vh) return false;
++    for (size_t i=0;i<sizeof(viridianTimberPalings)/sizeof(*viridianTimberPalings);++i) {
++        const struct TimberPalingLayout* p=&viridianTimberPalings[i];
++        if (p->crc!=solidRom || p->primary!=s->primary || p->secondary!=s->secondary ||
++            p->layout!=r32(F.mapHeader)) continue;
++        /* The last word is the native opening, outside the timber. */
++        const uint16_t words[]={0x04eau,0x04f1u,0x04f1u,0x04f1u,0x04f9u,0x3008u};
++        const uint16_t* live=s->vmap+MAP_OFFSET*s->vw+11+MAP_OFFSET;
++        for (size_t row=0;row<sizeof(words)/sizeof(*words);++row)
++            if (live[row*s->vw]!=words[row]) return false;
++        return true;
++    }
++    return false;
++}
++

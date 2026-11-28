@@ -1,0 +1,70 @@
+diff --git a/app/src/main/cpp/pk_scenery_safari_baked.h b/app/src/main/cpp/pk_scenery_safari_baked.h
+--- a/app/src/main/cpp/pk_scenery_safari_baked.h
++++ b/app/src/main/cpp/pk_scenery_safari_baked.h
+@@ -107,13 +107,25 @@
+     return safariBakedReliefDraw(view,view->left+col*16,view->top+row*16,rise);
+ }
+ 
+-static bool safariBakedSouthBorder(const struct Snap* s,uint16_t center) {
++static bool safariBakedBorderPattern(const struct Snap* s,uint16_t center) {
+     if (!C[PK_WIDE_BORDER_SIZED] || s->bw!=3 || s->bh!=2 || s->nconn || !mem(s->border,12))
+         return false;
+     const uint16_t native[6]={0x02f5,0x02f6,0x02f7,0x02fd,(uint16_t)(center&1023),0x02ff};
+     for (unsigned i=0;i<6;++i)
+         if (r16(s->border+2u*i)!=native[i]) return false;
+     return true;
++}
++
++static unsigned safariBakedBorderBody(const struct Snap* s,const struct VoxelView* view,
++                                      int cellX,int cellY,int x,int y,const uint16_t crown[3],
++                                      const uint16_t body[3]) {
++    for (int i=0;i<3;++i) {
++        int conn;
++        if (blockIn(s,x+i,y,&conn,false)!=(crown[i]&1023) || conn>=0 ||
++            blockIn(s,x+i,y+1,&conn,false)!=(body[i]&1023) || conn>=0)
++            return 0;
++    }
++    return safariBakedBody(view,x-cellX,y-cellY);
+ }
+ 
+ static void scenerySafariBakedRelief(const struct Snap* s,const struct VoxelView* view,
+@@ -133,7 +145,7 @@
+         (void)n;
+     }
+ 
+-    if (!safariBakedSouthBorder(s,center)) return;
++    if (!safariBakedBorderPattern(s,center)) return;
+     // Only complete repeats south of the original map and between its
+     // west/east edges. The repeating art is outside the game's walkable map.
+     int my=s->height+MAP_OFFSET;
+@@ -141,16 +153,19 @@
+     if ((my-MAP_OFFSET)%2==0) ++my;
+     int mx=MAP_OFFSET;
+     if (mx<cellX) mx=MAP_OFFSET+(cellX-MAP_OFFSET+2)/3*3;
+-    for (;my+1<cellY+view->rows;my+=2) for (int x=mx;x+2<cellX+view->cols && x+2<MAP_OFFSET+s->width;x+=3) {
+-        bool exact=true;
+-        for (int i=0;i<3;++i) {
+-            int conn;
+-            exact&=blockIn(s,x+i,my,&conn,false)==(crown[i]&1023) && conn<0;
+-            exact&=blockIn(s,x+i,my+1,&conn,false)==(lower[0][i]&1023) && conn<0;
+-        }
+-        if (!exact) continue;
+-        unsigned n=safariBakedBody(view,x-cellX,my-cellY);
+-        (void)n;
+-    }
++    for (;my+1<cellY+view->rows;my+=2)
++        for (int x=mx;x+2<cellX+view->cols && x+2<MAP_OFFSET+s->width;x+=3)
++            safariBakedBorderBody(s,view,cellX,cellY,x,my,crown,lower[0]);
++
++    // Only complete crowns wholly east of the native map and within its
++    // original y-span. Do not extend the effect into corner repeats.
++    int x=MAP_OFFSET+s->width;
++    if (s->width%3) return;
++    if (x<cellX) x+=(cellX-x+2)/3*3;
++    int y=cellY>MAP_OFFSET ? cellY:MAP_OFFSET;
++    if ((y-MAP_OFFSET)%2==0) ++y;
++    for (;y+1<cellY+view->rows && y+1<MAP_OFFSET+s->height;y+=2)
++        for (int east=x;east+2<cellX+view->cols;east+=3)
++            safariBakedBorderBody(s,view,cellX,cellY,east,y,crown,lower[0]);
+ }
+ #endif

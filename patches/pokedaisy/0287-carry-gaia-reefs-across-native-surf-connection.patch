@@ -1,0 +1,134 @@
+diff --git a/app/src/main/cpp/pk_scenery_aerous_east_rocks.h b/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
+--- a/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
++++ b/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
+@@ -1,4 +1,4 @@
+-/* Six source-owned offshore rocks visible in the east connection from Aerous. */
++/* Source-owned offshore rocks on the east connection and after native entry. */
+ #pragma once
+ 
+ static bool marineAerousEastLink(const struct Conn* c,int east) {
+@@ -8,59 +8,77 @@
+         c->ox==east && c->oy==MAP_OFFSET-4 && c->w==72 && c->h==54;
+ }
+ 
+-static uint16_t marineAerousEastWord(const struct Snap* s,const struct Conn* c,int x,int y) {
+-    if (x<0) {
+-        int my=c->oy+y;
+-        int mx=c->ox+x;
+-        if ((unsigned)my>=(unsigned)s->vh || (unsigned)mx>=(unsigned)s->vw) return 0;
+-        return s->vmap[my*s->vw+mx];
+-    }
+-    return r16(c->data+2*(uint32_t)(y*c->w+x));
++static uint16_t marineAerousReefWord(const struct Snap* s,const struct Conn* c,int x,int y) {
++    if (c && x>=0) return r16(c->data+2*(uint32_t)(y*c->w+x));
++    int mx=(c ? c->ox : MAP_OFFSET)+x, my=(c ? c->oy : MAP_OFFSET)+y;
++    if ((unsigned)my>=(unsigned)s->vh || (unsigned)mx>=(unsigned)s->vw) return 0;
++    return s->vmap[my*s->vw+mx];
+ }
+ 
+-static bool marineAerousEastRock(const struct Snap* s,int index,const struct MarineRockPlacement* p,
++static bool marineAerousReefMatches(const struct Snap* s,int index,const struct MarineRockPlacement* p,
+                                  const struct MarineRockShape* shape) {
+-    const struct Conn* c=&s->conn[index];
++    const struct Conn* c=index>=0 ? &s->conn[index] : NULL;
+     int x=p->x,y=p->y;
+-    if (!y || x+2>=c->w || y+2>=c->h) return false;
++    int ox=c ? c->ox : MAP_OFFSET, oy=c ? c->oy : MAP_OFFSET;
++    int width=c ? c->w : s->width, height=c ? c->h : s->height;
++    if (!y || x+2>=width || y+2>=height) return false;
+     for (int i=0;i<2;i++) {
+         const uint16_t* e=p->edge;
+-        if (marineAerousEastWord(s,c,x+i,y-1)!=e[i] ||
+-            marineAerousEastWord(s,c,x+i,y+2)!=e[i+2] ||
+-            marineAerousEastWord(s,c,x-1,y+i)!=e[i+4] ||
+-            marineAerousEastWord(s,c,x+2,y+i)!=e[i+6]) return false;
++        if (marineAerousReefWord(s,c,x+i,y-1)!=e[i] ||
++            marineAerousReefWord(s,c,x+i,y+2)!=e[i+2] ||
++            marineAerousReefWord(s,c,x-1,y+i)!=e[i+4] ||
++            marineAerousReefWord(s,c,x+2,y+i)!=e[i+6]) return false;
+         for (int j=0;j<2;j++) {
+             uint16_t word=shape->words[i*2+j];
+             int owner;
+-            const int visible=blockIn(s,c->ox+x+j,c->oy+y+i,&owner,false);
+-            if (marineAerousEastWord(s,c,x+j,y+i)!=word ||
++            const int visible=blockIn(s,ox+x+j,oy+y+i,&owner,false);
++            if (marineAerousReefWord(s,c,x+j,y+i)!=word ||
+                 owner!=index || visible!=(word&1023)) return false;
+         }
+     }
+     return true;
+ }
+ 
++static int sceneryAerousReefSetPrepare(const struct Snap* s,const struct VoxelView* view,
++                                       int owner,int cellX,int cellY,uint32_t alpha,
++                                       uint8_t* rises,uint32_t* texture,struct MarineRock* rocks) {
++    const struct Conn* c=owner>=0 ? &s->conn[owner] : NULL;
++    int ox=c ? c->ox : MAP_OFFSET, oy=c ? c->oy : MAP_OFFSET;
++    int count=0;
++    for (size_t i=0;i<sizeof(marineAerousEastPlacements)/sizeof(*marineAerousEastPlacements);i++) {
++        const struct MarineRockPlacement* p=&marineAerousEastPlacements[i];
++        const struct MarineRockShape* shape=&marineRockShapes[p->shape];
++        int col=ox+p->x-cellX,row=oy+p->y-cellY;
++        if (col<0 || row<0 || col+1>=view->cols || row+1>=view->rows ||
++            !marineAerousReefMatches(s,owner,p,shape)) continue;
++        /* The exact primary tiles and palette are shared by both maps. */
++        if (marineRockPrepare(s,view,col,row,alpha,rises,texture,shape,shape->words,false,&rocks[count]))
++            ++count;
++    }
++    return count;
++}
++
+ static int sceneryAerousEastRocksPrepare(const struct Snap* s,const struct VoxelView* view,
+                                         int cellX,int cellY,uint32_t alpha,uint8_t* rises,
+                                         uint32_t* texture,struct MarineRock* rocks) {
+-    for (int index=0;index<s->nconn;index++) {
+-        const struct Conn* c=&s->conn[index];
+-        if (!marineAerousEastLink(c,s->width+MAP_OFFSET)) continue;
+-        int count=0;
+-        for(size_t i=0;i<sizeof(marineAerousEastPlacements)/sizeof(*marineAerousEastPlacements);i++) {
+-            const struct MarineRockPlacement* p=&marineAerousEastPlacements[i];
+-            const struct MarineRockShape* shape=&marineRockShapes[p->shape];
+-            int col=c->ox+p->x-cellX,row=c->oy+p->y-cellY;
+-            if (col<0 || row<0 || col+1>=view->cols || row+1>=view->rows ||
+-                !marineAerousEastRock(s,index,p,shape)) continue;
+-            /* Both maps use these exact primary metatiles, tiles and live
+-             * palettes. The secondary tilesets do not own their surf or foam. */
+-            if (marineRockPrepare(s,view,col,row,alpha,rises,texture,shape,shape->words,false,&rocks[count]))
+-                ++count;
+-        }
+-        return count;
++    for (int i=0;i<s->nconn;i++)
++        if (marineAerousEastLink(&s->conn[i],s->width+MAP_OFFSET))
++            return sceneryAerousReefSetPrepare(s,view,i,cellX,cellY,alpha,rises,texture,rocks);
++    return 0;
++}
++
++static int sceneryAerousEnteredRocksPrepare(const struct Snap* s,const struct VoxelView* view,
++                                           int cellX,int cellY,uint32_t alpha,uint8_t* rises,
++                                           uint32_t* texture,struct MarineRock* rocks) {
++    if (!F.mapHeader || r32(F.mapHeader)!=0x0888f998u || s->width!=72 || s->height!=54 ||
++        s->primary!=0x082d4a94u || s->secondary!=0x082d4b24u) return 0;
++    for (int i=0;i<s->nconn;i++) {
++        const struct Conn* c=&s->conn[i];
++        if (c->degree!=1 || c->dir!=3 || c->group!=3 || c->num!=3 ||
++            c->header!=0x08350650u || r32(c->header)!=0x08a8a2a4u ||
++            c->primary!=0x082d4a94u || c->secondary!=0x082d4af4u ||
++            c->w!=80 || c->h!=52 || c->ox!=MAP_OFFSET-80 || c->oy!=MAP_OFFSET+4) continue;
++        return sceneryAerousReefSetPrepare(s,view,-1,cellX,cellY,alpha,rises,texture,rocks);
+     }
+     return 0;
+ }
+-
+-
+diff --git a/app/src/main/cpp/pk_scenery_marine_rocks.h b/app/src/main/cpp/pk_scenery_marine_rocks.h
+--- a/app/src/main/cpp/pk_scenery_marine_rocks.h
++++ b/app/src/main/cpp/pk_scenery_marine_rocks.h
+@@ -103,6 +103,8 @@
+                                      int cellX, int cellY, uint32_t alpha,
+                                      uint8_t* rises, uint32_t* texture,
+                                      struct MarineRock* rocks,struct VoxelRaisedStrip* coast) {
++    if (solidRom==0xb9465c5au && s->group==3 && s->num==26)
++        return sceneryAerousEnteredRocksPrepare(s,view,cellX,cellY,alpha,rises,texture,rocks);
+     if (solidRom!=0xb9465c5au || s->group!=3 || s->num!=3 ||
+         !F.mapHeader || r32(F.mapHeader)!=0x08a8a2a4u ||
+         s->primary!=0x082d4a94u || s->secondary!=0x082d4af4u ||

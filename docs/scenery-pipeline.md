@@ -347,10 +347,11 @@ shared shape. These profiles establish recognition, not complete scenery coverag
 
 Unbound Frozen Heights uses the shared stoneware urn with a thicker rim,
 visible trunk and layered foliage. The adapter requires the exact indoor map,
-tilesets and four matching upper/lower metatile pairs in layout `4/8`. It samples
+tilesets and matching upper/lower metatile pairs on both sides of layout `4/8`. It samples
 separate pink, trunk and foliage inks from the original art. Reuse the signed
 Frozen Heights state for indoor Auto and winter comparisons, with native 2D
-and walking controls. The host geometry and runtime header must match.
+and walking controls. The east viewport is required to see the other four pots.
+The host geometry and runtime header must match.
 
 Safari scenery combines free-standing 3×2 canopy meshes with relief for opaque
 crowns painted into native terrain. For the painted crowns, verify a complete
@@ -1820,10 +1821,16 @@ surface sample. This keeps the relief texture aligned with the moving sprite.
 The broader light follows the silhouette and preserves native palette ownership.
 Compare Venusaur and clipped Zubat to verify the projected outline, HUD and
 opposing sprites, and repeat the alternate-form guard in Unown scenes.
+English Red, Blue and Yellow use a lower shading strength on the verified
+opponent front only. Repeat the native palette, dark outline, battle text, rear
+sprite and trainer transition checks before adding an alternate Game Boy path.
 
 The cut-timber profiles share the source-owned bark and cut face across
 the five verified cartridges. Inspect both approaches and test collision.
 Keep the nearby floor, steel, and native 2D clear of the timber treatment.
+For the Viridian railing, match the complete native five-word run before
+joining its paired timber posts. Keep the nearby separate end post and gate
+opening in their native positions.
 
 Separate wet shoreline tiles and native foam from cliff faces in the
 marine profile. Gaia's boundary rocks use their declared neighbors and
@@ -1833,6 +1840,9 @@ Gaia's northwest reefs in the native east connection use the same primary
 art and palette as three registered shape families. Verify both resumed Surf
 views and the native boundary guard. Keep shoreline and separate outcrops
 outside those six exact owner groups.
+The same ownership table covers three verified southeast reefs. Verify native
+Surf across the reciprocal connection into map `3/26` from both directions of
+approach. The renderer must retain the same recognized reefs after the map loads.
 The southwest mixed reef also requires its native rim and two lower reef
 companions. Use the matched 480×270 Kindle zoom capture when reviewing the
 southwest cliff foot, since a narrower viewport excludes that part of the shore.
@@ -1841,6 +1851,10 @@ At the Fresco Isles bridge on Lazarus `0/82`, the middle pier run shares
 its lower water artwork with the river tile immediately south. Match both
 words before aligning their presentation heights. Retain the pier timbers, native
 foam, and deck collision. Repeat the unaffected bridge `0/79` as a control.
+The two bridge approaches also blend snow onto verified visible dry sand under
+props. Require the live native sand pigment and the source pixel mask together
+to preserve the animated water between frames. Check the outdoor walks and the
+native doorway into the Pokémon Center as an indoor negative control.
 
 Safari's wide trees use a three-column source cohort and a low, broad
 canopy. Verify the six native metatile words, the lower floor, the player's

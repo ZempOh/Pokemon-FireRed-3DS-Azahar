@@ -1,0 +1,13 @@
+diff --git a/app/src/main/cpp/pk_scenery_marine_rock_profiles.h b/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
+--- a/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
++++ b/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
+@@ -182,6 +182,9 @@
+     {3, 29, 2, {0x05e4u, 0x0518u, 0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x112bu}},
+     {6, 28, 1, {0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x0519u, 0x112bu, 0x3114u, 0x3114u}},
+     {6, 25, 1, {0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x05d3u, 0x112bu}},
++    {0, 47, 0, {0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x05d4u, 0x112bu, 0x112bu, 0x05dbu}},
++    {2, 48, 1, {0x112bu, 0x112bu, 0x0511u, 0x112bu, 0x0519u, 0x112bu, 0x3114u, 0x3114u}},
++    {1, 50, 0, {0x112bu, 0x05e3u, 0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x112bu, 0x112bu}},
+ };
+ enum { marineRockCapacity=sizeof(marineRockPlacements)/sizeof(*marineRockPlacements)+1+
+     sizeof(marineAerousEastPlacements)/sizeof(*marineAerousEastPlacements) };

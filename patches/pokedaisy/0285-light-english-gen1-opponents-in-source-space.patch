@@ -1,0 +1,72 @@
+diff --git a/app/src/main/cpp/pk_battle_volume.h b/app/src/main/cpp/pk_battle_volume.h
+--- a/app/src/main/cpp/pk_battle_volume.h
++++ b/app/src/main/cpp/pk_battle_volume.h
+@@ -216,7 +216,8 @@
+ /* Light the silhouette envelope from upper left. A wider distance field
+  * gives the body a curved read while retaining the authored one-pixel edges.
+  * Apply the broad lobe to front surfaces only so geometry keeps its own sides. */
+-static inline void battleVolumeFrontLightBuild(struct BattleVolumeDetail* detail,const uint8_t* art) {
++static inline void battleVolumeFrontLightBuildStrength(struct BattleVolumeDetail* detail,
++                                                        const uint8_t* art,int strength) {
+     uint8_t height[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART];
+     for (int y=0;y<BATTLE_VOLUME_ART;++y) for (int x=0;x<BATTLE_VOLUME_ART;++x) {
+         unsigned left=battleVolumeThickness(height,x-1,y)+1;
+@@ -239,7 +240,11 @@
+         int gy=(int)battleVolumeThickness(height,x,y+3)-(int)battleVolumeThickness(height,x,y-3);
+         int broad=3*gx+5*gy-28;
+         if (broad<-62) broad=-62;
+-        int light=(int)p->light+broad;
++        int light=(int)p->light+broad*strength/256;
+         p->light=light>255 ? 255 : light;
+     }
+ }
++
++static inline void battleVolumeFrontLightBuild(struct BattleVolumeDetail* detail,const uint8_t* art) {
++    battleVolumeFrontLightBuildStrength(detail,art,256);
++}
+diff --git a/app/src/main/cpp/pk_red_battle_pilot.h b/app/src/main/cpp/pk_red_battle_pilot.h
+--- a/app/src/main/cpp/pk_red_battle_pilot.h
++++ b/app/src/main/cpp/pk_red_battle_pilot.h
+@@ -181,11 +181,15 @@
+ 
+     static struct BattleVolume volume;
+     static struct BattleVolumeDetail detail;
+-    static bool detailReady;
++    static bool detailReady, detailSourceLit;
+     const bool detailed=pk_wide_battle_detail_requested() &&
+         pk_wide_sprite_detail_knows(gbGen1BattleCrc);
++    // The English opponent palettes retain their authored tone separation.
++    // Trainer art and all other owners keep the existing projected light.
++    const bool sourceLit=gbGen1BattleSpecies && (gbGen1BattleCrc==0x9f7fdd53u ||
++        gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
+     static uint32_t meshFingerprint;
+-    if (meshFingerprint!=fingerprint || (detailed && !detailReady)) {
++    if (meshFingerprint!=fingerprint || (detailed && (!detailReady || detailSourceLit!=sourceLit))) {
+         // Retain the native picture's placement and color indices. The
+         // shared helper consumes 4bpp 8x8 tiles in a padded 64-square.
+         uint8_t art[2048]={0};
+@@ -196,7 +200,13 @@
+         battleVolumeBuild(&volume,art,.44f,-.39f);
+         meshFingerprint=fingerprint;
+         detailReady=detailed;
+-        if (detailed) battleVolumeDetailBuild(&detail,art,.44f,-.39f);
++        if (detailed) {
++            battleVolumeDetailBuildMaterial(&detail,art,.44f,-.39f,sourceLit);
++#ifndef PK_BATTLE_PROBE_GB_UV_ONLY
++            if (sourceLit) battleVolumeFrontLightBuildStrength(&detail,art,160);
++#endif
++            detailSourceLit=sourceLit;
++        }
+     }
+     for (int y=0;y<GEN1_BATTLER_SIZE;++y) for (int x=0;x<GEN1_BATTLER_SIZE;++x) {
+         int screenX=GEN1_BATTLER_X+x;
+@@ -212,7 +222,8 @@
+             for (int sy=0; sy<2; ++sy) for (int sx=0; sx<2; ++sx) {
+                 const struct BattleVolumePixel* subpixel=&detail.pixels[row*2+sy][col*2+sx];
+                 if (!subpixel->ink || (!live && subpixel->face==1)) continue;
+-                unsigned light=battleVolumeDetailLight(&detail,subpixel,col*2+sx,row*2+sy);
++                unsigned light=sourceLit ? battleVolumeSurfaceLight(&detail,subpixel)
++                    : battleVolumeDetailLight(&detail,subpixel,col*2+sx,row*2+sy);
+                 samples[sy*2+sx]=voxelShade((native&0xff000000u)|palette[subpixel->ink],light);
+             }
+             pk_wide_battle_detail_pixel(screenX,y,samples);

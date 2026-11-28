@@ -1,0 +1,11 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6192,7 +6192,7 @@
+         {0x964763c0u,0x831f520u,0x8316a4cu,0x8316a64u,17,true},
+         {0x5e704d77u,0x82dd4c0u,0x82d4a94u,0x82d4aacu,17,true},
+         {0xfba55dd8u,0x82dd4c0u,0x82d4a94u,0x82d4aacu,1,true},
+-        {0xf2d16ebdu,0x82dd4c0u,0x82d4a94u,0x82d4aacu,1,false},
++        {0xf2d16ebdu,0x82dd4c0u,0x82d4a94u,0x82d4aacu,1,true},
+     };
+     const uint32_t layout=r32(F.mapHeader);
+     const struct PalletContactProfile* profile=NULL;

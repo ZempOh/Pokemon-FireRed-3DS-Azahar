@@ -2002,3 +2002,22 @@ The Gaia apron bevel exposes the original water at the lower clipped corners.
 Reuse the Pallet contact shading on 11 exact matching buildings in FRLG+,
 Fakemon, Radical, and Rocket Edition. Rocket's lab retains its source-specific
 handling until its distinct facade has a separate match.
+
+Rocket's Pallet lab keeps its native façade palette. Patch 0340 shares the
+grounded eave shadow because the complete building footprint, indexed art,
+elevation, exact receiving words and opaque native receiving surface match
+FireRed. The fixture walks from (12,5) to (12,13) before comparison. Host
+controls showed the lab receiver changing in Auto and Winter with the same
+player movement, saved-state contents, FireRed control and Rocket native 2D
+pixels. The ARM64 renderer compiled. The successor needs its own signed Thor
+capture and visual review.
+
+Patch 0341 treats the matching FRLG+ Kindle Road reef as one connected
+water-level object. Its two upper metatiles each contain native shoreline
+rows and part of the reef. The exact surrounding words protect the shoreline.
+The shared model owns all 90 upper-layer reef texels, including the two
+FRLG+-specific chamfer texels. Its lower material comes from each metatile's
+native layer. Host replays compared both seasons, a later wave phase, native
+2D, an unaffected FireRed control and a walk to (13,121). The previous solid
+blue face cleared in the matched host view. Keep this open for exact Thor
+review and retain prior holds for other Kindle Road shore cases.

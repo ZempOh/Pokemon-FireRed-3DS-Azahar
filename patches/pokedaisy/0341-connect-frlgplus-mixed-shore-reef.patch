@@ -1,0 +1,44 @@
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -9,6 +9,7 @@
+     {0x05cb,2,0}, {0x05cc,2,1}, {0x05d3,2,2}, {0x05d4,2,3},
+     {0x0613,0,1}, {0x061b,0,3},
+     {0x05f8,0,0}, {0x05f9,0,1},
++    {0x07c8,0,0}, {0x07c9,0,1},
+ };
+
+ static const uint16_t* sceneryKindleDrySnowMask(const struct Snap* s,int x,int y);
+@@ -83,9 +84,24 @@
+ }
+
+ static unsigned kindleReefHeight(unsigned i,int x,int y) {
++    /* FRLG+'s upper-right reef has two extra chamfer texels. */
++    if (kindleReefCells[i].word==0x07c9u && ((x==6 && y==15) || (x==7 && y==14))) return 1;
+     unsigned quadrant=kindleReefCells[i].quadrant;
+     return marineRockHeight(&marineRockShapes[kindleReefCells[i].shape],
+                             x+(quadrant&1u)*16,y+(quadrant>>1)*16);
++}
++
++/* FRLG+ keeps native foam behind these reef quadrants. Match their whole
++ * bank and the lower quadrants before treating the reef as water-level. */
++static bool frlgKindleShoreReef(const struct Snap* s,int mx,int my) {
++    const int x=MAP_OFFSET+4,y=MAP_OFFSET+125;
++    if (solidRom!=0x964763c0u || (mx!=x && mx!=x+1) || my!=y ||
++        x+2>=s->vw || y+1>=s->vh) return false;
++    const uint16_t* raw=s->vmap+y*s->vw+x;
++    return raw[0]==0x07c8u && raw[1]==0x07c9u &&
++        raw[-1]==0x13cdu && raw[2]==0x13cdu &&
++        raw[-s->vw]==0x075cu && raw[1-s->vw]==0x075cu &&
++        raw[s->vw]==0x0518u && raw[1+s->vw]==0x0519u;
+ }
+
+ static void sceneryKindleReefPrepare(const struct Snap* s,const struct VoxelView* view,
+@@ -116,6 +132,8 @@
+                 if (kindleReefCells[i].word!=word) continue;
+                 if (sharedShapes && !nativeWaterline && !sharedReefOwner(s,mx,my,(unsigned)i,sharedShapes)) break;
+                 if ((word==0x05f8u || word==0x05f9u) && !kindleWestShoreReef(s,mx,my)) break;
++                if ((word==0x07c8u || word==0x07c9u) &&
++                    (!nativeWaterline || !frlgKindleShoreReef(s,mx,my))) break;
+                 bool visible=true;
+                 for (int y=0; y<16 && visible; ++y) for (int x=0; x<16; ++x)
+                     if (kindleReefHeight(i,x,y) && holeBuf[row*16+y][col*16+x]) {

@@ -1978,3 +1978,11 @@ Record texture source, render target, and display filter separately. Keep the
 standard camera unless a lower view passes the handheld's readability and
 pacing checks. Run these scenes together on the signed candidate and verify
 the source-bound scope before transferring the art direction to other maps.
+
+The Safari junction's baked leaf crescent uses the audited leaf palette slots
+and leaves the attached lower crown rows in place. Gaia's cave apron uses the
+native sand material on three owned vertical faces. The FRLG+ Kindle waterline
+keeps its native sea border and mixed reef water on the water plane. The cliff
+and dry beach keep their separately defined ownership rules. In battle, bind
+Lazarus and Seaglass rear sprites to their individual native descriptors, art,
+palettes, and positions. Use the paired runtime controls for each receipt.

@@ -1,0 +1,127 @@
+--- a/app/src/main/cpp/pk_scenery_marine_cluster.h
++++ b/app/src/main/cpp/pk_scenery_marine_cluster.h
+@@ -148,18 +148,13 @@
+     }
+ }
+
+-/* Shape the sheer support under the 06a0 boulder using the original sand
+- * layer and the adjacent live waves. The flat dry terrace is untouched. */
+-static void marineSandShoulder(const struct Snap* s,const struct VoxelView* v,
+-                               const struct MarineCluster* rock,uint32_t alpha) {
+-    if (rock->profile->words!=sabuloSandstoneWords) return;
+-    const int wx=rock->x, wy=rock->y+16;
+-    const int col=(wx-v->left)/16,row=(wy-v->top)/16;
+-    if (col<=0 || col>=v->cols || row<0 || row+1>=v->rows ||
+-        voxelRise(v,col,row)!=8 || voxelRise(v,col-1,row)!=0 || voxelRise(v,col,row+1)!=0 ||
+-        !sceneryCellVisible(col,row) || !sceneryCellVisible(col-1,row) ||
+-        !sceneryCellVisible(col,row+1)) return;
+-
++/* Skin the exact synthetic faces of an elevated native sand tile. */
++static void marineSandFaces(const struct Snap* s,const struct VoxelView* v,int col,int row,
++                            int tile,unsigned materialU,bool westFace,bool bevel,uint32_t alpha) {
++    const int wx=v->left+16*col,wy=v->top+16*row;
++#if VOXEL_LEDGE_TEXTURE_SIZE != 256
++    (void)materialU;
++#endif
+     const uint32_t* sand=v->texture+row*16*v->stride+col*16;
+     const uint32_t* west=sand-16;
+     const uint32_t* south=sand+16*v->stride;
+@@ -177,22 +172,23 @@
+             const int at=y*v->width+x;
+             if (v->depth[at]!=southKey || v->out[at]!=voxelShade(sand[15*v->stride+u],192)) continue;
+             /* A short bevel exposes the original southwestern wave phase. */
+-            if (u<4 && dy>=6+(u/2)) {
++            if (bevel && u<4 && dy>=6+(u/2)) {
+                 const int phase=voxelWorldY(v,y,0);
+                 const int shift=x-voxelX(v,wx,phase);
+                 v->out[at]=south[((phase-wy)&15)*v->stride+(shift&15)];
+                 v->depth[at]=(unsigned)(phase-v->top+1)*512u;
+             } else {
+-                const uint32_t source=solidPlantGroundPixel(s,0x2a0,u,7+dy,alpha,1);
++                const uint32_t source=solidPlantGroundPixel(s,tile,u,7+dy,alpha,1);
+                 unsigned shade=226u-(unsigned)dy*7u;
+ #if VOXEL_LEDGE_TEXTURE_SIZE == 256
+-                shade=voxelLedgeFaceShade(atlas,32*16+u,dy+1,shade);
++                shade=voxelLedgeFaceShade(atlas,materialU+u,dy+1,shade);
+ #endif
+                 v->out[at]=voxelShade(source,shade);
+             }
+         }
+     }
+
++    if (!westFace) return;
+     const int firstX=voxelX(v,wx,wy),lastX=voxelX(v,wx,wy+15);
+     for (int x=firstX;x<=lastX;++x) {
+         if ((unsigned)x>=(unsigned)v->width) continue;
+@@ -206,21 +202,58 @@
+             if ((unsigned)y>=(unsigned)v->height) continue;
+             const int at=y*v->width+x;
+             if (v->depth[at]!=key || v->out[at]!=base) continue;
+-            if (u>=12 && y>=bottom-1) {
++            if (bevel && u>=12 && y>=bottom-1) {
+                 const int phase=voxelWorldY(v,y,0);
+                 const int shift=x-voxelX(v,wx-16,phase);
+                 v->out[at]=west[((phase-wy)&15)*v->stride+(shift&15)];
+                 v->depth[at]=(unsigned)(phase-v->top+1)*512u;
+             } else {
+                 const int dy=y-top,step=dy<8?dy:7;
+-                const uint32_t source=solidPlantGroundPixel(s,0x2a0,7+step,u,alpha,1);
++                const uint32_t source=solidPlantGroundPixel(s,tile,7+step,u,alpha,1);
+                 unsigned shade=188u-(unsigned)step*5u;
+ #if VOXEL_LEDGE_TEXTURE_SIZE == 256
+-                shade=voxelLedgeFaceShade(atlas,35*16+u,step+1,shade);
++                shade=voxelLedgeFaceShade(atlas,materialU+48u+u,step+1,shade);
+ #endif
+                 v->out[at]=voxelShade(source,shade);
+             }
+         }
++    }
++}
++
++/* Shape the sheer support under the 06a0 boulder using the original sand
++ * layer and the adjacent live waves. The flat dry terrace is untouched. */
++static void marineSandShoulder(const struct Snap* s,const struct VoxelView* v,
++                               const struct MarineCluster* rock,uint32_t alpha) {
++    if (rock->profile->words!=sabuloSandstoneWords) return;
++    const int wx=rock->x, wy=rock->y+16;
++    const int col=(wx-v->left)/16,row=(wy-v->top)/16;
++    if (col<=0 || col>=v->cols || row<0 || row+1>=v->rows ||
++        voxelRise(v,col,row)!=8 || voxelRise(v,col-1,row)!=0 || voxelRise(v,col,row+1)!=0 ||
++        !sceneryCellVisible(col,row) || !sceneryCellVisible(col-1,row) ||
++        !sceneryCellVisible(col,row+1)) return;
++
++    marineSandFaces(s,v,col,row,0x2a0,32u*16u,true,true,alpha);
++}
++
++/* The native dry apron south of the Sabulo cave shares the sand-face
++ * material with the boulder shoulder. Keep all three authored tops intact. */
++static void scenerySabuloCaveSandApron(const struct Snap* s,const struct VoxelView* v,
++                                      int cellX,int cellY,uint32_t alpha) {
++    if (solidRom!=0xb9465c5au || s->group!=3 || s->num!=26 || !F.mapHeader ||
++        r32(F.mapHeader)!=0x0888f998u || s->primary!=0x082d4a94u || s->secondary!=0x082d4b24u ||
++        s->width!=72 || s->height!=54) return;
++    const int my=MAP_OFFSET+22,row=my-cellY;
++    if (row<0 || row+1>=v->rows || my+1>=s->vh) return;
++    for (int x=31;x<=33;++x) {
++        const int mx=MAP_OFFSET+x,col=mx-cellX;
++        if (col<=0 || col>=v->cols || mx>=s->vw ||
++            voxelRise(v,col,row)!=8 || voxelRise(v,col,row+1)!=0 ||
++            !sceneryCellVisible(col,row) || !sceneryCellVisible(col,row+1)) continue;
++        const uint16_t* p=s->vmap+my*s->vw+mx;
++        const bool west=x==31;
++        if (p[0]!=0x3115u || p[s->vw]!=0x11fbu || p[-1]!=(west?0x1204u:0x3115u) ||
++            (west && (voxelRise(v,col-1,row)!=0 || !sceneryCellVisible(col-1,row)))) continue;
++        marineSandFaces(s,v,col,row,p[0]&1023,(unsigned)x*16u,west,false,alpha);
+     }
+ }
+
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7536,6 +7536,7 @@
+     if (kindleReef || sharedReef) sceneryKindleReefDraw(s,&voxel,kindleModels,alpha);
+ #endif
+ #if SCENERY_GAIA_MARINE_CLUSTER
++    if (solidGroundAligned(href,vref)) scenerySabuloCaveSandApron(s,&voxel,cellX,cellY,alpha);
+     for (int i=0;i<marineClusterCount;++i) sceneryMarineClusterDraw(s,&voxel,&marineClusters[i],alpha);
+ #endif
+     sceneryRoute12Terrace(s,&voxel,cellX,cellY,alpha);

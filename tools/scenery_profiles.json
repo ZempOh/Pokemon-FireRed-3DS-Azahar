@@ -37,6 +37,12 @@
     }
   },
   "runtime_materials": {
+    "miniature_world_references": {
+      "route12": {"profiles": ["red-en", "blue-en", "yellow-en"], "position": [6, 11], "features": ["boardwalk caps", "open balusters", "deck material", "live water"]},
+      "pallet": {"profile": "firered", "position": [16, 14], "features": ["facade depth", "entrance readability", "foreground occlusion"]},
+      "battle": {"profile": "modern-emerald", "native_subject": "Treecko", "features": ["rear silhouette", "side shading", "opponent and HUD preservation"]},
+      "acceptance": "Review exact signed 2D and 3D stills and keep reference evidence separate from whole-game qualification."
+    },
     "wall_relief": {
       "source_size": [256, 256],
       "control_size": [16, 16],

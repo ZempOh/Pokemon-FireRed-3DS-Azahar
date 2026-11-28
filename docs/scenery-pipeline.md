@@ -1843,9 +1843,17 @@ outside those six exact owner groups.
 The same ownership table covers three verified southeast reefs. Verify native
 Surf across the reciprocal connection into map `3/26` from both directions of
 approach. The renderer must retain the same recognized reefs after the map loads.
+`tools/generate_gaia_reef_profiles.py` inventories the three shared shape
+signatures against the exact private source proof. It emits the native neighbor
+ring, preserves the first nine reviewed rows, and retains a list of border
+footprints with incomplete rings. Check both connected map directions and
+sample remote clusters before admitting generated rows.
 The southwest mixed reef also requires its native rim and two lower reef
 companions. Use the matched 480×270 Kindle zoom capture when reviewing the
 southwest cliff foot, since a narrower viewport excludes that part of the shore.
+At the dry cliff toes, sample the original indexed lower ground through the
+transparent stone layer. The same RGB appears in an animated wet slot, so snow
+coverage requires native layer ownership and the exact source word.
 
 At the Fresco Isles bridge on Lazarus `0/82`, the middle pier run shares
 its lower water artwork with the river tile immediately south. Match both
@@ -1860,3 +1868,15 @@ Safari's wide trees use a three-column source cohort and a low, broad
 canopy. Verify the six native metatile words, the lower floor, the player's
 silhouette, and collision at the first canopy row. Keep separate holds for
 different crown and trunk patterns and incomplete edge shapes.
+
+The complete mixed crowns at interior column `45` use a verified layered
+reference to recover floor only under native leaf, shadow, and bark pixels.
+The taller canopy and trunk preserve the original neighbor strip and avatar
+occlusion. Test the centered and near-east views together. The partial crown at
+row `29` is a remaining source case. The native repeating border uses its own profile.
+
+The regular central cohort at row `32` also uses a deeper crown and a raised
+trunk. Only the original opaque tree footprint receives reconstructed floor,
+using two ground colors from the native palette. The revealed floor is an
+approximation because the source stores baked crowns. Compare with the volume
+option disabled to check neighboring visible floor and collision.

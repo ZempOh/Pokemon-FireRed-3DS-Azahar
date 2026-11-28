@@ -1,0 +1,24 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2186,9 +2186,18 @@
+     if (!(shell->rim[y]&bit)) return ink;
+     uint32_t right=sprite->hflip ? bit>>1 : bit<<1;
+     int below=y+(sprite->vflip ? -1 : 1);
++    const bool rightRim=(shell->rim[y]&right)!=0;
++    const bool belowRim=(shell->rim[below]&bit)!=0;
+     unsigned strength=256;
+-    if (!(shell->rim[y]&right)) strength-=19;
+-    if (!(shell->rim[below]&bit)) strength-=26;
++    if (!rightRim) strength-=36;
++    if (!belowRim) strength-=46;
++    if (!(shell->core[y]&bit)) {
++        uint32_t left=sprite->hflip ? bit<<1 : bit>>1;
++        int above=y+(sprite->vflip ? 1 : -1);
++        // The inner slope is weaker than the bevel at the outer rim.
++        if (rightRim && (shell->core[y]&left) && !(shell->core[y]&right)) strength-=12;
++        if (belowRim && (shell->core[above]&bit) && !(shell->core[below]&bit)) strength-=16;
++    }
+     return voxelShade(ink,strength);
+ }
+ 

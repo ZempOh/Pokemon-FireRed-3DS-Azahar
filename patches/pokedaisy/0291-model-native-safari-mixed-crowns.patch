@@ -1,0 +1,157 @@
+diff --git a/app/src/main/cpp/pk_scenery_safari_canopy.h b/app/src/main/cpp/pk_scenery_safari_canopy.h
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -7,6 +7,7 @@
+ #if SCENERY_SAFARI_CANOPY
+ struct SafariCanopyMap { uint32_t crc,layout,primary,secondary; };
+ #include "pk_scenery_safari_canopy_profiles.h"
++#include "pk_scenery_safari_mixed_profiles.h"
+ 
+ static bool scenerySafariCanopyMap(const struct Snap* s,unsigned mapType) {
+     if (mapType!=3 || s->group!=1 || s->num!=64 || s->width!=54 || s->height!=35 || !F.mapHeader)
+@@ -70,13 +71,68 @@
+     return count;
+ }
+ 
+-static void scenerySafariCanopyDraw(const struct VoxelView* view, const struct SolidTree* tree) {
++static int scenerySafariMixedPrepare(const struct Snap* s,const struct VoxelView* view,
++                                     int cellX,int cellY,uint32_t alpha,uint32_t* texture,
++                                     struct SolidTree* crowns) {
++    static const uint16_t bottom[3]={0x0720,0x06f6,0x06f7};
++    const uint16_t center=solidRom==0x964763c0u ? 0x0719:0x06fe;
++    const uint16_t top[3]={0x0723,center,0x06ff};
++    const int mx=45+MAP_OFFSET, col=mx-cellX;
++    if (col<0 || col+2>=view->cols || mx+2>=s->vw) return 0;
++    int count=0;
++    for (int y=5; y<=27; y+=2) {
++        const int my=y+MAP_OFFSET, row=my-cellY;
++        if (row<0 || row+1>=view->rows || my+1>=s->vh) continue;
++        const int rise=voxelRise(view,col+1,row+1);
++        const uint16_t* words=s->vmap+my*s->vw+mx;
++        if (memcmp(words,top,sizeof(top)) || memcmp(words+s->vw,bottom,sizeof(bottom))) continue;
++        bool valid=true;
++        for (int v=0;v<2 && valid;++v) for (int u=0;u<3;++u)
++            if (voxelRise(view,col+u,row+v)!=rise || !sceneryCellVisible(col+u,row+v)) valid=false;
++        if (!valid) continue;
++
++        struct SolidTree* tree=&crowns[count++];
++        tree->x=view->left+col*16; tree->y=view->top+row*16; tree->rise=rise;
++        for (int v=7;v<=25;++v) for (int u=7;u<=25;++u) {
++            const uint32_t leaf=solidMaterialPixel(s,center&1023,(u-7)*15/18,(v-7)*15/18,alpha);
++            tree->art[v*32+u]=climateSourceFoliage(leaf,2);
++        }
++        tree->art[43*32+15]=solidMaterialPixel(s,0x2f6,8,11,alpha);
++
++        // The matched reference retains a separately authored lower layer
++        // beneath these exact tree pixels. Unowned decorative fringe stays live.
++        for (int v=0;v<32;++v) for (int u=0;u<3;++u) {
++            unsigned bits=safariMixedOwner[v][u];
++            uint32_t* rowPixels=texture+(row*16+v)*view->stride+(col+u)*16;
++            while (bits) {
++                unsigned x=(unsigned)__builtin_ctz(bits);
++                bits&=bits-1u;
++                const int reference=safariMixedLowerArt[v/16][u];
++                rowPixels[x]=climateGround(solidPlantGroundPixel(s,reference,x,v&15,alpha,1),2);
++            }
++        }
++    }
++    return count;
++}
++
++struct SafariCanopyShape {
++    int centerX, centerY;
++    float radiusX[7], radiusY[7], height[7];
++};
++static const struct SafariCanopyShape safariLayeredShape = {
++    24,39,{14,21,18,21,17,9,0},{5,8,7,8,6,3,0},{4,8,12,15,18,21,23}
++};
++static const struct SafariCanopyShape safariMixedShape = {
++    26,26,{12,18,20,18,16,8,0},{5,7,8,9,7,4,0},{5,8,13,18,22,26,29}
++};
++
++static void scenerySafariCanopyDraw(const struct VoxelView* view,const struct SolidTree* tree,
++                                    const struct SafariCanopyShape* shape) {
+     static const float dx[]={1,.70710678f,0,-.70710678f,-1,-.70710678f,0,.70710678f};
+     static const float dy[]={0,.70710678f,1,.70710678f,0,-.70710678f,-1,-.70710678f};
+-    static const float rx[]={14,21,18,21,17,9,0}, ry[]={5,8,7,8,6,3,0};
+-    static const float height[]={4,8,12,15,18,21,23};
++    const float *rx=shape->radiusX,*ry=shape->radiusY,*height=shape->height;
+     static const uint8_t shadeByTier[]={182,192,198,212,222,234};
+-    const int x=tree->x+24,y=tree->y+39,z=tree->rise;
++    const int x=tree->x+shape->centerX,y=tree->y+shape->centerY,z=tree->rise;
+     const uint32_t bark=tree->art[43*32+15];
+     for (int py=-5;py<=5;++py) for (int px=-17;px<=17;++px) {
+         if (px*px*25+py*py*289>7225) continue;
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7428,8 +7428,12 @@
+     int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity);
+ #if SCENERY_SAFARI_CANOPY
+     static struct SolidTree safariCrowns[sizeof(safariCanopyAnchors)/sizeof(*safariCanopyAnchors)];
+-    const int safariCrownCount=scenerySafariCanopyMap(s,mapType) && solidGroundAligned(href,vref)
++    const bool safariCanopyReady=scenerySafariCanopyMap(s,mapType) && solidGroundAligned(href,vref);
++    const int safariCrownCount=safariCanopyReady
+         ? scenerySafariCanopyPrepare(s,&voxel,cellX,cellY,alpha,texture,safariCrowns) : 0;
++    static struct SolidTree safariMixedCrowns[SAFARI_MIXED_CROWN_COUNT];
++    const int safariMixedCrownCount=safariCanopyReady
++        ? scenerySafariMixedPrepare(s,&voxel,cellX,cellY,alpha,texture,safariMixedCrowns) : 0;
+ #endif
+     static struct SolidProp props[384];
+     int propCount=solidPropsPrepare(s,&voxel,cx,cy,texture,props,384,alpha);
+@@ -7500,7 +7504,10 @@
+     for(int i=0;i<buildingCount;i++)solidBuildingDraw(&voxel,&buildings[i]);
+     for(int i=0;i<treeCount;i++)solidTreeDraw(&voxel,&trees[i]);
+ #if SCENERY_SAFARI_CANOPY
+-    for(int i=0;i<safariCrownCount;++i)scenerySafariCanopyDraw(&voxel,&safariCrowns[i]);
++    for (int i=0;i<safariCrownCount;++i)
++        scenerySafariCanopyDraw(&voxel,&safariCrowns[i],&safariLayeredShape);
++    for (int i=0;i<safariMixedCrownCount;++i)
++        scenerySafariCanopyDraw(&voxel,&safariMixedCrowns[i],&safariMixedShape);
+ #endif
+     for(int i=0;i<propCount;i++)solidPropDraw(&voxel,&props[i]);
+     for (int i=0;i<diningChairCount;++i) sceneryDiningChairDraw(&voxel,&diningChairs[i]);
+diff --git a/app/src/main/cpp/pk_scenery_safari_mixed_profiles.h b/app/src/main/cpp/pk_scenery_safari_mixed_profiles.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_safari_mixed_profiles.h
+@@ -0,0 +1,39 @@
++#pragma once
++
++/* Generated from the matching tree overlay in each exact native mixed shape. */
++enum { SAFARI_MIXED_CROWN_COUNT = 12 };
++static const uint16_t safariMixedLowerArt[2][3] = {{0x323,0x319,0x31a},{0x320,0x321,0x322}};
++static const uint16_t safariMixedOwner[32][3] = {
++    {0x0000, 0xffff, 0x7fff},
++    {0x0000, 0xffff, 0xffff},
++    {0x0000, 0xffff, 0xffff},
++    {0x0000, 0xffff, 0x7fff},
++    {0x0000, 0xffff, 0x7fff},
++    {0x0000, 0xffff, 0x7fff},
++    {0x0000, 0xffff, 0xffff},
++    {0x0000, 0xffff, 0xffff},
++    {0x00fe, 0xffff, 0x7fff},
++    {0x00ff, 0xffff, 0x7fff},
++    {0x00ff, 0xffff, 0x3fff},
++    {0x00fe, 0xffff, 0x3fff},
++    {0x00fe, 0xffff, 0x1fff},
++    {0x00fc, 0xffff, 0x1fff},
++    {0x00fc, 0xffff, 0x1fff},
++    {0x00fc, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x7fff},
++    {0xfffe, 0xffff, 0xffff},
++    {0xfffe, 0xffff, 0xffff},
++    {0xfffc, 0xffff, 0x7fff},
++    {0xfff0, 0xffff, 0x3fff},
++    {0xffc0, 0xffff, 0x07ff},
++    {0xfe00, 0xffff, 0x00ff},
++    {0xfc00, 0xffff, 0x007f},
++    {0xfcc0, 0xffff, 0x033f},
++    {0xf9f0, 0xffff, 0x0f9f},
++    {0xf3f8, 0xffff, 0x1fcf},
++    {0xc7fc, 0xffff, 0x3fe3},
++    {0xffbc, 0x3fff, 0x3de0},
++    {0xffbc, 0xffff, 0x3d87},
++    {0xfff8, 0xffff, 0x1cff},
++    {0xfff0, 0xffff, 0x0fff},
++};

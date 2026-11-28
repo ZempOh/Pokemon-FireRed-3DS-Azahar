@@ -1986,3 +1986,11 @@ keeps its native sea border and mixed reef water on the water plane. The cliff
 and dry beach keep their separately defined ownership rules. In battle, bind
 Lazarus and Seaglass rear sprites to their individual native descriptors, art,
 palettes, and positions. Use the paired runtime controls for each receipt.
+
+The stock Kanto rear registry is shared by FireRed, Ash Gray, and Rocket
+after matching all 151 art, palette, and placement records per cartridge.
+FRLG+ retains its separate rear recognition and pose bounds. FireRed and
+Fakemon Kindle Road use the source-checked level water plane for the same
+native water and reef layout. FireRed Pallet's lab and two homes cast a
+graduated contact shadow onto their source-verified receiving ground.
+The shadow preserves facade and door pixels and writes no depth.

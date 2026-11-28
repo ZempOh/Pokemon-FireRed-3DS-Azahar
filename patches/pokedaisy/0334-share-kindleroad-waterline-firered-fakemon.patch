@@ -1,0 +1,86 @@
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -20,13 +20,16 @@
+         r32(F.mapHeader)==0x08325d70u;
+ }
+
+-/* FRLG+ preserves Kindle's authored wave and reef tiles, but carves
+- * its own coast. The native wave plane is independent of collision layers. */
+-static bool sceneryFrlgKindleWaterline(const struct Snap* s) {
+-    return solidRom==0x964763c0u && s->group==3 && s->num==45 &&
+-        s->primary==0x08316a4cu && s->secondary==0x08317004u &&
+-        s->width==24 && s->height==140 && F.mapHeader &&
+-        r32(F.mapHeader)==0x08367c1cu;
++/* Keep the exact Kindle wave plane independent of collision layers.
++ * Each admitted layout retains the surveyed native border and reef art. */
++static bool sceneryKindleNativeWaterline(const struct Snap* s) {
++    if (s->group!=3 || s->num!=45 || s->width!=24 || s->height!=140 || !F.mapHeader)
++        return false;
++    const uint32_t layout=r32(F.mapHeader);
++    if (solidRom==0x964763c0u)
++        return layout==0x08367c1cu && s->primary==0x08316a4cu && s->secondary==0x08317004u;
++    return (solidRom==0xdd88761cu || solidRom==0x5e704d77u) &&
++        layout==0x08325d70u && s->primary==0x082d4a94u && s->secondary==0x082d504cu;
+ }
+
+ /* These upper quadrants keep the normal soft reef stone and foam, with
+@@ -88,7 +91,7 @@
+ static void sceneryKindleReefPrepare(const struct Snap* s,const struct VoxelView* view,
+                                       int cellX,int cellY,uint32_t alpha,uint8_t* rises,
+                                       uint32_t* texture,uint8_t* models,uint8_t sharedShapes,
+-                                      bool frlgWaterline) {
++                                      bool nativeWaterline) {
+     for (int row=0; row<view->rows; ++row) {
+         int my=cellY+row;
+         if ((unsigned)(my-MAP_OFFSET)>=(unsigned)s->height || my>=s->vh) continue;
+@@ -98,20 +101,20 @@
+             if (x>=s->width) {
+                 int conn=-1;
+                 /* Exact current-map border, including its stitched fallback. */
+-                if ((!sharedShapes || frlgWaterline) &&
++                if ((!sharedShapes || nativeWaterline) &&
+                     blockIn(s,mx,my,&conn,false)==0x1d9 && conn<0)
+                     rises[row*view->cols+col]=0;
+                 continue;
+             }
+             uint16_t word=s->vmap[my*s->vw+mx];
+-            if (((!sharedShapes || frlgWaterline) && (word==0x01d0 || word==0x01d9)) ||
+-                (frlgWaterline && (word==0x01d1 || word==0x01d2))) {
++            if (((!sharedShapes || nativeWaterline) && (word==0x01d0 || word==0x01d9)) ||
++                (nativeWaterline && (word==0x01d1 || word==0x01d2))) {
+                 rises[row*view->cols+col]=0;
+                 continue;
+             }
+             for (size_t i=0; i<sizeof(kindleReefCells)/sizeof(*kindleReefCells); ++i) {
+                 if (kindleReefCells[i].word!=word) continue;
+-                if (sharedShapes && !frlgWaterline && !sharedReefOwner(s,mx,my,(unsigned)i,sharedShapes)) break;
++                if (sharedShapes && !nativeWaterline && !sharedReefOwner(s,mx,my,(unsigned)i,sharedShapes)) break;
+                 if ((word==0x05f8u || word==0x05f9u) && !kindleWestShoreReef(s,mx,my)) break;
+                 bool visible=true;
+                 for (int y=0; y<16 && visible; ++y) for (int x=0; x<16; ++x)
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7305,11 +7305,11 @@
+     int marineCount=sceneryMarineRocksPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,marineRocks,&marineCoast);
+     bool kindleReef=sceneryKindleReefMap(s) && solidGroundAligned(href,vref);
+     uint8_t sharedReef=solidGroundAligned(href,vref) ? scenerySharedReefMap(s,mapType) : 0;
+-    const bool frlgWaterline=solidGroundAligned(href,vref) && sceneryFrlgKindleWaterline(s);
++    const bool nativeWaterline=solidGroundAligned(href,vref) && sceneryKindleNativeWaterline(s);
+     uint8_t kindleModels[sizeof(rises)];
+-    if (kindleReef || sharedReef || frlgWaterline) {
++    if (kindleReef || sharedReef || nativeWaterline) {
+         memset(kindleModels,0,sizeof(kindleModels));
+-        sceneryKindleReefPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,kindleModels,sharedReef,frlgWaterline);
++        sceneryKindleReefPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,kindleModels,sharedReef,nativeWaterline);
+     }
+     if (marineCoast.width) coast=&marineCoast;
+ #endif
+@@ -7534,7 +7534,7 @@
+     for (int i=0; i<stoneCount; ++i) sceneryStoneDraw(s,&voxel,&stones[i],alpha);
+ #if SCENERY_GAIA_MARINE_ROCKS
+     for (int i=0; i<marineCount; ++i) sceneryMarineRockDraw(s,&voxel,&marineRocks[i],alpha);
+-    if (kindleReef || sharedReef || frlgWaterline) sceneryKindleReefDraw(s,&voxel,kindleModels,alpha);
++    if (kindleReef || sharedReef || nativeWaterline) sceneryKindleReefDraw(s,&voxel,kindleModels,alpha);
+ #endif
+ #if SCENERY_GAIA_MARINE_CLUSTER
+     if (solidGroundAligned(href,vref)) scenerySabuloCaveSandApron(s,&voxel,cellX,cellY,alpha);

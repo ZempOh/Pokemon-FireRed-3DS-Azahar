@@ -1,0 +1,54 @@
+diff --git a/app/src/main/cpp/pk_battle_back_family.h b/app/src/main/cpp/pk_battle_back_family.h
+--- a/app/src/main/cpp/pk_battle_back_family.h
++++ b/app/src/main/cpp/pk_battle_back_family.h
+@@ -5,21 +5,22 @@
+     uint32_t crc, player, count, positions, art, palette;
+     uint16_t species;
+     uint8_t firstY, lastY;
++    bool stockKanto;
+ } battleBackProfiles[] = {
+-    {0xdd88761cu, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0xdedd67a3u, 0x5b268c8du, 4, 58, 59}, // firered
+-    {0x964763c0u, 0x2023b64u, 0x2023b4cu, 0x2023b56u, 0x5158e478u, 0x52817034u, 1, 64, 66}, // frlgplus
+-    {0xe4deb9beu, 0x20230f8u, 0x20230e0u, 0x20230eau, 0x7592de65u, 0x7e39fa2bu, 412, 55, 57}, // classic
+-    {0x63478921u, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0x28fe8cb2u, 0x4d7d3b33u, 135, 54, 55}, // ash-gray
+-    {0xf2d16ebdu, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0x57c11f8bu, 0x28090cccu, 131, 52, 53}, // rocket
+-    {0x5e704d77u, 0x02023be4u, 0x02023bccu, 0x02023bd6u, 0x1ab15b9cu, 0xcb161791u, 131, 53, 54}, // fakemon
+-    {0xb9465c5au, 0x02023be4u, 0x02023bccu, 0x02023bd6u, 0x06daad12u, 0xf25ce442u, 443, 54, 55}, // gaia
+-    {0x25c3d89fu, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0xb5c91e2cu, 0xe60a4baau, 25, 52, 54}, // letsgo
+-    {0xfba55dd8u, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0xa217a0d5u, 0xf43dfb12u, 152, 58, 58}, // radical
+-    {0x4b3d4957u, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0x06782101u, 0x6c4a20cau, 398, 58, 60}, // unbound
+-    {0x2be557a3u, 0x2024084u, 0x202406cu, 0x2024076u, 0xf8474af0u, 0x31f8f4fdu, 338, 52, 54}, // better-emerald-2
+-    {0x6c5ee1b2u, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0x48e72067u, 0x51cf5a11u, 353, 56, 57}, // odyssey
+-    {0xcec21496u, 0x2024c50u, 0x2024c38u, 0x2024c42u, 0x3e12cc3cu, 0xe184f760u, 169, 49, 50}, // dragonsden
+-    {0x263a1187u, 0x0200143cu, 0x02001420u, 0x0200142cu, 0x07bbfaabu, 0xfac58bccu, 277, 54, 55}, // modern-emerald
+-    {0x558ae42fu, 0x02000360u, 0x02000344u, 0x02000350u, 0x9c65e9c4u, 0x1be77a16u, 653, 56, 57}, // lazarus
+-    {0x14465a33u, 0x02000360u, 0x02000344u, 0x02000350u, 0xd6ca3a06u, 0x6c39cd54u, 255, 58, 59}, // seaglass
++    {0xdd88761cu, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0xdedd67a3u, 0x5b268c8du, 4, 58, 59, true}, // firered
++    {0x964763c0u, 0x2023b64u, 0x2023b4cu, 0x2023b56u, 0x5158e478u, 0x52817034u, 1, 64, 66, false}, // frlgplus
++    {0xe4deb9beu, 0x20230f8u, 0x20230e0u, 0x20230eau, 0x7592de65u, 0x7e39fa2bu, 412, 55, 57, false}, // classic
++    {0x63478921u, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0x28fe8cb2u, 0x4d7d3b33u, 135, 54, 55, true}, // ash-gray
++    {0xf2d16ebdu, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0x57c11f8bu, 0x28090cccu, 131, 52, 53, true}, // rocket
++    {0x5e704d77u, 0x02023be4u, 0x02023bccu, 0x02023bd6u, 0x1ab15b9cu, 0xcb161791u, 131, 53, 54, false}, // fakemon
++    {0xb9465c5au, 0x02023be4u, 0x02023bccu, 0x02023bd6u, 0x06daad12u, 0xf25ce442u, 443, 54, 55, false}, // gaia
++    {0x25c3d89fu, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0xb5c91e2cu, 0xe60a4baau, 25, 52, 54, false}, // letsgo
++    {0xfba55dd8u, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0xa217a0d5u, 0xf43dfb12u, 152, 58, 58, false}, // radical
++    {0x4b3d4957u, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0x06782101u, 0x6c4a20cau, 398, 58, 60, false}, // unbound
++    {0x2be557a3u, 0x2024084u, 0x202406cu, 0x2024076u, 0xf8474af0u, 0x31f8f4fdu, 338, 52, 54, false}, // better-emerald-2
++    {0x6c5ee1b2u, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0x48e72067u, 0x51cf5a11u, 353, 56, 57, false}, // odyssey
++    {0xcec21496u, 0x2024c50u, 0x2024c38u, 0x2024c42u, 0x3e12cc3cu, 0xe184f760u, 169, 49, 50, false}, // dragonsden
++    {0x263a1187u, 0x0200143cu, 0x02001420u, 0x0200142cu, 0x07bbfaabu, 0xfac58bccu, 277, 54, 55, false}, // modern-emerald
++    {0x558ae42fu, 0x02000360u, 0x02000344u, 0x02000350u, 0x9c65e9c4u, 0x1be77a16u, 653, 56, 57, false}, // lazarus
++    {0x14465a33u, 0x02000360u, 0x02000344u, 0x02000350u, 0xd6ca3a06u, 0x6c39cd54u, 255, 58, 59, false}, // seaglass
+ };
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5450,7 +5450,7 @@
+         r8(profile->positions)!=0 || r8(profile->positions+1)!=1) return;
+     const unsigned species=r16(profile->player);
+     struct BattleBackPose pose;
+-    if (solidRom==0xdd88761cu && species>0 &&
++    if (profile->stockKanto && species>0 &&
+         species<sizeof(battleFireRedBackPoses)/sizeof(*battleFireRedBackPoses)) {
+         pose=battleFireRedBackPoses[species];
+         if (!pose.art) return;

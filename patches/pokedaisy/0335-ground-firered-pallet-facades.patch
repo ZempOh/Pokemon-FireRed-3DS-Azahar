@@ -1,0 +1,75 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6175,6 +6175,46 @@
+     return margin>144?144:margin;
+ }
+
++/* Cast the front eave onto Pallet's verified native receiving ground.
++ * The terrain pass owns its depth, and the live actor pass remains later. */
++static bool fireRedPalletBuildingContact(const struct Snap* s,const struct VoxelView* v,
++                                         const struct SolidBuilding* b,int col,int row,
++                                         int mapX,int mapY,int conn,uint32_t* texture) {
++    const struct SceneryBuildingProfile* p=b->profile;
++    if (conn>=0 || solidRom!=0xdd88761cu || s->group!=3 || s->num!=0 || !F.mapHeader ||
++        r32(F.mapHeader)!=0x082dd4c0u || s->primary!=0x082d4a94u || s->secondary!=0x082d4aacu ||
++        s->width!=24 || s->height!=20 || p->height!=5 || p->ground!=17) return false;
++    static const uint16_t houseGround[]={0x32beu,0x3296u,0x32bfu,0x328eu,0x328eu};
++    static const uint16_t labGround[]={0x328eu,0x328eu,0x32beu,0x3296u,0x32bfu,0x328eu,0x328eu};
++    const uint16_t* ground=NULL;
++    if (p->width==5 && p->cells[0]==641 && mapY==MAP_OFFSET+3 &&
++        (mapX==MAP_OFFSET+5 || mapX==MAP_OFFSET+14)) ground=houseGround;
++    else if (p->width==7 && p->cells[0]==680 && mapX==MAP_OFFSET+13 && mapY==MAP_OFFSET+9)
++        ground=labGround;
++    if (!ground || row+p->height>=v->rows || mapY+p->height>=s->vh || mapX+p->width>s->vw)
++        return false;
++    const int front=(int)p->shape.depth;
++    if (front!=p->height*16) return false;
++    const int receiver=row+p->height;
++    const uint16_t* nativeGround=s->vmap+(mapY+p->height)*s->vw+mapX;
++    for (int tile=0;tile<p->width;++tile)
++        if (nativeGround[tile]!=ground[tile] || voxelRise(v,col+tile,receiver)!=b->rise) return false;
++    const int width=p->width*16, fade=16;
++    for (int z=0;z<fade;++z) {
++        const int dy=front+z;
++        const unsigned distance=(unsigned)(fade-z);
++        const unsigned opacity=70u*distance*distance/(fade*fade);
++        if (!opacity) break;
++        uint32_t* surface=texture+(row*16+dy)*v->stride+col*16;
++        for (int x=0;x<width;++x) {
++            const int edge=x<width-1-x?x:width-1-x;
++            const unsigned falloff=edge<6?(unsigned)(edge+1):7u;
++            surface[x]=voxelShade(surface[x],256u-opacity*falloff/7u);
++        }
++    }
++    return true;
++}
++
+ static int solidBuildingsPrepare(const struct Snap* s,struct VoxelView* v,int cx,int cy,
+         uint32_t* texture,struct SolidBuilding* buildings,uint32_t alpha) {
+     unsigned char occupied[((BUF_W+15)/16)*((BUF_H+15)/16)];
+@@ -6207,6 +6247,7 @@
+                 ground[y*16+x]=(voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition)) ? climateGround(ink,2) : ink;
+             }
+             for(int y=0;y<height;y++)for(int x=0;x<width;x++)texture[(row*16+y)*v->stride+col*16+x]=ground[(y&15)*16+(x&15)];
++            b->groundContact=fireRedPalletBuildingContact(s,v,b,col,row,cellX+col,cellY+row,conn,texture);
+             for(int y=0;y<p->height;y++)for(int x=0;x<p->width;x++)occupied[(row+y)*v->cols+col+x]=1;
+             break;
+         }
+--- a/app/src/main/cpp/pk_wide_buildings.h
++++ b/app/src/main/cpp/pk_wide_buildings.h
+@@ -15,6 +15,7 @@
+ struct SolidBuilding {
+     const struct SceneryBuildingProfile* profile;
+     int x,y,rise;
++    bool groundContact;
+     const uint8_t* roofTexture;
+     uint32_t art[SOLID_BUILDING_MAX_W*SOLID_BUILDING_MAX_H];
+ };
+@@ -120,6 +121,7 @@
+ static void solidBuildingDraw(const struct VoxelView* view,const struct SolidBuilding* building) {
+     const struct SceneryBuildingProfile* p=building->profile;
+     int width=p->width*16,front=p->height*16;
++    if (!building->groundContact)
+     for(int y=(int)p->shape.back+3;y<front+8;y++)for(int x=3;x<width+9;x++) {
+         if(x<width && y<front)continue;
+         int wx=building->x+x,wy=building->y+y;

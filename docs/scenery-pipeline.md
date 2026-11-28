@@ -1965,3 +1965,16 @@ For the angular indoor pot family, connect the modeled foliage and pot with
 a tapered stem that remains visible at the handheld's render resolutions.
 Keep the native dry top visible at Kindle Road and bevel only the source-owned
 synthetic lip over the moving water.
+
+Use three matched scenes as the art direction references. In English Gen 1,
+replay Route 12 at (6,11) for the deck atlas, raised caps, and open balusters
+over native moving water. Review FireRed Pallet Town at (16,14) for scale,
+contacts, occlusion, and the readable path to the laboratory. Use the verified
+FireRed Pikachu rear fixture to compare native, standard, and HD battle
+presentation. Modern Emerald's Treecko rear uses its own native battler count
+and positions with exact art and palette guards.
+
+Record texture source, render target, and display filter separately. Keep the
+standard camera unless a lower view passes the handheld's readability and
+pacing checks. Run these scenes together on the signed candidate and verify
+the source-bound scope before transferring the art direction to other maps.

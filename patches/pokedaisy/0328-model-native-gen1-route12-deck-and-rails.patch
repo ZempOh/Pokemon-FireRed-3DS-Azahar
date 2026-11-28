@@ -1,0 +1,97 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -639,11 +639,20 @@
+     }
+ }
+
+-static void redRoute12Boardwalks(const struct GbSnap* snap, const struct VoxelView* view, uint32_t alpha) {
++static bool redBoardwalkVolumeKnown(void) {
++    return gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au ||
++           gbGen1BattleCrc==0x7d527d62u;
++}
++
++enum { GB_ROUTE12_SPAN_COUNT = sizeof(gen1Route12Boardwalks)/sizeof(*gen1Route12Boardwalks) };
++
++static unsigned redRoute12Boardwalks(const struct GbSnap* snap,
++                                    const struct Gen1Boardwalk* out[GB_ROUTE12_SPAN_COUNT]) {
+     enum { collar=6 };
+     if (!gbRoute12BoardwalkProfile || snap->w!=10 || snap->h!=54 ||
+-        gbRam(gbCfg[GB_YCOORD]-3)!=0x17) return;
+-    for (unsigned i=0; i<sizeof(gen1Route12Boardwalks)/sizeof(*gen1Route12Boardwalks); ++i) {
++        gbRam(gbCfg[GB_YCOORD]-3)!=0x17) return 0;
++    unsigned count=0;
++    for (unsigned i=0; i<GB_ROUTE12_SPAN_COUNT; ++i) {
+         const struct Gen1Boardwalk* b=&gen1Route12Boardwalks[i];
+         bool matches=true;
+         for (int row=0; row<3 && matches; ++row)
+@@ -652,10 +661,47 @@
+                     matches=false;
+                     break;
+                 }
+-        if (matches)
+-            redBoardwalkApron(view,(collar+b->x)*VOXEL_TILE,(collar+b->deck+1)*VOXEL_TILE+8,
+-                             b->width*VOXEL_TILE,alpha|RED_COLOR(148,128,92));
+-    }
++        if (matches) out[count++]=b;
++    }
++    return count;
++}
++
++static void redBoardwalkDeck(const struct VoxelView* v,const struct Gen1Boardwalk* b,uint32_t* floor) {
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++    const int deckX=(6+b->x)*16,deckY=(6+b->deck)*16;
++    if (deckY<v->top || deckY+16>v->top+v->rows*16) return;
++    const uint8_t* atlas=voxelDeckTexture();
++    for (int cell=0;cell<b->width;++cell) {
++        const int wx=deckX+cell*16, col=wx-v->left;
++        if (col<0 || col+16>v->stride || b->rows[0][cell]!=0x3c3c3c3cu) continue;
++        for (int dy=0;dy<16;++dy) {
++            uint32_t* row=floor+(deckY-v->top+dy)*v->stride+col;
++            for (int dx=0;dx<16;++dx) {
++                const unsigned grain=voxelDeckSample(atlas,cell*16+dx,dy);
++                row[dx]=voxelShade(row[dx],(768u+grain)/4u);
++            }
++        }
++    }
++#else
++    (void)v;(void)b;(void)floor;
++#endif
++}
++
++/* The exact native 0x31 fascia supplies the cap and baluster inks. It stays
++ * beneath the raised rail as the deck fascia, with its original water gaps. */
++static void redBoardwalkRail(const struct VoxelView* v,const struct Gen1Boardwalk* b,uint32_t alpha) {
++    const int wx=(6+b->x)*16,wy=(7+b->deck)*16+1,width=b->width*16;
++    if (voxelY(v,wy,8)>=v->height || voxelY(v,wy+4,0)<0 ||
++        voxelX(v,wx+width,wy+4)<0 || voxelX(v,wx,wy)>=v->width) return;
++    uint32_t ink[64];
++    redLiveTile(ink,0x31,alpha);
++    const uint32_t cap=climateMix(ink[8],ink[16],34);
++    const uint32_t post=climateMix(ink[8],ink[16],99);
++    for (int dx=0;dx<width;dx+=8) {
++        voxelPropBox(v,wx+dx+2,wy,1,3,0,6,post);
++        voxelPropBox(v,wx+dx+5,wy,1,3,0,6,post);
++    }
++    voxelPropBox(v,wx,wy,width,3,5,2,cap);
+ }
+
+ static bool gbSurfaceWaterTile(const struct GbSnap* snap, int tx, int ty, bool includeOverworld) {
+@@ -862,8 +908,17 @@
+         (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
+ #endif
+     if (pallet || includeOverworld) gbSurfaceWater(snap,&view,art,floor,w,h,includeOverworld);
++    const struct Gen1Boardwalk* boardwalks[GB_ROUTE12_SPAN_COUNT];
++    const unsigned boardwalkCount=classicTiles ? redRoute12Boardwalks(snap,boardwalks) : 0;
++    const bool boardwalkVolume=boardwalkCount && redBoardwalkVolumeKnown();
++    if (boardwalkVolume) for (unsigned i=0;i<boardwalkCount;++i)
++        redBoardwalkDeck(&view,boardwalks[i],floor);
+     voxelTerrainWithGround(&view, floor, classicTiles ? &groundMaterial : 0);
+-    if (classicTiles) redRoute12Boardwalks(snap,&view,alpha);
++    for (unsigned i=0;i<boardwalkCount;++i) {
++        const struct Gen1Boardwalk* b=boardwalks[i];
++        redBoardwalkApron(&view,(6+b->x)*16,(7+b->deck)*16+8,b->width*16,alpha|RED_COLOR(148,128,92));
++        if (boardwalkVolume) redBoardwalkRail(&view,b,alpha);
++    }
+     const int border=96;
+     const uint8_t* roofTexture = pallet || houseCount ? voxelRoofTexture() : 0;
+     if (pallet) {

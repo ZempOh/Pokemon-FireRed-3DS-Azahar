@@ -1,0 +1,9 @@
+diff --git a/app/src/main/cpp/pk_battle_back_family.h b/app/src/main/cpp/pk_battle_back_family.h
+--- a/app/src/main/cpp/pk_battle_back_family.h
++++ b/app/src/main/cpp/pk_battle_back_family.h
+@@ -19,4 +19,5 @@
+     {0x2be557a3u, 0x2024084u, 0x202406cu, 0x2024076u, 0xf8474af0u, 0x31f8f4fdu, 338, 52, 54}, // better-emerald-2
+     {0x6c5ee1b2u, 0x2023be4u, 0x2023bccu, 0x2023bd6u, 0x48e72067u, 0x51cf5a11u, 353, 56, 57}, // odyssey
+     {0xcec21496u, 0x2024c50u, 0x2024c38u, 0x2024c42u, 0x3e12cc3cu, 0xe184f760u, 169, 49, 50}, // dragonsden
++    {0x263a1187u, 0x0200143cu, 0x02001420u, 0x0200142cu, 0x07bbfaabu, 0xfac58bccu, 277, 54, 55}, // modern-emerald
+ };

@@ -1,0 +1,129 @@
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -107,6 +107,105 @@
+     return count;
+ }
+
++
++/* Detached native leaf crests and paired shrubs over their own lower turf. */
++static const uint8_t safariFringeSites[][2] = {{9,7},{11,7},{13,7},{15,7},{13,10},{15,10},{24,26},{26,26},{28,26},{30,26}};
++static const uint8_t safariFringeHeight[][32] = {
++    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,2,2,2,2,2,0,0,0,0,0,0,0,0,0},
++    {0,0,0,0,0,0,0,0,0,0,2,2,2,2,2,2,3,3,3,3,3,3,3,2,2,2,2,2,0,0,0,0},
++    {0,0,0,0,0,0,0,0,2,2,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,2,2,2,2},
++    {0,0,0,0,0,2,2,2,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,2},
++    {0,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2},
++};
++static const uint8_t safariShrubHeight[16][16] = {
++    {0,0,0,0,0,0,2,2,2,2,0,0,0,0,0,0},
++    {0,0,0,0,2,2,4,4,4,4,2,2,0,0,0,0},
++    {0,0,2,2,5,5,5,5,5,5,5,5,2,2,0,0},
++    {0,2,4,5,6,6,6,6,6,6,6,6,5,4,2,0},
++    {0,2,4,5,6,6,6,6,6,6,6,6,5,4,2,0},
++    {2,3,4,5,6,6,6,6,6,6,6,6,5,4,3,2},
++    {2,3,4,5,6,6,6,6,6,6,6,6,5,4,3,2},
++    {2,3,4,5,6,6,6,6,6,6,6,6,5,4,3,2},
++    {2,3,4,5,6,6,6,6,6,6,6,6,5,4,3,2},
++    {2,3,4,5,6,6,6,6,6,6,6,6,5,4,3,2},
++    {2,3,4,5,5,5,5,5,5,5,5,5,5,4,3,2},
++    {2,3,4,4,4,4,4,4,4,4,4,4,4,4,3,2},
++    {2,3,3,3,3,3,3,3,3,3,3,3,3,3,3,2},
++    {2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2},
++    {0,2,2,2,2,9,9,9,9,9,9,2,2,2,2,0},
++    {0,0,2,2,2,2,9,9,9,9,2,2,2,2,0,0},
++};
++enum { SAFARI_SHRUB_Z=7, SAFARI_SHRUB_BARK=8 };
++struct SafariFringe { int col,row,rise; };
++enum { SAFARI_FRINGE_COUNT=sizeof(safariFringeSites)/sizeof(*safariFringeSites) };
++
++static int scenerySafariFringePrepare(const struct Snap* s,const struct VoxelView* v,
++                                      int cellX,int cellY,uint32_t alpha,uint32_t* texture,
++                                      struct SafariFringe* fringe) {
++    static const uint16_t crest[]={0x3010,0x3011}, shrub[]={0x06f4,0x06f4};
++    int count=0;
++    for (unsigned i=0;i<SAFARI_FRINGE_COUNT;++i) {
++        const int mx=MAP_OFFSET+safariFringeSites[i][0],my=MAP_OFFSET+safariFringeSites[i][1];
++        const int col=mx-cellX,row=my-cellY;
++        if (col<0 || col+1>=v->cols || row<0 || row+1>=v->rows ||
++            mx+1>=s->vw || my+1>=s->vh) continue;
++        const uint16_t* words=s->vmap+my*s->vw+mx;
++        const int rise=voxelRise(v,col,row);
++        if (memcmp(words,crest,sizeof(crest)) || memcmp(words+s->vw,shrub,sizeof(shrub)) ||
++            voxelRise(v,col+1,row)!=rise || voxelRise(v,col,row+1)!=rise ||
++            voxelRise(v,col+1,row+1)!=rise || !sceneryCellVisible(col,row) ||
++            !sceneryCellVisible(col+1,row) || !sceneryCellVisible(col,row+1) ||
++            !sceneryCellVisible(col+1,row+1)) continue;
++        fringe[count++]=(struct SafariFringe){col,row,rise};
++        for (int y=0;y<16-11;++y) for (int x=0;x<32;++x) {
++            if (!safariFringeHeight[y][x]) continue;
++            uint32_t ink=solidPlantGroundPixel(s,crest[x/16]&1023,x&15,y+11,alpha,1);
++            texture[(row*16+y+11)*v->stride+col*16+x]=climateGround(ink,2);
++        }
++        for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++            if (!safariShrubHeight[y][x]) continue;
++            const uint32_t turf=climateGround(solidPlantGroundPixel(s,0x2f4,x,y,alpha,1),2);
++            uint32_t* pixels=texture+((row+1)*16+y)*v->stride+col*16;
++            pixels[x]=pixels[x+16]=turf;
++        }
++    }
++    return count;
++}
++
++static void scenerySafariFringeDraw(const struct Snap* s,const struct VoxelView* v,
++                                   const struct SafariFringe* fringe,uint32_t alpha) {
++    for (int y=0;y<16-11;++y) for (int x=0;x<32;++x) {
++        const unsigned height=safariFringeHeight[y][x];
++        if (!height) continue;
++        const int wx=v->left+fringe->col*16+x,wy=v->top+fringe->row*16+y+11;
++        const uint32_t ink=climateSourceFoliage(solidMaterialPixel(s,0x310+x/16,x&15,y+11,alpha),2);
++        const unsigned west=x ? safariFringeHeight[y][x-1] : 0;
++        const unsigned south=y+1<16-11 ? safariFringeHeight[y+1][x] : 0;
++        const int sx=voxelX(v,wx,wy);
++        const unsigned sill=west<south ? west:south;
++        for (unsigned z=sill;z<height;++z)
++            voxelPixel(v,sx,voxelY(v,wy,fringe->rise+(int)z),wy,voxelShade(ink,z?207:165));
++        voxelPixel(v,sx,voxelY(v,wy,fringe->rise+(int)height),wy,ink);
++    }
++    for (int row=0;row<16;++row) for (int col=0;col<16;++col) {
++        const unsigned sample=safariShrubHeight[row][col];
++        const unsigned height=sample&SAFARI_SHRUB_Z;
++        if (!height) continue;
++        const int wy=v->top+fringe->row*16+16+row;
++        uint32_t ink=solidMaterialPixel(s,0x2f4,col,row,alpha);
++        if (!(sample&SAFARI_SHRUB_BARK)) ink=climateSourceFoliage(ink,2);
++        const unsigned west=col ? safariShrubHeight[row][col-1]&SAFARI_SHRUB_Z : 0;
++        const unsigned south=row+1<16 ? safariShrubHeight[row+1][col]&SAFARI_SHRUB_Z : 0;
++        const unsigned sill=west<south ? west:south;
++        const int sx=voxelX(v,v->left+fringe->col*16+col,wy);
++        for (int index=0;index<2;++index) {
++            for (unsigned z=sill;z<height;++z)
++                voxelPixel(v,sx+index*16,voxelY(v,wy,fringe->rise+(int)z),wy,voxelShade(ink,z?216:169));
++            voxelPixel(v,sx+index*16,voxelY(v,wy,fringe->rise+(int)height),wy,ink);
++        }
++    }
++}
++
+ static int scenerySafariMixedPrepare(const struct Snap* s,const struct VoxelView* view,
+                                      int cellX,int cellY,uint32_t alpha,uint32_t* texture,
+                                      struct SolidTree* crowns) {
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7530,6 +7530,9 @@
+     const bool safariCanopyReady=scenerySafariCanopyMap(s,mapType) && solidGroundAligned(href,vref);
+     const int safariCrownCount=safariCanopyReady
+         ? scenerySafariCanopyPrepare(s,&voxel,cellX,cellY,alpha,texture,safariCrowns) : 0;
++    struct SafariFringe safariFringes[SAFARI_FRINGE_COUNT];
++    const int safariFringeCount=safariCanopyReady
++        ? scenerySafariFringePrepare(s,&voxel,cellX,cellY,alpha,texture,safariFringes) : 0;
+     static struct SolidTree safariMixedCrowns[SAFARI_MIXED_CROWN_COUNT];
+     const int safariMixedCrownCount=safariCanopyReady
+         ? scenerySafariMixedPrepare(s,&voxel,cellX,cellY,alpha,texture,safariMixedCrowns) : 0;
+@@ -7632,6 +7635,8 @@
+         scenerySafariCanopyDraw(&voxel,&safariCrowns[i],&safariLayeredShape);
+     for (int i=0;i<safariMixedCrownCount;++i)
+         scenerySafariCanopyDraw(&voxel,&safariMixedCrowns[i],&safariMixedShape);
++    for (int i=0;i<safariFringeCount;++i)
++        scenerySafariFringeDraw(s,&voxel,&safariFringes[i],alpha);
+ #if SCENERY_SAFARI_REGULAR_VOLUME
+     if (safariCanopyReady) {
+         const uint32_t forestFloor[2]={

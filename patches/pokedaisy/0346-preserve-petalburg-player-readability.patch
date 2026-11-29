@@ -1,0 +1,163 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2134,6 +2134,13 @@
+     if (!groundOnly) drawObjects(s, cx, cy, x0, y0, x1, y1, dst, stride, alpha, NULL);
+ }
+
++static bool nativeRoofReadablePlayer(const struct Piece* piece) {
++    if (!piece->nativeActor || !piece->world || piece->copy || piece->mode || piece->rot ||
++        piece->w!=VOXEL_ROOF_ACTOR_WIDTH || piece->h!=VOXEL_ROOF_ACTOR_HEIGHT) return false;
++    const struct NativeFieldActorProfile* player=&nativeFieldActors[piece->nativeActor-1];
++    return player->crc==0x263a1187u && player->local==255 && player->images==0x08801f78u;
++}
++
+ /* A native opaque silhouette yields thin details and a fuller curved core.
+  * Read the live indexed art so each native turn and animation frame has its
+  * own shell. Palette index zero remains transparent. */
+@@ -2229,6 +2236,7 @@
+         const bool roundActor=mayRound && (p[i].roundedFollower || nativePose>=0);
+         const bool shadeRestoredFace=p[i].flyerDepth && nativePose>=0 &&
+                                      nativeFieldActors[p[i].nativeActor-1].shadeRestoredFace;
++        const bool roofReveal=roundActor && voxel->roofCoverage && nativeRoofReadablePlayer(&p[i]);
+         struct FieldActorShell shell;
+         int vx = 0, vy = 0;
+         if (voxel && p[i].world) {
+@@ -2361,9 +2369,14 @@
+                     dst[J * stride + X] = c;
+                     holeBuf[J][X] = 0;
+                 } else if (p[i].world) {
++                    const int sx=vx+xx,sy=vy+yy,nativeX=p[i].x+xx;
++                    const bool roofOverlap=roofReveal && voxelRoofCoversActor(voxel,sx,sy) &&
++                        onFrame(nativeX,Y) && (c&0xffffffu)==(realFrame[Y*PK_WIDE_W+nativeX]&0xffffffu);
+                     if (roundActor) fieldActorPixel(voxel,&shell,vx+xx,vy+yy,foot,i,px,py,c);
+                     else if (solidActor) voxelActorPixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     else voxelSpritePixel(voxel, vx + xx, vy + yy, foot, i, c);
++                    if (roofOverlap && voxelRoofCoversActor(voxel,sx,sy))
++                        voxelRestoreNativeActorPixel(voxel,sx,sy,fieldActorRestoredFace(&shell,&p[i],px,py,c));
+                     if (solidActor && p[i].flyerDepth) {
+                         int nativeX=p[i].x+xx;
+                         bool onNative=onFrame(nativeX,Y);
+@@ -6271,6 +6284,13 @@
+             }
+             for(int y=0;y<height;y++)for(int x=0;x<width;x++)texture[(row*16+y)*v->stride+col*16+x]=ground[(y&15)*16+(x&15)];
+             b->groundContact=sceneryPalletBuildingContact(s,v,b,col,row,cellX+col,cellY+row,conn,texture);
++            // The Petalburg house projects over a native-visible side path.
++            // The enclosing registry match already checked all sixteen cells.
++            b->nativeActorRoofReveal=conn<0 && solidRom==0x263a1187u && s->group==0 && s->num==0 &&
++                F.mapHeader && r32(F.mapHeader)==0x08c2e6ecu && s->width==30 && s->height==30 &&
++                primary==0x08bb3ac8u && secondary==0x08bb3ae0u &&
++                cellX+col==MAP_OFFSET+9 && cellY+row==MAP_OFFSET+16 &&
++                p->width==4 && p->height==4 && p->cells[0]==8;
+             for(int y=0;y<p->height;y++)for(int x=0;x<p->width;x++)occupied[(row+y)*v->cols+col+x]=1;
+             break;
+         }
+@@ -7624,6 +7644,23 @@
+     for (int i=0; i<drescoBenchCount; ++i) drescoBenchDraw(&voxel,&drescoBenches[i]);
+     SCENERY_FRAME_MARK(cost5);
+     SCENERY_FRAME_ADD(4,cost4,cost5);
++    struct VoxelRoofCoverage roofCoverage;
++    bool revealRoof=false;
++    for (int i=0;i<buildingCount;++i) revealRoof|=buildings[i].nativeActorRoofReveal;
++    if (revealRoof && s->posX>=13 && s->posX<=14 && s->posY>=13 && s->posY<=19) {
++        for (int i=0;i<npieces[shown];++i) {
++            const struct Piece* piece=&pieces[shown][i];
++            if (!nativeRoofReadablePlayer(piece)) continue;
++            int foot=piece->y+piece->h-1;
++            int rise=voxelRiseAt(&voxel,piece->x+piece->w/2,foot);
++            roofCoverage=(struct VoxelRoofCoverage){
++                .x=voxelX(&voxel,piece->x,foot),
++                .y=voxelY(&voxel,foot,rise)-piece->h+1,
++            };
++            voxel.roofCoverage=&roofCoverage;
++            break;
++        }
++    }
+     for(int i=0;i<buildingCount;i++)solidBuildingDraw(&voxel,&buildings[i]);
+     for(int i=0;i<treeCount;i++)solidTreeDraw(&voxel,&trees[i]);
+     if (coastalHedge.count) sceneryCoastalHedgeDraw(&voxel,&coastalHedge);
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -59,6 +59,14 @@
+     static const uint8_t cut[]={6,5,4,4,3,3,3};
+     return (unsigned)edge<sizeof(cut) ? cut[edge] : 2;
+ }
++
++enum { VOXEL_ROOF_ACTOR_WIDTH = 16, VOXEL_ROOF_ACTOR_HEIGHT = 32 };
++
++struct VoxelRoofCoverage {
++    int x,y;
++    bool drawingRoof;
++    uint8_t pixels[VOXEL_ROOF_ACTOR_HEIGHT][VOXEL_ROOF_ACTOR_WIDTH];
++};
+
+ struct VoxelView {
+     uint32_t* out;
+@@ -73,6 +81,7 @@
+     const struct VoxelTopTint* topTint;
+     const struct VoxelTableCloth* tableCloth;
+     const struct VoxelSouthBevel* southBevel;
++    struct VoxelRoofCoverage* roofCoverage;
+ };
+
+ static int voxelFloor(int n, int d) {
+@@ -115,11 +124,25 @@
+     return voxelRise(v, voxelFloor(x - v->left, VOXEL_TILE), voxelFloor(y - v->top, VOXEL_TILE));
+ }
+
++static void voxelRoofCoverageWrite(struct VoxelRoofCoverage* coverage,int x,int y,bool roof) {
++    unsigned col=(unsigned)(x-coverage->x), row=(unsigned)(y-coverage->y);
++    if (col<VOXEL_ROOF_ACTOR_WIDTH && row<VOXEL_ROOF_ACTOR_HEIGHT)
++        coverage->pixels[row][col]=roof;
++}
++
++static bool voxelRoofCoversActor(const struct VoxelView* view,int x,int y) {
++    const struct VoxelRoofCoverage* coverage=view->roofCoverage;
++    if (!coverage || (unsigned)x>=(unsigned)view->width || (unsigned)y>=(unsigned)view->height) return false;
++    unsigned col=(unsigned)(x-coverage->x), row=(unsigned)(y-coverage->y);
++    return col<VOXEL_ROOF_ACTOR_WIDTH && row<VOXEL_ROOF_ACTOR_HEIGHT && coverage->pixels[row][col];
++}
++
+ static void voxelPixel(const struct VoxelView* v, int x, int y, int worldY, uint32_t color) {
+     if ((unsigned) x >= (unsigned) v->width || (unsigned) y >= (unsigned) v->height) return;
+     int i = y * v->width + x;
+     uint32_t depth = (uint32_t)(worldY - v->top + 1) * 512u;
+     if (depth < v->depth[i]) return;
++    if (v->roofCoverage) voxelRoofCoverageWrite(v->roofCoverage,x,y,v->roofCoverage->drawingRoof);
+     v->out[i] = color;
+     v->depth[i] = depth;
+ }
+@@ -130,6 +153,7 @@
+     int at = y * v->width + x;
+     uint32_t key = (uint32_t)(foot - v->top + 1) * 512u + 511u - (unsigned)order;
+     if (key < v->depth[at]) return;
++    if (v->roofCoverage) voxelRoofCoverageWrite(v->roofCoverage,x,y,false);
+     v->out[at] = color;
+     v->depth[at] = key;
+ }
+--- a/app/src/main/cpp/pk_wide_buildings.h
++++ b/app/src/main/cpp/pk_wide_buildings.h
+@@ -15,7 +15,7 @@
+ struct SolidBuilding {
+     const struct SceneryBuildingProfile* profile;
+     int x,y,rise;
+-    bool groundContact;
++    bool groundContact, nativeActorRoofReveal;
+     const uint8_t* roofTexture;
+     uint32_t art[SOLID_BUILDING_MAX_W*SOLID_BUILDING_MAX_H];
+ };
+@@ -115,6 +115,7 @@
+             ++ctx->facadeSamples;
+ #endif
+         }
++        if (view->roofCoverage && building->nativeActorRoofReveal) view->roofCoverage->drawingRoof=roof!=NULL;
+         voxelPixel(view,x,y,(int)floorf(wa*wy[0]+wb*wy[1]+wc*wy[2]),voxelShade(color,shade));
+     }
+ }
+@@ -135,6 +136,7 @@
+         : material==FACADE_ASHLAR ? voxelAshlarTexture() : 0;
+     struct SolidBuildingContext ctx={.view=view,.building=building,.facadeTexture=facade,.material=material,.regional=regional};
+     SceneryBuilding_Emit(&ctx,solidBuildingTriangle,&p->shape);
++    if (view->roofCoverage) view->roofCoverage->drawingRoof=false;
+ #ifdef __ANDROID__
+     voxelFacadeProbe(p->crc,material,view->width,view->height,ctx.facadeSamples);
+ #endif

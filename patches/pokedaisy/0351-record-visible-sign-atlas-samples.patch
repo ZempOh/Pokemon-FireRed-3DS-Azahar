@@ -1,0 +1,37 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -66,6 +66,9 @@
+     int x=surface->x, y=surface->y+9, z=surface->rise;
+     int width=art->box[2], height=art->box[3];
+     const uint8_t* timber=art->timberFinish ? voxelBoardTexture() : NULL;
++#ifdef __ANDROID__
++    unsigned timberSamples=0;
++#endif
+     voxelPropBox(view,x+profile->x[0]-1,y-2,3,3,z,8,surface->art[0]);
+     for (int depth=2; depth>=0; --depth) {
+         int front=y+1-depth;
+@@ -79,10 +82,24 @@
+                     const unsigned u=(unsigned)col*17u+11u;
+                     const unsigned v=(unsigned)row*21u+(unsigned)depth*5u+7u;
+                     ink=voxelShade(ink,voxelFacadeSample(timber,u,v));
++#ifdef __ANDROID__
++                    const int px=sx+col,py=sy+row;
++                    if (!depth && (unsigned)px<(unsigned)view->width && (unsigned)py<(unsigned)view->height &&
++                        view->depth[py*view->width+px]<=(uint32_t)(front-view->top+1)*512u)
++                        ++timberSamples;
++#endif
+                 }
+                 voxelPixel(view,sx+col,sy+row,front,depth ? voxelShade(ink,188) : ink);
+             }
+     }
++#ifdef __ANDROID__
++    static unsigned sampledSigns;
++    if (timberSamples && !(sampledSigns++ & 255u))
++        __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "voxel stock sign atlas tile=%03x source=%ux%u target=%dx%d samples=%u",
++            (unsigned)profile->tile,(unsigned)VOXEL_BOARD_TEXTURE_SIZE,(unsigned)VOXEL_BOARD_TEXTURE_SIZE,
++            view->width,view->height,timberSamples);
++#endif
+ }
+
+ static void solidSmallFixtureDraw(const struct VoxelView* view, const struct SolidProp* prop) {

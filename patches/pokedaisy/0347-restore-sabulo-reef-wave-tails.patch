@@ -1,0 +1,21 @@
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -6,6 +6,18 @@
+     uint16_t top,front,wet;
+ };
+ static const struct SabuloWetSouthFace sabuloWetSouthFaces[] = {
++    /* The clipped rock card owns stone in columns 0–10. Continue only its true wave tail. */
++    {29,16,0,0x069fu,0x112bu,0xf800u},
++    {28,21,0,0x069fu,0x112bu,0xf800u},
++    {22,23,0,0x069fu,0x112bu,0xf800u},
++    {39,23,0,0x069fu,0x112bu,0xf800u},
++    {16,24,0,0x069fu,0x112bu,0xf800u},
++    {25,24,0,0x069fu,0x112bu,0xf800u},
++    {39,30,0,0x069fu,0x112bu,0xf800u},
++    {24,36,0,0x069fu,0x112bu,0xf800u},
++    {57,37,0,0x069fu,0x112bu,0xf800u},
++    {47,47,0,0x069fu,0x112bu,0xf800u},
++    {66,49,0,0x069fu,0x112bu,0xf800u},
+     {8,30,0,0x311cu,0x112bu,0xffffu},
+     {9,30,0,0x3218u,0x1204u,0xffffu},
+     {13,31,0,0x3219u,0x120au,0xffffu},

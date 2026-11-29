@@ -219,6 +219,9 @@ def generate(profiles, plants, output):
     lines+=['};','static int solidPlantProfile(uint32_t rom,uint32_t primary,uint32_t secondary,int top,int bottom) {','    for(unsigned i=0;i<sizeof(solidPlantProfiles)/sizeof(solidPlantProfiles[0]);i++) {','        const struct SolidPlantProfile *p=&solidPlantProfiles[i];','        if(p->rom==rom&&p->primary==primary&&(!p->secondary||p->secondary==secondary)&&p->top==top&&p->bottom==bottom)return (int)i;','    }','    return -1;','}','static int solidPlantTileset(uint32_t rom,uint32_t primary) {','    for(unsigned i=0;i<sizeof(solidPlantProfiles)/sizeof(solidPlantProfiles[0]);i++)','        if(solidPlantProfiles[i].rom==rom&&solidPlantProfiles[i].primary==primary)return 1;','    return 0;','}']
     (output/'pk_scenery_plant_profiles.h').write_text('\n'.join(lines)+'\n')
 
+SIGN_TIMBER_ART = '53ea2641697412fa731ba2103ea2c7658a320db4162e810acccd774c41e13739'
+SIGN_TIMBER_MASK = (0, 0, 7182, 15375, 8190, 8193, 8193, 8193, 8193, 8193, 8193, 8190)
+
 def generate_small_fixtures(profiles, output):
     lines = ['// Generated from reviewed tileset pairs and source layers.',
              '#pragma once',
@@ -226,7 +229,7 @@ def generate_small_fixtures(profiles, output):
              'enum { SCENERY_FENCE_WEST_TO_SOUTH = 7, SCENERY_FENCE_NORTH_END, SCENERY_FENCE_SOUTH_END };',
              'struct SceneryFixture { uint16_t tile; uint8_t shape, rail, posts, x[2], ink[4], art; };',
              'struct SceneryFixtureGroup { uint32_t rom, primary, secondary; uint16_t first, count; };',
-             'struct SceneryFixtureArt { uint8_t box[4]; uint16_t mask[16]; };',
+             'struct SceneryFixtureArt { uint8_t box[4]; uint8_t timberFinish; uint16_t mask[16], timber[16]; };',
              'static const struct SceneryFixture sceneryFixtures[] = {']
     shapes = {'steel_fence': 'SCENERY_STEEL_FENCE', 'cut_timber': 'SCENERY_CUT_TIMBER', 'sign': 'SCENERY_SIGN'}
     signs = {}
@@ -259,7 +262,14 @@ def generate_small_fixtures(profiles, output):
             assert len(posts) == 1 and 0 <= x < 16 and 0 <= y < 16
             assert 1 <= w <= 16 - x and 1 <= h <= 16 - y and len(mask) == h
             assert all(0 <= row < 1 << w for row in mask) and any(mask)
-            art = signs.setdefault((box, mask), len(signs) + 1)
+            # Stock Kanto carved sign. Sample blank timber only. The etched
+            # crest and caption keep their original palette pixels.
+            timber = ()
+            if profile['source_art_sha256'] == SIGN_TIMBER_ART:
+                timber = SIGN_TIMBER_MASK
+                assert box == (1, 0, 14, 12) and len(timber) == h
+                assert all(not (m & ~allowed) for m, allowed in zip(timber, mask))
+            art = signs.setdefault((box, mask, timber), len(signs) + 1)
             assert art <= 255
         line = '    {0x%x, %s, %d, %d, {%s}, {%s}, %d},' % (
             key[3], shapes[profile['shape']], rail, len(posts),
@@ -280,8 +290,11 @@ def generate_small_fixtures(profiles, output):
         offsets.append('    {0x%08x, 0x%08x, 0x%08x, %d, %d},' % (*key, first, count))
         first += count
     lines.extend(['};', 'static const struct SceneryFixtureArt sceneryFixtureArt[] = {', '    {{0}, {0}},'])
-    for box, mask in signs:
-        lines.append('    {{%s}, {%s}},' % (', '.join(map(str, box)), ', '.join(hex(row) for row in mask)))
+    lines[-1] = "    {{0}, 0, {0}, {0}},"
+    for box, mask, timber in signs:
+        lines.append('    {{%s}, %d, {%s}, {%s}},' % (
+            ', '.join(map(str, box)), bool(timber), ', '.join(hex(row) for row in mask),
+            ', '.join(hex(row) for row in timber) or '0'))
     lines.extend(['};', 'static const struct SceneryFixtureGroup sceneryFixtureGroups[] = {', *offsets])
     lines.extend([
         '};',

@@ -2031,3 +2031,19 @@ projection clears native ink at the edges of already modeled crowns in
 FireRed, FRLG+, Fakemon, and Rocket Edition. Host pairs retain native 2D
 and verify scene and movement identity. Signed Thor review is required
 for the visible result and remains scoped to the tested scenes.
+
+Patches 0346–0351 extend the English scene fixtures. Petalburg preserves
+native-visible player pixels on the verified east path while retaining the
+roof occlusion behind the house. Eleven Gaia reef tails use original live
+waves. Four Safari profiles share source-owned crest and shrub volume and
+exact winter soil masks derived from native palette slot 190. The soil
+control reproduces Pokédaisy's day/night tint and preserves the original
+2D pixels and summer frame.
+
+The stock sign generator maps 79 source-matched tileset pairs across six GBA
+profiles. The renderer samples the 256×256 timber atlas only on the reviewed
+blank fascia and side rails. Original glyph pixels keep their native
+artwork. Sparse Android logging records visible front-face sample counts.
+The source size, render resolution and display filter remain separate
+fields in the signed capture review. Host proof and source census stay
+private. Full asset and release checks remain open.

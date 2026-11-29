@@ -1,0 +1,53 @@
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -22,6 +22,26 @@
+ }
+
+-/* Palette slot 190 is native soil in these reviewed canopy cells. */
++/* Ground and packed sand in the western Safari corridor use distinct winter materials. */
++struct SafariWestGround {
++    uint16_t tile, ground[16], sand[16];
++};
++
++static const struct SafariWestGround safariWestGround[] = {
++    {0x0e6,{0xffff,0xffff,0xc3c3,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x0101,0x0303,0x8787},{0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000}},
++    {0x0d4,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff},{0x0000,0x0000,0x0000,0x0000,0x0000,0xc399,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff}},
++    {0x1e6,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff},{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x99c3,0x0000,0x0000,0x0000,0x0000,0x0000}},
++    {0x2e6,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff},{0x0000,0x0000,0x0000,0x0000,0x0000,0x0099,0x03ff,0x03ff,0x07ff,0x07ff,0x03ff,0x03ff,0x03ff,0x03ff,0x07ff,0x07ff}},
++    {0x2ee,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff},{0x07ff,0x03ff,0x03ff,0x07ff,0x07ff,0x03ff,0x03ff,0x07ff,0x03ff,0x03ff,0x00c3,0x0000,0x0000,0x0000,0x0000,0x0000}},
++};
++
++static const struct SafariWestGround* scenerySafariWestGround(int tile,int x,int y) {
++    if ((unsigned)x>8u || (unsigned)(y-8)>2u) return NULL;
++    if (y==8) return tile==0x0e6 ? &safariWestGround[0] : NULL;
++    const unsigned row=(x==8 ? 3u:1u)+(unsigned)(y-9);
++    return safariWestGround[row].tile==tile ? &safariWestGround[row] : NULL;
++}
++
++/* Palette slot 190 is native soil in these reviewed canopy cells. */
+ static const uint16_t* scenerySafariWinterSoil(int tile) {
+     static const struct { uint16_t tile, rows[16]; } soil[]={
+         {0x2f5,{0x0001,0x0001,0x0001,0x0003,0x000f,0x003f,0x01ff,0x03ff,0x033f,0x060f,0x0c07,0x0803,0x0003,0x0003,0x0007,0x000f}},
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7732,6 +7732,9 @@
+             const uint16_t* safariRtcInk=NULL;
+             const uint16_t* safariRtcShadow=NULL;
+ #if SCENERY_SAFARI_CANOPY
++            const struct SafariWestGround* safariWest=NULL;
++            if (safariWinterSoil && solidRom==0x5e704d77u && conn<0)
++                safariWest=scenerySafariWestGround(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
+             if (safariWinterSoil && solidRom==0x5e704d77u && conn<0)
+                 safariRtcInk=scenerySafariFakemonWinterInk(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
+             if (safariShadowWeight && conn<0)
+@@ -7790,6 +7793,10 @@
+                 int climateMaterial = (groundPixel || dryPixel || rtcGround || rtcShadow || classicGround) ? 2 : path;
+                 if (pavingRows && (pavingRows[y]&(1u<<x)) && !holeBuf[sy][sx])
+                     climateMaterial=paving->winterMaterial;
++#if SCENERY_SAFARI_CANOPY
++                if (safariWest && (safariWest->ground[y]&(1u<<x)) && !holeBuf[sy][sx])
++                    climateMaterial=(safariWest->sand[y]&(1u<<x)) ? CLIMATE_GROUND_PACKED_SAND : 2;
++#endif
+                 const uint32_t native=texture[at];
+                 const bool classicGrassPixel=classicGrass && (classicGrass[y]&(1u<<x)) &&
+                     !holeBuf[sy][sx] && texture[at]==((classicRoute21GrassLightRows[y]&(1u<<x))

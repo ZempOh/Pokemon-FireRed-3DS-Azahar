@@ -2221,3 +2221,18 @@ Petalburg City in Modern Emerald shares the same 16-bit water attributes and
 both source art layers. Use the 80 owned cells with the same material
 rule. The disposable native replay walks from (13,15) to (22,9) for
 the signed pond capture. Preserve the mixed rim and actor reflection.
+
+Fakemon's Safari west corridor has mixed turf and packed sand in four base
+tiles. The fence tile also carries an independent foreground layer. Use the
+exact map cells and treat only exposed native base pixels as ground. The
+winter-ground audit checks the cartridge identity, native layer hashes,
+palette ownership and runtime masks for all 27 cells. Review the signed
+north Safari fixture with the native night clock. This check covers the
+fenced path and its transition tiles. Review adjacent crowns separately.
+
+Four additional north Safari crown junction tiles leave exact palette-190
+lower soil visible through a transparent upper layer. The source profiles
+share the fully matched art. Use winter ground for these 213 texels across
+the four tiles. At the Fakemon native night fixture the source pixels sit
+at ordinary ground depth. Keep the root, leaf layers and existing relief.
+Use the full-size north and south fixtures to check snow and silhouettes.

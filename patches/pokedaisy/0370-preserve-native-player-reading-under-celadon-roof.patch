@@ -1,0 +1,71 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2148,7 +2148,9 @@
+     if (!piece->nativeActor || !piece->world || piece->copy || piece->mode || piece->rot ||
+         piece->w!=VOXEL_OCCLUDED_ACTOR_WIDTH || piece->h!=VOXEL_OCCLUDED_ACTOR_HEIGHT) return false;
+     const struct NativeFieldActorProfile* player=&nativeFieldActors[piece->nativeActor-1];
+-    return player->crc==0x263a1187u && player->local==255 && player->images==0x08801f78u;
++    return player->local==255 &&
++        ((player->crc==0x263a1187u && player->images==0x08801f78u) ||
++         (player->crc==0xcec21496u && player->images==0x08b9b5a0u));
+ }
+
+ /* A native opaque silhouette yields thin details and a fuller curved core.
+@@ -2403,6 +2405,16 @@
+                     else voxelSpritePixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     if (ownsPixel && voxelSurfaceCoversActor(voxel,sx,sy)) {
+                         uint32_t face=fieldActorRestoredFace(&shell,&p[i],px,py,c);
++                        if (voxel->actorCoverage->occlusionSilhouette) {
++                            const uint32_t roof=voxel->out[sy*voxel->width+sx];
++                            const uint32_t bit=1u<<px;
++                            const bool rim=!(shell.core[py]&bit);
++                            const unsigned amount=rim?182u:98u;
++                            const uint32_t ink=rim?0xff28241du:face;
++                            const uint32_t rb=(((roof&0xff00ffu)*(256u-amount)+(ink&0xff00ffu)*amount)>>8)&0xff00ffu;
++                            const uint32_t g=(((roof&0xff00u)*(256u-amount)+(ink&0xff00u)*amount)>>8)&0xff00u;
++                            face=(roof&0xff000000u)|rb|g;
++                        }
+                         voxelRestoreNativeActorPixel(voxel,sx,sy,face);
+                     }
+                     if (solidActor && p[i].flyerDepth) {
+@@ -6355,6 +6367,9 @@
+                 primary==0x08bb3ac8u && secondary==0x08bb3ae0u &&
+                 cellX+col==MAP_OFFSET+9 && cellY+row==MAP_OFFSET+16 &&
+                 p->width==4 && p->height==4 && p->cells[0]==8;
++            b->nativeActorRoofReveal |= conn<0 && solidRom==0xcec21496u && s->group==1 && s->num==6 &&
++                F.mapHeader && r32(F.mapHeader)==0x0886af10u && primary==0x087c0e10u && secondary==0x087c1368u &&
++                cellX+col==MAP_OFFSET+44 && cellY+row==MAP_OFFSET+17 && p->cells[0]==0x2d9u;
+             for(int y=0;y<p->height;y++)for(int x=0;x<p->width;x++)occupied[(row+y)*v->cols+col+x]=1;
+             break;
+         }
+@@ -7812,7 +7827,11 @@
+     struct VoxelActorCoverage actorCoverage;
+     bool revealRoof=false;
+     for (int i=0;i<buildingCount;++i) revealRoof|=buildings[i].nativeActorRoofReveal;
+-    revealRoof=revealRoof && s->posX>=13 && s->posX<=14 && s->posY>=13 && s->posY<=19;
++    const bool celadonRoof=solidRom==0xcec21496u && s->posX>=48 && s->posX<=52 &&
++        s->posY>=15 && s->posY<=18;
++    const bool petalburgRoof=solidRom==0x263a1187u && s->posX>=13 && s->posX<=14 &&
++        s->posY>=13 && s->posY<=19;
++    revealRoof=revealRoof && (petalburgRoof || celadonRoof);
+     const struct SolidTree* revealCanopy=sceneryLittlerootNpcCanopy(s,&voxel,cellX,cellY,trees,treeCount);
+     if (revealRoof) {
+         for (int i=0;i<npieces[shown];++i) {
+@@ -7825,6 +7844,7 @@
+             actorCoverage=(struct VoxelActorCoverage){
+                 .x=voxelX(&voxel,piece->x,foot),
+                 .y=voxelY(&voxel,foot,rise)-piece->h+1,
++                .occlusionSilhouette=celadonRoof,
+             };
+             voxel.actorCoverage=&actorCoverage;
+             break;
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -64,6 +64,6 @@
+
+ struct VoxelActorCoverage {
+     int x,y;
+-    bool drawingOccluder;
++    bool drawingOccluder, occlusionSilhouette;
+     uint8_t pixels[VOXEL_OCCLUDED_ACTOR_HEIGHT][VOXEL_OCCLUDED_ACTOR_WIDTH];
+ };

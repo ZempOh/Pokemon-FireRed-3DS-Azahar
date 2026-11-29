@@ -1,0 +1,204 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6458,6 +6458,76 @@
+     return top[0]==0x041c && top[1]==0x041f && bottom[0]==0x0414 && bottom[1]==0x0417;
+ }
+
++/* Native grass remains outside the exact leaf mask. The buried texels
++ * without a surviving lower layer are authored from Pallet's own turf. */
++static unsigned sceneryClassicCrownPrepare(const struct Snap* s,const struct VoxelView* v,
++        int cellX,int cellY,uint32_t* texture,uint32_t alpha,struct SolidTree* crowns) {
++    static const uint8_t underlay[32][32]={
++        {0,0,0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0,0,0},
++        {0,0,0,0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,8,0,0,0,0,0},
++        {0,0,0,0,13,13,13,8,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,8,13,13,8,13,0,0,0,0},
++        {0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,8,13,13,13,8,13,0,0},
++        {0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0},
++        {0,0,0,13,13,13,13,13,13,13,13,13,13,13,14,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0,0},
++        {0,0,13,13,13,13,13,13,13,13,13,14,13,13,14,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0},
++        {0,0,13,13,13,13,13,13,13,13,13,13,14,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0},
++        {0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0},
++        {0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0},
++        {0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0},
++        {0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0},
++        {0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0},
++        {0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0},
++        {0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0},
++        {0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0},
++        {0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0},
++        {0,0,13,13,13,13,13,13,13,13,8,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,8,13,13,13,0,0},
++        {0,0,0,13,13,13,13,8,13,13,8,13,13,8,13,13,13,13,13,13,13,13,13,8,13,13,8,13,13,0,0,0},
++        {0,0,0,13,13,13,13,13,8,13,13,13,8,13,13,13,13,13,13,13,13,13,13,13,8,13,13,13,8,0,0,0},
++        {0,0,0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0,0,0},
++        {0,0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0,0},
++        {0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0},
++        {0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0},
++        {0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0},
++        {0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0},
++        {0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0},
++        {0,0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0,0},
++        {0,0,0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0,0,0},
++        {0,0,0,0,0,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0,0,0,0},
++        {0,0,0,0,0,13,13,13,15,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0,0,0,0},
++        {0,0,0,0,13,13,13,13,14,15,15,15,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,0,0,0,0},
++    };
++    uint32_t ground[16],leaf[5]={0},art[32*48];
++    for (unsigned i=1;i<=4;++i) leaf[i]=climateSourceFoliage(color(P[i],alpha),2);
++    for (unsigned i=0;i<16;++i) ground[i]=climateGround(color(P[i],alpha),2);
++    leaf[3]=climateMix(leaf[3],leaf[2],102);
++    leaf[4]=climateMix(leaf[4],leaf[3],128);
++    for (int py=0;py<48;++py) for (int px=0;px<32;++px) {
++        const int sy=py*2/3,sx=px<5 ? 5 : px>26 ? 26 : px;
++        const unsigned src=classicPalletLeafRelief[sy][sx]>>8;
++        art[py*32+px]=leaf[src ? src:3];
++    }
++    art[43*32+15]=color(P[5],alpha);
++    unsigned count=0;
++    for (int y=2;y<=18;y+=2) {
++        const int x=MAP_OFFSET,my=MAP_OFFSET+y;
++        const int col=x-cellX,row=my-cellY;
++        if (col<0 || col+1>=v->cols || row<0 || row+1>=v->rows ||
++            !sceneryClassicPalletCrownCell(s,x,my)) continue;
++        const int height=voxelRise(v,col,row);
++        if (voxelRise(v,col+1,row)!=height || voxelRise(v,col,row+1)!=height ||
++            voxelRise(v,col+1,row+1)!=height) continue;
++        struct SolidTree* model=&crowns[count++];
++        model->x=v->left+col*16; model->y=v->top+row*16-12; model->rise=height;
++        memcpy(model->art,art,sizeof art);
++        for (int py=0;py<32;++py) for (int px=0;px<32;++px) {
++            const unsigned slot=underlay[py][px];
++            if (slot && !holeBuf[row*16+py][col*16+px])
++                texture[(row*16+py)*v->stride+col*16+px]=ground[slot];
++        }
++    }
++    return count;
++}
++
+ static bool sceneryAshCanalView(const struct Snap* s) {
+     return solidRom==0x63478921u && s->group==3 && s->num==38 &&
+         F.mapHeader && r32(F.mapHeader)==0x082f5598u &&
+@@ -7535,6 +7605,12 @@
+         (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition)) &&
+         solidGroundAligned(href,vref) && scenerySafariCanopyMap(s,mapType);
+ #endif
++    const bool classicRelief=voxelClimate.seasonBlend && outdoor && !nativeWeather &&
++        solidGroundAligned(href,vref) && sceneryClassicPalletCrownMap(s) &&
++        (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition));
++    const unsigned classicWinterWeight=classicRelief
++        ? (voxelClimate.season==3 ? 256u-voxelClimate.seasonTransition : voxelClimate.seasonTransition)
++            *voxelClimate.seasonBlend/256u : 0;
+     if (voxelClimate.seasonBlend) {
+         unsigned safariShadowWeight=0;
+         uint32_t safariShadowInk=0;
+@@ -7546,12 +7622,6 @@
+         }
+ #endif
+         const bool ashCanal=sceneryAshCanalView(s);
+-        const bool classicRelief=outdoor && !nativeWeather && solidGroundAligned(href,vref) &&
+-            sceneryClassicPalletCrownMap(s) &&
+-            (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition));
+-        const unsigned classicWinterWeight=classicRelief
+-            ? (voxelClimate.season==3 ? 256u-voxelClimate.seasonTransition : voxelClimate.seasonTransition)
+-                *voxelClimate.seasonBlend/256u : 0;
+         uint32_t classicLeafInk[4];
+         if (classicWinterWeight)
+             for (unsigned i=0; i<4; ++i) classicLeafInk[i]=color(P[1+i],alpha);
+@@ -7697,6 +7767,9 @@
+     coastalHedge.count=0;
+     if (sceneryCoastalHedgeMap(s) && solidGroundAligned(href,vref))
+         sceneryCoastalHedgePrepare(s,&voxel,cellX,cellY,alpha,texture,&coastalHedge);
++    static struct SolidTree classicCrowns[9];
++    const unsigned classicCrownCount=sceneryClassicPalletCrownMap(s) && solidGroundAligned(href,vref)
++        ? sceneryClassicCrownPrepare(s,&voxel,cellX,cellY,texture,alpha,classicCrowns) : 0;
+     static struct SolidTree trees[256];
+     int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity);
+ #if SCENERY_SAFARI_CANOPY
+@@ -7829,6 +7902,8 @@
+         if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],.48f);
+         else solidTreeDraw(&voxel,&trees[i]);
+     }
++    for (unsigned i=0;i<classicCrownCount;++i)
++        solidTreeLitDraw(&voxel,&classicCrowns[i],.84f,30,true,classicWinterWeight);
+     for (int i=0;i<rocketForestCount;++i)
+         sceneryRocketForestDraw(&voxel,&rocketForestArt,&rocketForestCrowns[i]);
+     if (coastalHedge.count) sceneryCoastalHedgeDraw(&voxel,&coastalHedge);
+@@ -8095,3 +8170,14 @@
+     prev = cur;
+     return mix;
+ }
++
++int fixtureWaterLocation(int out[4]) {
++    uint32_t state=F.saveStatic ? F.saveBlock1 : r32(F.saveBlock1);
++    if (state<0x02000000 || state>=0x03008000) return 0;
++    state+=F.sb1Pos;
++    out[0]=r8(state+4);
++    out[1]=r8(state+5);
++    out[2]=s16(state);
++    out[3]=s16(state+2);
++    return 1;
++}
+--- a/app/src/main/cpp/pk_wide_solid.h
++++ b/app/src/main/cpp/pk_wide_solid.h
+@@ -65,20 +65,31 @@
+     solidTriangleMaterial(view,tree,a,b,c,shade,bark,NULL);
+ }
+
+-static void solidTreeScaledDraw(const struct VoxelView* view,const struct SolidTree* t,float scale) {
++static void solidTreeLitDraw(const struct VoxelView* view,const struct SolidTree* t,
++                             float scale,unsigned crownLight,bool tiered,unsigned winterWeight) {
+     static const float dx[8]={1,.70710678f,0,-.70710678f,-1,-.70710678f,0,.70710678f};
+     static const float dy[8]={0,.70710678f,1,.70710678f,0,-.70710678f,-1,-.70710678f};
+-    static const float radius[5]={8.32f,15.36f,13.60f,6.72f,0};
+-    static const float height[5]={8.8f,14.4f,24,31.68f,33.92f};
++    static const float roundRadius[5]={8.32f,15.36f,13.60f,6.72f,0};
++    static const float tieredRadius[7]={7.6f,15.36f,11.1f,12.6f,8.1f,9.3f,0};
++    static const float roundHeight[5]={8.8f,14.4f,24,31.68f,33.92f};
++    static const float tieredHeight[7]={7,12.2f,18,19.3f,25,27,37};
++    const float* radius=tiered? tieredRadius:roundRadius;
++    const float* height=tiered? tieredHeight:roundHeight;
++    const int faces=tiered? 6:4;
+     float cx=t->x+16, cy=t->y+42;
+     // Shadow is placed on the real terrain, with the same depth rule as other geometry.
+-    for(int y=-9;y<=9;y++) for(int x=-15;x<=15;x++) {
+-        if(x*x*81+y*y*225>18225)continue;
++    // Winter ground reveals the shadow outline, so draw the contact closer to the trunk.
++    const int shadowX=15-(int)((7u*winterWeight+128u)/256u);
++    const int shadowY=9-(int)((4u*winterWeight+128u)/256u);
++    const int shadowX2=shadowX*shadowX, shadowY2=shadowY*shadowY;
++    const unsigned shadowShade=224u+(12u*winterWeight+128u)/256u;
++    for(int y=-shadowY;y<=shadowY;y++) for(int x=-shadowX;x<=shadowX;x++) {
++        if(x*x*shadowY2+y*y*shadowX2>shadowX2*shadowY2)continue;
+         int px=voxelX(view,(int)cx+x,(int)cy+y), py=voxelY(view,(int)cy+y,t->rise);
+         if((unsigned)px>=(unsigned)view->width||(unsigned)py>=(unsigned)view->height)continue;
+-        voxelPixel(view,px,py,(int)cy+y,voxelShade(view->out[py*view->width+px],224));
++        voxelPixel(view,px,py,(int)cy+y,voxelShade(view->out[py*view->width+px],shadowShade));
+     }
+-    for(int k=-1;k<4;k++) for(int i=0;i<8;i++) {
++    for(int k=-1;k<faces;k++) for(int i=0;i<8;i++) {
+         int j=(i+1)&7;
+         float r0=k<0?2.56f:radius[k],r1=k<0?2.56f:radius[k+1];
+         float h0=k<0?.16f:height[k],h1=k<0?12.8f:height[k+1];
+@@ -87,12 +98,22 @@
+         struct SolidVertex b={cx+dx[j]*r0,cy+dy[j]*r0,t->rise+h0,24,24};
+         struct SolidVertex c={cx+dx[j]*r1,cy+dy[j]*r1,t->rise+h1,24,8};
+         struct SolidVertex d={cx+dx[i]*r1,cy+dy[i]*r1,t->rise+h1,8,8};
+-        unsigned shade=(unsigned)(216-24*dx[i]-12*dy[i]+(k==3?12:0));
++        unsigned shade=(unsigned)(216-24*dx[i]-12*dy[i]+(k==faces-1?12:0));
++        if (k>=0) {
++            // Keep the snow on the cap bright while revealing the tiers below it.
++            static const uint8_t snowCrownLight[6]={8,6,12,14,21,27};
++            shade+=(crownLight*(256u-winterWeight)+snowCrownLight[k]*winterWeight+128u)/256u;
++            if (shade>256) shade=256;
++        }
+         solidTriangle(view,t,a,b,c,shade,k<0);
+         solidTriangle(view,t,a,c,d,shade,k<0);
+     }
+ }
+
++static void solidTreeScaledDraw(const struct VoxelView* view,const struct SolidTree* t,float scale) {
++    solidTreeLitDraw(view,t,scale,0,false,0);
++}
++
+ static void solidTreeDraw(const struct VoxelView* view,const struct SolidTree* t) {
+     solidTreeScaledDraw(view,t,1.f);
+ }

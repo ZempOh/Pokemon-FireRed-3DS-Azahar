@@ -2,6 +2,8 @@
 import hashlib,json
 from pathlib import Path
 
+from scenery_inventory import MapArt, inventory as scan_inventory, offline_map_config
+
 def resolve_input(workspace,game,expected_sha256=None):
     workspace=Path(workspace).resolve()
     manifest=workspace/'scenery-completion/rom-inputs.json'
@@ -19,4 +21,9 @@ def resolve_input(workspace,game,expected_sha256=None):
     assert digest==inventory['rom_sha256'], 'ROM and inventory revision differ'
     if row:assert digest==row['sha256'], 'Private input identity changed'
     if expected_sha256:assert digest==expected_sha256, 'Profile targets another ROM revision'
+    config = offline_map_config(inventory['numbers'], digest)
+    if config is not inventory['numbers']:
+        # Refresh older retained inventories from the same verified local ROM.
+        # The resolved result changes in memory and the original stays archived.
+        inventory = {**inventory, **scan_inventory(MapArt(rom), config), 'numbers': config}
     return rom,inventory

@@ -1,0 +1,109 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -786,7 +786,7 @@
+ // --- objects -------------------------------------------------------------------------------------------
+
+ // screen pixels; under: the lower half hides in grass; over: drawn over the game's own picture too (gbObjsOffScreen)
+-struct GbObj { int x, y, tile, attr, under; bool over; };
++struct GbObj { int x, y, tile, attr, under; bool over; uint8_t fieldStateSlot; };
+
+ #define GB_MAX_OBJS 104
+ static struct GbObj gbObjs[GB_MAX_OBJS];
+@@ -893,6 +893,7 @@
+         if (slot >= 10) { face = 0; base = slot == 11 ? 0x7C : 120; }   // one-frame sprites (item balls, boulders)
+         int first = gbNObjs;
+         gbAddStanding(sx0, sy0, face, base, 0, (b[7] & 0x80) ? 0x80 : 0);
++        if (slot>=10 && gbNObjs-first==4) gbObjs[first].fieldStateSlot=(uint8_t)n;
+         // Gen 1 shows an NPC only once it stands a tile inside the screen: for the step that brings it in, the game's
+         // picture has no NPC, and one drawn in the strip alone was cut at the old edge, then gone until the game drew it
+         // (GitHub #385). So one within a step of the edge goes over the picture too - never further in, where a sprite
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -63,6 +63,74 @@
+ #include "pk_gen1_field_actor_relief.h"
+ #include "pk_yellow_field_follower.h"
+
++// The exact Strength boulder has a four-tile still sheet. Item balls can
++// share the one-frame OAM slots, so both source art and live ownership matter.
++static const uint8_t* gbStrengthBoulderArt(const struct GbSnap* snap,int first) {
++    const unsigned table=gbActorSheetTable();
++    const unsigned id=gbCgb?0x49u:0x3fu;
++    if (!table || gbR->sgbBorders || gbR->d.sgbRenderMode || gbWinPart ||
++        (gbLcdc&6)!=2 || first+3>=gbNObjs) return NULL;
++    const struct GbObj* o=&gbObjs[first];
++    if (o->tile!=0x78 && o->tile!=0x7c) return NULL;
++    if (o->attr&0xe0) return NULL;
++    const unsigned attrMask=gbCgb?0xffu:0xf8u;
++    for (int q=1;q<4;++q)
++        if (o[q].x!=o->x+(q&1)*8 || o[q].y!=o->y+(q>>1)*8 ||
++            o[q].tile!=o->tile+q || ((o[q].attr^o->attr)&attrMask)) return NULL;
++    const uint8_t* entry=gbRom(table+(id-1)*4,4);
++    if (!entry || entry[2]!=64) return NULL;
++    const unsigned address=entry[0]|entry[1]<<8;
++    if (address<0x4000 || address+64>0x8000) return NULL;
++    const uint8_t* art=gbRom(gbLinear(entry[3],address),64);
++    if (!art) return NULL;
++    const int sheet=o->tile==0x78?11:12;
++    if (first>=gbNativeObjCount) {
++        const int slot=o->fieldStateSlot;
++        if (!slot || snap->spr1[slot*16]!=id || snap->spr2[slot*16+0xe]!=sheet)
++            return NULL;
++        return art;
++    }
++    if (first+3>=gbNativeObjCount) return NULL;
++    const uint8_t* live=gbVram+((gbCgb && (o->attr&8))?0x2000:0)+o->tile*16;
++    if (memcmp(art,live,64)) return NULL;
++    for (int slot=1;slot<15;++slot) {
++        const uint8_t* state=&snap->spr1[slot*16];
++        if (state[0]==id && snap->spr2[slot*16+0xe]==sheet &&
++            abs((int)(int8_t)(state[4]-o->y))<=2 &&
++            abs((int)(int8_t)(state[6]-o->x))<=2)
++            return art;
++    }
++    return NULL;
++}
++
++static void gbStrengthBoulderDraw(const struct VoxelView* view,const struct GbObj* o,
++                                 const uint8_t* art,int ox,int oy,uint32_t alpha) {
++    const int x=ox+o->x+8,y=oy+o->y+11;
++    if (y<view->top || y>=view->top+view->rows*VOXEL_TILE) return;
++    const int z=voxelRiseAt(view,x,y);
++    struct SolidTree rock;
++    for (int row=0;row<16;++row) for (int col=0;col<16;++col) {
++        const uint8_t* bits=art+((row/8)*2+col/8)*16+(row&7)*2;
++        const unsigned bit=1u<<(7-(col&7));
++        unsigned shade=((bits[0]&bit)!=0)+2u*((bits[1]&bit)!=0);
++        if (!shade) shade=1;
++        uint32_t color=gbObjColor((uint8_t)o->attr,shade,alpha);
++        if (row>=12) color=voxelShade(color,row>=13?164u:200u);
++        for (int i=0;i<3;++i) rock.art[(row*3+i)*32+col]=color;
++    }
++    for (int dy=-3;dy<=4;++dy) for (int dx=-6;dx<=6;++dx) {
++        if (dx*dx*16+dy*dy*36>576) continue;
++        const int px=voxelX(view,x+dx,y+dy),py=voxelY(view,y+dy,z);
++        if ((unsigned)px<(unsigned)view->width && (unsigned)py<(unsigned)view->height)
++            voxelPixel(view,px,py,y+dy,voxelShade(view->out[py*view->width+px],228));
++    }
++    const uint8_t* relief=NULL;
++#if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS
++    relief=voxelLedgeTexture();
++#endif
++    propMound(view,&rock,x,y,z,7.2f,12.0f,1,-1,0,relief);
++}
++
+ static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy, uint32_t alpha) {
+     struct GbActorShell shells[10];
+     yellowFollowerShell(&shells[0]);
+@@ -70,6 +138,12 @@
+     const int count=gbFieldActorShells(snap,shells,originalFollower ? 1 : 0);
+     for (int k = 0; k < gbNObjs; ++k) {
+         const struct GbObj* o = &gbObjs[k];
++        const uint8_t* boulder=gbStrengthBoulderArt(snap,k);
++        if (boulder) {
++            gbStrengthBoulderDraw(view,o,boulder,ox,oy,alpha);
++            k+=3;
++            continue;
++        }
+         bool tall = (gbLcdc & 4) != 0;
+         int wx = ox + o->x;
+         int foot = oy + o->y + (tall && !(o->attr & 0x100) ? 16 : 8);

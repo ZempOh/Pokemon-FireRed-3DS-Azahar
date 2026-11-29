@@ -1618,9 +1618,14 @@ separately so removed objects do not reappear in the projected view.
 - Use `--recover-layouts` for headers with invalid direct layout pointers.
   The audit requires a uniquely matching native layout-ID table checked against
   independently validated maps. These layouts restore 37 entries to the source
-  inventory across Ash Gray, Better Emerald 2, and Rocket Edition. Four entries
-  remain unresolved. Static warp sources are retained, and dynamic script
-  warps, native play, and geometry still require separate checks.
+  inventory across Ash Gray, Better Emerald 2, and Rocket Edition. For exact
+  Unbound CRC32 `4b3d4957`, the offline inventory bounds group 42 to its single
+  map. Three former holds came from the following FireRed pointer vector. The
+  corrected inventory retains all 645 valid Unbound map references and preserves
+  its tileset and metatile counts. The initial scan figures above are historical.
+  Ash Gray map 3/70 remains held. Its header points to a corrupt layout and the
+  decoded return warp leads to 3/71. Dynamic script warps, native play,
+  and geometry still require separate checks.
 - Native input then confirmed both Rocket doors into layout `315` and the
   Landsend City door into layout `59` in Better Emerald 2. Keep the paired host
   warp, destination layout pointer, arrival coordinates, and state controls.
@@ -2103,3 +2108,32 @@ Keep the lower-layer shade on the mapped turf and snow only the identified
 split-crown ground-shadow ink. Preserve the surrounding wood and deep roots.
 Compare the matched Fakemon dusk and native-night frames against 2D, Auto,
 summer, and FireRed. Off-target shrub profiles remain separate.
+
+Classic's western Pallet crowns are closed tiered volumes. Replace only the
+registered leaf mask. Known native grass remains below it and a sampled local
+turf profile covers the fully concealed part. Compare the adjacent walk in
+native 2D, Auto and winter. Check crown separation and shadow attachment
+under midday and night lighting.
+
+The Dragon's Den Celadon apartment projects over the original walkway. Show
+a restrained player silhouette only where the matched roof blocks an opaque
+pixel visible in native 2D. Roof texture and depth stay in place. Review the
+exact, north, west, and returning poses on the Thor. Keep the case held if
+motion makes the player look like they are standing on the roof.
+
+Add the seven Safari end shrubs to the existing matching source family.
+Check the visible west edge and both eastern shrubs in the signed fixture.
+Use the shifted host viewport to check all five western placements. Keep
+mixed-outline crowns and their distinct floor art separate.
+
+The exact Safari shrub family now has a source census of 45 placements in
+each of the four supported maps. Check the new north and west rows with
+shifted views. Larger mixed crowns need their own source-floor treatment.
+
+English Red, Blue, and Yellow share one native 16×16 Strength boulder sheet.
+Match its loaded VRAM slot and live object state before replacing the flat
+sprite with the shared rock volume. Keep the visible motion coordinates from
+OAM so the boulder moves smoothly while the native map position updates.
+The Warden's House check uses the real Strength prompt and push. Check the
+Rare Candy beside it as a negative control. Seafoam removal and reappearance
+and the Victory Road switch remain distinct interactions.

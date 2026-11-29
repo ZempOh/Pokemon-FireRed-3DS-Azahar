@@ -1,0 +1,11 @@
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -251,6 +251,8 @@
+ enum SafariFringeKind { SAFARI_FRINGE_PAIR, SAFARI_BACKED_CROWN, SAFARI_SHRUB_CORNER };
+ struct SafariFringe { int col,row,rise; enum SafariFringeKind kind; };
+ static const uint8_t safariShrubCornerSites[][2] = {
++    {12,11},{17,11},{18,11},{19,11},{20,11},{21,11},
++    {9,25},{10,25},{11,25},{12,25},{13,25},
+     {14,25},{15,25},{16,25},{17,25},{18,25},{19,25},
+     {19,26},{32,26},
+     {19,27},{20,27},{21,27},{22,27},{23,27},{32,27},

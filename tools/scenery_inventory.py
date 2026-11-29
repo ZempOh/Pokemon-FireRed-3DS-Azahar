@@ -8,6 +8,38 @@ from pathlib import Path
 from scenery_transfer import Art
 
 
+
+# Offline corrections keyed by verified full ROM identity, independently of
+# the runtime AreaMapTablesGen.kt records.
+MAP_GROUP_COUNT_CORRECTIONS = {
+    # Unbound group 42 ends before the retained vanilla global pointer vector.
+    # The next three words are not map headers for this bank.
+    "7aa25bbf568f7cfcf6ee1cf2e9e6ff637350b3d0705c2375cabb6baa7d9739f7": {
+        "groups": 0x08B70498,
+        "xor": 0xB749DE,
+        "group": 42,
+        "previous_count": 4,
+        "count": 1,
+    },
+}
+
+
+def offline_map_config(config, rom_sha256):
+    correction = MAP_GROUP_COUNT_CORRECTIONS.get(rom_sha256)
+    if correction is None:
+        return config
+    group = correction["group"]
+    counts = config["counts"]
+    if (config["groups"] != correction["groups"] or config["xor"] != correction["xor"]
+            or group >= len(counts) or counts[group] not in (correction["previous_count"], correction["count"])):
+        raise ValueError("Offline map count correction does not match source map table")
+    if counts[group] == correction["count"]:
+        return config
+    counts = list(counts)
+    counts[group] = correction["count"]
+    return {**config, "counts": counts}
+
+
 class MapArt(Art):
     def setup(self, numbers, primary, secondary):
         self.numbers=numbers;self.primary=primary;self.secondary=secondary
@@ -101,8 +133,12 @@ def main():
             print(key,'held: no validated map-bank sizes');continue
         path=w/'solid-rollout'/('expansion/'+key+'.gba' if key in {g['key'] for g in manifest} else key+'.gba')
         art=MapArt(path)
-        if f'{zlib.crc32(art.data):08x}'!=crc or ('sha256' in game and hashlib.sha256(art.data).hexdigest()!=game['sha256']):raise ValueError('ROM mismatch: '+key)
-        report=inventory(art,configs[crc]);report.update(game=key,crc32=crc,rom_sha256=hashlib.sha256(art.data).hexdigest(),numbers=configs[crc],qualification=False)
+        digest = hashlib.sha256(art.data).hexdigest()
+        if f'{zlib.crc32(art.data):08x}' != crc or ('sha256' in game and digest != game['sha256']):
+            raise ValueError('ROM mismatch: ' + key)
+        config = offline_map_config(configs[crc], digest)
+        report = inventory(art, config)
+        report.update(game=key, crc32=crc, rom_sha256=digest, numbers=config, qualification=False)
         folder=args.output/key;folder.mkdir(exist_ok=True)
         (folder/'inventory.json').write_text(json.dumps(report,indent=2))
         if args.atlases:
@@ -111,12 +147,12 @@ def main():
             for pair in report['tileset_pairs']:
                 primary=int(pair['primary'],16);secondary=int(pair['secondary'],16)
                 if primary in seen:continue
-                seen.add(primary);art.setup(configs[crc],primary,secondary)
-                for page in range((configs[crc]['metatiles']+255)//256):
+                seen.add(primary);art.setup(config,primary,secondary)
+                for page in range((config['metatiles']+255)//256):
                     sheet=Image.new('RGB',(768,992),'#20242c');draw=ImageDraw.Draw(sheet)
                     for n in range(256):
                         mid=page*256+n
-                        if mid>=configs[crc]['metatiles']:break
+                        if mid>=config['metatiles']:break
                         x=n%16*48;y=n//16*62
                         try:sheet.paste(art.image(mid).resize((48,48),Image.Resampling.NEAREST),(x,y))
                         except ValueError:draw.rectangle((x,y,x+47,y+47),outline='red')

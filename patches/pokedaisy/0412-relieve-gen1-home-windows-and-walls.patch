@@ -1,0 +1,110 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -357,7 +357,8 @@
+ 
+ enum RedFurnitureKind { RED_FURNITURE_BOOKCASE, RED_FURNITURE_CHAIR,
+                         RED_FURNITURE_TABLE, RED_FURNITURE_BED, RED_FURNITURE_COUNTER,
+-                        RED_FURNITURE_PC, RED_FURNITURE_DESK, RED_FURNITURE_TV_CONSOLE };
++                        RED_FURNITURE_PC, RED_FURNITURE_DESK, RED_FURNITURE_TV_CONSOLE,
++                        RED_FURNITURE_WINDOW };
+ struct RedFurnitureProfile {
+     uint8_t map, tileset, x, y, width, height, kind;
+     uint32_t cells[4];
+@@ -366,7 +367,7 @@
+ 
+ static int redInteriorFurnitureAt(const struct GbSnap* snap, int map,
+                               const struct RedFurnitureProfile** props) {
+-    if (snap->tileset!=2 && map!=37 && map!=38) return 0;
++    if (snap->tileset!=2 && map!=37 && map!=38 && map!=176) return 0;
+     if (snap->w!=(map==174 ? 8 : 4) || snap->h!=(map==174 ? 6 : 4)) return 0;
+     const bool stockEnglish=gbGen1BattleCrc==0x9f7fdd53u ||
+         gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u;
+@@ -375,6 +376,7 @@
+         const struct RedFurnitureProfile* row=&redHomeFurniture[i];
+         if (row->map!=map || row->tileset!=snap->tileset) continue;
+         if (row->kind>=RED_FURNITURE_PC && !stockEnglish) continue;
++        if (row->kind==RED_FURNITURE_WINDOW && gbVoxelSignature(snap,5+row->x,6+row->y)!=0) continue;
+         bool matches=true;
+         for (int y=0; y<row->height && matches; ++y)
+             for (int x=0; x<row->width; ++x)
+@@ -396,7 +398,7 @@
+         if ((unsigned)(x-row->x)>=row->width || (unsigned)(y-row->y)>=row->height) continue;
+         if (row->kind==RED_FURNITURE_COUNTER) return 2;
+         bool wall=row->kind==RED_FURNITURE_BOOKCASE || row->kind==RED_FURNITURE_PC ||
+-            row->kind==RED_FURNITURE_DESK;
++            row->kind==RED_FURNITURE_DESK || row->kind==RED_FURNITURE_WINDOW;
+         return wall && y==row->y ? 0 : 1;
+     }
+     return -1;
+@@ -524,6 +526,39 @@
+     voxelPropBox(view,x+10,y+25,5,4,0,2,casing);
+ }
+ 
++static void redLiveTile(uint32_t pixels[64], unsigned tile, uint32_t alpha);
++
++static void redFurnitureRearWall(const struct VoxelView* view, int width, uint32_t alpha) {
++    const int x=6*VOXEL_TILE,y=6*VOXEL_TILE,front=y+5;
++    if (front<view->top || front>=view->top+view->rows*VOXEL_TILE) return;
++    uint32_t wall[64];
++    redLiveTile(wall,0,alpha);
++    redBox(view,x,y,width,5,0,17,wall[0]);
++    int left=voxelX(view,x,front);
++    for (int row=0;row<17;++row) {
++        int sy=voxelY(view,front,16-row);
++        for (int col=0;col<width;++col)
++            voxelPixel(view,left+col,sy,front,wall[(row&7)*8+(col&7)]);
++    }
++}
++
++static void redFurnitureWindow(const struct VoxelView* view, int x, int y, uint32_t alpha) {
++    const int recess=y+8;
++    const uint32_t wood=redFurnitureInk(view,x+3,y,alpha|RED_COLOR(162,180,188),true);
++    const uint32_t trim=voxelShade(wood,205);
++    const uint8_t* finish=voxelBoardTexture();
++    redBoxMaterial(view,x+1,y+5,14,3,1,16,trim,NULL,0,0,finish);
++    int sx=voxelX(view,x+3,recess), sy=voxelY(view,recess,15);
++    for (int row=0;row<10;++row) for (int col=0;col<10;++col) {
++        uint32_t native=redFurnitureInk(view,x+3+col,y+2+row,wood,true);
++        voxelPixel(view,sx+col,sy+row,recess,voxelShade(native,233));
++    }
++    redBoxMaterial(view,x+1,y+6,2,5,3,14,trim,NULL,0,0,finish);
++    redBoxMaterial(view,x+13,y+6,2,5,3,14,trim,NULL,0,0,finish);
++    redBoxMaterial(view,x+1,y+6,14,5,15,2,wood,NULL,0,0,finish);
++    redBoxMaterial(view,x,y+6,16,7,3,2,wood,NULL,0,0,finish);
++}
++
+ static void redRenderFurniture(const struct VoxelView* view, const struct RedFurnitureProfile* prop,
+                                uint32_t alpha) {
+     int x=(6+prop->x)*VOXEL_TILE, y=(6+prop->y)*VOXEL_TILE;
+@@ -537,6 +572,7 @@
+     case RED_FURNITURE_PC: redFurniturePc(view,x,y,wood); break;
+     case RED_FURNITURE_DESK: redFurnitureDesk(view,x,y,wood); break;
+     case RED_FURNITURE_TV_CONSOLE: redFurnitureTvConsole(view,x,y,wood); break;
++    case RED_FURNITURE_WINDOW: redFurnitureWindow(view,x,y,alpha); break;
+     }
+ }
+ 
+@@ -1237,6 +1273,9 @@
+             }
+         }
+     }
++    unsigned windows=0;
++    for (int i=0; i<furnitureCount; ++i) windows+=furniture[i]->kind==RED_FURNITURE_WINDOW;
++    if (windows==(map==37?3u:2u)) redFurnitureRearWall(&view,snap->w*2*VOXEL_TILE,alpha);
+     for (int i=0; i<furnitureCount; ++i) redRenderFurniture(&view,furniture[i],alpha);
+     for (int i=0; i<planterCount; ++i) redDrawPlanter(&view,planters[i],alpha);
+     redVoxelActors(snap, &view, ox, oy, alpha);
+--- a/app/src/main/cpp/pk_gen1_home_furniture_profiles.h
++++ b/app/src/main/cpp/pk_gen1_home_furniture_profiles.h
+@@ -23,4 +23,11 @@
+     {38, 4, 0, 0, 1, 2, RED_FURNITURE_PC, {0x21204140u, 0x33324342u}},
+     {38, 4, 1, 0, 2, 2, RED_FURNITURE_DESK, {0x27260000u, 0x29270000u, 0x3a3c2a2cu, 0x3b3a2b2au}},
+     {38, 4, 3, 4, 1, 2, RED_FURNITURE_TV_CONSOLE, {0x17160706u, 0x1f1e0f0eu}},
++    {37, 1, 3, 0, 1, 1, RED_FURNITURE_WINDOW, {0x35342524u}},
++    {37, 1, 5, 0, 1, 1, RED_FURNITURE_WINDOW, {0x35342524u}},
++    {37, 1, 7, 0, 1, 1, RED_FURNITURE_WINDOW, {0x35342524u}},
++    {38, 4, 5, 0, 1, 1, RED_FURNITURE_WINDOW, {0x35342524u}},
++    {38, 4, 7, 0, 1, 1, RED_FURNITURE_WINDOW, {0x35342524u}},
++    {176, 4, 5, 0, 1, 1, RED_FURNITURE_WINDOW, {0x35342524u}},
++    {176, 4, 7, 0, 1, 1, RED_FURNITURE_WINDOW, {0x35342524u}},
+ };

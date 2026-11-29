@@ -2359,3 +2359,17 @@ pot base, while the lower layer supplies the native floor and walls. Use the
 full native art height and footing and sample the original gold palette from
 the body. Matched host controls cover 20 indoor cases, including native room
 4/5 and a separate 521/529/537 example in 1/5.
+
+The angular planter model uses a common minimum stem width. The wider stem
+already applied to 59 matching rows. This brings the six remaining Lazarus
+angular rows onto the same geometry. Keep the round and bamboo silhouettes.
+The Acrisia fixture checks that the pot and leaves connect at 286 by 160.
+Check both indoor climate modes and compare native 2D against the same ROM
+and state.
+
+The three English Gen 1 cartridges share seven exact window placements.
+Require the native window signature and its neighboring wall donor. The
+continuous rear wall uses the live native stripe palette, with a recessed
+window and wooden sill. The first and second Pallet home rooms are replayed
+from recorded native movement. Retain the additional matching source
+placement separately from on-device scene coverage.

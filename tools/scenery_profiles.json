@@ -61,6 +61,7 @@
       "acceptance": "Keep native 2D and source-specific gameplay cues, compare full-size Auto and winter stills, verify affected paths or interactions in motion, and record exact signed Thor scope."
     },
     "foreground_and_ground_contacts": {
+      "safari_left_shrubs": {"profiles": ["firered", "frlgplus", "fakemon", "rocket"], "native_word": "0x06f4", "shrubs_per_profile": 7, "verified_leaf_texels_per_shrub": 222},
       "safari_backed_crests": {"profiles": ["firered", "frlgplus", "fakemon", "rocket"], "groups_per_profile": 5, "native_metatiles": ["0x3310", "0x3311", "0x3312"]},
       "fakemon_safari_native_rtc": {"primary_source_metatiles": 9, "near_and_east_metatiles": 6, "required_controls": ["Matched local clock and viewport", "Native 2D", "Auto and summer", "Preserved bark and shadows", "FireRed Safari"]},
       "gaia": {"scene": "Sabulo", "verified_reef_face_runs": 14, "conditional_live_wave_cell": [31, 18]},

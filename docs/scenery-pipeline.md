@@ -2087,3 +2087,8 @@ cartridge controls. When matching a signed device frame locally, copy its
 viewport and native clock and pass milliseconds to mGBA's fixed RTC. Its
 unixTime callback returns seconds. Wait for the requested viewport telemetry
 instead of reading the first startup sample.
+
+Safari's upper-left shrub cluster adds seven closed models at the reviewed
+placements beside the existing shrub run. The exact native bottom layer
+retains turf under all 222 owned leaf texels per shrub. Check original 2D,
+Auto, and winter on all four cartridge profiles before broader transfer.

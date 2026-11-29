@@ -65,7 +65,7 @@ def generate(rows,output):
   s=row['shape'];shape=[row['width']*16,row['height']*16,s['back'],s['wall_height'],s['ridge_height'],s['hip_inset'],s['roof_top'],s['wall_row'],row['height']*16,s.get('roof_kind',int(s.get('flat_roof',False))),s.get('gable_x',.5),s.get('gable_row',s['roof_top']),s.get('ridge_back_height',s['ridge_height'])]
   shape += [s.get('wall_left',0),s.get('wall_right',row['width']*16),s.get('wall_bottom',row['height']*16)]
   shape += [s.get('roof_left',0),s.get('roof_right',row['width']*16)]
-  if 'roof_ridge_inset' in s:shape.append(s['roof_ridge_inset'])
+  shape.append(s.get('roof_ridge_inset',0))
   lines.append(' {0x%s,%s,%s,%d,%d,%d,{%s},{%s}},'%(row['rom_crc32'],row['primary'],row['secondary'],row['width'],row['height'],row['ground'],','.join(map(str,shape)),','.join(map(str,row['cells']))))
  lines+=['};']
  output.write_text('\n'.join(lines)+'\n')

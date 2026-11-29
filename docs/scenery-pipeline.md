@@ -2097,3 +2097,9 @@ The remaining Fakemon stipple at the player is a separate lower tall-grass
 source family under three row-29 crown tips. Snow only the owned ground ink.
 Keep its authored grass shadows and the upper crown layer. Compare the same
 native night clock, player pose, and FireRed control on the signed build.
+
+Safari junctions and the eastern turf seam have separate native owners.
+Keep the lower-layer shade on the mapped turf and snow only the identified
+split-crown ground-shadow ink. Preserve the surrounding wood and deep roots.
+Compare the matched Fakemon dusk and native-night frames against 2D, Auto,
+summer, and FireRed. Off-target shrub profiles remain separate.

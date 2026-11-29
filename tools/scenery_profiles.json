@@ -64,6 +64,7 @@
       "safari_left_shrubs": {"profiles": ["firered", "frlgplus", "fakemon", "rocket"], "native_word": "0x06f4", "shrubs_per_profile": 7, "verified_leaf_texels_per_shrub": 222},
       "safari_backed_crests": {"profiles": ["firered", "frlgplus", "fakemon", "rocket"], "groups_per_profile": 5, "native_metatiles": ["0x3310", "0x3311", "0x3312"]},
       "fakemon_safari_native_rtc": {"primary_source_metatiles": 9, "near_and_east_metatiles": 6, "under_crown_tall_grass_metatiles": ["0x3300", "0x3301", "0x3302"], "required_controls": ["Matched local clock and viewport", "Native 2D", "Auto and summer", "Preserved bark and shadows", "FireRed Safari"]},
+      "fakemon_safari_junctions": {"winter_turf_metatiles": ["0x30b", "0x30c", "0x318", "0x319", "0x31a"], "junction_metatiles": ["0x325", "0x326", "0x327"], "masked_ground_shadow": 185, "acceptance": "Compare both native RTC palettes and preserve bark, roots and deep shade. Signed visual review pending."},
       "gaia": {"scene": "Sabulo", "verified_reef_face_runs": 14, "conditional_live_wave_cell": [31, 18]},
       "better-emerald-2": {"scene": "Route 212", "packed_sand_source_metatiles": 10, "placements": 184},
       "classic": {"scene": "Pallet west boundary", "winter_crown_shading_cards": 9, "full_geometry": "Concealed native underlay unresolved"},

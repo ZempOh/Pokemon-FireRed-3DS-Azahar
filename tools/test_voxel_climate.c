@@ -16,7 +16,26 @@ static time_t fakeTime(time_t *out) { if(out)*out=fakeSeconds;return fakeSeconds
 #include "pk_scenery_ocean_routes.h"
 #undef time
 #undef clock_gettime
+static void checkGroundCache(void) {
+    const uint32_t colors[]={0,0xffffffffu,0xff88c478u,0xff554c34u,0xff606800u,0xfff6bd73u};
+    const unsigned transitions[]={0,96,256};
+    for (int season=0;season<4;++season) {
+        for (unsigned phase=0;phase<sizeof(transitions)/sizeof(*transitions);++phase) {
+            struct ClimateGroundEntry cache[CLIMATE_GROUND_CACHE_SLOTS]={0};
+            voxelClimate.season=season;
+            voxelClimate.seasonBlend=phase==2 ? 128 : 256;
+            voxelClimate.seasonTransition=transitions[phase];
+            for (int repeat=0;repeat<2;++repeat)
+                for (uint8_t material=0;material<=CLIMATE_GROUND_PACKED_SAND;++material)
+                    for (unsigned i=0;i<sizeof(colors)/sizeof(*colors);++i)
+                        assert(climateGroundCached(cache,colors[i],material)==climateGround(colors[i],material));
+        }
+    }
+    memset(&voxelClimate,0,sizeof voxelClimate);
+}
+
 int main(void) {
+    checkGroundCache();
     assert(sceneryOceanRoute(0xe4deb9be,0,39));
     assert(sceneryOceanRoute(0xcec21496,0,49));
     assert(!sceneryOceanRoute(0xdd88761c,0,39));

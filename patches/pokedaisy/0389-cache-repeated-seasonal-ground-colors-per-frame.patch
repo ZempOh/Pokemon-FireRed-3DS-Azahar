@@ -1,0 +1,48 @@
+--- a/app/src/main/cpp/pk_voxel_climate.h
++++ b/app/src/main/cpp/pk_voxel_climate.h
+@@ -162,6 +162,26 @@
+         target = climateMix(target,climateGroundColor(c,path,(season+3)&3,blend),voxelClimate.seasonTransition);
+     return target;
+ }
++/* The climate state is fixed during this terrain pass. Start with an empty
++ * cache each frame so changing light, palette and seasonal blends stay live. */
++struct ClimateGroundEntry {
++    uint64_t key;
++    uint32_t result;
++};
++
++enum { CLIMATE_GROUND_CACHE_SLOTS = 1024 };
++
++static inline uint32_t climateGroundCached(struct ClimateGroundEntry* cache,uint32_t color,uint8_t material) {
++    const uint64_t key=((uint64_t)color<<8 | material)+1;
++    const uint32_t hash=(color^(color>>16))*0x9e3779b1u+(uint32_t)material*0x85ebca6bu;
++    struct ClimateGroundEntry* entry=&cache[hash>>22];
++    if (entry->key!=key) {
++        entry->result=climateGround(color,material);
++        entry->key=key;
++    }
++    return entry->result;
++}
++
+ /* Native night palettes can turn green foliage too teal for terrain hue
+  * detection. A verified source mask can keep its seasonal colors on those pixels. */
+ static uint32_t climateSourceFoliage(uint32_t c,int groundMode) {
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7666,6 +7666,7 @@
+         ? (voxelClimate.season==3 ? 256u-voxelClimate.seasonTransition : voxelClimate.seasonTransition)
+             *voxelClimate.seasonBlend/256u : 0;
+     if (voxelClimate.seasonBlend) {
++        struct ClimateGroundEntry groundColors[CLIMATE_GROUND_CACHE_SLOTS]={0};
+         unsigned safariShadowWeight=0;
+         uint32_t safariShadowInk=0;
+ #if SCENERY_SAFARI_CANOPY
+@@ -7798,7 +7799,7 @@
+                 } else {
+                     texture[at] = leafMask && (leafMask[y]&(1u<<x)) && !holeBuf[sy][sx]
+                         ? climateKnownWinterLeaf(texture[at],climateMaterial)
+-                        : climateGround(texture[at],climateMaterial);
++                        : climateGroundCached(groundColors,texture[at],climateMaterial);
+                 }
+                 if (rtcShadow)
+                     texture[at]=climateMix(texture[at],voxelShade(texture[at],226u),safariShadowWeight);

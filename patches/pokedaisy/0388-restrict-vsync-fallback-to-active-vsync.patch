@@ -1,0 +1,14 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -2028,7 +2028,10 @@
+                     var queued = framesWritten.toInt() - played
+                     val nowUnderruns = track.underrunCount
+                     if (queued < 0 || nowUnderruns != underruns) queued = 0   // ran dry: the guess was off
+-                    if (nowUnderruns != underruns && System.nanoTime() >= vsyncSettledAt && System.nanoTime() >= runSettledAt &&
++                    // Native-clock audio already runs on the timer. A starvation
++                    // event there must not repeatedly restart the vsync fallback.
++                    if (vsyncMode && nowUnderruns != underruns &&
++                        System.nanoTime() >= vsyncSettledAt && System.nanoTime() >= runSettledAt &&
+                         trouble.record(System.nanoTime())
+                     ) {
+                         // The device keeps running dry with this screen's pacing: the timer and blocking

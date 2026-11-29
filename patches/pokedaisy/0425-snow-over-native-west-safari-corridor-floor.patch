@@ -1,0 +1,9 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7795,5 +7795,5 @@
+ #if SCENERY_SAFARI_CANOPY
+                 if (safariWest && (safariWest->ground[y]&(1u<<x)) && !holeBuf[sy][sx])
+-                    climateMaterial=(safariWest->sand[y]&(1u<<x)) ? CLIMATE_GROUND_PACKED_SAND : 2;
++                    climateMaterial=2;
+ #endif
+                 const uint32_t native=texture[at];

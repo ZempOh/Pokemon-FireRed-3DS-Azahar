@@ -2449,3 +2449,21 @@ prove that the native healing sequence restores it. In the exact stock Mart
 layouts, use one foot depth for each verified four-part actor sprite. Check
 stationary caps and eyes plus movement, and keep the parcel interaction and
 original native 2D view.
+
+
+The E521516 exact Thor review confirms that the southern dry corridor still
+needs winter ground admission. The successor check includes both Safari West
+corridors and the Fakemon night-time palette. Clinic counters and planters
+require full-size review and a native healing replay. Mart actor depth needs
+stationary and moving actor checks across Red, Blue and Yellow. Host comparison
+images verify source and locality, not device qualification.
+
+Host review traced the remaining tan winter floor to the packed-sand material
+override. Patch 0425 applies the snow ground material to the registered floor
+mask while preserving the native walkable layout. The host replay changed only
+the expected floor pixels for Fakemon, FireRed, FRLG+ and Rocket with matching
+runtime-state hashes; native 2D and autumn controls were unchanged. Fakemon's
+northern fixture also contains the same mapped floor material, within the same
+narrow ground band. Evidence is private under
+`safari-southwest-winter-0425/host-review-0425.json`; exact Thor review remains
+required.

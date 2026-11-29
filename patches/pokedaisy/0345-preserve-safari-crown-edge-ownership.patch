@@ -1,0 +1,104 @@
+--- a/app/src/main/cpp/pk_scenery_safari_regular_volume.h
++++ b/app/src/main/cpp/pk_scenery_safari_regular_volume.h
+@@ -75,11 +75,42 @@
+     return count;
+ }
+
++/* Slots 179 and 180 from the exact owned crown art at the two fades. */
++static const uint16_t safariRegularOutline[12][3] = {
++    {0x0018,0x0000,0x7000},
++    {0x0078,0x0000,0x8000},
++    {0x01f0,0x0000,0xe000},
++    {0x0078,0x0000,0x7e00},
++    {0x0018,0x0000,0x7800},
++    {0x0008,0x0000,0x4000},
++    {0x0328,0x0000,0x14c0},
++    {0x078c,0x007f,0x31e0},
++    {0xffa4,0x0f80,0x25e0},
++    {0x07bc,0xf000,0x3d87},
++    {0x01f8,0x0000,0x1cf8},
++    {0x0010,0x0000,0x0f00},
++};
++static const uint16_t safariAlternateOutline[12][3] = {
++    {0x0018,0x0000,0x7000},
++    {0x0078,0x0000,0x8000},
++    {0x01f0,0x0000,0xe000},
++    {0x0078,0x0000,0x7e00},
++    {0x0018,0x0000,0x7800},
++    {0x0008,0x0000,0x4000},
++    {0x0328,0x0000,0x14c0},
++    {0x078c,0x0000,0x31e0},
++    {0x07a4,0x0000,0x25e0},
++    {0x00bc,0x4000,0x3d83},
++    {0x0038,0x0000,0x1c18},
++    {0x0000,0x0000,0x0000},
++};
++
+ enum { SAFARI_REGULAR_CLIP_W=62, SAFARI_REGULAR_CLIP_H=32 };
+ struct SafariRegularFramePixel { uint32_t color,depth; bool owned; };
+
+ static void scenerySafariRegularDraw(const struct VoxelView* view,const struct SolidTree* tree,
+                                      const uint32_t floor[2],const uint16_t owned[32][3],
++                                     const uint16_t outline[12][3],
+                                      const struct SafariCanopyShape* shape,int rows) {
+     const int x=voxelX(view,tree->x,tree->y)-4, y=voxelY(view,tree->y,tree->rise)-4;
+     if (x>=view->width || y>=view->height || x+SAFARI_REGULAR_CLIP_W<=0 || y+SAFARI_REGULAR_CLIP_H<=0) return;
+@@ -105,7 +136,11 @@
+                 const unsigned fade=away+2u*(unsigned)abs(localY-23);
+                 const unsigned ambient=216u+(fade<39u?fade:39u);
+                 const unsigned far=(unsigned)(localY<rows/2?localY:rows-1-localY);
+-                const unsigned blend=far<6u ? far*43u : 256u;
++                const bool fadeEdge=far<6u;
++                const unsigned edgeRow=(unsigned)(localY<6 ? localY : localY-20);
++                const bool nativeOutline=fadeEdge && outline &&
++                    (outline[edgeRow][localX/16]&(1u<<(localX&15)));
++                const unsigned blend=fadeEdge && !nativeOutline ? far*43u : 256u;
+                 const uint32_t soil=voxelShade(floor[flecks<2],ambient);
+                 view->out[at]=climateMix(p->color,soil,blend);
+             }
+@@ -265,7 +300,8 @@
+             materialReady=true;
+         }
+         tree.x=v->left+col*16; tree.y=v->top+row*16; tree.rise=rise;
+-        scenerySafariRegularDraw(v,&tree,floor,p->kind ? safariAlternateOwned:safariRegularOwned,&safariRegularShape,32);
++        scenerySafariRegularDraw(v,&tree,floor,p->kind ? safariAlternateOwned:safariRegularOwned,
++                                    p->kind ? safariAlternateOutline:safariRegularOutline,&safariRegularShape,32);
+     }
+
+     if (!safariBakedBorderPattern(s,center)) return;
+@@ -285,7 +321,7 @@
+                 materialReady=true;
+             }
+             tree.x=v->left+col*16; tree.y=v->top+row*16; tree.rise=rise;
+-            scenerySafariRegularDraw(v,&tree,floor,safariRegularOwned,&safariTerminalShape,16);
++            scenerySafariRegularDraw(v,&tree,floor,safariRegularOwned,NULL,&safariTerminalShape,16);
+         }
+     }
+ #endif
+@@ -313,9 +349,9 @@
+                 materialReady=true;
+             }
+             tree.x=v->left+col*16; tree.y=v->top+row*16; tree.rise=rise;
+-            scenerySafariRegularDraw(v,&tree,floor,safariRegularOwned,&safariRegularShape,32);
+-        }
+-}
+-#endif
+-
+-#endif
++            scenerySafariRegularDraw(v,&tree,floor,safariRegularOwned,safariRegularOutline,&safariRegularShape,32);
++        }
++}
++#endif
++
++#endif
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7637,7 +7637,7 @@
+             climateGround(color(P[185],alpha),2)
+         };
+         for (unsigned i=0;i<safariRegularCount;++i)
+-            scenerySafariRegularDraw(&voxel,&safariRegular[i],forestFloor,safariRegularOwned,&safariRegularShape,32);
++            scenerySafariRegularDraw(&voxel,&safariRegular[i],forestFloor,safariRegularOwned,safariRegularOutline,&safariRegularShape,32);
+ #if SCENERY_SAFARI_COMPLETE_VOLUMES && SCENERY_SAFARI_BAKED_RELIEF
+         scenerySafariCompleteVolumes(s,&voxel,cellX,cellY,alpha,forestFloor);
+ #if SCENERY_SAFARI_JUNCTION_RELIEF

@@ -1,0 +1,11 @@
+--- a/app/src/main/cpp/pk_scenery_frlg_kindleroad_faces.h
++++ b/app/src/main/cpp/pk_scenery_frlg_kindleroad_faces.h
+@@ -49,6 +49,8 @@
+     {9,123,FRLG_KINDLE_WAVE_EAST,0x33bcu,0x13c6u,0xff00u},
+     {10,123,FRLG_KINDLE_WAVE,0x33b9u,0x112bu,0xffffu},
+     {3,124,FRLG_KINDLE_STONE,0x0758u,0x13cdu,0xffe0u},
++    {4,124,FRLG_KINDLE_STONE,0x075cu,0x07c8u,0xffffu},
++    {5,124,FRLG_KINDLE_STONE,0x075cu,0x07c9u,0xffffu},
+     {6,124,FRLG_KINDLE_STONE,0x075cu,0x13cdu,0xffffu},
+     {7,124,FRLG_KINDLE_STONE,0x075cu,0x13cdu,0xffffu},
+     {8,124,FRLG_KINDLE_STONE,0x075au,0x13cdu,0x07ffu},

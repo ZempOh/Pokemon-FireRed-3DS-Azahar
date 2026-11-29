@@ -1,0 +1,53 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6182,36 +6182,38 @@
+                                          int mapX,int mapY,int conn,uint32_t* texture) {
+     const struct SceneryBuildingProfile* p=b->profile;
+     if (conn>=0 || s->group!=3 || s->num!=0 || !F.mapHeader ||
+-        s->width!=24 || s->height!=20 || p->height!=5) return false;
++        s->height!=20 || p->height!=5) return false;
++    static const uint16_t labGround[]={0x328eu,0x328eu,0x32beu,0x3296u,0x32bfu,0x328eu,0x328eu};
++    static const uint16_t letsGoFloor[]={0x30d4u,0x30d4u,0x30d4u,0x30d4u,0x30d4u,0x30d4u,0x30d4u};
+     static const struct PalletContactProfile {
+         uint32_t crc,layout,primary,secondary;
+-        uint8_t ground;
+-        bool lab;
++        uint8_t width,ground;
++        const uint16_t* labFloor;
+     } profiles[]={
+-        {0xdd88761cu,0x82dd4c0u,0x82d4a94u,0x82d4aacu,17,true},
+-        {0x964763c0u,0x831f520u,0x8316a4cu,0x8316a64u,17,true},
+-        {0x5e704d77u,0x82dd4c0u,0x82d4a94u,0x82d4aacu,17,true},
+-        {0xfba55dd8u,0x82dd4c0u,0x82d4a94u,0x82d4aacu,1,true},
+-        {0xf2d16ebdu,0x82dd4c0u,0x82d4a94u,0x82d4aacu,1,true},
++        {0xdd88761cu,0x82dd4c0u,0x82d4a94u,0x82d4aacu,24,17,labGround},
++        {0x964763c0u,0x831f520u,0x8316a4cu,0x8316a64u,24,17,labGround},
++        {0x5e704d77u,0x82dd4c0u,0x82d4a94u,0x82d4aacu,24,17,labGround},
++        {0xfba55dd8u,0x82dd4c0u,0x82d4a94u,0x82d4aacu,24,1,labGround},
++        {0xf2d16ebdu,0x82dd4c0u,0x82d4a94u,0x82d4aacu,24,1,labGround},
++        {0x25c3d89fu,0x8735388u,0x82d4a94u,0x82d4aacu,40,8,letsGoFloor},
+     };
+     const uint32_t layout=r32(F.mapHeader);
+     const struct PalletContactProfile* profile=NULL;
+     for (unsigned i=0;i<sizeof(profiles)/sizeof(*profiles);++i) {
+         const struct PalletContactProfile* q=&profiles[i];
+         if (q->crc==solidRom && q->layout==layout && q->primary==s->primary &&
+-            q->secondary==s->secondary && q->ground==p->ground) {
++            q->secondary==s->secondary && q->width==s->width && q->ground==p->ground) {
+             profile=q;
+             break;
+         }
+     }
+     if (!profile) return false;
+     static const uint16_t houseGround[]={0x32beu,0x3296u,0x32bfu,0x328eu,0x328eu};
+-    static const uint16_t labGround[]={0x328eu,0x328eu,0x32beu,0x3296u,0x32bfu,0x328eu,0x328eu};
+     const uint16_t* ground=NULL;
+     if (p->width==5 && p->cells[0]==641 && mapY==MAP_OFFSET+3 &&
+         (mapX==MAP_OFFSET+5 || mapX==MAP_OFFSET+14)) ground=houseGround;
+-    else if (profile->lab && p->width==7 && p->cells[0]==680 && mapX==MAP_OFFSET+13 && mapY==MAP_OFFSET+9)
+-        ground=labGround;
++    else if (p->width==7 && p->cells[0]==680 && mapX==MAP_OFFSET+13 && mapY==MAP_OFFSET+9)
++        ground=profile->labFloor;
+     if (!ground || row+p->height>=v->rows || mapY+p->height>=s->vh || mapX+p->width>s->vw)
+         return false;
+     const int front=(int)p->shape.depth;

@@ -37,6 +37,13 @@
     }
   },
   "runtime_materials": {
+    "shore_and_crown_successor": {
+      "frlgplus": {"kindle_south_face_cells": [[4, 124], [5, 124]], "source_texture": [256, 256]},
+      "letsgo": {"pallet_lab_origin": [13, 9], "receiving_metatile": "0x30d4", "receiving_cells": 7},
+      "gaia": {"sabulo_apron_origin": [31, 22], "footprint_cells": 3},
+      "safari": {"profiles": ["firered", "frlgplus", "fakemon", "rocket"], "crown_edge_slots": [179, 180]},
+      "acceptance": "Compare scoped scenes against exact native controls, review the signed Thor output, and record remaining neighboring holds separately."
+    },
     "miniature_world_references": {
       "route12": {"profiles": ["red-en", "blue-en", "yellow-en"], "position": [6, 11], "features": ["boardwalk caps", "open balusters", "deck material", "live water"]},
       "pallet": {"profile": "firered", "position": [16, 14], "features": ["facade depth", "entrance readability", "foreground occlusion"]},

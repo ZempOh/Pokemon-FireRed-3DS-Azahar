@@ -1,0 +1,60 @@
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -51,6 +51,14 @@
+ struct VoxelSouthBevel {
+     int col,row,cells;
+ };
++
++static int voxelSouthBevelCut(const struct VoxelSouthBevel* bevel,int col,int x) {
++    const int pos=(col-bevel->col)*VOXEL_TILE+x;
++    const int opposite=bevel->cells*VOXEL_TILE-1-pos;
++    const int edge=pos<opposite?pos:opposite;
++    static const uint8_t cut[]={6,5,4,4,3,3,3};
++    return (unsigned)edge<sizeof(cut) ? cut[edge] : 2;
++}
+
+ struct VoxelView {
+     uint32_t* out;
+@@ -372,11 +380,7 @@
+                         uint32_t color = voxelShade(src[i], 192);
+                         int stop=top+rise-front;
+                         if (beveled) {
+-                            const int pos=(col-bevel->col)*VOXEL_TILE+i;
+-                            const int opposite=bevel->cells*VOXEL_TILE-1-pos;
+-                            const int edge=pos<opposite?pos:opposite;
+-                            static const uint8_t cut[]={4,3,2,2,1,1};
+-                            if ((unsigned)edge<sizeof(cut)) stop-=cut[edge];
++                            stop-=voxelSouthBevelCut(bevel,col,i);
+                         }
+                         for (int y = top; y < stop; y++) voxelPixel(v, x + i, y, y1, color);
+                     }
+--- a/app/src/main/cpp/pk_scenery_marine_cluster.h
++++ b/app/src/main/cpp/pk_scenery_marine_cluster.h
+@@ -163,6 +163,8 @@
+ #endif
+     const int xSouth=voxelX(v,wx,wy+16), ySouth=voxelY(v,wy+16,8);
+     const unsigned southKey=(unsigned)(wy+17-v->top)*512u;
++    const struct VoxelSouthBevel* taper=v->southBevel;
++    const bool apron=taper && row==taper->row && (unsigned)(col-taper->col)<(unsigned)taper->cells;
+     for (int dy=0;dy<8;++dy) {
+         const int y=ySouth+dy;
+         if ((unsigned)y>=(unsigned)v->height) continue;
+@@ -183,7 +185,17 @@
+ #if VOXEL_LEDGE_TEXTURE_SIZE == 256
+                 shade=voxelLedgeFaceShade(atlas,materialU+u,dy+1,shade);
+ #endif
+-                v->out[at]=voxelShade(source,shade);
++                uint32_t ink=voxelShade(source,shade);
++                if (apron) {
++                    const int distance=7-voxelSouthBevelCut(taper,col,u)-dy;
++                    if ((unsigned)distance<2u) {
++                        const int phase=voxelWorldY(v,y,0);
++                        const int floorX=wx+x-voxelX(v,wx,phase);
++                        const uint32_t floor=v->texture[(phase-v->top)*v->stride+floorX-v->left];
++                        ink=climateMix(ink,floor,(unsigned)(2-distance)*72u);
++                    }
++                }
++                v->out[at]=ink;
+             }
+         }
+     }

@@ -2021,3 +2021,13 @@ native layer. Host replays compared both seasons, a later wave phase, native
 2D, an unaffected FireRed control and a walk to (13,121). The previous solid
 blue face cleared in the matched host view. Keep this open for exact Thor
 review and retain prior holds for other Kindle Road shore cases.
+
+Patches 0342–0345 share four verified source patterns. FRLG+ uses native
+stone detail on the two south faces revealed by the lowered Kindle reef.
+Lets Go uses the Pallet lab contact shade on its own seven-cell receiving
+row. Gaia tapers the Sabulo apron and fades its bottom face into the live
+sand and water while keeping the authored cave approach. The Safari
+projection clears native ink at the edges of already modeled crowns in
+FireRed, FRLG+, Fakemon, and Rocket Edition. Host pairs retain native 2D
+and verify scene and movement identity. Signed Thor review is required
+for the visible result and remains scoped to the tested scenes.

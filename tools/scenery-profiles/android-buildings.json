@@ -885,12 +885,19 @@
       "ridge_back_height": 40,
       "wall_left": 1,
       "wall_right": 79,
-      "wall_bottom": 63
+      "wall_bottom": 63,
+      "roof_left": 1,
+      "roof_right": 80,
+      "roof_ridge_inset": 9
     },
     "scope": "Reviewed source rectangle and geometry family; exact APK device qualification remains separate.",
     "wall_crop_review": {
       "source_art_sha256": "63a32e41a302f837baf23c2d5487d977977b302ccb0ebb9ccb292166e9617e85",
       "scope": "Reviewed original facade: exclude source grass border from wall/side UV sampling; roof UVs retain their own span. Decorative facade remains source artwork."
+    },
+    "roof_crop_review": {
+      "source_art_sha256": "63a32e41a302f837baf23c2d5487d977977b302ccb0ebb9ccb292166e9617e85",
+      "scope": "Trim exterior ground from eave and ridge UVs. Preserve mesh geometry, roof crest, wall crop and terrain."
     }
   },
   {
@@ -1327,13 +1334,19 @@
       "gable_row": 0,
       "wall_left": 3,
       "wall_right": 62,
-      "wall_bottom": 64
+      "wall_bottom": 64,
+      "roof_left": 1,
+      "roof_right": 64
     },
     "wall_crop_review": {
       "source_art_sha256": "20e338ce73c09bf01c39f214020f7b177e7baa1248889462d1a92a2c7bedf8e4",
       "scope": "Reviewed own archive town-house image: exclude green outer columns from facade sampling. Device render review pending."
     },
-    "scope": "Reviewed own archive town-house source rectangle; Thor render qualification pending"
+    "scope": "Reviewed own archive town-house source rectangle; Thor render qualification pending",
+    "roof_crop_review": {
+      "source_art_sha256": "20e338ce73c09bf01c39f214020f7b177e7baa1248889462d1a92a2c7bedf8e4",
+      "scope": "Exclude exterior-ground texels touched by the native hip-roof boundary. Geometry, wall and ground spans are unchanged."
+    }
   },
   {
     "game": "classic",

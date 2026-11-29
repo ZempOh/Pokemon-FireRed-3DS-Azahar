@@ -1,0 +1,29 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -910,8 +910,12 @@
+     uint32_t cutTreeFloor[64];
+     bool cutTreeFloorReady=false;
+     int map=gbRam(gbCfg[GB_YCOORD]-3);
+-    // Rock Tunnel keeps native Flash behavior until its dark and lit views are verified.
+-    const bool cavern=snap->tileset==17 && snap->blockset==0x6d0c0u && map!=0x52 && map!=0xe8 &&
++    const bool rockTunnel=map==0x52 || map==0xe8;
++    // These carts store wMapPalOffset four bytes before wYCoord. Native
++    // Flash clears it; wait until the native field palette is fully lit.
++    const bool cavernLit=!rockTunnel || (gbRam(gbCfg[GB_YCOORD]-4)==0 &&
++        gbB->memory.io[GB_REG_BGP]==0xe4);
++    const bool cavern=snap->tileset==17 && snap->blockset==0x6d0c0u && cavernLit &&
+         (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
+     uint32_t cavernStone[VOXEL_TILE*VOXEL_TILE];
+     struct VoxelTerrainFaces cavernMaterials={cavernFaces,cavernStone,0,0};
+@@ -945,7 +949,10 @@
+             if (cavern) {
+                 // Source rock mass and freestanding divider. Keep native
+                 // water, stairs, holes, and their mixed edges at native level.
+-                const int rise=signature==0x10101010u ? 10 : signature==0x1d1c0d0cu ? 5 : 0;
++                // The last south warp on Rock Tunnel 1F uses divider art.
++                // Keep the authored cell flat within the six-cell map collar.
++                const bool protectedWarp=map==0x52 && left+x==6+15 && top+y==6+35;
++                const int rise=protectedWarp ? 0 : signature==0x10101010u ? 10 : signature==0x1d1c0d0cu ? 5 : 0;
+                 cavernRises[y*cols+x]=(uint8_t)rise;
+                 cavernFaces[y*cols+x]=rise ? VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_WEST_ROCK : 0;
+             }

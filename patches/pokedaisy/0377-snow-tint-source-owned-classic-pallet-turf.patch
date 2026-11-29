@@ -1,0 +1,60 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6464,6 +6464,30 @@
+         F.mapHeader && r32(F.mapHeader)==0x0854dfbcu;
+ }
+
++// Slot 15 is native turf between the crowns in this exact tileset.
++// Both the visible composition and the lower layer own each masked texel.
++static const uint16_t* sceneryClassicPalletTurfMask(const struct Snap* s,int conn,int id) {
++    if (conn>=0) {
++        const struct Conn* edge=&s->conn[conn];
++        if (edge->group!=6 || edge->num!=30 || r32(edge->header)!=0x085695c8u ||
++            edge->primary!=s->primary || edge->secondary!=s->secondary) return NULL;
++    }
++    static const struct { uint16_t id, rows[16]; } masks[]={
++        {0x014,{0x0001,0x0002,0x0004,0x0000,0x0008,0x0004,0x0002,0x0003,0x0001,0x0001,0x0003,0x0007,0x000c,0x0018,0x0010,0x0000}},
++        {0x015,{0x8000,0x4000,0x2000,0x0000,0x1000,0x2000,0x4000,0xc000,0x8000,0x8000,0xc000,0xe000,0x3000,0x1800,0x0800,0x0000}},
++        {0x016,{0x0000,0x0000,0x0000,0x0000,0x0008,0x0004,0x0002,0x0002,0x0002,0x0002,0x0002,0x0004,0x0008,0x0010,0x0000,0x0000}},
++        {0x017,{0x0000,0x0000,0x0000,0x0000,0x1000,0x2000,0x4000,0x4000,0x4000,0x4000,0x4000,0x2000,0x1000,0x0800,0x0000,0x0000}},
++        {0x01c,{0x0000,0x0018,0x000e,0x0003,0x0003,0x0007,0x0002,0x0000,0x0000,0x0000,0x0001,0x0001,0x0001,0x0001,0x0001,0x0001}},
++        {0x01d,{0x0000,0x1800,0x4000,0xc000,0x8000,0x8000,0x4000,0x0000,0x0000,0x0000,0x8000,0x8000,0x8000,0xc000,0x8000,0x8000}},
++        {0x024,{0x0001,0x0002,0x0004,0x0000,0x0008,0x0004,0x0002,0x0003,0x0001,0x0001,0x0002,0x0004,0x0008,0x0030,0x01c0,0x0e00}},
++        {0x026,{0x0000,0x0000,0x0000,0x0000,0x0008,0x0004,0x0002,0x0002,0x0002,0x0002,0x0002,0x0004,0x0008,0x0030,0x01c0,0x0e00}},
++        {0x027,{0x0000,0x0000,0x0000,0x0000,0x1000,0x2000,0x4000,0x4000,0x4000,0x4000,0x4000,0x2000,0x1000,0x0c00,0x0380,0x0070}},
++    };
++    for(unsigned i=0;i<sizeof(masks)/sizeof(*masks);++i)
++        if(id==masks[i].id) return masks[i].rows;
++    return NULL;
++}
++
+ static bool sceneryClassicPalletCrownCell(const struct Snap* s,int x,int y) {
+     const int anchor=y-((y-MAP_OFFSET)&1);
+     if ((unsigned)(x-MAP_OFFSET)>=2u || anchor<MAP_OFFSET+2 || anchor+1>=MAP_OFFSET+s->height ||
+@@ -7637,6 +7661,7 @@
+         }
+ #endif
+         const bool ashCanal=sceneryAshCanalView(s);
++        const uint32_t classicTurfInk=classicWinterWeight ? color(P[15],alpha) : 0;
+         uint32_t classicLeafInk[4];
+         if (classicWinterWeight)
+             for (unsigned i=0; i<4; ++i) classicLeafInk[i]=color(P[1+i],alpha);
+@@ -7676,6 +7701,7 @@
+             const uint16_t* landMask=path==2?0:scenerySecondaryLandMask(solidRom,primary,secondary,id);
+             const uint16_t* pavingRows=paving && conn<0 ? sceneryPavingMask(paving,id) : NULL;
+             const uint16_t* drySnow=NULL;
++            const uint16_t* classicTurf=classicWinterWeight ? sceneryClassicPalletTurfMask(s,conn,id) : NULL;
+             const bool classicCrown=classicWinterWeight && conn<0 &&
+                 sceneryClassicPalletCrownCell(s,cellX+col,cellY+row);
+             if (conn<0) {
+@@ -7741,7 +7767,9 @@
+                 const bool rtcGround=safariRtcInk && (safariRtcInk[y]&(1u<<x)) && !holeBuf[sy][sx];
+                 const bool rtcShadow=safariRtcShadow && (safariRtcShadow[y]&(1u<<x)) &&
+                     !holeBuf[sy][sx] && texture[at]==safariShadowInk;
+-                int climateMaterial = (groundPixel || dryPixel || rtcGround || rtcShadow) ? 2 : path;
++                const bool classicGround=classicTurf && (classicTurf[y]&(1u<<x)) &&
++                    !holeBuf[sy][sx] && texture[at]==classicTurfInk;
++                int climateMaterial = (groundPixel || dryPixel || rtcGround || rtcShadow || classicGround) ? 2 : path;
+                 if (pavingRows && (pavingRows[y]&(1u<<x)) && !holeBuf[sy][sx])
+                     climateMaterial=paving->winterMaterial;
+                 const uint32_t native=texture[at];

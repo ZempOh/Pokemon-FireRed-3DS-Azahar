@@ -10,6 +10,7 @@ typedef struct {
     float gableX,gableRow,ridgeBackHeight;
     float wallLeft,wallRight,wallBottom; /* Reviewed facade crop, exclusive right/bottom. */
     float roofLeft,roofRight; /* Independent reviewed roof crop; zero pair means full width. */
+    float roofRidgeInset; /* Optional UV-only inset for hip roof ridges. */
 } SceneryBuildingShape;
 static void SceneryBuilding_Quad(void* ctx,SceneryBuildingTriangle emit,
     SceneryBuildingVertex a,SceneryBuildingVertex b,SceneryBuildingVertex c,SceneryBuildingVertex d,unsigned shade) {
@@ -61,8 +62,9 @@ static void SceneryBuilding_Emit(void* ctx,SceneryBuildingTriangle emit,const Sc
         return;
     }
     float m=(b+f)*.5f;
-    SceneryBuildingVertex a={s->hipInset,s->ridgeHeight,m,s->hipInset,s->roofTop+.5f};
-    SceneryBuildingVertex c={w-s->hipInset,s->ridgeHeight,m,w-s->hipInset,s->roofTop+.5f};
+    const float ridgeU=s->roofRidgeInset>0 ? s->roofRidgeInset : s->hipInset;
+    SceneryBuildingVertex a={s->hipInset,s->ridgeHeight,m,ridgeU,s->roofTop+.5f};
+    SceneryBuildingVertex c={w-s->hipInset,s->ridgeHeight,m,w-ridgeU,s->roofTop+.5f};
     SceneryBuilding_Quad(ctx,emit,tl,tr,c,a,250);
     SceneryBuildingVertex rb=rr,lb=rl;rb.v=lb.v=s->wallRow-.5f;
     SceneryBuilding_Quad(ctx,emit,rb,lb,a,c,205);

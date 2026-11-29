@@ -2152,3 +2152,22 @@ identities and the original HUD.
 In Fakemon's settled night palette, match the remaining small turf marks
 against their split-layer equivalents before snow-tinting them. Check the
 same native night clock, authored dark roots, and the unrelated leaf edge.
+
+Classic's native night palette moves exposed turf off the usual ground color
+range. Snow only the confirmed slot-15 masks and verify the unchanged source
+outside them. Pallet metatile 0x025 retains its three unproven specks.
+
+English Rock Tunnel relief is active only after the original Flash palette
+settles. Keep the dormant authored 1F warp tile at (15,35) at its native
+level. The ordinary south exit is at (15,33). Review both floors in dark
+and lit states, and cross the stairs with the original movement.
+
+Model the two northwest Safari caps only where the source mask owns the
+raised surface. Taper the front edge into the canopy above the original
+roots. The checked FRLG+ layout differs and keeps its existing geometry.
+
+Gaia Celanto and Better Emerald 2 use exact hip-roof sampling insets.
+Review the crop mask against the native source before introducing a new
+UV rule. Gaia's ridge inset keeps its white crest, and the eave insets
+avoid receiving ground pixels. Roof dimensions and wall ownership stay
+the same. Check both exact Auto and winter roof surfaces on Thor.

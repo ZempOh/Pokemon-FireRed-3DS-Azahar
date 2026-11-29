@@ -2407,3 +2407,23 @@ match. The cabinet faces use the native shelf artwork on the front depth
 plane. The picture and window retain their source colors. The representative
 room39 fixture uses actual entry and the aisle north of the table. Other
 room variants and active hardware interactions remain separate checks.
+
+Classic Pallet's western border uses a closed canopy shell whose projection
+is generated for the exact camera phases. Preserve the native bed behind
+each model and sample only verified leaf material. Check both retained
+Pallet poses and the near edge of the viewport. The optimized shell keeps
+the native depth tests and changes only owned foliage. Measure the near
+Pallet scene on the Thor after independent full-size review.
+
+The shared Safari West root treatment changes the existing source-owned
+columns in the two lower junctions. The imported native grass and surrounding
+fringe retain their original ground coverage. Check all four exact cartridges
+in both Auto and Winter and keep the fused neighboring fringe recorded.
+
+The 18 stock English Gen 1 rooms also share the source geometry for the table
+and four walkable chairs. Check all five footprints before adding those
+models. The tabletop samples the board atlas. At the Pallet rival house,
+use the live source-owned Town Map sprite as the raised paper model. Follow
+Daisy's native script with the documented disposable Pokédex prerequisite.
+Verify that the bag gains one map and the paper disappears after the pickup
+in native and 3D modes.

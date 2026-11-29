@@ -1,0 +1,150 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -147,8 +147,56 @@
+     }
+ }
+ 
++static const uint8_t* redHouseMapArt(const struct GbSnap* snap, int first) {
++    if ((gbLcdc&6)!=2 || first+3>=gbNObjs) return NULL;
++    const unsigned table=gbActorSheetTable();
++    if (!table) return NULL;
++    const unsigned sprite=gbGen1BattleCrc==0x7d527d62u ? 0x4b : 0x41;
++    const struct GbObj* object=&gbObjs[first];
++    if ((object->attr&0xe0) || object->tile>252) return NULL;
++    for (int i=1; i<4; ++i) {
++        if (object[i].x!=object->x+(i&1)*8 || object[i].y!=object->y+(i>>1)*8 ||
++            object[i].tile!=object->tile+i || ((object[i].attr^object->attr)&0xf8)) return NULL;
++    }
++    const uint8_t* entry=gbRom(table+(sprite-1)*4,4);
++    if (!entry || entry[2]!=64) return NULL;
++    const unsigned address=entry[0]|entry[1]<<8;
++    if (address<0x4000 || address>0x7fc0) return NULL;
++    const uint8_t* native=gbRom(gbLinear(entry[3],address),64);
++    if (!native) return NULL;
++    if (first>=gbNativeObjCount) {
++        const int slot=object->fieldStateSlot;
++        return slot && snap->spr1[slot*16]==sprite ? native : NULL;
++    }
++    if (first+3>=gbNativeObjCount) return NULL;
++    const uint8_t* live=gbVram+((gbCgb && (object->attr&8))?0x2000:0)+object->tile*16;
++    if (memcmp(native,live,64)) return NULL;
++    for (int slot=1; slot<15; ++slot) {
++        const uint8_t* state=&snap->spr1[slot*16];
++        if (state[0]==sprite && abs((int)(int8_t)(state[4]-object->y))<=2 &&
++            abs((int)(int8_t)(state[6]-object->x))<=2) return native;
++    }
++    return NULL;
++}
++
++static void redHouseMapOnTable(const struct VoxelView* view, const uint8_t* art,
++                               unsigned palette, uint32_t alpha) {
++    const int x=9*VOXEL_TILE+3,y=9*VOXEL_TILE+5;
++    for (int row=3; row<=13; ++row) {
++        const int depth=y+row-3;
++        if (depth<view->top || depth>=view->top+view->rows*VOXEL_TILE) continue;
++        const int px=voxelX(view,x,depth),py=voxelY(view,depth,10);
++        for (int col=1; col<16; ++col) {
++            const uint8_t* bits=art+((row/8)*2+col/8)*16+(row&7)*2;
++            const unsigned bit=1u<<(7-(col&7));
++            const unsigned shade=((bits[0]&bit)!=0)+2u*((bits[1]&bit)!=0);
++            if (shade) voxelPixel(view,px+col-1,py,depth,gbObjColor((uint8_t)palette,shade,alpha));
++        }
++    }
++}
++
+ static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy,
+-                           uint32_t alpha, bool homeSeating) {
++                           uint32_t alpha, bool homeSeating, bool townMapOnTable) {
+     struct GbActorShell shells[10];
+     yellowFollowerShell(&shells[0]);
+     const bool originalFollower=shells[0].first>=0;
+@@ -160,6 +208,12 @@
+     }
+     for (int k = 0; k < gbNObjs; ++k) {
+         const struct GbObj* o = &gbObjs[k];
++        const uint8_t* paper=townMapOnTable ? redHouseMapArt(snap,k) : NULL;
++        if (paper) {
++            redHouseMapOnTable(view,paper,o->attr,alpha);
++            k+=3;
++            continue;
++        }
+         const uint8_t* boulder=gbStrengthBoulderArt(snap,k);
+         if (boulder) {
+             gbStrengthBoulderDraw(view,o,boulder,ox,oy,alpha);
+@@ -404,11 +458,15 @@
+     /* Fit the whole rear before replacing any of its original art. */
+     for (int x=2; x<=6; x+=2)
+         if (gbVoxelSignature(snap,6+x,6)!=0) return 0;
+-    const unsigned count=sizeof(redStockHouseRear)/sizeof(*redStockHouseRear);
+-    for (unsigned i=0; i<count; ++i)
++    const unsigned rear=sizeof(redStockHouseRear)/sizeof(*redStockHouseRear);
++    for (unsigned i=0; i<rear; ++i)
+         if (!redFurnitureMatches(snap,&redStockHouseRear[i])) return 0;
+-    for (unsigned i=0; i<count; ++i) props[i]=&redStockHouseRear[i];
+-    return (int)count;
++    for (unsigned i=0; i<rear; ++i) props[i]=&redStockHouseRear[i];
++    const unsigned table=sizeof(redStockHouseTable)/sizeof(*redStockHouseTable);
++    for (unsigned i=0; i<table; ++i)
++        if (!redFurnitureMatches(snap,&redStockHouseTable[i])) return (int)rear;
++    for (unsigned i=0; i<table; ++i) props[rear+i]=&redStockHouseTable[i];
++    return (int)(rear+table);
+ }
+ 
+ static bool redStockEnglish(void) {
+@@ -485,7 +543,8 @@
+         }
+ }
+ 
+-static void redFurnitureTable(const struct VoxelView* view, int x, int y, uint32_t wood) {
++static void redFurnitureTable(const struct VoxelView* view, int x, int y, uint32_t wood, bool stockHouse) {
++    const uint8_t* grain=stockHouse ? voxelBoardTexture() : NULL;
+     for (int leg=0; leg<4; ++leg)
+         voxelPropBox(view,x+3+(leg%2)*23,y+4+(leg/2)*22,3,3,0,7,wood);
+     voxelPropBox(view,x+1,y+2,30,27,7,2,voxelShade(wood,249));
+@@ -495,6 +554,7 @@
+         int sx=voxelX(view,x+3,depth), sy=voxelY(view,depth,9);
+         for (int col=0; col<26; ++col) {
+             uint32_t ink=redFurnitureInk(view,x+3+col,y+3+(row-3)*21/25,wood,false);
++            if (grain) ink=voxelShade(ink,voxelFacadeSample(grain,col*8,row*8));
+             voxelPixel(view,sx+col,sy,depth,ink);
+         }
+     }
+@@ -637,7 +697,7 @@
+     switch (prop->kind) {
+     case RED_FURNITURE_BOOKCASE: redFurnitureBooks(view,x,y,wood); break;
+     case RED_FURNITURE_CHAIR: redFurnitureChair(view,x,y,wood,walkableSeat); break;
+-    case RED_FURNITURE_TABLE: redFurnitureTable(view,x,y,wood); break;
++    case RED_FURNITURE_TABLE: redFurnitureTable(view,x,y,wood,prop->tileset==8); break;
+     case RED_FURNITURE_BED: redFurnitureBed(view,x,y,wood,alpha); break;
+     case RED_FURNITURE_COUNTER: redFurnitureCounter(view,x,y,alpha); break;
+     case RED_FURNITURE_PC: redFurniturePc(view,x,y,wood); break;
+@@ -1351,12 +1411,12 @@
+         windows+=furniture[i]->kind==RED_FURNITURE_WINDOW;
+         chairs+=furniture[i]->kind==RED_FURNITURE_CHAIR;
+     }
+-    const bool stockHouseRear=snap->tileset==8 && furnitureCount==5;
++    const bool stockHouseRear=snap->tileset==8 && furnitureCount>=5;
+     if (stockHouseRear || windows==(map==37?3u:2u)) redFurnitureRearWall(&view,snap->w*2*VOXEL_TILE,alpha);
+-    const bool homeSeating=map==37 && chairs==4 && redStockEnglish();
++    const bool homeSeating=(map==37 || stockHouseRear) && chairs==4 && redStockEnglish();
+     for (int i=0; i<furnitureCount; ++i) redRenderFurniture(&view,furniture[i],alpha,homeSeating);
+     for (int i=0; i<planterCount; ++i) redDrawPlanter(&view,planters[i],alpha);
+-    redVoxelActors(snap, &view, ox, oy, alpha, homeSeating);
++    redVoxelActors(snap, &view, ox, oy, alpha, homeSeating, map==39 && stockHouseRear && homeSeating);
+     climateAtmosphere(view.out,view.depth,view.width,view.height);
+     return true;
+ }
+--- a/app/src/main/cpp/pk_gen1_stock_house_rear.h
++++ b/app/src/main/cpp/pk_gen1_stock_house_rear.h
+@@ -12,3 +12,11 @@
+     {0,8,5,0,1,1,RED_FURNITURE_WINDOW,{0x34342424u}},
+     {0,8,7,0,1,2,RED_FURNITURE_CABINET,{0x31302926u, 0x1f1e3130u}},
+ };
++
++static const struct RedFurnitureProfile redStockHouseTable[] = {
++    {0,8,2,3,1,1,RED_FURNITURE_CHAIR,{0x13120302u}},
++    {0,8,5,3,1,1,RED_FURNITURE_CHAIR,{0x13120302u}},
++    {0,8,2,4,1,1,RED_FURNITURE_CHAIR,{0x13120302u}},
++    {0,8,5,4,1,1,RED_FURNITURE_CHAIR,{0x13120302u}},
++    {0,8,3,3,2,2,RED_FURNITURE_TABLE,{0x2f362726u, 0x392f2927u, 0x3a3c2f36u, 0x3b3a392fu}},
++};

@@ -51,6 +51,15 @@
       "modern_emerald": {"petalburg_player_witness": [13, 15]},
       "acceptance": "Review exact signed effects in native 2D, Auto, and winter. Confirm sign sampling and readability independently."
     },
+    "depth_and_winter_readability": {
+      "seaglass": {"scene": "Littleroot", "object_local_id": 10, "native_position": [17, 17]},
+      "packed_snow_paving": {"profiles": ["lazarus", "odyssey"], "source_owned_mapped_tiles": [30, 9]},
+      "rocket": {"scene": "Viridian Forest", "source_owned_crown_cards": 198},
+      "dragonsden": {"scene": "Celadon City", "fence_cells": [[52, 23], [53, 23]], "upper_layer": "Preserve native tree tips"},
+      "unbound": {"scene": "Dresco Town", "monument_origin": [32, 20], "native_footprint": [4, 4]},
+      "ash-gray": {"scene": "Route 12", "canal_mouth_cut_event_ids": [16, 17], "winter_exposure": "Taper frost toward lower canopy faces"},
+      "acceptance": "Keep native 2D and source-specific gameplay cues, compare full-size Auto and winter stills, verify affected paths or interactions in motion, and record exact signed Thor scope."
+    },
     "miniature_world_references": {
       "route12": {"profiles": ["red-en", "blue-en", "yellow-en"], "position": [6, 11], "features": ["boardwalk caps", "open balusters", "deck material", "live water"]},
       "pallet": {"profile": "firered", "position": [16, 14], "features": ["facade depth", "entrance readability", "foreground occlusion"]},

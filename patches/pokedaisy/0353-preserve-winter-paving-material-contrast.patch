@@ -1,0 +1,166 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -53,6 +53,7 @@
+ #include "pk_scenery_ground_patterns.h"
+ #include "pk_scenery_dry_snow_masks.h"
+ #include "pk_scenery_lazarus_sand_snow.h"
++#include "pk_scenery_winter_paving.h"
+ #include "pk_scenery_ground_surface.h"
+ #include "pk_scenery_bridges.h"
+ #include "pk_scenery_winter_leaves.h"
+@@ -6379,6 +6380,18 @@
+     return NULL;
+ }
+
++static const struct SceneryPavingMap* sceneryPavingMap(const struct Snap* s) {
++    if (!F.mapHeader) return NULL;
++    const uint32_t layout=r32(F.mapHeader);
++    for (unsigned i=0; i<sizeof(sceneryPavingMaps)/sizeof(*sceneryPavingMaps); ++i) {
++        const struct SceneryPavingMap* p=&sceneryPavingMaps[i];
++        if (p->rom==solidRom && p->layout==layout && p->group==s->group && p->map==s->num &&
++            p->primary==s->primary && p->secondary==s->secondary && p->width==s->width && p->height==s->height)
++            return p;
++    }
++    return NULL;
++}
++
+ static bool sceneryAshCanalView(const struct Snap* s) {
+     return solidRom==0x63478921u && s->group==3 && s->num==38 &&
+         F.mapHeader && r32(F.mapHeader)==0x082f5598u &&
+@@ -7447,6 +7460,9 @@
+         const bool lazarusSandSnow=outdoor && !nativeWeather &&
+             (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition)) &&
+             solidGroundAligned(href,vref) && sceneryLazarusSandSnow(s);
++        const bool packedSnow=outdoor && !nativeWeather && solidGroundAligned(href,vref) &&
++            (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition));
++        const struct SceneryPavingMap* paving=packedSnow ? sceneryPavingMap(s) : NULL;
+         // Both source tilesets use palette 5, indices 11 and 12, for dry sand.
+         const uint32_t sandLight=lazarusSandSnow ? color(P[91],alpha) : 0;
+         const uint32_t sandDark=lazarusSandSnow ? color(P[92],alpha) : 0;
+@@ -7473,6 +7489,7 @@
+             if(path!=2 && sceneryPatternLand(solidRom,primary,secondary,id,cellX+col,cellY+row,s,sceneryGroundRead))path=2;
+             int capRows=sceneryLandCapRows(solidRom,primary,id);
+             const uint16_t* landMask=path==2?0:scenerySecondaryLandMask(solidRom,primary,secondary,id);
++            const uint16_t* pavingRows=paving && conn<0 ? sceneryPavingMask(paving,id) : NULL;
+             const uint16_t* drySnow=NULL;
+             if (conn<0) {
+                 if (kindleDrySnow) drySnow=sceneryKindleDrySnowMask(s,cellX+col,cellY+row);
+@@ -7527,6 +7544,8 @@
+                     (!lazarusSandSnow || (!holeBuf[sy][sx] &&
+                      (texture[at]==sandLight || texture[at]==sandDark)));
+                 int climateMaterial = (groundPixel || dryPixel) ? 2 : path;
++                if (pavingRows && (pavingRows[y]&(1u<<x)) && !holeBuf[sy][sx])
++                    climateMaterial=CLIMATE_GROUND_PACKED_SNOW;
+                 if (radicalLeaves && (radicalLeaves[y]&(1u<<x)) && !holeBuf[sy][sx]) {
+                     texture[at]=climateSourceFoliage(texture[at],climateMaterial);
+                 } else {
+--- a/app/src/main/cpp/pk_voxel_climate.h
++++ b/app/src/main/cpp/pk_voxel_climate.h
+@@ -114,7 +114,7 @@
+         || (id>=0xe0 && id<=0xe5) || id==0xfe || id==0xff || (id>=0x102 && id<=0x107);
+ }
+ // Verified native snow already carries the map lighting and snow texture.
+-enum { CLIMATE_GROUND_NATIVE_SNOW = 3 };
++enum { CLIMATE_GROUND_NATIVE_SNOW = 3, CLIMATE_GROUND_PACKED_SNOW = 4 };
+ static uint32_t climateGroundColor(uint32_t c, int path, int season, unsigned blend) {
+     if (season != 3) {
+         unsigned r=c&255, g=(c>>8)&255, b=(c>>16)&255;
+@@ -123,9 +123,16 @@
+     unsigned r=c&255,g=(c>>8)&255,b=(c>>16)&255;
+     int grass=g>r+8 && g>b+8;
+     int earth=path && r>=g && g>b+16 && r>72;
++    unsigned lum=(r+2*g+b)/4;
++    if (path == CLIMATE_GROUND_PACKED_SNOW) {
++        // Compacted paving snow keeps more of the source surface relief and
++        // sits below the brightness of the loose snow on nearby turf.
++        unsigned shade=lum/4;
++        uint32_t snow=(c&0xff000000u)|(141u+shade)|((151u+shade)<<8)|((164u+shade)<<16);
++        return climateMix(c,snow,blend);
++    }
+     // Mode 2 is a reviewed full land cell, including night-tinted grass.
+     if(path!=2&&!grass&&!earth)return c;
+-    unsigned lum=(r+2*g+b)/4;
+     unsigned nr=184+lum/5,ng=192+lum/5,nb=200+lum/5;
+     uint32_t snow=(c&0xff000000u)|nr|(ng<<8)|(nb<<16);
+     if (earth && path != 2) blend = blend * 3 / 4;
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_winter_paving.h
+@@ -0,0 +1,78 @@
++// Generated exact-layout paving masks for compacted snow. Slots come from reviewed ROM art.
++#pragma once
++struct SceneryPavingMap {
++    uint32_t rom,layout,primary,secondary;
++    unsigned char group,map,width,height,first,count;
++};
++struct SceneryPavingCell { uint16_t tile; uint8_t rows; };
++static const struct SceneryPavingMap sceneryPavingMaps[] = {
++    {0x558ae42fu,0x8f638a4u,0x8e3e21cu,0x8e3e92cu,0,57,50,36,0,30},
++    {0x6c5ee1b2u,0x8727f9cu,0x82d4a94u,0x82d4b54u,3,1,40,40,30,9},
++};
++static const struct SceneryPavingCell sceneryPavingCells[] = {
++    {0x0eb,0},
++    {0x0ec,0},
++    {0x0ed,1},
++    {0x0ee,2},
++    {0x0ef,2},
++    {0x0f0,0},
++    {0x0f1,0},
++    {0x0f2,0},
++    {0x0f3,0},
++    {0x0f4,0},
++    {0x0f5,3},
++    {0x0f6,4},
++    {0x0f7,4},
++    {0x0fb,0},
++    {0x0fc,0},
++    {0x100,0},
++    {0x101,0},
++    {0x109,3},
++    {0x10a,1},
++    {0x111,2},
++    {0x112,4},
++    {0x118,5},
++    {0x119,2},
++    {0x11a,6},
++    {0x120,3},
++    {0x121,0},
++    {0x122,1},
++    {0x128,7},
++    {0x129,4},
++    {0x12a,8},
++    {0x162,9},
++    {0x163,10},
++    {0x164,11},
++    {0x16a,12},
++    {0x16b,13},
++    {0x16c,14},
++    {0x172,15},
++    {0x173,16},
++    {0x174,17},
++};
++static const uint16_t sceneryPavingRows[][16] = {
++    {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff},
++    {0x1fff,0x3fff,0x3fff,0x1fff,0x3fff,0x0fff,0x1fff,0x1fff,0x0fff,0x1fff,0x1fff,0x1fff,0x1fff,0x1fff,0x3fff,0x1fff},
++    {0x0000,0x0000,0x4040,0xf1f1,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff},
++    {0xfff0,0xfff8,0xfff8,0xfff8,0xfff8,0xfff8,0xfffc,0xfff8,0xfff8,0xfff8,0xfff0,0xfffc,0xfff8,0xfffc,0xfffc,0xfff8},
++    {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x1668,0x0000},
++    {0x0000,0x0000,0x4000,0xf1e0,0xffe0,0xfff0,0xfff8,0xfff8,0xfff8,0xfff8,0xfff0,0xfffc,0xfff8,0xfffc,0xfffc,0xfff8},
++    {0x0000,0x0000,0x0040,0x07f1,0x07ff,0x0fff,0x1fff,0x1fff,0x0fff,0x1fff,0x1fff,0x1fff,0x1fff,0x1fff,0x3fff,0x1fff},
++    {0xfff0,0xfff8,0xfff8,0xfff8,0xfff8,0xfff8,0xfffc,0xfff8,0xfff8,0xfff8,0xfff0,0xffe0,0xffe0,0xff00,0x6800,0x0000},
++    {0x1fff,0x3fff,0x3fff,0x1fff,0x3fff,0x0fff,0x1fff,0x1fff,0x1fff,0x1fff,0x0fff,0x07ff,0x07ff,0x00ff,0x0016,0x0000},
++    {0xfc00,0xfe00,0xfe00,0xfc00,0xfc00,0xe000,0xe000,0xe000,0xfdfc,0xfffe,0xfffe,0xfffe,0xfff6,0xffe0,0xffe0,0xffe0},
++    {0xfcff,0xfeff,0xfeff,0xfcff,0xfc7f,0xe03f,0xe03f,0xe03f,0xfdff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff},
++    {0x03ff,0x03ff,0x03ff,0x03ff,0x037f,0x003f,0x003f,0x003f,0x03ff,0x03ff,0x03ff,0x03ff,0x3fff,0x3fff,0x3fff,0x3fff},
++    {0xfffe,0xfffe,0xfffe,0xfffe,0xfff6,0xffe0,0xffe0,0xffe0,0xfdfc,0xfffe,0xfffe,0xfffe,0xfff6,0xffe0,0xffe0,0xffe0},
++    {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xfdff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff},
++    {0x0fff,0x03ff,0x03ff,0x03ff,0x1fff,0x3fff,0x3fff,0x3fff,0x03ff,0x03ff,0x03ff,0x03ff,0x3fff,0x3fff,0x3fff,0x3fff},
++    {0xfffe,0xfffe,0xfffe,0xfffe,0xfff6,0xffe0,0xffe0,0xffe0,0xffe0,0xfe00,0xfe00,0xfe00,0xec00,0xe000,0xc000,0xe000},
++    {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xfeff,0xfeff,0xfeff,0xec7f,0xe03f,0xc03f,0xe03f},
++    {0x0fff,0x03ff,0x03ff,0x03ff,0x1fff,0x3fff,0x3fff,0x3fff,0x3dff,0x01ff,0x01ff,0x01ff,0x017f,0x003f,0x003f,0x003f},
++};
++
++static const uint16_t* sceneryPavingMask(const struct SceneryPavingMap* map,int tile) {
++    for (unsigned i=map->first; i<map->first+map->count; ++i)
++        if (sceneryPavingCells[i].tile==tile) return sceneryPavingRows[sceneryPavingCells[i].rows];
++    return NULL;
++}

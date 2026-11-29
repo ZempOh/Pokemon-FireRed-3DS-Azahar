@@ -1,0 +1,75 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7092,41 +7092,56 @@
+     return true;
+ }
+
++/* The blue-gray front carries the original feather and inscription art.
++ * Shape the stone behind it: thin tips, fuller shoulders/chest and a
++ * deliberately separate, deep plinth. No surface moves toward the player. */
++static int drescoMonumentRearDepth(int x,int y) {
++    int span=abs(x-32);
++    if (y>=49) return 20;
++    if (y>=44) return 17;
++    if (y>=38) return 12;
++    if (span<=7) return y>=25 ? 23 : 16;
++    return 7+(31-span)/2-(y<17 ? 2 : 0);
++}
++
+ static void drescoMonumentDraw(const struct VoxelView* view, const struct DrescoMonument* shape) {
+-    enum { maskWidth=92, maskHeight=76 };
++    enum { maskWidth=96, maskHeight=82, maxRear=23 };
+     uint8_t stencil[maskWidth*maskHeight]={0};
+     int originX=view->left+16*shape->col, originY=view->top+16*shape->row;
+-    int maskX=voxelX(view,originX,originY)-4,maskY=voxelY(view,originY,8)-16;
++    int maskX=voxelX(view,originX,originY)-8,maskY=voxelY(view,originY,8)-20;
+     for (int pass=0; pass<2; ++pass) for (int y=0; y<64; ++y) {
++        int ry=originY+y,dy[maxRear+1],dx[maxRear+1];
++        if (pass) for (int z=1;z<=maxRear;++z) {
++            dx[z]=voxelX(view,0,ry-z)-voxelX(view,0,ry);
++            dy[z]=voxelY(view,ry-z,0)-voxelY(view,ry,0);
++        }
+         uint64_t bits=drescoMonumentMasks[y];
+         while (bits) {
+-            unsigned x=(unsigned)__builtin_ctzll(bits);
++            int x=(int)__builtin_ctzll(bits);
+             bits&=bits-1;
+-            int rx=originX+(int)x,ry=originY+y;
+-            int base=voxelRise(view,shape->col+(int)(x/16),shape->row+y/16);
+-            int center=(int)x-32;
+-            if (center<0) center=-center;
+-            bool pedestal=y>=43;
+-            int depth=pedestal ? 6 : center<9 ? 7 : center<20 ? 5 : 4;
+-            int lift=pedestal ? 0 : 1+(43-y)/19;
++            int rx=originX+x;
++            int base=voxelRise(view,shape->col+x/16,shape->row+y/16);
++            int lift=y>=43 ? 0 : 1+(43-y)/19;
+             int sx=voxelX(view,rx,ry),sy=voxelY(view,ry,base)-lift;
+             uint32_t stone=shape->ink[y*64+x];
+             if (!pass) {
+-                // Keep every native-facing stone texel in front of the side
+-                // shell, without pushing its depth past a native-visible NPC.
+                 int a=sx-maskX,b=sy-maskY;
+                 if ((unsigned)a<maskWidth && (unsigned)b<maskHeight) stencil[b*maskWidth+a]=1;
+                 voxelPixel(view,sx,sy,ry,stone);
+                 continue;
+             }
++            int depth=drescoMonumentRearDepth(x,y);
++            int side=x<32 ? 1 : -1;
+             for (int z=depth; z>0; --z) {
+-                int behind=ry-z;
+-                int a=sx+voxelX(view,rx,behind)-voxelX(view,rx,ry);
+-                int b=sy+voxelY(view,behind,0)-voxelY(view,ry,0);
++                // Rear shoulders tuck in toward the torso. Chamfer the plinth
++                // back corners independently without displacing the inscription.
++                int inset=y>=44 ? z/8 : y<38 && abs(x-32)>7 ? z/6 : 0;
++                int a=sx+dx[z]+side*inset,b=sy+dy[z];
+                 int mx=a-maskX,my=b-maskY;
+                 if ((unsigned)mx>=maskWidth || (unsigned)my>=maskHeight || stencil[my*maskWidth+mx])
+                     continue;
+-                voxelPixel(view,a,b,behind,voxelShade(stone,205u+4u*(unsigned)(depth-z)));
++                unsigned shade=(unsigned)(213-2*z-(x>32?12:0));
++                voxelPixel(view,a,b,ry-z,voxelShade(stone,shade));
+             }
+         }
+     }

@@ -1,0 +1,149 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5992,6 +5992,9 @@
+     /* Only metadata resets: cached pixels are rebuilt on each snapshot's first
+      * use, so palette animation, season switches and maps cannot retain old art. */
+     const bool timberPaling=sceneryViridianTimberPaling(s);
++    const bool celadonFence=solidRom==0xcec21496u && s->group==1 && s->num==6 &&
++        s->primary==0x087c0e10u && s->secondary==0x087c1368u &&
++        s->width==60 && s->height==40 && F.mapHeader && r32(F.mapHeader)==0x0886af10u;
+     struct SceneryMaterialCache materials;
+     materials.count=0;materials.next=0;
+     struct SolidMaterialContext materialContext={s,alpha};
+@@ -6022,11 +6025,18 @@
+         }
+         if (smallFixtures && count<cap && (conn<0 || s->conn[conn].secondary==s->secondary ||
+             sceneryConnectedRail(s,conn,id,cellX+col,cellY+row))) {
+-            int index=scenerySmallFixture(smallFixtures,id);
++            const int mx=cellX+col,my=cellY+row;
++            const unsigned stackIndex=(unsigned)(mx-MAP_OFFSET-52);
++            const bool stacked=celadonFence && conn<0 && my==23+MAP_OFFSET && stackIndex<2u &&
++                id==0xd6+(int)stackIndex && mx<s->vw && my<s->vh &&
++                s->vmap[my*s->vw+mx]==(0x4d6u+stackIndex);
++            const int modelTile=stacked ? 0xe7 : id;
++            int index=scenerySmallFixture(smallFixtures,modelTile);
+             if (index>=0) {
+                 const struct SceneryFixture* profile=&sceneryFixtures[index];
+                 struct SolidProp* p=&props[count++];
+-                p->kind=SOLID_SMALL_FIXTURE;
++                p->kind=stacked ? SOLID_STACKED_FENCE : SOLID_SMALL_FIXTURE;
++                if (stacked) p->fenceStackHalf=stackIndex;
+                 p->fixtureProfile=index;
+ #if VOXEL_STEEL_TEXTURE_SIZE
+                 p->fenceLayout=conn<0 && profile->shape==SCENERY_STEEL_FENCE ? fenceLayout : 0;
+@@ -6034,7 +6044,6 @@
+ #endif
+ #if VOXEL_STUMP_TEXTURE_SIZE
+                 p->stumpCrc=solidRom;
+-                int mx=cellX+col,my=cellY+row;
+                 const bool stump=stumpLayout && conn<0 && profile->shape==SCENERY_CUT_TIMBER &&
+                     profile->posts==1 && (id==0xea || id==0xf1) &&
+                     (unsigned)(mx-MAP_OFFSET)<(unsigned)s->width &&
+@@ -6049,13 +6058,22 @@
+                 struct SolidTree* t=&p->surface;
+                 t->x=v->left+col*16;t->y=v->top+row*16;t->rise=voxelRise(v,col,row);
+                 for (int i=0; i<2; ++i)
+-                    t->art[i]=solidMaterialPixel(s,id,profile->ink[i*2],profile->ink[i*2+1],alpha);
++                    t->art[i]=solidMaterialPixel(s,modelTile,profile->ink[i*2],profile->ink[i*2+1],alpha);
+                 if (profile->shape==SCENERY_SIGN) {
+                     const struct SceneryFixtureArt* art=&sceneryFixtureArt[profile->art];
+                     int u=art->box[0],v=art->box[1],w=art->box[2],h=art->box[3];
+                     for (int y=0; y<h; ++y) for (int x=0; x<w; ++x)
+                         if (art->mask[y]&(1u<<x))
+                             t->art[2+y*w+x]=solidMaterialPixel(s,id,u+x,v+y,alpha);
++                }
++                if (stacked) {
++                    const uint16_t* fence=sceneryCeladonFenceRows[stackIndex];
++                    for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++                        if (fence[y]&(1u<<x))
++                            texture[(row*16+y)*v->stride+col*16+x]=
++                                climateGround(color(P[63],alpha),2);
++                    }
++                    continue;
+                 }
+                 // The reviewed cells have a complete live floor under the prop.
+                 int overlay=scenerySmallFixtureOverlayLayer(index);
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -8,10 +8,12 @@
+ #include "pk_scenery_plant_profiles.h"
+ #include "pk_scenery_ground_props.h"
+ #include "pk_scenery_small_fixtures.h"
++#include "pk_scenery_celadon_fence_stack.h"
+ #include "pk_voxel_board_material.h"
+ struct SolidProp {
+     struct SolidTree surface;
+     int kind,plantProfile,fixtureProfile;
++    unsigned fenceStackHalf;
+     bool sculptedUrn;
+     uint32_t rockRom;
+ #if VOXEL_STEEL_TEXTURE_SIZE
+@@ -56,7 +58,7 @@
+
+ #include "pk_voxel_botanical.h"
+
+-enum { SOLID_SMALL_FIXTURE = 14, SOLID_TIMBER_PALING = 15 };
++enum { SOLID_SMALL_FIXTURE = 14, SOLID_TIMBER_PALING = 15, SOLID_STACKED_FENCE = 16 };
+
+ /* A freestanding sign is a timber post and an extruded live face. The
+  * source mask keeps cut corners and holes in hand-authored sign artwork. */
+@@ -205,7 +207,45 @@
+ }
+
+
++/* The flat upper tree layer stays at its native projection. Save its visible
++ * coverage while this fence alone draws behind it, then keep normal depth tests
++ * for any later props or actors. A rail can cross the neighboring mask. */
++static void solidStackedFenceDraw(const struct VoxelView* view,const struct SolidProp* prop) {
++    struct ProtectedTreePixel { int index; uint32_t ink,depth; } tree[2*16*16];
++    const struct SolidTree* surface=&prop->surface;
++    const int x0=surface->x-(int)prop->fenceStackHalf*16;
++    const int y0=surface->y;
++    unsigned count=0;
++    for (int half=0; half<2; ++half) {
++        const int wx=x0+half*16;
++        const int rise=voxelRiseAt(view,wx,y0);
++        const int top=voxelY(view,y0,rise);
++        const int bottom=voxelY(view,y0+16,rise);
++        for (int y=top; y<bottom; ++y) {
++            if ((unsigned)y>=(unsigned)view->height) continue;
++            const int wy=voxelWorldY(view,y,rise);
++            const uint16_t mask=sceneryCeladonFenceTreeRows[half][wy-y0];
++            const int sx=voxelX(view,wx,wy);
++            for (int u=0; u<16; ++u) {
++                if (!(mask&(1u<<u)) || (unsigned)(sx+u)>=(unsigned)view->width) continue;
++                const int index=y*view->width+sx+u;
++                tree[count++]=(struct ProtectedTreePixel){index,view->out[index],view->depth[index]};
++            }
++        }
++    }
++    solidSmallFixtureDraw(view,prop);
++    for (unsigned i=0; i<count; ++i) {
++        const int index=tree[i].index;
++        view->out[index]=tree[i].ink;
++        view->depth[index]=tree[i].depth;
++    }
++}
++
+ static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
++    if (p->kind==SOLID_STACKED_FENCE) {
++        solidStackedFenceDraw(v,p);
++        return;
++    }
+     if (p->kind==SOLID_TIMBER_PALING) {
+         solidTimberPalingDraw(v,p);
+         return;
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_celadon_fence_stack.h
+@@ -0,0 +1,11 @@
++// Celadon's exact stacked fence cells share native steel and turf with
++// their neighboring tiles. The masks omit every upper tree texel.
++#pragma once
++static const uint16_t sceneryCeladonFenceRows[2][16] = {
++    {0x0000,0x0000,0x3c3c,0x7e7e,0x3e7e,0x3e7e,0x1fff,0x07ff,0x01ff,0x01ff,0x007e,0x003e,0x003e,0x001e,0x0038,0x0000},
++    {0x0000,0x0000,0x3c3c,0x7e7e,0x7e7c,0x7e7c,0xfff8,0xffe0,0xff80,0xff80,0x7e00,0x7c00,0x7c00,0xf800,0xf800,0xe000},
++};
++static const uint16_t sceneryCeladonFenceTreeRows[2][16] = {
++    {0x0000,0x0000,0x0000,0x8000,0xc000,0xc000,0xe000,0xf800,0xfe00,0xfe00,0xfe00,0xffc0,0xffc0,0xffe0,0xffc0,0xfff0},
++    {0x0000,0x0000,0x0000,0x0001,0x0003,0x0003,0x0007,0x001f,0x007f,0x007f,0x007f,0x03ff,0x03ff,0x07ff,0x03ff,0x0fff},
++};

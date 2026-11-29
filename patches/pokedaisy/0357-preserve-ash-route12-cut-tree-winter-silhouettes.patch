@@ -1,0 +1,91 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -1493,9 +1493,11 @@
+ }
+
+ static uint32_t solidRom;
++static bool sceneryAshCanalView(const struct Snap* s);
++
+ struct Piece {
+     int solidKind,solidLeaf,solidBark;
+-    bool vegetation, actor, roundedFollower, winterBerry, rockMaterial;
++    bool vegetation, actor, roundedFollower, winterBerry, rockMaterial, ashCanalSnow;
+     uint8_t flyerDepth, nativeActor;
+     bool littlerootNpcReveal;
+     int x, y, w, h, tile, prio, pal, mode;   // mode: OAM objMode (0 normal, 1 semi-transparent, 2 OBJ window)
+@@ -1564,7 +1566,8 @@
+     };
+     bool offscreen[SPRITES_CAP] = { false };   // sprites the game hid only for being off screen
+     int propKind[SPRITES_CAP]={0},propLeaf[SPRITES_CAP]={0},propBark[SPRITES_CAP]={0};
+-    bool rockMaterial[SPRITES_CAP]={false};
++    bool rockMaterial[SPRITES_CAP]={false}, ashCanalSnow[SPRITES_CAP]={false};
++    const bool ashCanal=sceneryAshCanalView(s);
+     for (int i = 0; i < 16; i++) {
+         const uint8_t* oe = s->objects + C[PK_WIDE_OBJECT_SIZE] * i;
+         uint32_t flags = (uint32_t) oe[0] | (uint32_t) oe[1] << 8;
+@@ -1599,6 +1602,9 @@
+             // Match the live image table, not an engine-dependent graphics byte.
+             const struct SceneryObjectProfile *profile=sceneryObjectProfile(solidRom,imageTable);
+             if (profile) {
++                // Exact canal-mouth Cut events at (19,6) and (20,6).
++                ashCanalSnow[id]=ashCanal && imageTable==0x083a1510u &&
++                    oe[5]==95 && (oe[8]==16 || oe[8]==17) && oe[9]==38 && oe[10]==3;
+                 propKind[id]=profile->kind; propLeaf[id]=profile->leaf; propBark[id]=profile->bark;
+                 rockMaterial[id]=(profile->kind==7 || profile->kind==8) &&
+                     sceneryLiveRockMaterial(solidRom,imageTable);
+@@ -1632,7 +1638,7 @@
+         }
+         struct Piece base = { .tile = (int) (a2 & 0x3FF), .prio = (int) ((a2 >> 10) & 3), .pal = (int) (a2 >> 12),
+                               .solidKind=propKind[id],.solidLeaf=propLeaf[id],.solidBark=propBark[id],
+-                              .actor=actor[id] && !propKind[id], .rockMaterial=rockMaterial[id],
++                              .actor=actor[id] && !propKind[id], .rockMaterial=rockMaterial[id], .ashCanalSnow=ashCanalSnow[id],
+                               .flyerDepth=flyerDepth[id],
+                               .littlerootNpcReveal=littlerootNpcReveal[id],
+                               .nativeActor=nativeActors[id]==255 ? 0 : nativeActors[id],
+@@ -2303,7 +2309,13 @@
+                     else if(!ci||(!p[i].solidLeaf&&!solidCutLeaf(P[256+p[i].pal*16+ci])))ci=leaf;
+                 } else if(!ci)ci=1;
+                 uint32_t ink=color(P[256+p[i].pal*16+ci],alpha);
+-                t->art[y*32+x]=p[i].solidKind==9&&y<36?climateLeafColor(ink):ink;
++                if (p[i].solidKind==9 && y<36) {
++                    // Snow sits on exposed crown ridges. Lower faces retain
++                    // foliage contrast against the snow-covered path.
++                    unsigned exposure=p[i].ashCanalSnow ? 232u-5u*(unsigned)y : 256u;
++                    ink=climateCanopyColor(ink,exposure);
++                }
++                t->art[y*32+x]=ink;
+             }
+             if(p[i].solidKind!=9||leaf) {
+                 solidPropDraw(voxel,&prop);
+diff --git a/app/src/main/cpp/pk_voxel_climate.h b/app/src/main/cpp/pk_voxel_climate.h
+--- a/app/src/main/cpp/pk_voxel_climate.h
++++ b/app/src/main/cpp/pk_voxel_climate.h
+@@ -94,13 +94,21 @@
+     return target;
+ }
+
++static uint32_t climateCanopyColor(uint32_t c,unsigned snowExposure) {
++    if (!voxelClimate.seasonBlend) return c;
++    int season=voxelClimate.season;
++    uint32_t target=climateLeafTarget(c,season);
++    if (snowExposure<256 && season==3) target=climateMix(c,target,snowExposure);
++    if (voxelClimate.seasonTransition) {
++        int previous=(season+3)&3;
++        uint32_t old=climateLeafTarget(c,previous);
++        if (snowExposure<256 && previous==3) old=climateMix(c,old,snowExposure);
++        target=climateMix(target,old,voxelClimate.seasonTransition);
++    }
++    return climateMix(c,target,voxelClimate.seasonBlend);
++}
+ static uint32_t climateLeafColor(uint32_t c) {
+-    if (!voxelClimate.seasonBlend) return c;
+-    int season = voxelClimate.season;
+-    uint32_t target = climateLeafTarget(c, season);
+-    if (voxelClimate.seasonTransition)
+-        target = climateMix(target, climateLeafTarget(c, (season+3)&3), voxelClimate.seasonTransition);
+-    return climateMix(c,target,voxelClimate.seasonBlend);
++    return climateCanopyColor(c,256);
+ }
+ static uint32_t climateTerrain(uint32_t c) {
+     unsigned r=c&255,g=(c>>8)&255,b=(c>>16)&255;

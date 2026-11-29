@@ -2047,3 +2047,22 @@ artwork. Sparse Android logging records visible front-face sample counts.
 The source size, render resolution and display filter remain separate
 fields in the signed capture review. Host proof and source census stay
 private. Full asset and release checks remain open.
+
+The next readability cohort keeps source recognition local. Emerald Seaglass
+reveals only the native-visible Littleroot actor at the nearby canopy. The
+Lazarus and Odyssey paving masks retain cobble and pathway contrast beneath
+compacted winter snow, with separate unmodified turf controls. Rocket Edition
+uses a source-owned lower crown over the original forest turf. Keep Classic's
+forest source separate where the lower turf cannot be recovered.
+
+Dragon's Den reuses the reviewed rail model on Celadon's two stacked fence
+cells and keeps the upper tree art at its original depth. Inspect the matched
+original and closer fixtures. Unbound's Dresco monument uses native facing and
+inscription pixels as the front of its deeper wings, body, and plinth. Check
+both the near approach and the loop around the blocked footprint. Native 2D,
+state parity, Thor visual review, and timing are distinct checks.
+
+Ash Gray's canal mouth contains two live Cut objects. Use the recognized
+image table and local event IDs before reducing winter exposure on the
+lower faces of those crowns. Keep their original terrain, removal behavior,
+and summer colors. The nearby cliff-backed canopy is a separate asset case.

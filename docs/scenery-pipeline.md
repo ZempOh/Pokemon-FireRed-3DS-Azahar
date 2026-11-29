@@ -2427,3 +2427,10 @@ use the live source-owned Town Map sprite as the raised paper model. Follow
 Daisy's native script with the documented disposable Pokédex prerequisite.
 Verify that the bag gains one map and the paper disappears after the pickup
 in native and 3D modes.
+
+Nine matching Gen 1 Marts share the verified rear display and freestanding
+shelf footprints. The raised cabinets sample their original sale and cooler
+art. A tiled rear plate uses the visible local wall palette. The freestanding
+shelves use the shared native floor donors. Preserve the clerk's counter and
+original parcel script. Check this cohort and keep the distinct larger store
+layout as a separate variant.

@@ -37,10 +37,12 @@
     }
   },
   "runtime_materials": {
-    "ferieman_pond": {
-      "profile": "better-emerald-2", "map": [0, 0], "source_metatile": "0x0a1", "pure_water_cells": 26,
+    "emerald_city_ponds": {
+      "better-emerald-2": {"scene": "Ferieman City", "map": [0, 0], "pure_water_cells": 26},
+      "modern-emerald": {"scene": "Petalburg City", "map": [0, 0], "pure_water_cells": 80},
+      "source_metatile": "0x0a1",
       "controls": ["Native 2D", "Mixed bank tiles", "Original object reflections", "Existing FireRed water rules"],
-      "stage": "Host-verified; exact Thor material sampling and visual review pending"
+      "stage": "Host-verified. Exact Thor material sampling and visual review are pending."
     },
     "shore_and_crown_successor": {
       "frlgplus": {"kindle_south_face_cells": [[4, 124], [5, 124]], "source_texture": [256, 256]},

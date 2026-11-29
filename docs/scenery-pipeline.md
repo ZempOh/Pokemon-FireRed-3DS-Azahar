@@ -2216,3 +2216,8 @@ bank shading and HD bed material. Leave the mixed bank tiles and native
 object reflections to their original paths. Compare Auto, winter and
 native 2D at the exact Ferieman fixture, and keep the original FireRed
 water IDs as regression controls.
+
+Petalburg City in Modern Emerald shares the same 16-bit water attributes and
+both source art layers. Use the 80 owned cells with the same material
+rule. The disposable native replay walks from (13,15) to (22,9) for
+the signed pond capture. Preserve the mixed rim and actor reflection.

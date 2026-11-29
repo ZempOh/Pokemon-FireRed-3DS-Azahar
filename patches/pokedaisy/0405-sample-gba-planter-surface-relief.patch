@@ -1,0 +1,1155 @@
+--- a/app/src/main/cpp/pk_wide_solid.h
++++ b/app/src/main/cpp/pk_wide_solid.h
+@@ -1,119 +1,136 @@
+-// Solid common trees, textured from the current ROM frame (including palette fades).
+-#pragma once
+-#include <math.h>
+-#ifndef SCENERY_ROCK_SAMPLE_TEXELS
+-#define SCENERY_ROCK_SAMPLE_TEXELS VOXEL_LEDGE_TEXTURE_SIZE
+-#endif
+-
+-struct SolidTree {
+-    int x, y, rise;
+-    uint32_t art[32 * 48];
+-};
+-struct SolidVertex { float x, y, z, u, v; };
+-
+-static unsigned solidTriangleMaterial(const struct VoxelView* view, const struct SolidTree* tree,
+-                                  struct SolidVertex a, struct SolidVertex b, struct SolidVertex c,
+-                                  unsigned shade, int bark, const uint8_t* relief) {
+-    struct SolidVertex p[3] = {a,b,c};
+-    float sx[3], sy[3];
+-    for (int i=0;i<3;i++) {
+-        sx[i]=view->width*.5f+p[i].x-view->centreX+(p[i].y-view->centreY)*.25f;
+-        sy[i]=view->height*.5f+(p[i].y-view->centreY)*.75f-p[i].z;
+-    }
+-    float den=(sy[1]-sy[2])*(sx[0]-sx[2])+(sx[2]-sx[1])*(sy[0]-sy[2]);
+-    if (fabsf(den)<.001f) return 0;
+-    int x0=(int)floorf(fminf(sx[0],fminf(sx[1],sx[2]))), x1=(int)ceilf(fmaxf(sx[0],fmaxf(sx[1],sx[2])));
+-    int y0=(int)floorf(fminf(sy[0],fminf(sy[1],sy[2]))), y1=(int)ceilf(fmaxf(sy[0],fmaxf(sy[1],sy[2])));
+-    if(x0<0)x0=0;
+-    if(y0<0)y0=0;
+-    if(x1>=view->width)x1=view->width-1;
+-    if(y1>=view->height)y1=view->height-1;
+-    unsigned sampled=0;
+-    for(int y=y0;y<=y1;y++) for(int x=x0;x<=x1;x++) {
+-        float wa=((sy[1]-sy[2])*(x+.5f-sx[2])+(sx[2]-sx[1])*(y+.5f-sy[2]))/den;
+-        float wb=((sy[2]-sy[0])*(x+.5f-sx[2])+(sx[0]-sx[2])*(y+.5f-sy[2]))/den;
+-        float wc=1-wa-wb;
+-        if(wa<-.0001f||wb<-.0001f||wc<-.0001f)continue;
+-        float tu=wa*a.u+wb*b.u+wc*c.u, tv=wa*a.v+wb*b.v+wc*c.v;
+-        int u=(int)tu, v=(int)tv;
+-        if(u<0)u=0;
+-        if(u>31)u=31;
+-        if(v<0)v=0;
+-        if(v>47)v=47;
+-        uint32_t color=tree->art[(bark?43:v)*32+(bark?15:u)];
+-        unsigned lit=shade;
+-#if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS
+-        if (relief) {
+-            /* Material follows the native sprite's face UVs through pushes. */
+-            enum { size=VOXEL_LEDGE_TEXTURE_SIZE, samples=SCENERY_ROCK_SAMPLE_TEXELS };
+-            unsigned sx=((unsigned)(tu*37.f)&255u)*samples/256u*(size/samples);
+-            unsigned sy=((unsigned)(tv*11.f)&255u)*samples/256u*(size/samples);
+-            lit=(lit*relief[sy*size+sx]+128u)/256u;
+-            ++sampled;
+-        }
+-#else
+-        (void)relief;
+-#endif
+-        voxelPixel(view,x,y,(int)floorf(wa*a.y+wb*b.y+wc*c.y),voxelShade(color,lit));
+-    }
+-    return sampled;
+-}
+-
+-static void solidTriangle(const struct VoxelView* view, const struct SolidTree* tree,
+-                          struct SolidVertex a, struct SolidVertex b, struct SolidVertex c,
+-                          unsigned shade, int bark) {
+-    solidTriangleMaterial(view,tree,a,b,c,shade,bark,NULL);
+-}
+-
+-static void solidTreeLitDraw(const struct VoxelView* view,const struct SolidTree* t,
+-                             float scale,unsigned crownLight,bool tiered,unsigned winterWeight) {
+-    static const float dx[8]={1,.70710678f,0,-.70710678f,-1,-.70710678f,0,.70710678f};
+-    static const float dy[8]={0,.70710678f,1,.70710678f,0,-.70710678f,-1,-.70710678f};
+-    static const float roundRadius[5]={8.32f,15.36f,13.60f,6.72f,0};
+-    static const float tieredRadius[7]={7.6f,15.36f,11.1f,12.6f,8.1f,9.3f,0};
+-    static const float roundHeight[5]={8.8f,14.4f,24,31.68f,33.92f};
+-    static const float tieredHeight[7]={7,12.2f,18,19.3f,25,27,37};
+-    const float* radius=tiered? tieredRadius:roundRadius;
+-    const float* height=tiered? tieredHeight:roundHeight;
+-    const int faces=tiered? 6:4;
+-    float cx=t->x+16, cy=t->y+42;
+-    // Shadow is placed on the real terrain, with the same depth rule as other geometry.
+-    // Winter ground reveals the shadow outline, so draw the contact closer to the trunk.
+-    const int shadowX=15-(int)((7u*winterWeight+128u)/256u);
+-    const int shadowY=9-(int)((4u*winterWeight+128u)/256u);
+-    const int shadowX2=shadowX*shadowX, shadowY2=shadowY*shadowY;
+-    const unsigned shadowShade=224u+(12u*winterWeight+128u)/256u;
+-    for(int y=-shadowY;y<=shadowY;y++) for(int x=-shadowX;x<=shadowX;x++) {
+-        if(x*x*shadowY2+y*y*shadowX2>shadowX2*shadowY2)continue;
+-        int px=voxelX(view,(int)cx+x,(int)cy+y), py=voxelY(view,(int)cy+y,t->rise);
+-        if((unsigned)px>=(unsigned)view->width||(unsigned)py>=(unsigned)view->height)continue;
+-        voxelPixel(view,px,py,(int)cy+y,voxelShade(view->out[py*view->width+px],shadowShade));
+-    }
+-    for(int k=-1;k<faces;k++) for(int i=0;i<8;i++) {
+-        int j=(i+1)&7;
+-        float r0=k<0?2.56f:radius[k],r1=k<0?2.56f:radius[k+1];
+-        float h0=k<0?.16f:height[k],h1=k<0?12.8f:height[k+1];
+-        h0*=scale; h1*=scale;
+-        struct SolidVertex a={cx+dx[i]*r0,cy+dy[i]*r0,t->rise+h0,8,24};
+-        struct SolidVertex b={cx+dx[j]*r0,cy+dy[j]*r0,t->rise+h0,24,24};
+-        struct SolidVertex c={cx+dx[j]*r1,cy+dy[j]*r1,t->rise+h1,24,8};
+-        struct SolidVertex d={cx+dx[i]*r1,cy+dy[i]*r1,t->rise+h1,8,8};
+-        unsigned shade=(unsigned)(216-24*dx[i]-12*dy[i]+(k==faces-1?12:0));
+-        if (k>=0) {
+-            // Keep the snow on the cap bright while revealing the tiers below it.
+-            static const uint8_t snowCrownLight[6]={8,6,12,14,21,27};
+-            shade+=(crownLight*(256u-winterWeight)+snowCrownLight[k]*winterWeight+128u)/256u;
+-            if (shade>256) shade=256;
+-        }
+-        solidTriangle(view,t,a,b,c,shade,k<0);
+-        solidTriangle(view,t,a,c,d,shade,k<0);
+-    }
+-}
+-
+-static void solidTreeScaledDraw(const struct VoxelView* view,const struct SolidTree* t,float scale) {
+-    solidTreeLitDraw(view,t,scale,0,false,0);
+-}
+-
+-static void solidTreeDraw(const struct VoxelView* view,const struct SolidTree* t) {
+-    solidTreeScaledDraw(view,t,1.f);
+-}
++// Solid common trees, textured from the current ROM frame (including palette fades).
++#pragma once
++#include <math.h>
++#ifndef SCENERY_ROCK_SAMPLE_TEXELS
++#define SCENERY_ROCK_SAMPLE_TEXELS VOXEL_LEDGE_TEXTURE_SIZE
++#endif
++
++struct SolidTree {
++    int x, y, rise;
++    uint32_t art[32 * 48];
++};
++struct SolidVertex { float x, y, z, u, v; };
++
++static unsigned solidTriangleAtlas(const struct VoxelView* view, const struct SolidTree* tree,
++                                  struct SolidVertex a, struct SolidVertex b, struct SolidVertex c,
++                                  unsigned shade, int bark, const uint8_t* relief, unsigned size, unsigned artGrid) {
++    struct SolidVertex p[3] = {a,b,c};
++    float sx[3], sy[3];
++    for (int i=0;i<3;i++) {
++        sx[i]=view->width*.5f+p[i].x-view->centreX+(p[i].y-view->centreY)*.25f;
++        sy[i]=view->height*.5f+(p[i].y-view->centreY)*.75f-p[i].z;
++    }
++    float den=(sy[1]-sy[2])*(sx[0]-sx[2])+(sx[2]-sx[1])*(sy[0]-sy[2]);
++    if (fabsf(den)<.001f) return 0;
++    int x0=(int)floorf(fminf(sx[0],fminf(sx[1],sx[2]))), x1=(int)ceilf(fmaxf(sx[0],fmaxf(sx[1],sx[2])));
++    int y0=(int)floorf(fminf(sy[0],fminf(sy[1],sy[2]))), y1=(int)ceilf(fmaxf(sy[0],fmaxf(sy[1],sy[2])));
++    if(x0<0)x0=0;
++    if(y0<0)y0=0;
++    if(x1>=view->width)x1=view->width-1;
++    if(y1>=view->height)y1=view->height-1;
++    unsigned sampled=0;
++    for(int y=y0;y<=y1;y++) for(int x=x0;x<=x1;x++) {
++        float wa=((sy[1]-sy[2])*(x+.5f-sx[2])+(sx[2]-sx[1])*(y+.5f-sy[2]))/den;
++        float wb=((sy[2]-sy[0])*(x+.5f-sx[2])+(sx[0]-sx[2])*(y+.5f-sy[2]))/den;
++        float wc=1-wa-wb;
++        if(wa<-.0001f||wb<-.0001f||wc<-.0001f)continue;
++        float tu=wa*a.u+wb*b.u+wc*c.u, tv=wa*a.v+wb*b.v+wc*c.v;
++        int u=(int)tu, v=(int)tv;
++        if(u<0)u=0;
++        if(u>31)u=31;
++        if(v<0)v=0;
++        if(v>47)v=47;
++        uint32_t color=tree->art[(bark?43:v)*32+(bark?15:u)];
++        unsigned lit=shade;
++        if (relief) {
++            unsigned u8,v8;
++            if (artGrid) {
++                /* Preserve the native face-UV quantization for animated rocks. */
++                u8=((unsigned)(tu*37.f)&255u)*artGrid/256u*(size/artGrid);
++                v8=((unsigned)(tv*11.f)&255u)*artGrid/256u*(size/artGrid);
++            } else {
++                /* Plant relief uses model space while u/v select the live source ink. */
++                float wx=wa*a.x+wb*b.x+wc*c.x;
++                float wy=wa*a.y+wb*b.y+wc*c.y;
++                float wz=wa*a.z+wb*b.z+wc*c.z;
++                u8=((unsigned)(int)floorf((wx+wy*.5f)*13.f)&255u)*size/256u;
++                v8=((unsigned)(int)floorf((wz+wy*.5f)*15.f)&255u)*size/256u;
++            }
++            lit=(lit*relief[v8*size+u8]+128u)/256u;
++            ++sampled;
++        }
++        voxelPixel(view,x,y,(int)floorf(wa*a.y+wb*b.y+wc*c.y),voxelShade(color,lit));
++    }
++    return sampled;
++}
++
++static unsigned solidTriangleMaterial(const struct VoxelView* view, const struct SolidTree* tree,
++                                      struct SolidVertex a, struct SolidVertex b, struct SolidVertex c,
++                                      unsigned shade, int bark, const uint8_t* relief) {
++#if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS
++    return solidTriangleAtlas(view,tree,a,b,c,shade,bark,relief,
++                              VOXEL_LEDGE_TEXTURE_SIZE,SCENERY_ROCK_SAMPLE_TEXELS);
++#else
++    (void)relief;
++    return solidTriangleAtlas(view,tree,a,b,c,shade,bark,NULL,0,0);
++#endif
++}
++
++static void solidTriangle(const struct VoxelView* view, const struct SolidTree* tree,
++                          struct SolidVertex a, struct SolidVertex b, struct SolidVertex c,
++                          unsigned shade, int bark) {
++    solidTriangleAtlas(view,tree,a,b,c,shade,bark,NULL,0,0);
++}
++
++static void solidTreeLitDraw(const struct VoxelView* view,const struct SolidTree* t,
++                             float scale,unsigned crownLight,bool tiered,unsigned winterWeight) {
++    static const float dx[8]={1,.70710678f,0,-.70710678f,-1,-.70710678f,0,.70710678f};
++    static const float dy[8]={0,.70710678f,1,.70710678f,0,-.70710678f,-1,-.70710678f};
++    static const float roundRadius[5]={8.32f,15.36f,13.60f,6.72f,0};
++    static const float tieredRadius[7]={7.6f,15.36f,11.1f,12.6f,8.1f,9.3f,0};
++    static const float roundHeight[5]={8.8f,14.4f,24,31.68f,33.92f};
++    static const float tieredHeight[7]={7,12.2f,18,19.3f,25,27,37};
++    const float* radius=tiered? tieredRadius:roundRadius;
++    const float* height=tiered? tieredHeight:roundHeight;
++    const int faces=tiered? 6:4;
++    float cx=t->x+16, cy=t->y+42;
++    // Shadow is placed on the real terrain, with the same depth rule as other geometry.
++    // Winter ground reveals the shadow outline, so draw the contact closer to the trunk.
++    const int shadowX=15-(int)((7u*winterWeight+128u)/256u);
++    const int shadowY=9-(int)((4u*winterWeight+128u)/256u);
++    const int shadowX2=shadowX*shadowX, shadowY2=shadowY*shadowY;
++    const unsigned shadowShade=224u+(12u*winterWeight+128u)/256u;
++    for(int y=-shadowY;y<=shadowY;y++) for(int x=-shadowX;x<=shadowX;x++) {
++        if(x*x*shadowY2+y*y*shadowX2>shadowX2*shadowY2)continue;
++        int px=voxelX(view,(int)cx+x,(int)cy+y), py=voxelY(view,(int)cy+y,t->rise);
++        if((unsigned)px>=(unsigned)view->width||(unsigned)py>=(unsigned)view->height)continue;
++        voxelPixel(view,px,py,(int)cy+y,voxelShade(view->out[py*view->width+px],shadowShade));
++    }
++    for(int k=-1;k<faces;k++) for(int i=0;i<8;i++) {
++        int j=(i+1)&7;
++        float r0=k<0?2.56f:radius[k],r1=k<0?2.56f:radius[k+1];
++        float h0=k<0?.16f:height[k],h1=k<0?12.8f:height[k+1];
++        h0*=scale; h1*=scale;
++        struct SolidVertex a={cx+dx[i]*r0,cy+dy[i]*r0,t->rise+h0,8,24};
++        struct SolidVertex b={cx+dx[j]*r0,cy+dy[j]*r0,t->rise+h0,24,24};
++        struct SolidVertex c={cx+dx[j]*r1,cy+dy[j]*r1,t->rise+h1,24,8};
++        struct SolidVertex d={cx+dx[i]*r1,cy+dy[i]*r1,t->rise+h1,8,8};
++        unsigned shade=(unsigned)(216-24*dx[i]-12*dy[i]+(k==faces-1?12:0));
++        if (k>=0) {
++            // Keep the snow on the cap bright while revealing the tiers below it.
++            static const uint8_t snowCrownLight[6]={8,6,12,14,21,27};
++            shade+=(crownLight*(256u-winterWeight)+snowCrownLight[k]*winterWeight+128u)/256u;
++            if (shade>256) shade=256;
++        }
++        solidTriangle(view,t,a,b,c,shade,k<0);
++        solidTriangle(view,t,a,c,d,shade,k<0);
++    }
++}
++
++static void solidTreeScaledDraw(const struct VoxelView* view,const struct SolidTree* t,float scale) {
++    solidTreeLitDraw(view,t,scale,0,false,0);
++}
++
++static void solidTreeDraw(const struct VoxelView* view,const struct SolidTree* t) {
++    solidTreeScaledDraw(view,t,1.f);
++}
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -1,417 +1,477 @@
+-// Closed low-poly field props; source colors remain tied to the live ROM palette.
+-// Coordinates and depth use the same world space as terrain, actors and trees.
+-#pragma once
+-#ifdef __ANDROID__
+-#include <android/log.h>
+-#endif
+-#include "scenery_plant_geometry.h"
+-#include "pk_scenery_plant_profiles.h"
+-#include "pk_scenery_ground_props.h"
+-#include "pk_scenery_small_fixtures.h"
+-#include "pk_scenery_celadon_fence_stack.h"
+-#include "pk_voxel_board_material.h"
+-struct SolidProp {
+-    struct SolidTree surface;
+-    int kind,plantProfile,fixtureProfile;
+-    unsigned fenceStackHalf;
+-    bool sculptedUrn;
+-    uint32_t rockRom;
+-#if VOXEL_STEEL_TEXTURE_SIZE
+-    uint32_t fenceCrc,fenceLayout;
+-#endif
+-#if VOXEL_STUMP_TEXTURE_SIZE
+-    uint32_t stumpCrc,stumpLayout;
+-#endif
+-#if VOXEL_STEEL_TEXTURE_SIZE || VOXEL_STUMP_TEXTURE_SIZE
+-    int finishOriginX,finishOriginY;
+-#endif
+-};
+-struct SolidPlantContext { const struct VoxelView *view; const struct SolidProp *prop; };
+-static void solidPlantTriangle(void *opaque,const SceneryPlantVertex *a,
+-                               const SceneryPlantVertex *b,const SceneryPlantVertex *c) {
+-    const struct SolidPlantContext *ctx=opaque;
+-    const struct SolidTree *t=&ctx->prop->surface;
+-    const struct SolidPlantProfile *profile=&solidPlantProfiles[ctx->prop->plantProfile];
+-    const SceneryPlantVertex *source[3]={a,b,c};struct SolidVertex out[3];
+-    for(int i=0;i<3;i++) {
+-        const SceneryPlantVertex *p=source[i];
+-        out[i]=(struct SolidVertex){t->x+profile->centerX2*.5f+p->x,
+-            t->y+profile->foot-profile->width*.25f+p->z,t->rise+p->y,p->ink+.5f,.5f};
+-    }
+-    solidTriangle(ctx->view,t,out[0],out[1],out[2],a->shade,0);
+-}
+-static int solidCutLeaf(uint16_t rgb) {
+-    int r=rgb&31,g=(rgb>>5)&31,b=(rgb>>10)&31;
+-    return g>r && g>=b && g>=4;
+-}
+-
+-static int solidSnowRockId(int id) {
+-    // Full single-cell rocks only. e8 is stairs; fc and 158 contain scenery
+-    // edges, and f1 includes a border that must not be replaced with snow.
+-    return id==0x24 || id==0x53 || id==0x159 || id==0x15f;
+-}
+-
+-static int solidDrescoConifer(uint32_t primary,uint32_t secondary,int top,int bottom) {
+-    return primary==0x082d4a94 && secondary==0x082d4af4 &&
+-        ((top==0x2f0 && bottom==0x2f8) || (top==0x2f2 && bottom==0x2fa));
+-}
+-
+-#include "pk_voxel_botanical.h"
+-
+-enum { SOLID_SMALL_FIXTURE = 14, SOLID_TIMBER_PALING = 15, SOLID_STACKED_FENCE = 16 };
+-
+-/* A freestanding sign is a timber post and an extruded live face. The
+- * source mask keeps cut corners and holes in hand-authored sign artwork. */
+-static void solidSignDraw(const struct VoxelView* view, const struct SolidTree* surface,
+-                          const struct SceneryFixture* profile) {
+-    const struct SceneryFixtureArt* art=&sceneryFixtureArt[profile->art];
+-    int x=surface->x, y=surface->y+9, z=surface->rise;
+-    int width=art->box[2], height=art->box[3];
+-    const uint8_t* timber=art->timberFinish ? voxelBoardTexture() : NULL;
+-#ifdef __ANDROID__
+-    unsigned timberSamples=0;
+-#endif
+-    voxelPropBox(view,x+profile->x[0]-1,y-2,3,3,z,8,surface->art[0]);
+-    for (int depth=2; depth>=0; --depth) {
+-        int front=y+1-depth;
+-        int sx=voxelX(view,x+art->box[0],front);
+-        int sy=voxelY(view,front,z+4+height);
+-        for (int row=0; row<height; ++row)
+-            for (int col=0; col<width; ++col) {
+-                if (!(art->mask[row]&(1u<<col))) continue;
+-                uint32_t ink=surface->art[2+row*width+col];
+-                if (timber && (art->timber[row]&(1u<<col))) {
+-                    const unsigned u=(unsigned)col*17u+11u;
+-                    const unsigned v=(unsigned)row*21u+(unsigned)depth*5u+7u;
+-                    ink=voxelShade(ink,voxelFacadeSample(timber,u,v));
+-#ifdef __ANDROID__
+-                    const int px=sx+col,py=sy+row;
+-                    if (!depth && (unsigned)px<(unsigned)view->width && (unsigned)py<(unsigned)view->height &&
+-                        view->depth[py*view->width+px]<=(uint32_t)(front-view->top+1)*512u)
+-                        ++timberSamples;
+-#endif
+-                }
+-                voxelPixel(view,sx+col,sy+row,front,depth ? voxelShade(ink,188) : ink);
+-            }
+-    }
+-#ifdef __ANDROID__
+-    static unsigned sampledSigns;
+-    if (timberSamples && !(sampledSigns++ & 255u))
+-        __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
+-            "voxel stock sign atlas tile=%03x source=%ux%u target=%dx%d samples=%u",
+-            (unsigned)profile->tile,(unsigned)VOXEL_BOARD_TEXTURE_SIZE,(unsigned)VOXEL_BOARD_TEXTURE_SIZE,
+-            view->width,view->height,timberSamples);
+-#endif
+-}
+-
+-static void solidSmallFixtureDraw(const struct VoxelView* view, const struct SolidProp* prop) {
+-    const struct SceneryFixture* profile=&sceneryFixtures[prop->fixtureProfile];
+-    const struct SolidTree* surface=&prop->surface;
+-    if (profile->shape==SCENERY_SIGN) {
+-        solidSignDraw(view,surface,profile);
+-        return;
+-    }
+-    const int x=surface->x, y=surface->y+9, z=surface->rise;
+-    const uint32_t sides=surface->art[0], cap=surface->art[1];
+-    struct VoxelBoxMaterial* metal=NULL;
+-#if VOXEL_STEEL_TEXTURE_SIZE
+-    struct VoxelBoxMaterial steel;
+-    if (prop->fenceLayout) {
+-        steel=(struct VoxelBoxMaterial){voxelSteelTexture(),prop->finishOriginX,prop->finishOriginY,0,0,
+-                                       VOXEL_STEEL_TEXTURE_SIZE,false};
+-        metal=&steel;
+-    }
+-#endif
+-    if (profile->rail==SCENERY_FENCE_WEST_TO_SOUTH) {
+-        int post=profile->x[0];
+-        voxelPropBoxMaterial(view,x,y,post+1,2,z+3,2,sides,metal);
+-        voxelPropBoxMaterial(view,x+post-1,y,2,7,z+3,2,sides,metal);
+-    } else if (profile->rail==SCENERY_FENCE_NORTH_END) {
+-        voxelPropBoxMaterial(view,x+profile->x[0]-1,surface->y,2,11,z+3,2,sides,metal);
+-    } else if (profile->rail==SCENERY_FENCE_SOUTH_END) {
+-        voxelPropBoxMaterial(view,x+profile->x[0]-1,y,2,7,z+3,2,sides,metal);
+-    } else if (profile->rail && profile->rail!=2) {
+-        voxelPropBoxMaterial(view,x,y,16,2,z+3,2,sides,metal);
+-    }
+-    if (profile->rail>=2 && profile->rail<SCENERY_FENCE_WEST_TO_SOUTH) {
+-        int post=profile->rail==4 || profile->rail==6 ? profile->posts-1 : 0;
+-        int start=profile->rail==2 || profile->rail>=5 ? 0 : 9;
+-        int end=profile->rail>=5 ? 11 : 16;
+-        voxelPropBoxMaterial(view,x+profile->x[post]-1,surface->y+start,2,end-start,z+3,2,sides,metal);
+-    }
+-#if VOXEL_STEEL_TEXTURE_SIZE
+-    if (metal) steel.vertical=1;
+-#endif
+-#if VOXEL_STUMP_TEXTURE_SIZE
+-    if (prop->stumpLayout) {
+-        int foot=x+profile->x[0];
+-        const unsigned size=VOXEL_STUMP_TEXTURE_SIZE;
+-        struct VoxelBoxMaterial bark={voxelStumpTexture(false),prop->finishOriginX,prop->finishOriginY,0,1,size,false};
+-        struct VoxelBoxMaterial cut={voxelStumpTexture(true),2-foot,2-y,0,0,size,true};
+-        voxelPropBoxMaterial(view,foot-3,y-2,6,5,z,6,sides,&bark);
+-        voxelPropBoxMaterial(view,foot-2,y-2,4,4,z+6,1,cap,&cut);
+-        voxelPropBoxMaterial(view,foot-1,y-1,2,2,z+7,1,voxelShade(cap,224),&cut);
+-        if (bark.samples || cut.samples)
+-            voxelStumpProbe(prop->stumpCrc,prop->stumpLayout,view->width,view->height,bark.samples+cut.samples);
+-        return;
+-    }
+-#endif
+-    for (int i=0; i<profile->posts; ++i) {
+-        int foot=x+profile->x[i];
+-        if (profile->shape==SCENERY_STEEL_FENCE) {
+-            voxelPropBoxMaterial(view,foot-2,y-1,4,4,z,7,sides,metal);
+-            voxelPropBoxMaterial(view,foot-1,y,2,2,z+7,1,cap,NULL);
+-        } else {
+-            voxelPropBoxMaterial(view,foot-3,y-2,6,5,z,6,sides,metal);
+-            voxelPropBoxMaterial(view,foot-2,y-2,4,4,z+6,1,cap,NULL);
+-            voxelPropBoxMaterial(view,foot-1,y-1,2,2,z+7,1,voxelShade(cap,224),NULL);
+-        }
+-    }
+-#if VOXEL_STEEL_TEXTURE_SIZE
+-    if (metal && steel.samples)
+-        voxelSteelProbe(prop->fenceCrc,prop->fenceLayout,view->width,view->height,steel.samples);
+-#endif
+-}
+-
+-static void solidTimberPalingDraw(const struct VoxelView* view,const struct SolidProp* prop) {
+-    const struct SolidTree* surface=&prop->surface;
+-    const int x=surface->x, y=surface->y, z=surface->rise;
+-    const int end=prop->fixtureProfile;
+-    const int start=end==0 ? 4 : 0;
+-    const int last=end==4 ? 11 : 16;
+-    struct VoxelBoxMaterial* barkMaterial=NULL;
+-    struct VoxelBoxMaterial* cutMaterial=NULL;
+-#if VOXEL_STUMP_TEXTURE_SIZE
+-    const unsigned size=VOXEL_STUMP_TEXTURE_SIZE;
+-    struct VoxelBoxMaterial bark={voxelStumpTexture(false),prop->finishOriginX,prop->finishOriginY,0,1,size,false};
+-    struct VoxelBoxMaterial cut={voxelStumpTexture(true),0,0,0,0,size,true};
+-    barkMaterial=&bark;
+-    cutMaterial=&cut;
+-#endif
+-    voxelPropBoxMaterial(view,x+10,y+start,4,last-start,z+2,3,surface->art[0],barkMaterial);
+-    for (int i=0;i<2;i++) {
+-        int foot=x+(end==4 && i==0 ? 4 : 12);
+-        int front=y+(end==4 ? 11 : 4+i*8);
+-#if VOXEL_STUMP_TEXTURE_SIZE
+-        cut.originX=2-foot;
+-        cut.originY=2-front;
+-#endif
+-        voxelPropBoxMaterial(view,foot-3,front-2,6,5,z,6,surface->art[0],barkMaterial);
+-        voxelPropBoxMaterial(view,foot-2,front-2,4,4,z+6,1,surface->art[1],cutMaterial);
+-        voxelPropBoxMaterial(view,foot-1,front-1,2,2,z+7,1,voxelShade(surface->art[1],224),cutMaterial);
+-    }
+-#if VOXEL_STUMP_TEXTURE_SIZE
+-    if (bark.samples || cut.samples)
+-        voxelStumpProbe(prop->stumpCrc,prop->stumpLayout,view->width,view->height,bark.samples+cut.samples);
+-#endif
+-}
+-
+-
+-/* The flat upper tree layer stays at its native projection. Save its visible
+- * coverage while this fence alone draws behind it, then keep normal depth tests
+- * for any later props or actors. A rail can cross the neighboring mask. */
+-static void solidStackedFenceDraw(const struct VoxelView* view,const struct SolidProp* prop) {
+-    struct ProtectedTreePixel { int index; uint32_t ink,depth; } tree[2*16*16];
+-    const struct SolidTree* surface=&prop->surface;
+-    const int x0=surface->x-(int)prop->fenceStackHalf*16;
+-    const int y0=surface->y;
+-    unsigned count=0;
+-    for (int half=0; half<2; ++half) {
+-        const int wx=x0+half*16;
+-        const int rise=voxelRiseAt(view,wx,y0);
+-        const int top=voxelY(view,y0,rise);
+-        const int bottom=voxelY(view,y0+16,rise);
+-        for (int y=top; y<bottom; ++y) {
+-            if ((unsigned)y>=(unsigned)view->height) continue;
+-            const int wy=voxelWorldY(view,y,rise);
+-            const uint16_t mask=sceneryCeladonFenceTreeRows[half][wy-y0];
+-            const int sx=voxelX(view,wx,wy);
+-            for (int u=0; u<16; ++u) {
+-                if (!(mask&(1u<<u)) || (unsigned)(sx+u)>=(unsigned)view->width) continue;
+-                const int index=y*view->width+sx+u;
+-                tree[count++]=(struct ProtectedTreePixel){index,view->out[index],view->depth[index]};
+-            }
+-        }
+-    }
+-    solidSmallFixtureDraw(view,prop);
+-    for (unsigned i=0; i<count; ++i) {
+-        const int index=tree[i].index;
+-        view->out[index]=tree[i].ink;
+-        view->depth[index]=tree[i].depth;
+-    }
+-}
+-
+-static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
+-    if (p->kind==SOLID_STACKED_FENCE) {
+-        solidStackedFenceDraw(v,p);
+-        return;
+-    }
+-    if (p->kind==SOLID_TIMBER_PALING) {
+-        solidTimberPalingDraw(v,p);
+-        return;
+-    }
+-    if (p->kind==SOLID_SMALL_FIXTURE) {
+-        solidSmallFixtureDraw(v,p);
+-        return;
+-    }
+-    const struct SolidTree* t=&p->surface;
+-    float x=t->x+8,y=t->y+9,z=t->rise;
+-    if(p->kind==13) {
+-        flowerBloomScaled(v,t,x-4,y-2,z,0,1.0f);
+-        flowerBloomScaled(v,t,x+4,y+2,z,1,1.0f);
+-        return;
+-    }
+-    if(p->kind==12) {
+-        // The Let's Go movable slot is a metal bin, with a closed lid and body.
+-        const float dx[9]={1,.707107f,0,-.707107f,-1,-.707107f,0,.707107f,1};
+-        const float dy[9]={0,.707107f,1,.707107f,0,-.707107f,-1,-.707107f,0};
+-        for(int e=0;e<8;e++) {
+-            struct SolidVertex a={x+dx[e]*5,y+dy[e]*5,z,6.5f,35.5f};
+-            struct SolidVertex b={x+dx[e+1]*5,y+dy[e+1]*5,z,10.5f,35.5f};
+-            struct SolidVertex c={x+dx[e+1]*6,y+dy[e+1]*6,z+16,10.5f,8.5f};
+-            struct SolidVertex d={x+dx[e]*6,y+dy[e]*6,z+16,6.5f,8.5f};
+-            propFace(v,t,a,b,c,d,180+(e<4?45:0));
+-            struct SolidVertex lid={x,y,z+16,8.5f,5.5f},base={x,y,z,8.5f,35.5f};
+-            solidTriangle(v,t,d,c,lid,245,0);
+-            solidTriangle(v,t,b,a,base,160,0);
+-        }
+-        return;
+-    }
+-    if(p->kind==11) {
+-        const struct SolidPlantProfile *profile=&solidPlantProfiles[p->plantProfile];
+-        if(profile->shape==2) {
+-            // Closed shallow screen: original bamboo motif on both broad faces,
+-            // source frame colors on the edges. No plant-shaped substitution.
+-            float l=t->x,r=l+profile->width;
+-            float front=t->y+profile->foot,back=front-2;
+-            float base=t->rise,top=base+profile->height;
+-            float topV=32-profile->height+.5f; // Exclude the transparent source padding above the frame.
+-            struct SolidVertex a={l,front,base,.5f,31.5f},b={r,front,base,15.5f,31.5f};
+-            struct SolidVertex c={r,front,top,15.5f,topV},d={l,front,top,.5f,topV};
+-            struct SolidVertex e={l,back,base,.5f,31.5f},f={r,back,base,15.5f,31.5f};
+-            struct SolidVertex g={r,back,top,15.5f,topV},h={l,back,top,.5f,topV};
+-            propFace(v,t,a,b,c,d,256);propFace(v,t,f,e,h,g,220);
+-            propFace(v,t,e,a,d,h,190);propFace(v,t,b,f,g,c,210);
+-            propFace(v,t,d,c,g,h,245);propFace(v,t,e,f,b,a,160);
+-            return;
+-        }
+-        struct SolidPlantContext ctx={v,p};
+-        if(p->sculptedUrn) SceneryPlant_EmitUrn(&ctx,solidPlantTriangle,profile->height,profile->width);
+-        else {
+-            /* The shared 16px angular pots need a stem wider than a raster
+-             * sample. Keep the shape of their foliage, pot and floor. */
+-            const bool connected=!profile->shape && profile->width==16 && profile->height==28 &&
+-                ((profile->top==0x47 && profile->bottom==0x4f) ||
+-                 (profile->top==0x57 && profile->bottom==0x5f));
+-            SceneryPlant_EmitStyle(&ctx,solidPlantTriangle,profile->height,profile->width,profile->shape,
+-                                   connected?.090f:.025f,connected?.061f:.018f);
+-        }
+-        return;
+-    }
+-    if(p->kind==10) {
+-        const float dx[9]={1,.707107f,0,-.707107f,-1,-.707107f,0,.707107f,1};
+-        const float dy[9]={0,.707107f,1,.707107f,0,-.707107f,-1,-.707107f,0};
+-        const float radius[5]={6.2f,6.8f,4.7f,2.7f,0},height[5]={0,4,13,21,29};
+-        const float ink[5]={38,32,23,14,8};
+-        for(int band=0;band<4;band++)for(int e=0;e<8;e++) {
+-            struct SolidVertex a={x+dx[e]*radius[band],y+dy[e]*radius[band],z+height[band],6.5f,ink[band]};
+-            struct SolidVertex b={x+dx[e+1]*radius[band],y+dy[e+1]*radius[band],z+height[band],10.5f,ink[band]};
+-            struct SolidVertex c={x+dx[e+1]*radius[band+1],y+dy[e+1]*radius[band+1],z+height[band+1],10.5f,ink[band+1]};
+-            struct SolidVertex d={x+dx[e]*radius[band+1],y+dy[e]*radius[band+1],z+height[band+1],6.5f,ink[band+1]};
+-            propFace(v,t,a,b,c,d,180+band*16+(e<4?18:0));
+-        }
+-        return;
+-    }
+-    if(p->kind==9) {
+-        const float dx[7]={1,.5f,-.5f,-1,-.5f,.5f,1},dy[7]={0,.866025f,.866025f,0,-.866025f,-.866025f,0};
+-        const float radius[5]={1.8f,1.8f,8.3f,6.8f,0},height[5]={0,5,6,14,20};
+-        for(int band=0;band<4;band++)for(int e=0;e<6;e++) {
+-            float u=band?4.5f:8.5f,ink=band==0?40.5f:22.5f;
+-            float u1=band?11.5f:u,v1=band?10.5f:ink;
+-            struct SolidVertex a={x+dx[e]*radius[band],y+dy[e]*radius[band],z+height[band],u,ink};
+-            struct SolidVertex b={x+dx[e+1]*radius[band],y+dy[e+1]*radius[band],z+height[band],u1,ink};
+-            struct SolidVertex c={x+dx[e+1]*radius[band+1],y+dy[e+1]*radius[band+1],z+height[band+1],u1,v1};
+-            struct SolidVertex d={x+dx[e]*radius[band+1],y+dy[e]*radius[band+1],z+height[band+1],u,v1};
+-            propFace(v,t,a,b,c,d,185+band*15+(e<3?15:0));
+-        }
+-        return;
+-    }
+-    if(p->kind==6) {
+-        // Berry palms are live event objects. Their stems and broad, thick
+-        // fronds share the object's foot and disappear with its visibility.
+-        const float dx[4]={-1,1,1,-1},dy[4]={-1,-1,1,1};
+-        for(int e=0;e<4;e++) {
+-            int j=(e+1)&3;
+-            struct SolidVertex a={x+dx[e]*1.8f,y+dy[e]*1.8f,z,15.5f,43.5f};
+-            struct SolidVertex b={x+dx[j]*1.8f,y+dy[j]*1.8f,z,15.5f,43.5f};
+-            struct SolidVertex c={x+dx[j]*1.3f,y+dy[j]*1.3f,z+19,15.5f,43.5f};
+-            struct SolidVertex d={x+dx[e]*1.3f,y+dy[e]*1.3f,z+19,15.5f,43.5f};
+-            propFace(v,t,a,b,c,d,185+e*15);
+-        }
+-        for(int leaf=0;leaf<7;leaf++) {
+-            float angle=leaf*.897598f,dx=cosf(angle),dy=sinf(angle);
+-            struct SolidVertex root={x,y,z+19,8.5f,12.5f};
+-            struct SolidVertex left={x+dx*6-dy*3,y+dy*6+dx*3,z+23,8.5f,12.5f};
+-            struct SolidVertex tip={x+dx*14,y+dy*14,z+13,8.5f,12.5f};
+-            struct SolidVertex right={x+dx*6+dy*3,y+dy*6-dx*3,z+23,8.5f,12.5f};
+-            struct SolidVertex ridge={x+dx*6,y+dy*6,z+25,8.5f,12.5f};
+-            struct SolidVertex under={x+dx*6,y+dy*6,z+21,8.5f,12.5f};
+-            struct SolidVertex rim[4]={root,left,tip,right};
+-            for(int e=0;e<4;e++) {
+-                solidTriangle(v,t,rim[e],rim[(e+1)&3],ridge,220+e*8,0);
+-                solidTriangle(v,t,rim[(e+1)&3],rim[e],under,165+e*8,0);
+-            }
+-        }
+-        return;
+-    }
+-    for(int dy=-4;dy<=4;dy++)for(int dx=-7;dx<=7;dx++) {
+-        if(dx*dx*16+dy*dy*49>784)continue;
+-        int px=voxelX(v,(int)x+dx,(int)y+dy),py=voxelY(v,(int)y+dy,(int)z);
+-        if((unsigned)px<(unsigned)v->width&&(unsigned)py<(unsigned)v->height)
+-            voxelPixel(v,px,py,(int)y+dy,voxelShade(v->out[py*v->width+px],225));
+-    }
+-    if(p->kind==3 || p->kind==7 || p->kind==8) {
+-        const uint8_t* relief=NULL;
+-#if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS
+-        if (p->rockRom) relief=voxelLedgeTexture();
+-#endif
+-        unsigned sampled=propMound(v,t,x,y,z,p->kind==8?6.2f:7.2f,
+-            p->kind==7?13.0f:p->kind==8?8.5f:10.5f,1,-1,0,relief);
+-#ifdef __ANDROID__
+-        if (sampled && (p->kind==7 || p->kind==8)) {
+-            static uint32_t previous[2];
+-            static unsigned draws[2];
+-            unsigned kind=(unsigned)p->kind-7u;
+-            if (previous[kind]!=p->rockRom) {
+-                previous[kind]=p->rockRom;
+-                draws[kind]=0;
+-            }
+-            if (!(draws[kind]++ & 255u))
+-                __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
+-                    "voxel rock atlas crc=%08x kind=%u source=%ux%u target=%dx%d samples=%u",
+-                    p->rockRom,(unsigned)p->kind,(unsigned)VOXEL_LEDGE_TEXTURE_SIZE,
+-                    (unsigned)VOXEL_LEDGE_TEXTURE_SIZE,v->width,v->height,sampled);
+-        }
+-#else
+-        (void)sampled;
+-#endif
+-        return;
+-    }
+-    if(p->kind==4) { propMound(v,t,x,y,z,6.2f,12,0,-1,0,NULL); return; }
+-    for(int i=0;i<7;i++) {
+-        float px=x+(i%3-1)*3.5f,py=y+(i/3-1)*3;
+-        propBlade(v,t,px,py,z,6.5f+(i%3)*1.3f,(i&1)?1.5f:-1.5f,5+(i%3)*3,36);
+-    }
+-    if(p->kind==2||p->kind==5) {
+-        // Petals are flattened closed mounds above stems, never a floor decal.
+-        for(int i=0;i<2;i++) {
+-            float px=x+(i?4:-4),py=y+(i?2:-2);
+-            propBlade(v,t,px,py,z,7,0,8,18);
+-            for(int petal=0;petal<5;petal++) {
+-                float angle=petal*1.256637f;
+-                propMound(v,t,px+cosf(angle)*2.2f,py+sinf(angle)*2.2f,z+7,1.8f,1.4f,0,p->kind==5?6:(i?4:2),p->kind==5?12:(i?9:6),NULL);
+-            }
+-            propMound(v,t,px,py,z+7.7f,1.4f,1.2f,0,i?2:4,i?6:9,NULL);
+-        }
+-    }
+-}
++// Closed low-poly field props; source colors remain tied to the live ROM palette.
++// Coordinates and depth use the same world space as terrain, actors and trees.
++#pragma once
++#ifdef __ANDROID__
++#include <android/log.h>
++#endif
++#include "scenery_plant_geometry.h"
++#include "pk_scenery_plant_profiles.h"
++#include "pk_scenery_ground_props.h"
++#include "pk_scenery_small_fixtures.h"
++#include "pk_scenery_celadon_fence_stack.h"
++#include "pk_voxel_board_material.h"
++struct SolidProp {
++    struct SolidTree surface;
++    int kind,plantProfile,fixtureProfile;
++    unsigned fenceStackHalf;
++    bool sculptedUrn;
++    uint32_t rockRom;
++#if VOXEL_STEEL_TEXTURE_SIZE
++    uint32_t fenceCrc,fenceLayout;
++#endif
++#if VOXEL_STUMP_TEXTURE_SIZE
++    uint32_t stumpCrc,stumpLayout;
++#endif
++#if VOXEL_STEEL_TEXTURE_SIZE || VOXEL_STUMP_TEXTURE_SIZE
++    int finishOriginX,finishOriginY;
++#endif
++};
++#ifndef VOXEL_PLANT_ATLAS_SIZE
++#define VOXEL_PLANT_ATLAS_SIZE 256
++#endif
++
++#if VOXEL_PLANT_ATLAS_SIZE > 0
++/* Original small-scale ceramic and foliage grain. The live palette remains
++ * the albedo and the existing mesh still supplies silhouette and lighting. */
++static const uint8_t* voxelPlanterAtlas(bool leaf) {
++    enum { size=VOXEL_PLANT_ATLAS_SIZE };
++    static uint8_t atlas[2][size*size];
++    static bool ready[2];
++    if (ready[leaf]) return atlas[leaf];
++    for (unsigned y=0;y<size;++y) for (unsigned x=0;x<size;++x) {
++        unsigned u=(x*256u+128u)/size, v=(y*256u+128u)/size;
++        unsigned noise=(u*6959u+v*4519u)^(u*v*547u);
++        unsigned grain=(noise>>8)&7u;
++        unsigned striation=leaf ? ((u+(v>>1))&31u) : (v&63u);
++        unsigned groove=striation<5u ? (leaf ? 13u : 15u) : 0u;
++        unsigned speck=noise%19u==0 ? 7u : 0u;
++        atlas[leaf][y*size+x]=(uint8_t)(255u-grain-groove-speck);
++    }
++    ready[leaf]=true;
++    return atlas[leaf];
++}
++
++#ifdef __ANDROID__
++static void voxelPlanterProbe(const struct VoxelView* view, const struct SolidPlantProfile* profile, unsigned sampled) {
++    static uint32_t loggedCrc[3];
++    if (!sampled || profile->shape>=3 || loggedCrc[profile->shape]==profile->rom) return;
++    loggedCrc[profile->shape]=profile->rom;
++    __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++        "voxel planter atlas crc=%08x shape=%u source=%dx%d target=%dx%d samples=%u",
++        profile->rom,(unsigned)profile->shape,VOXEL_PLANT_ATLAS_SIZE,VOXEL_PLANT_ATLAS_SIZE,
++        view->width,view->height,sampled);
++}
++#endif
++#endif
++
++struct SolidPlantContext { const struct VoxelView *view; const struct SolidProp *prop; unsigned sampled; };
++static void solidPlantTriangle(void *opaque,const SceneryPlantVertex *a,
++                               const SceneryPlantVertex *b,const SceneryPlantVertex *c) {
++    struct SolidPlantContext *ctx=opaque;
++    const struct SolidTree *t=&ctx->prop->surface;
++    const struct SolidPlantProfile *profile=&solidPlantProfiles[ctx->prop->plantProfile];
++    const SceneryPlantVertex *source[3]={a,b,c};struct SolidVertex out[3];
++    for(int i=0;i<3;i++) {
++        const SceneryPlantVertex *p=source[i];
++        out[i]=(struct SolidVertex){t->x+profile->centerX2*.5f+p->x,
++            t->y+profile->foot-profile->width*.25f+p->z,t->rise+p->y,p->ink+.5f,.5f};
++    }
++#if VOXEL_PLANT_ATLAS_SIZE > 0
++    bool leaf=ctx->prop->sculptedUrn ? (a->ink!=3 && a->ink!=4 && a->ink!=5) : a->ink<3;
++    ctx->sampled+=solidTriangleAtlas(ctx->view,t,out[0],out[1],out[2],a->shade,0,
++                                     voxelPlanterAtlas(leaf),VOXEL_PLANT_ATLAS_SIZE,0);
++#else
++    solidTriangle(ctx->view,t,out[0],out[1],out[2],a->shade,0);
++#endif
++}
++static int solidCutLeaf(uint16_t rgb) {
++    int r=rgb&31,g=(rgb>>5)&31,b=(rgb>>10)&31;
++    return g>r && g>=b && g>=4;
++}
++
++static int solidSnowRockId(int id) {
++    // Full single-cell rocks only. e8 is stairs; fc and 158 contain scenery
++    // edges, and f1 includes a border that must not be replaced with snow.
++    return id==0x24 || id==0x53 || id==0x159 || id==0x15f;
++}
++
++static int solidDrescoConifer(uint32_t primary,uint32_t secondary,int top,int bottom) {
++    return primary==0x082d4a94 && secondary==0x082d4af4 &&
++        ((top==0x2f0 && bottom==0x2f8) || (top==0x2f2 && bottom==0x2fa));
++}
++
++#include "pk_voxel_botanical.h"
++
++enum { SOLID_SMALL_FIXTURE = 14, SOLID_TIMBER_PALING = 15, SOLID_STACKED_FENCE = 16 };
++
++/* A freestanding sign is a timber post and an extruded live face. The
++ * source mask keeps cut corners and holes in hand-authored sign artwork. */
++static void solidSignDraw(const struct VoxelView* view, const struct SolidTree* surface,
++                          const struct SceneryFixture* profile) {
++    const struct SceneryFixtureArt* art=&sceneryFixtureArt[profile->art];
++    int x=surface->x, y=surface->y+9, z=surface->rise;
++    int width=art->box[2], height=art->box[3];
++    const uint8_t* timber=art->timberFinish ? voxelBoardTexture() : NULL;
++#ifdef __ANDROID__
++    unsigned timberSamples=0;
++#endif
++    voxelPropBox(view,x+profile->x[0]-1,y-2,3,3,z,8,surface->art[0]);
++    for (int depth=2; depth>=0; --depth) {
++        int front=y+1-depth;
++        int sx=voxelX(view,x+art->box[0],front);
++        int sy=voxelY(view,front,z+4+height);
++        for (int row=0; row<height; ++row)
++            for (int col=0; col<width; ++col) {
++                if (!(art->mask[row]&(1u<<col))) continue;
++                uint32_t ink=surface->art[2+row*width+col];
++                if (timber && (art->timber[row]&(1u<<col))) {
++                    const unsigned u=(unsigned)col*17u+11u;
++                    const unsigned v=(unsigned)row*21u+(unsigned)depth*5u+7u;
++                    ink=voxelShade(ink,voxelFacadeSample(timber,u,v));
++#ifdef __ANDROID__
++                    const int px=sx+col,py=sy+row;
++                    if (!depth && (unsigned)px<(unsigned)view->width && (unsigned)py<(unsigned)view->height &&
++                        view->depth[py*view->width+px]<=(uint32_t)(front-view->top+1)*512u)
++                        ++timberSamples;
++#endif
++                }
++                voxelPixel(view,sx+col,sy+row,front,depth ? voxelShade(ink,188) : ink);
++            }
++    }
++#ifdef __ANDROID__
++    static unsigned sampledSigns;
++    if (timberSamples && !(sampledSigns++ & 255u))
++        __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "voxel stock sign atlas tile=%03x source=%ux%u target=%dx%d samples=%u",
++            (unsigned)profile->tile,(unsigned)VOXEL_BOARD_TEXTURE_SIZE,(unsigned)VOXEL_BOARD_TEXTURE_SIZE,
++            view->width,view->height,timberSamples);
++#endif
++}
++
++static void solidSmallFixtureDraw(const struct VoxelView* view, const struct SolidProp* prop) {
++    const struct SceneryFixture* profile=&sceneryFixtures[prop->fixtureProfile];
++    const struct SolidTree* surface=&prop->surface;
++    if (profile->shape==SCENERY_SIGN) {
++        solidSignDraw(view,surface,profile);
++        return;
++    }
++    const int x=surface->x, y=surface->y+9, z=surface->rise;
++    const uint32_t sides=surface->art[0], cap=surface->art[1];
++    struct VoxelBoxMaterial* metal=NULL;
++#if VOXEL_STEEL_TEXTURE_SIZE
++    struct VoxelBoxMaterial steel;
++    if (prop->fenceLayout) {
++        steel=(struct VoxelBoxMaterial){voxelSteelTexture(),prop->finishOriginX,prop->finishOriginY,0,0,
++                                       VOXEL_STEEL_TEXTURE_SIZE,false};
++        metal=&steel;
++    }
++#endif
++    if (profile->rail==SCENERY_FENCE_WEST_TO_SOUTH) {
++        int post=profile->x[0];
++        voxelPropBoxMaterial(view,x,y,post+1,2,z+3,2,sides,metal);
++        voxelPropBoxMaterial(view,x+post-1,y,2,7,z+3,2,sides,metal);
++    } else if (profile->rail==SCENERY_FENCE_NORTH_END) {
++        voxelPropBoxMaterial(view,x+profile->x[0]-1,surface->y,2,11,z+3,2,sides,metal);
++    } else if (profile->rail==SCENERY_FENCE_SOUTH_END) {
++        voxelPropBoxMaterial(view,x+profile->x[0]-1,y,2,7,z+3,2,sides,metal);
++    } else if (profile->rail && profile->rail!=2) {
++        voxelPropBoxMaterial(view,x,y,16,2,z+3,2,sides,metal);
++    }
++    if (profile->rail>=2 && profile->rail<SCENERY_FENCE_WEST_TO_SOUTH) {
++        int post=profile->rail==4 || profile->rail==6 ? profile->posts-1 : 0;
++        int start=profile->rail==2 || profile->rail>=5 ? 0 : 9;
++        int end=profile->rail>=5 ? 11 : 16;
++        voxelPropBoxMaterial(view,x+profile->x[post]-1,surface->y+start,2,end-start,z+3,2,sides,metal);
++    }
++#if VOXEL_STEEL_TEXTURE_SIZE
++    if (metal) steel.vertical=1;
++#endif
++#if VOXEL_STUMP_TEXTURE_SIZE
++    if (prop->stumpLayout) {
++        int foot=x+profile->x[0];
++        const unsigned size=VOXEL_STUMP_TEXTURE_SIZE;
++        struct VoxelBoxMaterial bark={voxelStumpTexture(false),prop->finishOriginX,prop->finishOriginY,0,1,size,false};
++        struct VoxelBoxMaterial cut={voxelStumpTexture(true),2-foot,2-y,0,0,size,true};
++        voxelPropBoxMaterial(view,foot-3,y-2,6,5,z,6,sides,&bark);
++        voxelPropBoxMaterial(view,foot-2,y-2,4,4,z+6,1,cap,&cut);
++        voxelPropBoxMaterial(view,foot-1,y-1,2,2,z+7,1,voxelShade(cap,224),&cut);
++        if (bark.samples || cut.samples)
++            voxelStumpProbe(prop->stumpCrc,prop->stumpLayout,view->width,view->height,bark.samples+cut.samples);
++        return;
++    }
++#endif
++    for (int i=0; i<profile->posts; ++i) {
++        int foot=x+profile->x[i];
++        if (profile->shape==SCENERY_STEEL_FENCE) {
++            voxelPropBoxMaterial(view,foot-2,y-1,4,4,z,7,sides,metal);
++            voxelPropBoxMaterial(view,foot-1,y,2,2,z+7,1,cap,NULL);
++        } else {
++            voxelPropBoxMaterial(view,foot-3,y-2,6,5,z,6,sides,metal);
++            voxelPropBoxMaterial(view,foot-2,y-2,4,4,z+6,1,cap,NULL);
++            voxelPropBoxMaterial(view,foot-1,y-1,2,2,z+7,1,voxelShade(cap,224),NULL);
++        }
++    }
++#if VOXEL_STEEL_TEXTURE_SIZE
++    if (metal && steel.samples)
++        voxelSteelProbe(prop->fenceCrc,prop->fenceLayout,view->width,view->height,steel.samples);
++#endif
++}
++
++static void solidTimberPalingDraw(const struct VoxelView* view,const struct SolidProp* prop) {
++    const struct SolidTree* surface=&prop->surface;
++    const int x=surface->x, y=surface->y, z=surface->rise;
++    const int end=prop->fixtureProfile;
++    const int start=end==0 ? 4 : 0;
++    const int last=end==4 ? 11 : 16;
++    struct VoxelBoxMaterial* barkMaterial=NULL;
++    struct VoxelBoxMaterial* cutMaterial=NULL;
++#if VOXEL_STUMP_TEXTURE_SIZE
++    const unsigned size=VOXEL_STUMP_TEXTURE_SIZE;
++    struct VoxelBoxMaterial bark={voxelStumpTexture(false),prop->finishOriginX,prop->finishOriginY,0,1,size,false};
++    struct VoxelBoxMaterial cut={voxelStumpTexture(true),0,0,0,0,size,true};
++    barkMaterial=&bark;
++    cutMaterial=&cut;
++#endif
++    voxelPropBoxMaterial(view,x+10,y+start,4,last-start,z+2,3,surface->art[0],barkMaterial);
++    for (int i=0;i<2;i++) {
++        int foot=x+(end==4 && i==0 ? 4 : 12);
++        int front=y+(end==4 ? 11 : 4+i*8);
++#if VOXEL_STUMP_TEXTURE_SIZE
++        cut.originX=2-foot;
++        cut.originY=2-front;
++#endif
++        voxelPropBoxMaterial(view,foot-3,front-2,6,5,z,6,surface->art[0],barkMaterial);
++        voxelPropBoxMaterial(view,foot-2,front-2,4,4,z+6,1,surface->art[1],cutMaterial);
++        voxelPropBoxMaterial(view,foot-1,front-1,2,2,z+7,1,voxelShade(surface->art[1],224),cutMaterial);
++    }
++#if VOXEL_STUMP_TEXTURE_SIZE
++    if (bark.samples || cut.samples)
++        voxelStumpProbe(prop->stumpCrc,prop->stumpLayout,view->width,view->height,bark.samples+cut.samples);
++#endif
++}
++
++
++/* The flat upper tree layer stays at its native projection. Save its visible
++ * coverage while this fence alone draws behind it, then keep normal depth tests
++ * for any later props or actors. A rail can cross the neighboring mask. */
++static void solidStackedFenceDraw(const struct VoxelView* view,const struct SolidProp* prop) {
++    struct ProtectedTreePixel { int index; uint32_t ink,depth; } tree[2*16*16];
++    const struct SolidTree* surface=&prop->surface;
++    const int x0=surface->x-(int)prop->fenceStackHalf*16;
++    const int y0=surface->y;
++    unsigned count=0;
++    for (int half=0; half<2; ++half) {
++        const int wx=x0+half*16;
++        const int rise=voxelRiseAt(view,wx,y0);
++        const int top=voxelY(view,y0,rise);
++        const int bottom=voxelY(view,y0+16,rise);
++        for (int y=top; y<bottom; ++y) {
++            if ((unsigned)y>=(unsigned)view->height) continue;
++            const int wy=voxelWorldY(view,y,rise);
++            const uint16_t mask=sceneryCeladonFenceTreeRows[half][wy-y0];
++            const int sx=voxelX(view,wx,wy);
++            for (int u=0; u<16; ++u) {
++                if (!(mask&(1u<<u)) || (unsigned)(sx+u)>=(unsigned)view->width) continue;
++                const int index=y*view->width+sx+u;
++                tree[count++]=(struct ProtectedTreePixel){index,view->out[index],view->depth[index]};
++            }
++        }
++    }
++    solidSmallFixtureDraw(view,prop);
++    for (unsigned i=0; i<count; ++i) {
++        const int index=tree[i].index;
++        view->out[index]=tree[i].ink;
++        view->depth[index]=tree[i].depth;
++    }
++}
++
++static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
++    if (p->kind==SOLID_STACKED_FENCE) {
++        solidStackedFenceDraw(v,p);
++        return;
++    }
++    if (p->kind==SOLID_TIMBER_PALING) {
++        solidTimberPalingDraw(v,p);
++        return;
++    }
++    if (p->kind==SOLID_SMALL_FIXTURE) {
++        solidSmallFixtureDraw(v,p);
++        return;
++    }
++    const struct SolidTree* t=&p->surface;
++    float x=t->x+8,y=t->y+9,z=t->rise;
++    if(p->kind==13) {
++        flowerBloomScaled(v,t,x-4,y-2,z,0,1.0f);
++        flowerBloomScaled(v,t,x+4,y+2,z,1,1.0f);
++        return;
++    }
++    if(p->kind==12) {
++        // The Let's Go movable slot is a metal bin, with a closed lid and body.
++        const float dx[9]={1,.707107f,0,-.707107f,-1,-.707107f,0,.707107f,1};
++        const float dy[9]={0,.707107f,1,.707107f,0,-.707107f,-1,-.707107f,0};
++        for(int e=0;e<8;e++) {
++            struct SolidVertex a={x+dx[e]*5,y+dy[e]*5,z,6.5f,35.5f};
++            struct SolidVertex b={x+dx[e+1]*5,y+dy[e+1]*5,z,10.5f,35.5f};
++            struct SolidVertex c={x+dx[e+1]*6,y+dy[e+1]*6,z+16,10.5f,8.5f};
++            struct SolidVertex d={x+dx[e]*6,y+dy[e]*6,z+16,6.5f,8.5f};
++            propFace(v,t,a,b,c,d,180+(e<4?45:0));
++            struct SolidVertex lid={x,y,z+16,8.5f,5.5f},base={x,y,z,8.5f,35.5f};
++            solidTriangle(v,t,d,c,lid,245,0);
++            solidTriangle(v,t,b,a,base,160,0);
++        }
++        return;
++    }
++    if(p->kind==11) {
++        const struct SolidPlantProfile *profile=&solidPlantProfiles[p->plantProfile];
++        if(profile->shape==2) {
++            // Closed shallow screen: original bamboo motif on both broad faces,
++            // source frame colors on the edges. No plant-shaped substitution.
++            float l=t->x,r=l+profile->width;
++            float front=t->y+profile->foot,back=front-2;
++            float base=t->rise,top=base+profile->height;
++            float topV=32-profile->height+.5f; // Exclude the transparent source padding above the frame.
++            struct SolidVertex a={l,front,base,.5f,31.5f},b={r,front,base,15.5f,31.5f};
++            struct SolidVertex c={r,front,top,15.5f,topV},d={l,front,top,.5f,topV};
++            struct SolidVertex e={l,back,base,.5f,31.5f},f={r,back,base,15.5f,31.5f};
++            struct SolidVertex g={r,back,top,15.5f,topV},h={l,back,top,.5f,topV};
++#if VOXEL_PLANT_ATLAS_SIZE > 0
++            const uint8_t* fiber=voxelPlanterAtlas(true);
++            unsigned sampled=solidTriangleAtlas(v,t,a,b,c,256,0,fiber,VOXEL_PLANT_ATLAS_SIZE,0);
++            sampled+=solidTriangleAtlas(v,t,a,c,d,256,0,fiber,VOXEL_PLANT_ATLAS_SIZE,0);
++            sampled+=solidTriangleAtlas(v,t,f,e,h,220,0,fiber,VOXEL_PLANT_ATLAS_SIZE,0);
++            sampled+=solidTriangleAtlas(v,t,f,h,g,220,0,fiber,VOXEL_PLANT_ATLAS_SIZE,0);
++#ifdef __ANDROID__
++            voxelPlanterProbe(v,profile,sampled);
++#else
++            (void)sampled;
++#endif
++#else
++            propFace(v,t,a,b,c,d,256);propFace(v,t,f,e,h,g,220);
++#endif
++            propFace(v,t,e,a,d,h,190);propFace(v,t,b,f,g,c,210);
++            propFace(v,t,d,c,g,h,245);propFace(v,t,e,f,b,a,160);
++            return;
++        }
++        struct SolidPlantContext ctx={v,p,0};
++        if(p->sculptedUrn) SceneryPlant_EmitUrn(&ctx,solidPlantTriangle,profile->height,profile->width);
++        else {
++            /* The shared 16px angular pots need a stem wider than a raster
++             * sample. Keep the shape of their foliage, pot and floor. */
++            const bool connected=!profile->shape && profile->width==16 && profile->height==28 &&
++                ((profile->top==0x47 && profile->bottom==0x4f) ||
++                 (profile->top==0x57 && profile->bottom==0x5f));
++            SceneryPlant_EmitStyle(&ctx,solidPlantTriangle,profile->height,profile->width,profile->shape,
++                                   connected?.090f:.025f,connected?.061f:.018f);
++        }
++#if defined(__ANDROID__) && VOXEL_PLANT_ATLAS_SIZE > 0
++        voxelPlanterProbe(v,profile,ctx.sampled);
++#endif
++        return;
++    }
++    if(p->kind==10) {
++        const float dx[9]={1,.707107f,0,-.707107f,-1,-.707107f,0,.707107f,1};
++        const float dy[9]={0,.707107f,1,.707107f,0,-.707107f,-1,-.707107f,0};
++        const float radius[5]={6.2f,6.8f,4.7f,2.7f,0},height[5]={0,4,13,21,29};
++        const float ink[5]={38,32,23,14,8};
++        for(int band=0;band<4;band++)for(int e=0;e<8;e++) {
++            struct SolidVertex a={x+dx[e]*radius[band],y+dy[e]*radius[band],z+height[band],6.5f,ink[band]};
++            struct SolidVertex b={x+dx[e+1]*radius[band],y+dy[e+1]*radius[band],z+height[band],10.5f,ink[band]};
++            struct SolidVertex c={x+dx[e+1]*radius[band+1],y+dy[e+1]*radius[band+1],z+height[band+1],10.5f,ink[band+1]};
++            struct SolidVertex d={x+dx[e]*radius[band+1],y+dy[e]*radius[band+1],z+height[band+1],6.5f,ink[band+1]};
++            propFace(v,t,a,b,c,d,180+band*16+(e<4?18:0));
++        }
++        return;
++    }
++    if(p->kind==9) {
++        const float dx[7]={1,.5f,-.5f,-1,-.5f,.5f,1},dy[7]={0,.866025f,.866025f,0,-.866025f,-.866025f,0};
++        const float radius[5]={1.8f,1.8f,8.3f,6.8f,0},height[5]={0,5,6,14,20};
++        for(int band=0;band<4;band++)for(int e=0;e<6;e++) {
++            float u=band?4.5f:8.5f,ink=band==0?40.5f:22.5f;
++            float u1=band?11.5f:u,v1=band?10.5f:ink;
++            struct SolidVertex a={x+dx[e]*radius[band],y+dy[e]*radius[band],z+height[band],u,ink};
++            struct SolidVertex b={x+dx[e+1]*radius[band],y+dy[e+1]*radius[band],z+height[band],u1,ink};
++            struct SolidVertex c={x+dx[e+1]*radius[band+1],y+dy[e+1]*radius[band+1],z+height[band+1],u1,v1};
++            struct SolidVertex d={x+dx[e]*radius[band+1],y+dy[e]*radius[band+1],z+height[band+1],u,v1};
++            propFace(v,t,a,b,c,d,185+band*15+(e<3?15:0));
++        }
++        return;
++    }
++    if(p->kind==6) {
++        // Berry palms are live event objects. Their stems and broad, thick
++        // fronds share the object's foot and disappear with its visibility.
++        const float dx[4]={-1,1,1,-1},dy[4]={-1,-1,1,1};
++        for(int e=0;e<4;e++) {
++            int j=(e+1)&3;
++            struct SolidVertex a={x+dx[e]*1.8f,y+dy[e]*1.8f,z,15.5f,43.5f};
++            struct SolidVertex b={x+dx[j]*1.8f,y+dy[j]*1.8f,z,15.5f,43.5f};
++            struct SolidVertex c={x+dx[j]*1.3f,y+dy[j]*1.3f,z+19,15.5f,43.5f};
++            struct SolidVertex d={x+dx[e]*1.3f,y+dy[e]*1.3f,z+19,15.5f,43.5f};
++            propFace(v,t,a,b,c,d,185+e*15);
++        }
++        for(int leaf=0;leaf<7;leaf++) {
++            float angle=leaf*.897598f,dx=cosf(angle),dy=sinf(angle);
++            struct SolidVertex root={x,y,z+19,8.5f,12.5f};
++            struct SolidVertex left={x+dx*6-dy*3,y+dy*6+dx*3,z+23,8.5f,12.5f};
++            struct SolidVertex tip={x+dx*14,y+dy*14,z+13,8.5f,12.5f};
++            struct SolidVertex right={x+dx*6+dy*3,y+dy*6-dx*3,z+23,8.5f,12.5f};
++            struct SolidVertex ridge={x+dx*6,y+dy*6,z+25,8.5f,12.5f};
++            struct SolidVertex under={x+dx*6,y+dy*6,z+21,8.5f,12.5f};
++            struct SolidVertex rim[4]={root,left,tip,right};
++            for(int e=0;e<4;e++) {
++                solidTriangle(v,t,rim[e],rim[(e+1)&3],ridge,220+e*8,0);
++                solidTriangle(v,t,rim[(e+1)&3],rim[e],under,165+e*8,0);
++            }
++        }
++        return;
++    }
++    for(int dy=-4;dy<=4;dy++)for(int dx=-7;dx<=7;dx++) {
++        if(dx*dx*16+dy*dy*49>784)continue;
++        int px=voxelX(v,(int)x+dx,(int)y+dy),py=voxelY(v,(int)y+dy,(int)z);
++        if((unsigned)px<(unsigned)v->width&&(unsigned)py<(unsigned)v->height)
++            voxelPixel(v,px,py,(int)y+dy,voxelShade(v->out[py*v->width+px],225));
++    }
++    if(p->kind==3 || p->kind==7 || p->kind==8) {
++        const uint8_t* relief=NULL;
++#if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS
++        if (p->rockRom) relief=voxelLedgeTexture();
++#endif
++        unsigned sampled=propMound(v,t,x,y,z,p->kind==8?6.2f:7.2f,
++            p->kind==7?13.0f:p->kind==8?8.5f:10.5f,1,-1,0,relief);
++#ifdef __ANDROID__
++        if (sampled && (p->kind==7 || p->kind==8)) {
++            static uint32_t previous[2];
++            static unsigned draws[2];
++            unsigned kind=(unsigned)p->kind-7u;
++            if (previous[kind]!=p->rockRom) {
++                previous[kind]=p->rockRom;
++                draws[kind]=0;
++            }
++            if (!(draws[kind]++ & 255u))
++                __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++                    "voxel rock atlas crc=%08x kind=%u source=%ux%u target=%dx%d samples=%u",
++                    p->rockRom,(unsigned)p->kind,(unsigned)VOXEL_LEDGE_TEXTURE_SIZE,
++                    (unsigned)VOXEL_LEDGE_TEXTURE_SIZE,v->width,v->height,sampled);
++        }
++#else
++        (void)sampled;
++#endif
++        return;
++    }
++    if(p->kind==4) { propMound(v,t,x,y,z,6.2f,12,0,-1,0,NULL); return; }
++    for(int i=0;i<7;i++) {
++        float px=x+(i%3-1)*3.5f,py=y+(i/3-1)*3;
++        propBlade(v,t,px,py,z,6.5f+(i%3)*1.3f,(i&1)?1.5f:-1.5f,5+(i%3)*3,36);
++    }
++    if(p->kind==2||p->kind==5) {
++        // Petals are flattened closed mounds above stems, never a floor decal.
++        for(int i=0;i<2;i++) {
++            float px=x+(i?4:-4),py=y+(i?2:-2);
++            propBlade(v,t,px,py,z,7,0,8,18);
++            for(int petal=0;petal<5;petal++) {
++                float angle=petal*1.256637f;
++                propMound(v,t,px+cosf(angle)*2.2f,py+sinf(angle)*2.2f,z+7,1.8f,1.4f,0,p->kind==5?6:(i?4:2),p->kind==5?12:(i?9:6),NULL);
++            }
++            propMound(v,t,px,py,z+7.7f,1.4f,1.2f,0,i?2:4,i?6:9,NULL);
++        }
++    }
++}

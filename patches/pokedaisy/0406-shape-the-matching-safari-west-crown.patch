@@ -1,0 +1,53 @@
+--- a/app/src/main/cpp/pk_scenery_safari_canopy_profiles.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy_profiles.h
+@@ -83,10 +83,14 @@
+ struct SafariLayeredVariant {
+     uint8_t x,y,kind;
+     uint16_t crest[3];
++    uint16_t rightWord, rightFloor;
+ };
+ static const struct SafariLayeredVariant safariLayeredVariants[] = {
+     {6,12,0,{0x0708,0x0709,0x070a}},
+     {12,22,0,{0x3310,0x3311,0x3302}},
++    /* This terminal crown has the same owned leaf art as the split model.
++     * Its baked right cell uses the split companion only below that mask. */
++    {15,22,0,{0x3300,0x3311,0x3312},0x0704,0x31a},
+     {9,30,1,{0x3310,0x3311,0x3312}},
+     {12,30,0,{0x3310,0x3311,0x3312}},
+     {27,30,0,{0x3310,0x3311,0x3312}},
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -253,6 +253,7 @@
+     for (unsigned i=0;i<SAFARI_LAYERED_COUNT+SAFARI_LAYERED_VARIANTS;++i) {
+         int anchorX,anchorY;
+         const uint16_t *expectedBottom=crowns[1],*expectedCrest=NULL,*bottomFloor=NULL;
++        uint16_t expectedMiddle[3]={0x0718,0x0719,0x071a},rightFloor=0;
+ #if SCENERY_SAFARI_MIXED_LAYERED_CROWNS
+         if (i>=SAFARI_LAYERED_COUNT) {
+             const struct SafariLayeredVariant* p=&safariLayeredVariants[i-SAFARI_LAYERED_COUNT];
+@@ -260,6 +261,8 @@
+             expectedBottom=safariLayeredVariantWords[p->kind];
+             expectedCrest=p->crest;
+             bottomFloor=safariLayeredVariantFloor[p->kind];
++            if (p->rightWord) expectedMiddle[2]=p->rightWord;
++            rightFloor=p->rightFloor;
+         } else
+ #endif
+         {
+@@ -270,7 +273,7 @@
+         const int mx=anchorX+MAP_OFFSET, col=mx-cellX;
+         if (col<0 || col+2>=v->cols || mx+2>=s->vw) continue;
+         const uint16_t* native=s->vmap+my*s->vw+mx;
+-        if (memcmp(native+s->vw,crowns[0],sizeof(crowns[0])) ||
++        if (memcmp(native+s->vw,expectedMiddle,sizeof(expectedMiddle)) ||
+             memcmp(native+2*s->vw,expectedBottom,sizeof(crowns[1]))) continue;
+         bool cap=expectedCrest && !memcmp(native,expectedCrest,sizeof(crowns[0]));
+         if (!expectedCrest)
+@@ -302,6 +305,7 @@
+             /* The two baked variants get the lower grass from the audited
+              * split companion only under the exact silhouette mask. */
+             int id=bottomFloor && y>=32 ? bottomFloor[x] : native[(y/16)*s->vw+x]&1023;
++            if (rightFloor && y>=16 && y<32 && x==2) id=rightFloor;
+             while (mask) {
+                 unsigned px=(unsigned)__builtin_ctz(mask);
+                 mask&=mask-1u;

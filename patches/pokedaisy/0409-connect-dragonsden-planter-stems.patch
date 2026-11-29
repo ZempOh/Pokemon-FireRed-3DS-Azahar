@@ -1,0 +1,18 @@
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+index cbf2eb2..c43e09f 100644
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -357,9 +357,12 @@ static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
+         else {
+             /* The shared 16px angular pots need a stem wider than a raster
+              * sample. Keep the shape of their foliage, pot and floor. */
++            const bool dragonsDen=profile->rom==0xcec21496u && profile->primary==0x087c0e70u &&
++                profile->topMasks[0]==4u && profile->topMasks[1]==4u &&
++                profile->topMasks[2]==4u && profile->topMasks[3]==4u && profile->bottomMask==2u;
+             const bool connected=!profile->shape && profile->width==16 && profile->height==28 &&
+                 ((profile->top==0x47 && profile->bottom==0x4f) ||
+-                 (profile->top==0x57 && profile->bottom==0x5f));
++                 (profile->top==0x57 && profile->bottom==0x5f) || dragonsDen);
+             SceneryPlant_EmitStyle(&ctx,solidPlantTriangle,profile->height,profile->width,profile->shape,
+                                    connected?.090f:.025f,connected?.061f:.018f);
+         }

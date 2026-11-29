@@ -1,0 +1,2489 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1,1189 +1,1245 @@
+-#include "pk_voxel_roof_material.h"
+-#include "pk_voxel_board_material.h"
+-#include "pk_gen1_boardwalks.h"
+-#include "pk_water_surface.h"
+-#include "pk_voxel_waterbed.h"
+-#include "pk_voxel_ledge_material.h"
+-#include "pk_voxel_interior_material.h"
+-#include "pk_wide_solid.h"
+-#include "pk_voxel_botanical.h"
+-
+-#ifndef SCENERY_GEN1_OVERWORLD_WATER
+-#define SCENERY_GEN1_OVERWORLD_WATER 1
+-#endif
+-
+-#ifndef SCENERY_GEN1_VOLUME_BLOOMS
+-#define SCENERY_GEN1_VOLUME_BLOOMS 1
+-#endif
+-
+-// Reviewed Pallet material cells for the exact US/EU Red cartridge.
+-// Units are 16 source pixels; the live map has a three-block border.
+-enum RedMaterial { RED_FIELD, RED_TREE, RED_ROOF, RED_WALL, RED_FLOWER, RED_POST, RED_WATER, RED_NATIVE, RED_SIGN, RED_PIPE, RED_GRASS, RED_ROUND_TREE, RED_CUT_TREE };
+-static enum RedMaterial redMaterialAt(int cx, int cy) {
+-    if ((unsigned)cx >= 20 || (unsigned)cy >= 18) return RED_FIELD;
+-    if ((cy == 1 && cx != 9) || (cy == 0 && (cx == 3 || cx == 8 || cx == 10 || cx == 17)) ||
+-        ((cx == 0 || cx == 19) && cy >= 2) ||
+-        (cy == 17 && (cx == 1 || cx >= 8))) return RED_TREE;
+-    bool home = (cx >= 4 && cx < 8) || (cx >= 12 && cx < 16);
+-    if (home && (cy == 3 || cy == 4)) return RED_ROOF;
+-    if (home && cy == 5) return RED_WALL;
+-    if (cx >= 10 && cx < 16 && (cy == 8 || cy == 9)) return RED_ROOF;
+-    if (cx >= 10 && cx < 16 && (cy == 10 || cy == 11)) return RED_WALL;
+-    if ((cy == 9 && cx >= 4 && cx <= 7) || (cy == 13 && cx >= 11 && cx <= 15)) return RED_POST;
+-    if (cy >= 14 && cx >= 4 && cx <= 7) return RED_WATER;
+-    return RED_FIELD;
+-}
+-
+-static const struct RedMaterialStyle {
+-    uint8_t rise, r, g, b;
+-} redStyles[] = {
+-    [RED_FIELD]  = {0, 155, 181, 123},
+-    [RED_TREE]   = {16, 117, 164, 106},
+-    [RED_ROUND_TREE] = {16, 117, 164, 106},
+-    [RED_ROOF]   = {17, 196, 125, 105},
+-    [RED_WALL]   = {6, 216, 191, 148},
+-    [RED_FLOWER] = {2, 199, 131, 136},
+-    [RED_POST]   = {4, 179, 148, 108},
+-    [RED_WATER]  = {0, 108, 173, 180},
+-    [RED_NATIVE] = {0, 0, 0, 0},
+-    [RED_SIGN]   = {5, 192, 164, 122},
+-    [RED_PIPE]   = {5, 167, 156, 135},
+-    [RED_GRASS]  = {7, 91, 155, 101},
+-    [RED_CUT_TREE] = {12, 117, 164, 106},
+-
+-};
+-
+-static uint32_t redTint(uint32_t color, const struct RedMaterialStyle* style) {
+-    unsigned luminance = ((color & 255) + 2 * ((color >> 8) & 255) + ((color >> 16) & 255)) / 4;
+-    unsigned shade = 112 + luminance / 2;
+-    return (color & 0xff000000u) | (style->r * shade >> 8)
+-        | ((style->g * shade >> 8) << 8) | ((style->b * shade >> 8) << 16);
+-}
+-
+-#include "pk_gen1_field_actor_relief.h"
+-#include "pk_yellow_field_follower.h"
+-
+-// The exact Strength boulder has a four-tile still sheet. Item balls can
+-// share the one-frame OAM slots, so both source art and live ownership matter.
+-static const uint8_t* gbStrengthBoulderArt(const struct GbSnap* snap,int first) {
+-    const unsigned table=gbActorSheetTable();
+-    const unsigned id=gbCgb?0x49u:0x3fu;
+-    if (!table || gbR->sgbBorders || gbR->d.sgbRenderMode || gbWinPart ||
+-        (gbLcdc&6)!=2 || first+3>=gbNObjs) return NULL;
+-    const struct GbObj* o=&gbObjs[first];
+-    if (o->tile!=0x78 && o->tile!=0x7c) return NULL;
+-    if (o->attr&0xe0) return NULL;
+-    const unsigned attrMask=gbCgb?0xffu:0xf8u;
+-    for (int q=1;q<4;++q)
+-        if (o[q].x!=o->x+(q&1)*8 || o[q].y!=o->y+(q>>1)*8 ||
+-            o[q].tile!=o->tile+q || ((o[q].attr^o->attr)&attrMask)) return NULL;
+-    const uint8_t* entry=gbRom(table+(id-1)*4,4);
+-    if (!entry || entry[2]!=64) return NULL;
+-    const unsigned address=entry[0]|entry[1]<<8;
+-    if (address<0x4000 || address+64>0x8000) return NULL;
+-    const uint8_t* art=gbRom(gbLinear(entry[3],address),64);
+-    if (!art) return NULL;
+-    const int sheet=o->tile==0x78?11:12;
+-    if (first>=gbNativeObjCount) {
+-        const int slot=o->fieldStateSlot;
+-        if (!slot || snap->spr1[slot*16]!=id || snap->spr2[slot*16+0xe]!=sheet)
+-            return NULL;
+-        return art;
+-    }
+-    if (first+3>=gbNativeObjCount) return NULL;
+-    const uint8_t* live=gbVram+((gbCgb && (o->attr&8))?0x2000:0)+o->tile*16;
+-    if (memcmp(art,live,64)) return NULL;
+-    for (int slot=1;slot<15;++slot) {
+-        const uint8_t* state=&snap->spr1[slot*16];
+-        if (state[0]==id && snap->spr2[slot*16+0xe]==sheet &&
+-            abs((int)(int8_t)(state[4]-o->y))<=2 &&
+-            abs((int)(int8_t)(state[6]-o->x))<=2)
+-            return art;
+-    }
+-    return NULL;
+-}
+-
+-static void gbStrengthBoulderDraw(const struct VoxelView* view,const struct GbObj* o,
+-                                 const uint8_t* art,int ox,int oy,uint32_t alpha) {
+-    const int x=ox+o->x+8,y=oy+o->y+11;
+-    if (y<view->top || y>=view->top+view->rows*VOXEL_TILE) return;
+-    const int z=voxelRiseAt(view,x,y);
+-    struct SolidTree rock;
+-    for (int row=0;row<16;++row) for (int col=0;col<16;++col) {
+-        const uint8_t* bits=art+((row/8)*2+col/8)*16+(row&7)*2;
+-        const unsigned bit=1u<<(7-(col&7));
+-        unsigned shade=((bits[0]&bit)!=0)+2u*((bits[1]&bit)!=0);
+-        if (!shade) shade=1;
+-        uint32_t color=gbObjColor((uint8_t)o->attr,shade,alpha);
+-        if (row>=12) color=voxelShade(color,row>=13?164u:200u);
+-        for (int i=0;i<3;++i) rock.art[(row*3+i)*32+col]=color;
+-    }
+-    for (int dy=-3;dy<=4;++dy) for (int dx=-6;dx<=6;++dx) {
+-        if (dx*dx*16+dy*dy*36>576) continue;
+-        const int px=voxelX(view,x+dx,y+dy),py=voxelY(view,y+dy,z);
+-        if ((unsigned)px<(unsigned)view->width && (unsigned)py<(unsigned)view->height)
+-            voxelPixel(view,px,py,y+dy,voxelShade(view->out[py*view->width+px],228));
+-    }
+-    const uint8_t* relief=NULL;
+-#if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS
+-    relief=voxelLedgeTexture();
+-#endif
+-    propMound(view,&rock,x,y,z,7.2f,12.0f,1,-1,0,relief);
+-}
+-
+-static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy, uint32_t alpha) {
+-    struct GbActorShell shells[10];
+-    yellowFollowerShell(&shells[0]);
+-    const bool originalFollower=shells[0].first>=0;
+-    const int count=gbFieldActorShells(snap,shells,originalFollower ? 1 : 0);
+-    for (int k = 0; k < gbNObjs; ++k) {
+-        const struct GbObj* o = &gbObjs[k];
+-        const uint8_t* boulder=gbStrengthBoulderArt(snap,k);
+-        if (boulder) {
+-            gbStrengthBoulderDraw(view,o,boulder,ox,oy,alpha);
+-            k+=3;
+-            continue;
+-        }
+-        bool tall = (gbLcdc & 4) != 0;
+-        int wx = ox + o->x;
+-        int foot = oy + o->y + (tall && !(o->attr & 0x100) ? 16 : 8);
+-        if (foot < view->top || foot >= view->top + view->rows * VOXEL_TILE) continue;
+-        int x0 = voxelX(view, wx, foot);
+-        int y0 = voxelY(view, foot, foot - oy - o->y);
+-        const struct GbActorShell* shell=NULL;
+-        for (int i=0;i<count;++i)
+-            if (k>=shells[i].first && k-shells[i].first<4) {
+-                shell=&shells[i];
+-                break;
+-            }
+-        const int quadrant=shell ? k-shell->first : 0;
+-        const bool rounded=shell!=NULL;
+-        int qx=0,qy=0,offsetX[3],offsetY[3];
+-        if (rounded) {
+-            qx=((quadrant&1)^((o->attr>>5)&1))*8;
+-            qy=(quadrant/2)*8;
+-            for (int i=0;i<3;++i) {
+-                int back=foot-2*(i+1);
+-                offsetX[i]=voxelX(view,wx,back)-x0;
+-                offsetY[i]=voxelY(view,back,0)-voxelY(view,foot,0);
+-            }
+-        }
+-#ifdef PK_GB_ACTOR_WITNESS
+-        if (rounded && !(shell==shells && originalFollower)) {
+-            int minX=x0-1,minY=y0-3,maxX=x0+8,maxY=y0+8;
+-            for (int i=0;i<3;++i) {
+-                if (x0+offsetX[i]<minX) minX=x0+offsetX[i];
+-                if (y0+offsetY[i]<minY) minY=y0+offsetY[i];
+-                if (x0+offsetX[i]+8>maxX) maxX=x0+offsetX[i]+8;
+-                if (y0+offsetY[i]+8>maxY) maxY=y0+offsetY[i]+8;
+-            }
+-            fprintf(stderr,"BOUNDS %d %d %d %d %d\n",shell->first,minX,minY,maxX,maxY);
+-        }
+-#endif
+-        uint32_t base = (uint32_t)(o->tile & 255) * 16;
+-        if (gbCgb && (o->attr & 8)) base += 0x2000;
+-        if (tall && (o->attr & 0x40)) base ^= 16;
+-        for (int yy = 0; yy < 8; ++yy) {
+-            int row = (o->attr & 0x40) ? 7 - yy : yy;
+-            for (int xx = 0; xx < 8; ++xx) {
+-                int col = (o->attr & 0x20) ? 7 - xx : xx;
+-                int idx = gbTilePixel(base, col, row);
+-                if (gbObjectRomTiles[k]) {
+-                    const uint8_t* tile = gbObjectRomTiles[k] + row * 2;
+-                    idx = ((tile[0] >> (7-col)) & 1) | (((tile[1] >> (7-col)) & 1) << 1);
+-                }
+-                if (!idx) continue;
+-                uint32_t color=gbObjColor((uint8_t)o->attr,idx,alpha);
+-                if (rounded) {
+-                    gbActorReliefPixel(view,shell,x0+xx,y0+yy,foot,k,qx+xx,qy+yy,color,offsetX,offsetY);
+-                } else {
+-                    voxelActorPixel(view,x0+xx,y0+yy,foot,k,color);
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-/* Draw the lit surfaces of an axis-aligned solid through the same depth
+- * buffer as the shared ground projection and the game's live actors. */
+-static void redBoxMaterial(const struct VoxelView* v, int x, int y, int w, int h, int z, int height,
+-                   uint32_t tone, const uint8_t* roof, int roofX, int roofY, const uint8_t* siding) {
+-    int front = y+h;
+-    int top = z+height;
+-    if (front < v->top || y >= v->top+v->rows*VOXEL_TILE) return;
+-    const uint32_t wallTone=voxelShade(tone,165);
+-#ifdef __ANDROID__
+-    unsigned facadeSamples=0;
+-#endif
+-    for (int yy=y; yy<front; ++yy) {
+-        int left = voxelX(v,x,yy), sy = voxelY(v,yy,top);
+-        for (int dx=0; dx<w; ++dx) {
+-            const uint32_t surface=roof
+-                ? voxelShade(tone,voxelRoofSample(roof,(x+dx-roofX)*8+4,(yy-roofY)*8+4))
+-                : tone;
+-            voxelPixel(v,left+dx,sy,yy,surface);
+-        }
+-        for (int dz=z; dz<top; ++dz) {
+-            const uint32_t side=siding ? voxelShade(wallTone,voxelFacadeSample(siding,(yy-y)*8+4,(dz-z)*8+4)) : wallTone;
+-            const int py=voxelY(v,yy,dz);
+-            voxelPixel(v,left,py,yy,side);
+-#ifdef __ANDROID__
+-            if (siding && (unsigned)left<(unsigned)v->width && (unsigned)py<(unsigned)v->height) ++facadeSamples;
+-#endif
+-        }
+-    }
+-#ifdef __ANDROID__
+-    voxelFacadeProbe(gbGen1BattleCrc,3u,v->width,v->height,facadeSamples);
+-#endif
+-    int left = voxelX(v,x,front);
+-    for (int dz=z; dz<top; ++dz) {
+-        int sy=voxelY(v,front,dz);
+-        for (int dx=0; dx<w; ++dx) voxelPixel(v,left+dx,sy,front,voxelShade(tone,200));
+-    }
+-}
+-
+-static void redBox(const struct VoxelView* v, int x, int y, int w, int h, int z, int height,
+-                   uint32_t tone) {
+-    redBoxMaterial(v,x,y,w,h,z,height,tone,0,0,0,0);
+-}
+-
+-#define RED_COLOR(r,g,b) ((r) | ((g)<<8) | ((b)<<16))
+-
+-static void redHouse(const struct VoxelView* v, const uint32_t* art, int x, int y,
+-                     int w, int h, int height, uint32_t alpha, const uint8_t* roofTexture) {
+-    int front=y+h;
+-    if (front < v->top || y >= v->top+v->rows*VOXEL_TILE) return;
+-    redBoxMaterial(v,x,y,w,h,0,height,alpha|RED_COLOR(218,191,149),0,0,0,voxelBoardTexture());
+-    int left=voxelX(v,x,front);
+-    for (int dz=0; dz<height; ++dz) {
+-        int wy=front-1-dz*16/height;
+-        if (wy < v->top || wy >= v->top+v->rows*VOXEL_TILE) continue;
+-        for (int dx=0; dx<w; ++dx) {
+-            int sx=x+dx-v->left;
+-            if ((unsigned)sx >= (unsigned)v->stride) continue;
+-            uint32_t ink=art[(wy-v->top)*v->stride+sx];
+-            voxelPixel(v,left+dx,voxelY(v,front,dz),front,
+-                       redTint(ink,&redStyles[RED_WALL]));
+-        }
+-    }
+-    uint32_t roof=alpha|(w>70 ? RED_COLOR(104,143,156) : RED_COLOR(195,110,93));
+-    for (int step=0; step<5; ++step) {
+-        int inset=step*3;
+-        redBoxMaterial(v,x-2+step,y-2+inset,w+4-2*step,h+4-2*inset,height+step*2,2,
+-                       voxelShade(roof,228+step*7),roofTexture,x-2,y-2,0);
+-    }
+-}
+-
+-static void redTree(const struct VoxelView* v, int x, int y, uint32_t alpha) {
+-    redBox(v,x-2,y-2,4,4,0,11,alpha|RED_COLOR(122,90,67));
+-    redBox(v,x-6,y-6,12,12,7,5,climateLeafColor(alpha|RED_COLOR(83,133,92)));
+-    redBox(v,x-7,y-7,14,14,11,5,climateLeafColor(alpha|RED_COLOR(106,153,103)));
+-    redBox(v,x-5,y-5,10,10,15,5,climateLeafColor(alpha|RED_COLOR(126,173,115)));
+-    redBox(v,x-3,y-3,6,6,19,4,climateLeafColor(alpha|RED_COLOR(154,192,133)));
+-}
+-static void redRoundTree(const struct VoxelView* view, int x, int y, uint32_t alpha) {
+-    voxelPropBox(view,x-2,y-2,4,4,0,10,alpha|RED_COLOR(117,82,59));
+-    voxelPropBox(view,x-4,y-4,8,8,6,5,climateLeafColor(alpha|RED_COLOR(70,115,80)));
+-    voxelPropBox(view,x-7,y-6,14,12,10,6,climateLeafColor(alpha|RED_COLOR(92,143,91)));
+-    voxelPropBox(view,x-6,y-5,12,10,15,5,climateLeafColor(alpha|RED_COLOR(112,161,99)));
+-    voxelPropBox(view,x-4,y-3,8,6,19,4,climateLeafColor(alpha|RED_COLOR(138,179,111)));
+-}
+-
+-/* Profiles use the live 2x2 tile signatures. The standard overworld
+- * tileset is checked as a family before its material rules are enabled.
+- * Other tilesets keep their source colors and gain the depth camera. */
+-static uint32_t gbVoxelSignature(const struct GbSnap* s, int cx, int cy) {
+-    int tx=cx*2, ty=cy*2;
+-    return (uint32_t)gbTile(s,tx,ty) | ((uint32_t)gbTile(s,tx+1,ty)<<8)
+-        | ((uint32_t)gbTile(s,tx,ty+1)<<16) | ((uint32_t)gbTile(s,tx+1,ty+1)<<24);
+-}
+-
+-struct RedPlanterSite {
+-    uint8_t map, tileset, width, height, x, y;
+-    uint32_t top, bottom;
+-};
+-#include "pk_gen1_indoor_planters.h"
+-
+-static int redIndoorPlantersAt(const struct GbSnap* snap, int map,
+-                               const struct RedPlanterSite** matches) {
+-    int count=0;
+-    for (unsigned i=0; i<sizeof(redPlanterSites)/sizeof(*redPlanterSites); ++i) {
+-        const struct RedPlanterSite* site=&redPlanterSites[i];
+-        if (site->map!=map || site->tileset!=snap->tileset ||
+-            site->width!=snap->w || site->height!=snap->h) continue;
+-        if (gbVoxelSignature(snap,6+site->x,6+site->y)==site->top &&
+-            gbVoxelSignature(snap,6+site->x,7+site->y)==site->bottom)
+-            matches[count++]=site;
+-    }
+-    return count;
+-}
+-
+-static int redPlanterHalf(const struct RedPlanterSite* const* matches,int count,int x,int y) {
+-    for (int i=0; i<count; ++i) {
+-        const struct RedPlanterSite* site=matches[i];
+-        if (x==site->x && (unsigned)(y-site->y)<2u)
+-            return y-site->y;
+-    }
+-    return -1;
+-}
+-
+-static void redDrawPlanter(const struct VoxelView* view,const struct RedPlanterSite* site,uint32_t alpha) {
+-    const int x=(6+site->x)*VOXEL_TILE, y=(7+site->y)*VOXEL_TILE;
+-    const uint32_t clay=alpha|RED_COLOR(170,108,75);
+-    const uint32_t rim=alpha|RED_COLOR(205,145,102);
+-    const uint32_t soil=alpha|RED_COLOR(89,65,48);
+-#if VOXEL_INTERIOR_STONE_SIZE > 0
+-    const uint8_t* matte=voxelInteriorStone();
+-    voxelInteriorStoneBox(view,matte,x+4,y+8,8,6,0,3,voxelShade(clay,217));
+-    voxelInteriorStoneBox(view,matte,x+3,y+7,10,8,3,4,clay);
+-    voxelInteriorStoneBox(view,matte,x+2,y+6,12,10,7,2,rim);
+-#else
+-    voxelPropBox(view,x+4,y+8,8,6,0,3,voxelShade(clay,217));
+-    voxelPropBox(view,x+3,y+7,10,8,3,4,clay);
+-    voxelPropBox(view,x+2,y+6,12,10,7,2,rim);
+-#endif
+-    voxelPropBox(view,x+4,y+8,8,6,9,1,soil);
+-    voxelPropBox(view,x+7,y+10,2,2,10,10,alpha|RED_COLOR(105,95,48));
+-    const uint32_t shade=alpha|RED_COLOR(57,108,74);
+-    const uint32_t leaf=alpha|RED_COLOR(80,132,89);
+-    const uint32_t tip=alpha|RED_COLOR(111,159,103);
+-    voxelPropBox(view,x+3,y+9,9,5,14,3,shade);
+-    voxelPropBox(view,x+1,y+7,7,5,17,3,leaf);
+-    voxelPropBox(view,x+8,y+8,7,6,17,3,voxelShade(leaf,231));
+-    voxelPropBox(view,x+3,y+5,7,6,20,3,leaf);
+-    voxelPropBox(view,x+8,y+6,6,5,21,3,tip);
+-    voxelPropBox(view,x+5,y+6,5,4,23,2,voxelShade(tip,244));
+-}
+-
+-enum RedFurnitureKind { RED_FURNITURE_BOOKCASE, RED_FURNITURE_CHAIR,
+-                        RED_FURNITURE_TABLE, RED_FURNITURE_BED, RED_FURNITURE_COUNTER };
+-struct RedFurnitureProfile {
+-    uint8_t map, tileset, x, y, width, height, kind;
+-    uint32_t cells[4];
+-};
+-#include "pk_gen1_home_furniture_profiles.h"
+-
+-static int redInteriorFurnitureAt(const struct GbSnap* snap, int map,
+-                              const struct RedFurnitureProfile** props) {
+-    if (snap->tileset!=2 && map!=37 && map!=38) return 0;
+-    if (snap->w!=(map==174 ? 8 : 4) || snap->h!=(map==174 ? 6 : 4)) return 0;
+-    int count=0;
+-    for (unsigned i=0; i<sizeof(redHomeFurniture)/sizeof(*redHomeFurniture); ++i) {
+-        const struct RedFurnitureProfile* row=&redHomeFurniture[i];
+-        if (row->map!=map || row->tileset!=snap->tileset) continue;
+-        bool matches=true;
+-        for (int y=0; y<row->height && matches; ++y)
+-            for (int x=0; x<row->width; ++x)
+-                if (gbVoxelSignature(snap,6+row->x+x,6+row->y+y)!=row->cells[y*row->width+x]) {
+-                    matches=false;
+-                    break;
+-                }
+-        if (matches) props[count++]=row;
+-    }
+-    return count;
+-}
+-
+-/* Only verified furniture cells swap to their matching adjacent native
+- * background. Cabinet tops are set into the original striped wall. */
+-static int redFurnitureBackground(const struct RedFurnitureProfile* const* props, int count,
+-                                  int x, int y) {
+-    for (int i=0; i<count; ++i) {
+-        const struct RedFurnitureProfile* row=props[i];
+-        if ((unsigned)(x-row->x)>=row->width || (unsigned)(y-row->y)>=row->height) continue;
+-        if (row->kind==RED_FURNITURE_COUNTER) return 2;
+-        return row->kind==RED_FURNITURE_BOOKCASE && y==row->y ? 0 : 1;
+-    }
+-    return -1;
+-}
+-
+-static uint32_t redFurnitureInk(const struct VoxelView* view, int x, int y, uint32_t fallback) {
+-    int sy=y-view->top, sx=x-view->left;
+-    if ((unsigned)sy>=(unsigned)(view->rows*VOXEL_TILE) || (unsigned)sx>=(unsigned)view->stride)
+-        return fallback;
+-    return redTint(view->texture[sy*view->stride+sx],&redStyles[RED_WALL]);
+-}
+-
+-static void redFurnitureChair(const struct VoxelView* view, int x, int y, uint32_t wood) {
+-    for (int leg=0; leg<4; ++leg)
+-        voxelPropBox(view,x+3+(leg%2)*7,y+6+(leg/2)*6,2,2,0,4,wood);
+-    voxelPropBox(view,x+2,y+5,11,9,4,2,voxelShade(wood,248));
+-    voxelPropBox(view,x+2,y+4,11,2,5,7,wood);
+-}
+-
+-static void redFurnitureBooks(const struct VoxelView* view, int x, int y, uint32_t wood) {
+-    int front=y+27;
+-    if (front<view->top || front>=view->top+view->rows*VOXEL_TILE) return;
+-    voxelPropBox(view,x+1,y+15,14,12,0,16,wood);
+-    int sx=voxelX(view,x+2,front), sy=voxelY(view,front,15);
+-    for (int row=0; row<14; ++row)
+-        for (int col=0; col<12; ++col) {
+-            uint32_t ink=redFurnitureInk(view,x+2+col,y+4+row*25/14,wood);
+-            voxelPixel(view,sx+col,sy+row,front,voxelShade(ink,229));
+-        }
+-}
+-
+-static void redFurnitureTable(const struct VoxelView* view, int x, int y, uint32_t wood) {
+-    for (int leg=0; leg<4; ++leg)
+-        voxelPropBox(view,x+3+(leg%2)*23,y+4+(leg/2)*22,3,3,0,7,wood);
+-    voxelPropBox(view,x+1,y+2,30,27,7,2,voxelShade(wood,249));
+-    for (int row=3; row<28; ++row) {
+-        int depth=y+row;
+-        if (depth<view->top || depth>=view->top+view->rows*VOXEL_TILE) continue;
+-        int sx=voxelX(view,x+3,depth), sy=voxelY(view,depth,9);
+-        for (int col=0; col<26; ++col) {
+-            uint32_t ink=redFurnitureInk(view,x+3+col,y+3+(row-3)*21/25,wood);
+-            voxelPixel(view,sx+col,sy,depth,ink);
+-        }
+-    }
+-}
+-
+-static void redFurnitureBed(const struct VoxelView* view, int x, int y, uint32_t wood, uint32_t alpha) {
+-    voxelPropBox(view,x+1,y+2,14,27,0,4,wood);
+-    voxelPropBox(view,x+2,y+4,12,23,4,2,alpha|RED_COLOR(238,229,213));
+-    voxelPropBox(view,x+2,y+11,12,15,6,2,alpha|RED_COLOR(152,177,154));
+-    voxelPropBox(view,x+4,y+5,8,5,6,2,alpha|RED_COLOR(250,244,226));
+-    voxelPropBox(view,x+1,y+1,14,3,0,10,wood);
+-    voxelPropBox(view,x+1,y+27,14,3,0,6,wood);
+-}
+-
+-static void redFurnitureCounter(const struct VoxelView* view, int x, int y, uint32_t alpha) {
+-    uint32_t stone=alpha|RED_COLOR(156,152,135);
+-    uint32_t trim=alpha|RED_COLOR(213,208,190);
+-#if VOXEL_INTERIOR_STONE_SIZE > 0
+-    const uint8_t* relief = voxelInteriorStone();
+-    voxelInteriorStoneBox(view,relief,x+3,y+2,10,43,0,6,stone);
+-    voxelInteriorStoneBox(view,relief,x+2,y+1,12,45,6,2,trim);
+-#else
+-    voxelPropBox(view,x+3,y+2,10,43,0,6,stone);
+-    voxelPropBox(view,x+2,y+1,12,45,6,2,trim);
+-#endif
+-
+-    // Preserve the recognizable front of the native till on its raised housing.
+-    int tillX=x+4, front=y+30;
+-    uint32_t caseColor=redFurnitureInk(view,tillX+3,y+23,stone);
+-    voxelPropBox(view,tillX,y+22,7,8,8,4,caseColor);
+-    if (front<view->top || front>=view->top+view->rows*VOXEL_TILE) return;
+-    int sx=voxelX(view,tillX,front), top=voxelY(view,front,12);
+-    for (int row=0; row<4; ++row)
+-        for (int col=0; col<7; ++col) {
+-            uint32_t ink=redFurnitureInk(view,tillX+col,y+23+row,caseColor);
+-            voxelPixel(view,sx+col,top+row,front,voxelShade(ink,229));
+-        }
+-}
+-
+-static void redRenderFurniture(const struct VoxelView* view, const struct RedFurnitureProfile* prop,
+-                               uint32_t alpha) {
+-    int x=(6+prop->x)*VOXEL_TILE, y=(6+prop->y)*VOXEL_TILE;
+-    uint32_t wood=alpha|RED_COLOR(115,86,63);
+-    switch (prop->kind) {
+-    case RED_FURNITURE_BOOKCASE: redFurnitureBooks(view,x,y,wood); break;
+-    case RED_FURNITURE_CHAIR: redFurnitureChair(view,x,y,wood); break;
+-    case RED_FURNITURE_TABLE: redFurnitureTable(view,x,y,wood); break;
+-    case RED_FURNITURE_BED: redFurnitureBed(view,x,y,wood,alpha); break;
+-    case RED_FURNITURE_COUNTER: redFurnitureCounter(view,x,y,alpha); break;
+-    }
+-}
+-
+-enum RedTerrainDetail { RED_DETAIL_NONE, RED_DETAIL_DOOR, RED_LEDGE_SOUTH, RED_LEDGE_WEST, RED_LEDGE_EAST,
+-                        RED_STAIR_UP, RED_STAIR_DOWN, RED_CAVE_MOUTH };
+-
+-/* Only native Overworld jump signatures with a matching approach get relief.
+- * The standing tile is the bottom-left quadrant of the source cell. */
+-static enum RedTerrainDetail redTerrainDetail(const struct GbSnap* snap, uint32_t signature,
+-                                              int map, int cx, int cy) {
+-    if (signature==0x1c1b0c0bu) {
+-        /* One imitation of this door on Route 2 has no native warp. */
+-        return map==13 && cx==9 && cy==21 ? RED_DETAIL_NONE : RED_DETAIL_DOOR;
+-    }
+-    unsigned stand;
+-    switch (signature) {
+-    case 0x59584948u:
+-        /* The reviewed Route 4 entrance to Mt. Moon, with its surrounding cliff. */
+-        if (map==15 && snap->w==45 && snap->h==9 && cx==24 && cy==11 &&
+-            gbVoxelSignature(snap,cx,cy-1)==0x11111111u &&
+-            gbVoxelSignature(snap,cx-1,cy)==0x37373737u &&
+-            gbVoxelSignature(snap,cx+1,cy)==0x37373737u)
+-            return RED_CAVE_MOUTH;
+-        return RED_DETAIL_NONE;
+-    case 0x37372c2cu: case 0x34372c2cu: case 0x37373939u: case 0x37363939u:
+-        stand=(gbVoxelSignature(snap,cx,cy-1)>>16)&0xffu;
+-        return (stand==0x39 || (stand==0x2c && ((signature>>16)&0xffu)==0x37))
+-            ? RED_LEDGE_SOUTH : RED_DETAIL_NONE;
+-    case 0x2c272c27u:
+-        stand=(gbVoxelSignature(snap,cx+1,cy)>>16)&0xffu;
+-        return stand==0x2c || stand==0x39 ? RED_LEDGE_WEST : RED_DETAIL_NONE;
+-    case 0x241d241du: case 0x240d240du:
+-        stand=(gbVoxelSignature(snap,cx-1,cy)>>16)&0xffu;
+-        return (stand==0x2c || (stand==0x39 && signature==0x240d240du))
+-            ? RED_LEDGE_EAST : RED_DETAIL_NONE;
+-    default:
+-        return RED_DETAIL_NONE;
+-    }
+-}
+-
+-static enum RedTerrainDetail redHomeStair(const struct GbSnap* snap, int map, int cx, int cy) {
+-    if (snap->w!=4 || snap->h!=4 || cx!=13 || cy!=7) return RED_DETAIL_NONE;
+-    if (map==37 && snap->tileset==1 && gbVoxelSignature(snap,cx,cy)==0x1d1c0d0cu)
+-        return RED_STAIR_UP;
+-    if (map==38 && snap->tileset==4 && gbVoxelSignature(snap,cx,cy)==0x1b1a0b0au)
+-        return RED_STAIR_DOWN;
+-    return RED_DETAIL_NONE;
+-}
+-
+-static void redStairTreads(const struct VoxelView* view, int x, int y, bool goingUp) {
+-    /* The stock stairs run diagonally, with a distinct rail around the
+-     * treads. Keep each projected tread inside the existing staircase. */
+-    for (int step=0; step<4; ++step) {
+-        int tx=x+2+step*3, ty=y+11-step*3;
+-        const uint32_t tone=view->texture[(ty+1-view->top)*view->stride+tx+1-view->left];
+-        voxelPropBox(view,tx,ty,3,3,0,goingUp ? step+1 : 4-step,voxelShade(tone,225));
+-    }
+-}
+-
+-/* Keep the projected native opening and the dirt approach available to the
+- * depth buffer. Added rock is clipped to the rim and adjacent cliff art. */
+-static void redCaveRimPixel(const struct VoxelView* view, int sx, int sy, int depth,
+-                            int x, int y, uint32_t color) {
+-    int wy=voxelWorldY(view,sy,0), dy=wy-y;
+-    int dx=sx-voxelX(view,x,wy);
+-    if ((unsigned)dx>=16u || dy < -5 || dy>=16 || (dy>=2 && dx>=2 && dx<14)) return;
+-    voxelPixel(view,sx,sy,depth,color);
+-}
+-
+-static void redCaveMouth(const struct VoxelView* view, int x, int y, uint32_t alpha) {
+-    uint32_t stone=alpha|RED_COLOR(126,133,126);
+-    uint32_t light=alpha|RED_COLOR(176,177,157);
+-    uint32_t rockTop=voxelShade(light,224);
+-    uint32_t crest=climateMix(rockTop,climateGround(rockTop,2),96);
+-    for (int row=0; row<15; ++row) {
+-        int wy=y+row, sx=voxelX(view,x,wy);
+-        int rise=row<4 ? 4 : row<9 ? 3 : 2;
+-        uint32_t cap=row<3 ? crest : (row/3)%2 ? voxelShade(light,219) : stone;
+-        int inset=row<4 ? 4-row : 0;
+-        for (int col=inset; col<16-inset; ++col) {
+-            if (row>=4 && col>=3 && col<13) continue;
+-            int sy=voxelY(view,wy,rise);
+-            redCaveRimPixel(view,sx+col,sy,wy,x,y,cap);
+-            redCaveRimPixel(view,sx+col,sy+1,wy,x,y,voxelShade(cap,188));
+-        }
+-    }
+-}
+-
+-static void redDoorSill(const struct VoxelView* view, const uint32_t* art, int x, int y) {
+-    const uint32_t* source=art+(y+12-view->top)*view->stride+x-view->left;
+-    int front=y+16;
+-    for (int dx=2; dx<14; ++dx) {
+-        uint32_t color=redTint(source[dx],&redStyles[RED_WALL]);
+-        voxelPixel(view,voxelX(view,x+dx,front),voxelY(view,front,2),front,voxelShade(color,244));
+-        voxelPixel(view,voxelX(view,x+dx,front),voxelY(view,front,1),front,voxelShade(color,181));
+-    }
+-}
+-
+-/* Use the same live terrain colors for the raised lip and exposed face.
+- * Depth remains in the source cell, independent of the jump animation. */
+-static void redLedgeRiser(const struct VoxelView* view, const uint32_t* floor, int x, int y,
+-                          enum RedTerrainDetail detail) {
+-#if VOXEL_LEDGE_TEXTURE_SIZE
+-    const uint8_t* atlas=voxelLedgeTexture();
+-#endif
+-    int start=detail==RED_LEDGE_SOUTH ? 0 : detail==RED_LEDGE_WEST ? 2 : 7;
+-    int width=detail==RED_LEDGE_SOUTH ? 16 : 3;
+-    int firstRow=detail==RED_LEDGE_SOUTH ? 11 : 2;
+-    int lastRow=detail==RED_LEDGE_SOUTH ? 12 : 14;
+-    for (int row=firstRow; row<lastRow; ++row) {
+-        int worldY=y+row;
+-        const uint32_t* source=floor+(worldY-view->top)*view->stride+x-view->left;
+-        int left=voxelX(view,x+start,worldY);
+-        int top=voxelY(view,worldY,3);
+-        int face=voxelY(view,worldY,1);
+-        for (int col=0; col<width; ++col) {
+-            uint32_t color=source[start+col];
+-            voxelPixel(view,left+col,top,worldY,voxelShade(color,241));
+-#if VOXEL_LEDGE_TEXTURE_SIZE
+-            int across=detail==RED_LEDGE_SOUTH ? x+start+col : worldY;
+-            unsigned faceShade=voxelLedgeFaceShade(atlas,across,2,183u);
+-#else
+-            unsigned faceShade=183u;
+-#endif
+-            voxelPixel(view,left+col,face,worldY,voxelShade(color,faceShade));
+-        }
+-    }
+-}
+-
+-/* A recognized flower cell consists of one live 8x8 flower and three
+- * ordinary grass tiles. Its bit identifies the source quadrant to replace. */
+-static unsigned gbVoxelFlowerMask(uint32_t signature) {
+-    switch (signature) {
+-    case 0x2c2c2c03u: return 1u << 0;
+-    case 0x2c2c032cu: return 1u << 1;
+-    case 0x2c032c2cu: return 1u << 2;
+-    case 0x032c2c2cu: return 1u << 3;
+-    default: return 0;
+-    }
+-}
+-
+-/* Each pipe cell is made entirely from rail, joint and clear base art.
+- * Require the complete four-tile pattern so roofs and terrain stay intact. */
+-static bool gbVoxelPipe(uint32_t signature) {
+-    if (signature==0x23232323u) return false;
+-    for (int i=0; i<4; ++i, signature>>=8) {
+-        unsigned tile=signature & 255u;
+-        if (tile!=0x10 && tile!=0x20 && tile!=0x21 && tile!=0x23) return false;
+-    }
+-    return true;
+-}
+-
+-static void redPipe(const struct VoxelView* v, int x, int y, uint32_t signature, uint32_t color) {
+-    for (int i=0; i<4; ++i, signature>>=8) {
+-        int qx=x+(i%2)*8, qy=y+(i/2)*8;
+-        unsigned tile=signature & 255u;
+-        if (tile==0x10) voxelPropBox(v,qx+3,qy,2,8,4,2,color);
+-        if (tile==0x20) voxelPropBox(v,qx,qy+3,8,2,4,2,color);
+-        if (tile==0x21) {
+-            voxelPropBox(v,qx+2,qy+2,4,4,0,7,color);
+-            voxelPropBox(v,qx+3,qy+3,2,2,7,1,color);
+-        }
+-    }
+-}
+-
+-/* The board's face uses the original field artwork. Only its backing
+- * and support use new geometry. */
+-static void redLiveSign(const struct VoxelView* view, int x, int y, uint32_t alpha) {
+-    int front=y+10;
+-    voxelPropBox(view,x+7,y+7,3,3,0,8,alpha|RED_COLOR(107,82,60));
+-    voxelPropBox(view,x+1,y+7,14,3,5,9,alpha|RED_COLOR(177,147,104));
+-    int sx=voxelX(view,x+1,front), sy=voxelY(view,front,14);
+-    for (int row=0; row<9; ++row) {
+-        const uint32_t* glyph=view->texture+(y+row+3-view->top)*view->stride+x+1-view->left;
+-        for (int col=0; col<14; ++col)
+-            voxelPixel(view,sx+col,sy+row,front,redTint(glyph[col],&redStyles[RED_SIGN]));
+-    }
+-}
+-
+-static void redCutTree(const struct VoxelView* view, int x, int y, uint32_t alpha) {
+-    uint32_t bark=alpha|RED_COLOR(117,91,61);
+-    uint32_t leaves=climateLeafColor(alpha|RED_COLOR(95,147,89));
+-    uint32_t tips=climateLeafColor(alpha|RED_COLOR(133,180,104));
+-    voxelPropBox(view,x+7,y+9,3,4,0,10,bark);
+-    voxelPropBox(view,x+2,y+7,6,5,6,4,leaves);
+-    voxelPropBox(view,x+8,y+7,6,5,6,4,leaves);
+-    voxelPropBox(view,x+5,y+5,7,6,8,4,tips);
+-    voxelPropBox(view,x+7,y+6,3,3,12,2,tips);
+-}
+-
+-/* These cuttable tree blocks all reveal tile 0x2c in the native Cut table.
+- * Sample the same live pattern and palette used by an already-cut cell. */
+-static void redLiveTile(uint32_t pixels[64], unsigned tile, uint32_t alpha) {
+-    uint8_t attr=gbAttrSeen[tile] ? gbTileAttr[tile] : gbAttrDefault;
+-    uint32_t base=gbBgTileBase(tile,attr);
+-    for (int y=0; y<8; ++y) for (int x=0; x<8; ++x) {
+-        int pixel=gbTilePixel(base,(attr&0x20) ? 7-x : x,(attr&0x40) ? 7-y : y);
+-        pixels[y*8+x]=gbBgColor(attr,pixel,alpha,true);
+-    }
+-}
+-
+-static void redCutTreeFloor(uint32_t floor[64], uint32_t alpha) {
+-    redLiveTile(floor,0x2c,alpha);
+-    for (int i=0; i<64; ++i)
+-        floor[i]=climateGround(redTint(floor[i],&redStyles[RED_FIELD]),2);
+-}
+-
+-static enum RedMaterial gbVoxelMaterial(uint32_t signature, int cx, int cy,
+-                                       bool classicTiles, bool pallet, bool mapCell, unsigned flower) {
+-    if (flower) return RED_FLOWER;
+-    if (classicTiles && signature==0x57564746u) return RED_SIGN;
+-    if (classicTiles && signature==0x3e3d2e2du) return RED_CUT_TREE;
+-    if (classicTiles && signature==0x52525252u) return mapCell ? RED_GRASS : RED_FIELD;
+-    if (classicTiles && gbVoxelPipe(signature)) return RED_PIPE;
+-    int x=cx-6, y=cy-6;
+-    if (pallet && (unsigned)x<20 && (unsigned)y<18) return redMaterialAt(x,y);
+-    if (!classicTiles) return RED_NATIVE;
+-    switch(signature) {
+-    case 0x3b3a2b2au: return RED_TREE;
+-    case 0x51504140u: return RED_ROUND_TREE;
+-    case 0x55550e0eu: return RED_POST;
+-    case 0x14141414u: case 0x54141414u: case 0x14141432u: return RED_WATER;
+-    case 0x23232323u: case 0x39393939u:
+-    case 0x23232339u: case 0x23392323u: case 0x23233923u:
+-    case 0x2c2c2c2cu: return RED_FIELD;
+-    default: return RED_NATIVE;
+-    }
+-}
+-
+-struct GbVoxelHouse { int x, y, width, rows; };
+-
+-/* Recognize a complete roof and both wall ends. Unknown layouts retain their
+- * live flat textures instead of clearing ground under unmatched fragments. */
+-static struct GbVoxelHouse gbVoxelHouseAt(const struct GbSnap* s, int x, int y) {
+-    uint32_t first=gbVoxelSignature(s,x,y);
+-    bool tall=first==0x38150605u;
+-    if (!tall && first!=0x16150605u) return (struct GbVoxelHouse){0};
+-    uint32_t middle=tall ? 0x12125353u : 0x17170707u;
+-    uint32_t end=tall ? 0x19380908u : 0x19180908u;
+-    int width;
+-    for (width=1; width<12 && gbVoxelSignature(s,x+width,y)==middle; ++width) {}
+-    if (width<2 || gbVoxelSignature(s,x+width,y)!=end) return (struct GbVoxelHouse){0};
+-    int rows=2;
+-    uint32_t left=gbVoxelSignature(s,x,y+1);
+-    uint32_t right=gbVoxelSignature(s,x+width,y+1);
+-    if (tall) {
+-        rows=4;
+-        if (left!=0x16153815u || right!=0x19181938u ||
+-            gbVoxelSignature(s,x,y+2)!=0x220f2625u ||
+-            gbVoxelSignature(s,x,y+3)!=0x1a4e0a0fu ||
+-            gbVoxelSignature(s,x+width,y+3)!=0x4f1a1f0au) return (struct GbVoxelHouse){0};
+-    } else if (left==0x175c2625u && right==0x5d172928u) {
+-        rows=3;
+-        if (gbVoxelSignature(s,x,y+2)!=0x1a4e220fu ||
+-            gbVoxelSignature(s,x+width,y+2)!=0x4f1a1f22u) return (struct GbVoxelHouse){0};
+-    } else if (left!=0x1a4e2625u || right!=0x4f1a2928u) {
+-        return (struct GbVoxelHouse){0};
+-    }
+-    return (struct GbVoxelHouse){x,y,width+1,rows};
+-}
+-
+-/* Add a short projected apron only below the verified native fascia.
+- * The deck stays on its original plane, as do local actors and collisions. */
+-static void redBoardwalkApron(const struct VoxelView* view, int x, int y, int width, uint32_t wood) {
+-    for (int sy=voxelY(view,y,0); sy<voxelY(view,y+8,0); ++sy) {
+-        if ((unsigned)sy >= (unsigned)view->height) continue;
+-        int worldY=voxelWorldY(view,sy,0);
+-        int dy=worldY-y;
+-        if ((unsigned)dy>=8u || worldY<view->top || worldY>=view->top+view->rows*VOXEL_TILE) continue;
+-        int left=voxelX(view,x,worldY);
+-        uint32_t floorDepth=(uint32_t)(worldY-view->top+1)*512u;
+-        for (int dx=0; dx<width; ++dx) {
+-            int sx=left+dx;
+-            if ((unsigned)sx >= (unsigned)view->width) continue;
+-            int at=sy*view->width+sx;
+-            if (view->depth[at]!=floorDepth) continue;
+-            if (dy<2) {
+-                view->out[at]=voxelShade(wood,dy==0 ? 222u : 178u);
+-                continue;
+-            }
+-            unsigned post=(unsigned)(dx-9)&31u;
+-            if (post<5u && dy<7)
+-                view->out[at]=voxelShade(wood,post<2u ? 166u : 201u);
+-            else if (post<8u && dy>=5)
+-                view->out[at]=voxelShade(view->out[at],214u);
+-        }
+-    }
+-}
+-
+-static bool redBoardwalkVolumeKnown(void) {
+-    return gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au ||
+-           gbGen1BattleCrc==0x7d527d62u;
+-}
+-
+-enum { GB_ROUTE12_SPAN_COUNT = sizeof(gen1Route12Boardwalks)/sizeof(*gen1Route12Boardwalks) };
+-
+-static unsigned redRoute12Boardwalks(const struct GbSnap* snap,
+-                                    const struct Gen1Boardwalk* out[GB_ROUTE12_SPAN_COUNT]) {
+-    enum { collar=6 };
+-    if (!gbRoute12BoardwalkProfile || snap->w!=10 || snap->h!=54 ||
+-        gbRam(gbCfg[GB_YCOORD]-3)!=0x17) return 0;
+-    unsigned count=0;
+-    for (unsigned i=0; i<GB_ROUTE12_SPAN_COUNT; ++i) {
+-        const struct Gen1Boardwalk* b=&gen1Route12Boardwalks[i];
+-        bool matches=true;
+-        for (int row=0; row<3 && matches; ++row)
+-            for (int col=0; col<b->width; ++col)
+-                if (gbVoxelSignature(snap,collar+b->x+col,collar+b->deck+row)!=b->rows[row][col]) {
+-                    matches=false;
+-                    break;
+-                }
+-        if (matches) out[count++]=b;
+-    }
+-    return count;
+-}
+-
+-static void redBoardwalkDeck(const struct VoxelView* v,const struct Gen1Boardwalk* b,uint32_t* floor) {
+-#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
+-    const int deckX=(6+b->x)*16,deckY=(6+b->deck)*16;
+-    if (deckY<v->top || deckY+16>v->top+v->rows*16) return;
+-    const uint8_t* atlas=voxelDeckTexture();
+-    for (int cell=0;cell<b->width;++cell) {
+-        const int wx=deckX+cell*16, col=wx-v->left;
+-        if (col<0 || col+16>v->stride || b->rows[0][cell]!=0x3c3c3c3cu) continue;
+-        for (int dy=0;dy<16;++dy) {
+-            uint32_t* row=floor+(deckY-v->top+dy)*v->stride+col;
+-            for (int dx=0;dx<16;++dx) {
+-                const unsigned grain=voxelDeckSample(atlas,cell*16+dx,dy);
+-                row[dx]=voxelShade(row[dx],(768u+grain)/4u);
+-            }
+-        }
+-    }
+-#else
+-    (void)v;(void)b;(void)floor;
+-#endif
+-}
+-
+-/* The exact native 0x31 fascia supplies the cap and baluster inks. It stays
+- * beneath the raised rail as the deck fascia, with its original water gaps. */
+-static void redBoardwalkRail(const struct VoxelView* v,const struct Gen1Boardwalk* b,uint32_t alpha) {
+-    const int wx=(6+b->x)*16,wy=(7+b->deck)*16+1,width=b->width*16;
+-    if (voxelY(v,wy,8)>=v->height || voxelY(v,wy+4,0)<0 ||
+-        voxelX(v,wx+width,wy+4)<0 || voxelX(v,wx,wy)>=v->width) return;
+-    uint32_t ink[64];
+-    redLiveTile(ink,0x31,alpha);
+-    const uint32_t cap=climateMix(ink[8],ink[16],34);
+-    const uint32_t post=climateMix(ink[8],ink[16],99);
+-    for (int dx=0;dx<width;dx+=8) {
+-        voxelPropBox(v,wx+dx+2,wy,1,3,0,6,post);
+-        voxelPropBox(v,wx+dx+5,wy,1,3,0,6,post);
+-    }
+-    voxelPropBox(v,wx,wy,width,3,5,2,cap);
+-}
+-
+-static bool gbSurfaceWaterTile(const struct GbSnap* snap, int tx, int ty, bool includeOverworld) {
+-    /* The atlas follows tile 0x14 in the live native Overworld tileset.
+-     * Other quadrants in a mixed bank, boardwalk, or reef keep their art. */
+-    bool within=includeOverworld
+-        ? (unsigned)(tx-12)<(unsigned)snap->w*4 && (unsigned)(ty-12)<(unsigned)snap->h*4
+-        : tx>=20 && tx<28 && ty>=40 && ty<48;
+-    return within && gbTile(snap,tx,ty)==0x14;
+-}
+-
+-static void gbSurfaceWater(const struct GbSnap* snap, const struct VoxelView* view,
+-                           const uint32_t* art, uint32_t* floor, int width, int height,
+-                           bool includeOverworld) {
+-#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
+-    const uint8_t* waterbed=includeOverworld ? voxelWaterbedTexture() : NULL;
+-    unsigned samples=0;
+-#endif
+-    for (int top=0;top<height;top+=8) for(int left=0;left<width;left+=8) {
+-        int tx=(view->left+left)/8, ty=(view->top+top)/8;
+-        if (!gbSurfaceWaterTile(snap,tx,ty,includeOverworld)) continue;
+-        int east=1,west=1,north=1,south=1;
+-        while(east<4 && gbSurfaceWaterTile(snap,tx+east,ty,includeOverworld)) ++east;
+-        while(west<4 && gbSurfaceWaterTile(snap,tx-west,ty,includeOverworld)) ++west;
+-        while(north<4 && gbSurfaceWaterTile(snap,tx,ty-north,includeOverworld)) ++north;
+-        while(south<4 && gbSurfaceWaterTile(snap,tx,ty+south,includeOverworld)) ++south;
+-        for(int y=0;y<8;++y) for(int x=0;x<8;++x) {
+-            int bank=(north-1)*8+y;
+-            int edge=waterNearer(waterNearer(west*8-8+x,east*8-1-x),
+-                                 waterNearer(bank,south*8-1-y));
+-            int at=(top+y)*width+left+x, mirror=top+y-2*bank-1;
+-            uint32_t reflected=(unsigned)mirror<(unsigned)height ? art[mirror*width+left+x] : 0x00aaaaaau;
+-            uint32_t water=includeOverworld ? redTint(art[at],&redStyles[RED_WATER]) : floor[at];
+-            floor[at]=waterSurfacePixel(water,reflected,tx*8+x,ty*8+y,edge,bank);
+-#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
+-            if (waterbed && edge>=3 && edge<16) {
+-                const int wx=tx*8+x,wy=ty*8+y;
+-                floor[at]=voxelWaterbedPixel(waterbed,floor[at],wx,wy,edge);
+-                const int screenX=voxelX(view,wx,wy),screenY=voxelY(view,wy,0);
+-                if ((unsigned)screenX<(unsigned)view->width && (unsigned)screenY<(unsigned)view->height)
+-                    ++samples;
+-            }
+-#endif
+-        }
+-    }
+-#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
+-#ifdef __ANDROID__
+-    static uint32_t loggedCrc;
+-    static int loggedMap=-1;
+-    int map=gbRam(gbCfg[GB_YCOORD]-3);
+-    if (samples && (loggedCrc!=gbGen1BattleCrc || loggedMap!=map)) {
+-        loggedCrc=gbGen1BattleCrc;
+-        loggedMap=map;
+-        __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
+-            "voxel gen1 waterbed atlas crc=%08x map=%d source=%dx%d target=%dx%d samples=%u",
+-            gbGen1BattleCrc,map,VOXEL_WATERBED_TEXTURE_SIZE,VOXEL_WATERBED_TEXTURE_SIZE,
+-            view->width,view->height,samples);
+-    }
+-#else
+-    (void)samples;
+-#endif
+-#endif
+-}
+-
+-/* A short west-wall penumbra for the three source-verified Pallet houses.
+- * Shade only native ground. Keep geometry and actor depth entirely intact. */
+-static void redHouseContactShadow(const struct GbSnap* snap,const struct VoxelView* v,
+-                                  const uint8_t* materials,const uint8_t* details,int x,int y,int h) {
+-    static const unsigned strength[] = {205,219,233,243,250};
+-    int start=voxelY(v,y+5,0),stop=voxelY(v,y+h-5,0);
+-    if (start<0) start=0;
+-    if (stop>v->height) stop=v->height;
+-    for (int py=start;py<stop;++py) {
+-        int wy=voxelWorldY(v,py,0);
+-        int row=voxelFloor(wy-v->top,VOXEL_TILE);
+-        if ((unsigned)row>=(unsigned)v->rows) continue;
+-        int end=wy-y-4,other=y+h-4-wy;
+-        if (other<end) end=other;
+-        uint32_t groundDepth=(uint32_t)(wy-v->top+1)*512u;
+-        for (int distance=1;distance<=5 && distance<end;++distance) {
+-            int wx=x-distance,col=voxelFloor(wx-v->left,VOXEL_TILE);
+-            if ((unsigned)col>=(unsigned)v->cols) continue;
+-            int source=row*v->cols+col;
+-            if (materials[source]!=RED_FIELD || details[source]!=RED_DETAIL_NONE ||
+-                gbSurfaceWaterTile(snap,wx/8,wy/8,false)) continue;
+-            int px=voxelX(v,wx,wy);
+-            if ((unsigned)px>=(unsigned)v->width) continue;
+-            int at=py*v->width+px;
+-            if (v->depth[at]==groundDepth)
+-                v->out[at]=voxelShade(v->out[at],strength[distance-1]);
+-        }
+-    }
+-}
+-
+-static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWideView v, uint32_t alpha) {
+-    if (gbGen != 1 || !voxelViewportFits(v.w,v.h)) return false;
+-    const uint8_t* tree = snap->tileset==0 ? gbRom(snap->blockset+0x4eu*16u,16) : NULL;
+-    bool classicTiles=tree && tree[0]==0x2a && tree[1]==0x2b && tree[4]==0x3a && tree[5]==0x3b;
+-    bool pallet=classicTiles && snap->w==10 && snap->h==9 &&
+-        gbBlock(snap,5,4)==0x38 && gbBlock(snap,6,4)==0x39 &&
+-        gbBlock(snap,8,7)==0x0c && gbBlock(snap,9,7)==0x0d &&
+-        gbBlock(snap,10,7)==0x0e;
+-    climateUpdate(snap->tileset==0 || snap->tileset==3 || snap->tileset==23,0);
+-    struct VoxelSourceWindow window = voxelSourceWindow(ox, oy, v.x, v.y, v.w, v.h, 0);
+-    int w = window.right - window.left, h = window.bottom - window.top;
+-    if (w <= 0 || h <= 0 || w > PK_WIDE_MAX_VIEW_W || h > PK_WIDE_MAX_VIEW_H) return false;
+-    static uint32_t art[GB_BUF], floor[GB_BUF], depth[VOXEL_MAX_W*VOXEL_MAX_H];
+-    static const uint8_t flat[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+-    static uint8_t cavernRises[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+-    static uint8_t cavernFaces[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+-    static uint8_t materials[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+-    static uint8_t groundCells[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+-    static uint8_t flowerMasks[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+-    static uint8_t terrainDetails[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+-    gbDraw(snap, ox, oy, window.left, window.top, w, h, art, w, alpha, false, true);
+-    int cols = w / VOXEL_TILE, rows = h / VOXEL_TILE;
+-    struct VoxelView view = {
+-        gbRaw, depth, art, v.w, v.h, ox+v.x+v.w/2, oy+v.y+v.h/2,
+-        ox+window.left, oy+window.top, cols, rows, w, flat
+-    };
+-    const uint32_t ground=climateGround(redTint(alpha|0x00ffffffu,&redStyles[RED_FIELD]),2);
+-    struct GbVoxelHouse houses[64];
+-    int houseCount=0, left=view.left/16, top=view.top/16;
+-    if (classicTiles && !pallet) {
+-        for (int y=top-4; y<top+rows && houseCount<64; ++y) {
+-            for (int x=left-12; x<left+cols && houseCount<64; ++x) {
+-                struct GbVoxelHouse h=gbVoxelHouseAt(snap,x,y);
+-                if (h.width && x+h.width>left && y+h.rows>top) houses[houseCount++]=h;
+-            }
+-        }
+-    }
+-    uint32_t cutTreeFloor[64];
+-    bool cutTreeFloorReady=false;
+-    int map=gbRam(gbCfg[GB_YCOORD]-3);
+-    const bool rockTunnel=map==0x52 || map==0xe8;
+-    // These carts store wMapPalOffset four bytes before wYCoord. Native
+-    // Flash clears it; wait until the native field palette is fully lit.
+-    const bool cavernLit=!rockTunnel || (gbRam(gbCfg[GB_YCOORD]-4)==0 &&
+-        gbB->memory.io[GB_REG_BGP]==0xe4);
+-    const bool cavern=snap->tileset==17 && snap->blockset==0x6d0c0u && cavernLit &&
+-        (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
+-    uint32_t cavernStone[VOXEL_TILE*VOXEL_TILE];
+-    struct VoxelTerrainFaces cavernMaterials={cavernFaces,cavernStone,0,0};
+-    if (cavern) {
+-        uint32_t ink[64];
+-        redLiveTile(ink,0x10,alpha);
+-        static const uint8_t strata[16]={250,245,228,226,220,206,225,224,
+-                                        222,212,216,204,216,206,190,172};
+-        // Keep the native cap art. Stretch its midtone into the rock body
+-        // instead of repeating the cap's bright outlines on each face.
+-        for (int y=0;y<16;++y) {
+-            uint32_t color=voxelShade(y<2?ink[8]:ink[3],strata[y]);
+-            for (int x=0;x<16;++x) cavernStone[y*16+x]=color;
+-        }
+-        view.rises=cavernRises;
+-        view.terrainFaces=&cavernMaterials;
+-    }
+-    const struct RedFurnitureProfile* furniture[sizeof(redHomeFurniture)/sizeof(*redHomeFurniture)];
+-    int furnitureCount=redInteriorFurnitureAt(snap,map,furniture);
+-    const struct RedPlanterSite* planters[sizeof(redPlanterSites)/sizeof(*redPlanterSites)];
+-    const bool stockEnglish=gbGen1BattleCrc==0x9f7fdd53u ||
+-        gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u;
+-    int planterCount=stockEnglish ? redIndoorPlantersAt(snap,map,planters) : 0;
+-    uint32_t furnitureUnderlay[4][64];
+-    if (furnitureCount && snap->tileset==2) {
+-        static const uint8_t martFloor[] = {0x01,0x0b,0x11,0x1b};
+-        for (int i=0; i<4; ++i) redLiveTile(furnitureUnderlay[i],martFloor[i],alpha);
+-    } else if (furnitureCount) {
+-        redLiveTile(furnitureUnderlay[0],0,alpha);
+-        redLiveTile(furnitureUnderlay[1],1,alpha);
+-    }
+-    for (int y = 0; y < rows; ++y) {
+-        for (int x = 0; x < cols; ++x) {
+-            uint32_t signature=classicTiles || cavern ? gbVoxelSignature(snap,left+x,top+y) : 0;
+-            if (cavern) {
+-                // Source rock mass and freestanding divider. Keep native
+-                // water, stairs, holes, and their mixed edges at native level.
+-                // The last south warp on Rock Tunnel 1F uses divider art.
+-                // Keep the authored cell flat within the six-cell map collar.
+-                const bool protectedWarp=map==0x52 && left+x==6+15 && top+y==6+35;
+-                const int rise=protectedWarp ? 0 : signature==0x10101010u ? 10 : signature==0x1d1c0d0cu ? 5 : 0;
+-                cavernRises[y*cols+x]=(uint8_t)rise;
+-                cavernFaces[y*cols+x]=rise ? VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_WEST_ROCK : 0;
+-            }
+-            unsigned flower=gbVoxelFlowerMask(signature);
+-            bool mapCell=(unsigned)(left+x-6)<(unsigned)snap->w*2 &&
+-                (unsigned)(top+y-6)<(unsigned)snap->h*2;
+-            enum RedMaterial material=gbVoxelMaterial(signature,left+x,top+y,classicTiles,pallet,mapCell,flower);
+-            for (int i=0; i<houseCount; ++i) {
+-                const struct GbVoxelHouse* h=&houses[i];
+-                if (left+x>=h->x && left+x<h->x+h->width &&
+-                    top+y>=h->y && top+y<h->y+h->rows) {
+-                    material=RED_WALL;
+-                    break;
+-                }
+-            }
+-            materials[y*cols+x]=(uint8_t)material;
+-            enum RedTerrainDetail detail=RED_DETAIL_NONE;
+-            if (mapCell) {
+-                detail=classicTiles ? redTerrainDetail(snap,signature,map,left+x,top+y)
+-                    : redHomeStair(snap,map,left+x,top+y);
+-            }
+-            terrainDetails[y*cols+x]=(uint8_t)detail;
+-            flowerMasks[y*cols+x]=material==RED_FLOWER ? (uint8_t)flower : 0;
+-            if (material==RED_CUT_TREE && !cutTreeFloorReady) {
+-                redCutTreeFloor(cutTreeFloor,alpha);
+-                cutTreeFloorReady=true;
+-            }
+-            int furnitureBg=furnitureCount ? redFurnitureBackground(furniture,furnitureCount,left+x-6,top+y-6) : -1;
+-            const int planterHalf=planterCount ? redPlanterHalf(planters,planterCount,left+x-6,top+y-6) : -1;
+-            uint32_t planterGround[4];
+-            if (planterHalf>=0) for (int tile=0;tile<4;++tile) {
+-                const uint8_t* sample=redPlanterEmptySamples[4*planterHalf+tile];
+-                planterGround[tile]=art[(y*VOXEL_TILE+sample[1])*w+x*VOXEL_TILE+sample[0]];
+-            }
+-            const struct RedMaterialStyle* style = &redStyles[material];
+-            // These branches supply real floor or its reconstructed underlay.
+-            groundCells[y*cols+x] = cavern ? signature==0x20202020u :
+-                material==RED_FIELD || material==RED_FLOWER || material==RED_PIPE || style->rise;
+-            for (int dy = 0; dy < VOXEL_TILE; ++dy) {
+-                int at = (y*VOXEL_TILE+dy)*w + x*VOXEL_TILE;
+-                for (int dx = 0; dx < VOXEL_TILE; ++dx) {
+-                    uint32_t color = art[at+dx];
+-                    if (planterHalf>=0) {
+-                        floor[at+dx]=planterGround[(dy/8)*2+dx/8];
+-                    }
+-                    else if (furnitureBg>=0) {
+-                        int tile=furnitureBg==2 ? (dy/8)*2+dx/8 : furnitureBg;
+-                        floor[at+dx]=furnitureUnderlay[tile][(dy&7)*8+(dx&7)];
+-                    }
+-                    else if (material == RED_NATIVE) floor[at+dx]=color;
+-                    else if (material==RED_CUT_TREE) floor[at+dx]=cutTreeFloor[(dy&7)*8+(dx&7)];
+-                    else if (material == RED_FLOWER) {
+-                        unsigned bit=1u << ((dy/8)*2+dx/8);
+-                        floor[at+dx] = (flower & bit) ? ground :
+-                            climateGround(redTint(color,&redStyles[RED_FIELD]),2);
+-                    } else if (material==RED_PIPE) {
+-                        floor[at+dx]=climateGround(redTint(alpha|0x00ffffffu,&redStyles[RED_FIELD]),1);
+-                    } else if (style->rise) floor[at+dx]=ground;
+-                    else {
+-                        uint32_t ink=redTint(color,style);
+-                        floor[at+dx]=material==RED_FIELD ? climateGround(ink,2) : ink;
+-                    }
+-                }
+-            }
+-        }
+-    }
+-    const struct VoxelGroundMaterial groundMaterial = {groundCells, 0, 0};
+-    bool includeOverworld=false;
+-#if SCENERY_GEN1_OVERWORLD_WATER
+-    includeOverworld=!pallet && snap->tileset==0 && classicTiles && !gbWinPart && !gbR->d.sgbRenderMode &&
+-        (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
+-#endif
+-    if (pallet || includeOverworld) gbSurfaceWater(snap,&view,art,floor,w,h,includeOverworld);
+-    const struct Gen1Boardwalk* boardwalks[GB_ROUTE12_SPAN_COUNT];
+-    const unsigned boardwalkCount=classicTiles ? redRoute12Boardwalks(snap,boardwalks) : 0;
+-    const bool boardwalkVolume=boardwalkCount && redBoardwalkVolumeKnown();
+-    if (boardwalkVolume) for (unsigned i=0;i<boardwalkCount;++i)
+-        redBoardwalkDeck(&view,boardwalks[i],floor);
+-    voxelTerrainWithGround(&view, floor, classicTiles || cavern ? &groundMaterial : 0);
+-    for (unsigned i=0;i<boardwalkCount;++i) {
+-        const struct Gen1Boardwalk* b=boardwalks[i];
+-        redBoardwalkApron(&view,(6+b->x)*16,(7+b->deck)*16+8,b->width*16,alpha|RED_COLOR(148,128,92));
+-        if (boardwalkVolume) redBoardwalkRail(&view,b,alpha);
+-    }
+-    const int border=96;
+-    const uint8_t* roofTexture = pallet || houseCount ? voxelRoofTexture() : 0;
+-    if (pallet) {
+-        bool winter=voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition);
+-        if (gbGen1BattleCrc==0x9f7fdd53u && !winter && voxelClimate.weather<2) {
+-            redHouseContactShadow(snap,&view,materials,terrainDetails,border+64,border+48,48);
+-            redHouseContactShadow(snap,&view,materials,terrainDetails,border+192,border+48,48);
+-            redHouseContactShadow(snap,&view,materials,terrainDetails,border+160,border+128,64);
+-        }
+-        redHouse(&view,art,border+64,border+48,64,48,20,alpha,roofTexture);
+-        redHouse(&view,art,border+192,border+48,64,48,20,alpha,roofTexture);
+-        redHouse(&view,art,border+160,border+128,96,64,24,alpha,roofTexture);
+-    }
+-    for (int i=0; i<houseCount; ++i) {
+-        const struct GbVoxelHouse* h=&houses[i];
+-        redHouse(&view,art,h->x*16,h->y*16,h->width*16,h->rows*16,
+-                 h->rows==4 ? 24 : 20,alpha,roofTexture);
+-    }
+-#if SCENERY_GEN1_VOLUME_BLOOMS
+-    const uint32_t crc=gbGen1BattleCrc;
+-    const bool volumeBlooms=!gbR->d.sgbRenderMode && !gbWinPart &&
+-        (crc==0x9f7fdd53u || crc==0xd6da8a1au || crc==0x7d527d62u);
+-    struct SolidTree flowerArt;
+-    flowerArt.art[0]=climateLeafColor(alpha|RED_COLOR(101,171,108));
+-    flowerArt.art[2]=alpha|RED_COLOR(244,198,116);
+-#endif
+-    for (int row=0; row<rows; ++row) {
+-        for (int col=0; col<cols; ++col) {
+-            int x=view.left+col*16, y=view.top+row*16;
+-            enum RedMaterial material=(enum RedMaterial)materials[row*cols+col];
+-            enum RedTerrainDetail detail=terrainDetails[row*cols+col];
+-            if (detail==RED_DETAIL_DOOR) redDoorSill(&view,art,x,y);
+-            else if (detail==RED_CAVE_MOUTH) redCaveMouth(&view,x,y,alpha);
+-            else if (detail==RED_STAIR_UP || detail==RED_STAIR_DOWN)
+-                redStairTreads(&view,x,y,detail==RED_STAIR_UP);
+-            else if (detail!=RED_DETAIL_NONE) redLedgeRiser(&view,floor,x,y,detail);
+-            if (material==RED_SIGN) redLiveSign(&view,x,y,alpha);
+-            if (material==RED_CUT_TREE) redCutTree(&view,x,y,alpha);
+-            if (material==RED_TREE) redTree(&view,x+8,y+8,alpha);
+-            if (material==RED_ROUND_TREE) redRoundTree(&view,x+8,y+8,alpha);
+-            if (material==RED_POST) {
+-                uint32_t wood=alpha|RED_COLOR(165,126,85);
+-                // Join only horizontally contiguous, recognized fence cells.
+-                // End the rails before openings, paths, and any unknown art.
+-                bool nextPost = col + 1 < cols && materials[row*cols+col+1] == RED_POST;
+-                uint32_t rail = voxelShade(wood, 216);
+-                int width = nextPost ? 16 : 8;
+-                voxelPropBox(&view,x+4,y+6,width,2,1,2,rail);
+-                voxelPropBox(&view,x+4,y+6,width,2,4,2,rail);
+-                for (int dx=2; dx<16; dx+=8) {
+-                    voxelPropBox(&view,x+dx,y+5,4,4,0,7,wood);
+-                    voxelPropBox(&view,x+dx+1,y+6,2,2,7,2,voxelShade(wood,242));
+-                }
+-            }
+-            if (material==RED_PIPE)
+-                redPipe(&view,x,y,gbVoxelSignature(snap,left+col,top+row),alpha|RED_COLOR(172,163,145));
+-            if (material==RED_GRASS) {
+-                uint32_t base=climateLeafColor(alpha|RED_COLOR(77,133,79));
+-                uint32_t tip=climateLeafColor(alpha|RED_COLOR(128,177,99));
+-                for (int i=0; i<4; ++i)
+-                    voxelGrassTuft(&view,x+4+(i%2)*8,y+3+(i/2)*8+(i%2),0,base,tip);
+-            }
+-            unsigned flower=flowerMasks[row*cols+col];
+-            for (int tile=0; tile<4; ++tile) {
+-                if (!(flower & (1u<<tile))) continue;
+-                int fx=x+(tile%2)*8+3, fy=y+(tile/2)*8+3;
+-#if SCENERY_GEN1_VOLUME_BLOOMS
+-                if (volumeBlooms) {
+-                    /* The source tile still animates. Read its top-center ink
+-                     * from the actual background instead of a fixed palette. */
+-                    int index=(fy-2-view.top)*view.stride+fx+1-view.left;
+-                    const uint32_t source=art[index];
+-                    unsigned tone=224+(source&255u)/8u;
+-                    flowerArt.art[1]=voxelShade(alpha|RED_COLOR(241,153,173),tone);
+-                    flowerBloomScaled(&view,&flowerArt,fx,fy,0,((x+y)/16)&1,.72f);
+-                    continue;
+-                }
+-#endif
+-                redBox(&view,fx,fy,2,2,0,3,climateLeafColor(alpha|RED_COLOR(91,155,101)));
+-                redBox(&view,fx-1,fy-1,4,4,3,2,alpha|RED_COLOR(213,127,143));
+-            }
+-        }
+-    }
+-    for (int i=0; i<furnitureCount; ++i) redRenderFurniture(&view,furniture[i],alpha);
+-    for (int i=0; i<planterCount; ++i) redDrawPlanter(&view,planters[i],alpha);
+-    redVoxelActors(snap, &view, ox, oy, alpha);
+-    climateAtmosphere(view.out,view.depth,view.width,view.height);
+-    return true;
+-}
++#include "pk_voxel_roof_material.h"
++#include "pk_voxel_board_material.h"
++#include "pk_gen1_boardwalks.h"
++#include "pk_water_surface.h"
++#include "pk_voxel_waterbed.h"
++#include "pk_voxel_ledge_material.h"
++#include "pk_voxel_interior_material.h"
++#include "pk_wide_solid.h"
++#include "pk_voxel_botanical.h"
++
++#ifndef SCENERY_GEN1_OVERWORLD_WATER
++#define SCENERY_GEN1_OVERWORLD_WATER 1
++#endif
++
++#ifndef SCENERY_GEN1_VOLUME_BLOOMS
++#define SCENERY_GEN1_VOLUME_BLOOMS 1
++#endif
++
++// Reviewed Pallet material cells for the exact US/EU Red cartridge.
++// Units are 16 source pixels; the live map has a three-block border.
++enum RedMaterial { RED_FIELD, RED_TREE, RED_ROOF, RED_WALL, RED_FLOWER, RED_POST, RED_WATER, RED_NATIVE, RED_SIGN, RED_PIPE, RED_GRASS, RED_ROUND_TREE, RED_CUT_TREE };
++static enum RedMaterial redMaterialAt(int cx, int cy) {
++    if ((unsigned)cx >= 20 || (unsigned)cy >= 18) return RED_FIELD;
++    if ((cy == 1 && cx != 9) || (cy == 0 && (cx == 3 || cx == 8 || cx == 10 || cx == 17)) ||
++        ((cx == 0 || cx == 19) && cy >= 2) ||
++        (cy == 17 && (cx == 1 || cx >= 8))) return RED_TREE;
++    bool home = (cx >= 4 && cx < 8) || (cx >= 12 && cx < 16);
++    if (home && (cy == 3 || cy == 4)) return RED_ROOF;
++    if (home && cy == 5) return RED_WALL;
++    if (cx >= 10 && cx < 16 && (cy == 8 || cy == 9)) return RED_ROOF;
++    if (cx >= 10 && cx < 16 && (cy == 10 || cy == 11)) return RED_WALL;
++    if ((cy == 9 && cx >= 4 && cx <= 7) || (cy == 13 && cx >= 11 && cx <= 15)) return RED_POST;
++    if (cy >= 14 && cx >= 4 && cx <= 7) return RED_WATER;
++    return RED_FIELD;
++}
++
++static const struct RedMaterialStyle {
++    uint8_t rise, r, g, b;
++} redStyles[] = {
++    [RED_FIELD]  = {0, 155, 181, 123},
++    [RED_TREE]   = {16, 117, 164, 106},
++    [RED_ROUND_TREE] = {16, 117, 164, 106},
++    [RED_ROOF]   = {17, 196, 125, 105},
++    [RED_WALL]   = {6, 216, 191, 148},
++    [RED_FLOWER] = {2, 199, 131, 136},
++    [RED_POST]   = {4, 179, 148, 108},
++    [RED_WATER]  = {0, 108, 173, 180},
++    [RED_NATIVE] = {0, 0, 0, 0},
++    [RED_SIGN]   = {5, 192, 164, 122},
++    [RED_PIPE]   = {5, 167, 156, 135},
++    [RED_GRASS]  = {7, 91, 155, 101},
++    [RED_CUT_TREE] = {12, 117, 164, 106},
++
++};
++
++static uint32_t redTint(uint32_t color, const struct RedMaterialStyle* style) {
++    unsigned luminance = ((color & 255) + 2 * ((color >> 8) & 255) + ((color >> 16) & 255)) / 4;
++    unsigned shade = 112 + luminance / 2;
++    return (color & 0xff000000u) | (style->r * shade >> 8)
++        | ((style->g * shade >> 8) << 8) | ((style->b * shade >> 8) << 16);
++}
++
++#include "pk_gen1_field_actor_relief.h"
++#include "pk_yellow_field_follower.h"
++
++// The exact Strength boulder has a four-tile still sheet. Item balls can
++// share the one-frame OAM slots, so both source art and live ownership matter.
++static const uint8_t* gbStrengthBoulderArt(const struct GbSnap* snap,int first) {
++    const unsigned table=gbActorSheetTable();
++    const unsigned id=gbCgb?0x49u:0x3fu;
++    if (!table || gbR->sgbBorders || gbR->d.sgbRenderMode || gbWinPart ||
++        (gbLcdc&6)!=2 || first+3>=gbNObjs) return NULL;
++    const struct GbObj* o=&gbObjs[first];
++    if (o->tile!=0x78 && o->tile!=0x7c) return NULL;
++    if (o->attr&0xe0) return NULL;
++    const unsigned attrMask=gbCgb?0xffu:0xf8u;
++    for (int q=1;q<4;++q)
++        if (o[q].x!=o->x+(q&1)*8 || o[q].y!=o->y+(q>>1)*8 ||
++            o[q].tile!=o->tile+q || ((o[q].attr^o->attr)&attrMask)) return NULL;
++    const uint8_t* entry=gbRom(table+(id-1)*4,4);
++    if (!entry || entry[2]!=64) return NULL;
++    const unsigned address=entry[0]|entry[1]<<8;
++    if (address<0x4000 || address+64>0x8000) return NULL;
++    const uint8_t* art=gbRom(gbLinear(entry[3],address),64);
++    if (!art) return NULL;
++    const int sheet=o->tile==0x78?11:12;
++    if (first>=gbNativeObjCount) {
++        const int slot=o->fieldStateSlot;
++        if (!slot || snap->spr1[slot*16]!=id || snap->spr2[slot*16+0xe]!=sheet)
++            return NULL;
++        return art;
++    }
++    if (first+3>=gbNativeObjCount) return NULL;
++    const uint8_t* live=gbVram+((gbCgb && (o->attr&8))?0x2000:0)+o->tile*16;
++    if (memcmp(art,live,64)) return NULL;
++    for (int slot=1;slot<15;++slot) {
++        const uint8_t* state=&snap->spr1[slot*16];
++        if (state[0]==id && snap->spr2[slot*16+0xe]==sheet &&
++            abs((int)(int8_t)(state[4]-o->y))<=2 &&
++            abs((int)(int8_t)(state[6]-o->x))<=2)
++            return art;
++    }
++    return NULL;
++}
++
++static void gbStrengthBoulderDraw(const struct VoxelView* view,const struct GbObj* o,
++                                 const uint8_t* art,int ox,int oy,uint32_t alpha) {
++    const int x=ox+o->x+8,y=oy+o->y+11;
++    if (y<view->top || y>=view->top+view->rows*VOXEL_TILE) return;
++    const int z=voxelRiseAt(view,x,y);
++    struct SolidTree rock;
++    for (int row=0;row<16;++row) for (int col=0;col<16;++col) {
++        const uint8_t* bits=art+((row/8)*2+col/8)*16+(row&7)*2;
++        const unsigned bit=1u<<(7-(col&7));
++        unsigned shade=((bits[0]&bit)!=0)+2u*((bits[1]&bit)!=0);
++        if (!shade) shade=1;
++        uint32_t color=gbObjColor((uint8_t)o->attr,shade,alpha);
++        if (row>=12) color=voxelShade(color,row>=13?164u:200u);
++        for (int i=0;i<3;++i) rock.art[(row*3+i)*32+col]=color;
++    }
++    for (int dy=-3;dy<=4;++dy) for (int dx=-6;dx<=6;++dx) {
++        if (dx*dx*16+dy*dy*36>576) continue;
++        const int px=voxelX(view,x+dx,y+dy),py=voxelY(view,y+dy,z);
++        if ((unsigned)px<(unsigned)view->width && (unsigned)py<(unsigned)view->height)
++            voxelPixel(view,px,py,y+dy,voxelShade(view->out[py*view->width+px],228));
++    }
++    const uint8_t* relief=NULL;
++#if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS
++    relief=voxelLedgeTexture();
++#endif
++    propMound(view,&rock,x,y,z,7.2f,12.0f,1,-1,0,relief);
++}
++
++static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy, uint32_t alpha) {
++    struct GbActorShell shells[10];
++    yellowFollowerShell(&shells[0]);
++    const bool originalFollower=shells[0].first>=0;
++    const int count=gbFieldActorShells(snap,shells,originalFollower ? 1 : 0);
++    for (int k = 0; k < gbNObjs; ++k) {
++        const struct GbObj* o = &gbObjs[k];
++        const uint8_t* boulder=gbStrengthBoulderArt(snap,k);
++        if (boulder) {
++            gbStrengthBoulderDraw(view,o,boulder,ox,oy,alpha);
++            k+=3;
++            continue;
++        }
++        bool tall = (gbLcdc & 4) != 0;
++        int wx = ox + o->x;
++        int foot = oy + o->y + (tall && !(o->attr & 0x100) ? 16 : 8);
++        if (foot < view->top || foot >= view->top + view->rows * VOXEL_TILE) continue;
++        int x0 = voxelX(view, wx, foot);
++        int y0 = voxelY(view, foot, foot - oy - o->y);
++        const struct GbActorShell* shell=NULL;
++        for (int i=0;i<count;++i)
++            if (k>=shells[i].first && k-shells[i].first<4) {
++                shell=&shells[i];
++                break;
++            }
++        const int quadrant=shell ? k-shell->first : 0;
++        const bool rounded=shell!=NULL;
++        int qx=0,qy=0,offsetX[3],offsetY[3];
++        if (rounded) {
++            qx=((quadrant&1)^((o->attr>>5)&1))*8;
++            qy=(quadrant/2)*8;
++            for (int i=0;i<3;++i) {
++                int back=foot-2*(i+1);
++                offsetX[i]=voxelX(view,wx,back)-x0;
++                offsetY[i]=voxelY(view,back,0)-voxelY(view,foot,0);
++            }
++        }
++#ifdef PK_GB_ACTOR_WITNESS
++        if (rounded && !(shell==shells && originalFollower)) {
++            int minX=x0-1,minY=y0-3,maxX=x0+8,maxY=y0+8;
++            for (int i=0;i<3;++i) {
++                if (x0+offsetX[i]<minX) minX=x0+offsetX[i];
++                if (y0+offsetY[i]<minY) minY=y0+offsetY[i];
++                if (x0+offsetX[i]+8>maxX) maxX=x0+offsetX[i]+8;
++                if (y0+offsetY[i]+8>maxY) maxY=y0+offsetY[i]+8;
++            }
++            fprintf(stderr,"BOUNDS %d %d %d %d %d\n",shell->first,minX,minY,maxX,maxY);
++        }
++#endif
++        uint32_t base = (uint32_t)(o->tile & 255) * 16;
++        if (gbCgb && (o->attr & 8)) base += 0x2000;
++        if (tall && (o->attr & 0x40)) base ^= 16;
++        for (int yy = 0; yy < 8; ++yy) {
++            int row = (o->attr & 0x40) ? 7 - yy : yy;
++            for (int xx = 0; xx < 8; ++xx) {
++                int col = (o->attr & 0x20) ? 7 - xx : xx;
++                int idx = gbTilePixel(base, col, row);
++                if (gbObjectRomTiles[k]) {
++                    const uint8_t* tile = gbObjectRomTiles[k] + row * 2;
++                    idx = ((tile[0] >> (7-col)) & 1) | (((tile[1] >> (7-col)) & 1) << 1);
++                }
++                if (!idx) continue;
++                uint32_t color=gbObjColor((uint8_t)o->attr,idx,alpha);
++                if (rounded) {
++                    gbActorReliefPixel(view,shell,x0+xx,y0+yy,foot,k,qx+xx,qy+yy,color,offsetX,offsetY);
++                } else {
++                    voxelActorPixel(view,x0+xx,y0+yy,foot,k,color);
++                }
++            }
++        }
++    }
++}
++
++/* Draw the lit surfaces of an axis-aligned solid through the same depth
++ * buffer as the shared ground projection and the game's live actors. */
++static void redBoxMaterial(const struct VoxelView* v, int x, int y, int w, int h, int z, int height,
++                   uint32_t tone, const uint8_t* roof, int roofX, int roofY, const uint8_t* siding) {
++    int front = y+h;
++    int top = z+height;
++    if (front < v->top || y >= v->top+v->rows*VOXEL_TILE) return;
++    const uint32_t wallTone=voxelShade(tone,165);
++#ifdef __ANDROID__
++    unsigned facadeSamples=0;
++#endif
++    for (int yy=y; yy<front; ++yy) {
++        int left = voxelX(v,x,yy), sy = voxelY(v,yy,top);
++        for (int dx=0; dx<w; ++dx) {
++            const uint32_t surface=roof
++                ? voxelShade(tone,voxelRoofSample(roof,(x+dx-roofX)*8+4,(yy-roofY)*8+4))
++                : tone;
++            voxelPixel(v,left+dx,sy,yy,surface);
++        }
++        for (int dz=z; dz<top; ++dz) {
++            const uint32_t side=siding ? voxelShade(wallTone,voxelFacadeSample(siding,(yy-y)*8+4,(dz-z)*8+4)) : wallTone;
++            const int py=voxelY(v,yy,dz);
++            voxelPixel(v,left,py,yy,side);
++#ifdef __ANDROID__
++            if (siding && (unsigned)left<(unsigned)v->width && (unsigned)py<(unsigned)v->height) ++facadeSamples;
++#endif
++        }
++    }
++#ifdef __ANDROID__
++    voxelFacadeProbe(gbGen1BattleCrc,3u,v->width,v->height,facadeSamples);
++#endif
++    int left = voxelX(v,x,front);
++    for (int dz=z; dz<top; ++dz) {
++        int sy=voxelY(v,front,dz);
++        for (int dx=0; dx<w; ++dx) voxelPixel(v,left+dx,sy,front,voxelShade(tone,200));
++    }
++}
++
++static void redBox(const struct VoxelView* v, int x, int y, int w, int h, int z, int height,
++                   uint32_t tone) {
++    redBoxMaterial(v,x,y,w,h,z,height,tone,0,0,0,0);
++}
++
++#define RED_COLOR(r,g,b) ((r) | ((g)<<8) | ((b)<<16))
++
++static void redHouse(const struct VoxelView* v, const uint32_t* art, int x, int y,
++                     int w, int h, int height, uint32_t alpha, const uint8_t* roofTexture) {
++    int front=y+h;
++    if (front < v->top || y >= v->top+v->rows*VOXEL_TILE) return;
++    redBoxMaterial(v,x,y,w,h,0,height,alpha|RED_COLOR(218,191,149),0,0,0,voxelBoardTexture());
++    int left=voxelX(v,x,front);
++    for (int dz=0; dz<height; ++dz) {
++        int wy=front-1-dz*16/height;
++        if (wy < v->top || wy >= v->top+v->rows*VOXEL_TILE) continue;
++        for (int dx=0; dx<w; ++dx) {
++            int sx=x+dx-v->left;
++            if ((unsigned)sx >= (unsigned)v->stride) continue;
++            uint32_t ink=art[(wy-v->top)*v->stride+sx];
++            voxelPixel(v,left+dx,voxelY(v,front,dz),front,
++                       redTint(ink,&redStyles[RED_WALL]));
++        }
++    }
++    uint32_t roof=alpha|(w>70 ? RED_COLOR(104,143,156) : RED_COLOR(195,110,93));
++    for (int step=0; step<5; ++step) {
++        int inset=step*3;
++        redBoxMaterial(v,x-2+step,y-2+inset,w+4-2*step,h+4-2*inset,height+step*2,2,
++                       voxelShade(roof,228+step*7),roofTexture,x-2,y-2,0);
++    }
++}
++
++static void redTree(const struct VoxelView* v, int x, int y, uint32_t alpha) {
++    redBox(v,x-2,y-2,4,4,0,11,alpha|RED_COLOR(122,90,67));
++    redBox(v,x-6,y-6,12,12,7,5,climateLeafColor(alpha|RED_COLOR(83,133,92)));
++    redBox(v,x-7,y-7,14,14,11,5,climateLeafColor(alpha|RED_COLOR(106,153,103)));
++    redBox(v,x-5,y-5,10,10,15,5,climateLeafColor(alpha|RED_COLOR(126,173,115)));
++    redBox(v,x-3,y-3,6,6,19,4,climateLeafColor(alpha|RED_COLOR(154,192,133)));
++}
++static void redRoundTree(const struct VoxelView* view, int x, int y, uint32_t alpha) {
++    voxelPropBox(view,x-2,y-2,4,4,0,10,alpha|RED_COLOR(117,82,59));
++    voxelPropBox(view,x-4,y-4,8,8,6,5,climateLeafColor(alpha|RED_COLOR(70,115,80)));
++    voxelPropBox(view,x-7,y-6,14,12,10,6,climateLeafColor(alpha|RED_COLOR(92,143,91)));
++    voxelPropBox(view,x-6,y-5,12,10,15,5,climateLeafColor(alpha|RED_COLOR(112,161,99)));
++    voxelPropBox(view,x-4,y-3,8,6,19,4,climateLeafColor(alpha|RED_COLOR(138,179,111)));
++}
++
++/* Profiles use the live 2x2 tile signatures. The standard overworld
++ * tileset is checked as a family before its material rules are enabled.
++ * Other tilesets keep their source colors and gain the depth camera. */
++static uint32_t gbVoxelSignature(const struct GbSnap* s, int cx, int cy) {
++    int tx=cx*2, ty=cy*2;
++    return (uint32_t)gbTile(s,tx,ty) | ((uint32_t)gbTile(s,tx+1,ty)<<8)
++        | ((uint32_t)gbTile(s,tx,ty+1)<<16) | ((uint32_t)gbTile(s,tx+1,ty+1)<<24);
++}
++
++struct RedPlanterSite {
++    uint8_t map, tileset, width, height, x, y;
++    uint32_t top, bottom;
++};
++#include "pk_gen1_indoor_planters.h"
++
++static int redIndoorPlantersAt(const struct GbSnap* snap, int map,
++                               const struct RedPlanterSite** matches) {
++    int count=0;
++    for (unsigned i=0; i<sizeof(redPlanterSites)/sizeof(*redPlanterSites); ++i) {
++        const struct RedPlanterSite* site=&redPlanterSites[i];
++        if (site->map!=map || site->tileset!=snap->tileset ||
++            site->width!=snap->w || site->height!=snap->h) continue;
++        if (gbVoxelSignature(snap,6+site->x,6+site->y)==site->top &&
++            gbVoxelSignature(snap,6+site->x,7+site->y)==site->bottom)
++            matches[count++]=site;
++    }
++    return count;
++}
++
++static int redPlanterHalf(const struct RedPlanterSite* const* matches,int count,int x,int y) {
++    for (int i=0; i<count; ++i) {
++        const struct RedPlanterSite* site=matches[i];
++        if (x==site->x && (unsigned)(y-site->y)<2u)
++            return y-site->y;
++    }
++    return -1;
++}
++
++static void redDrawPlanter(const struct VoxelView* view,const struct RedPlanterSite* site,uint32_t alpha) {
++    const int x=(6+site->x)*VOXEL_TILE, y=(7+site->y)*VOXEL_TILE;
++    const uint32_t clay=alpha|RED_COLOR(170,108,75);
++    const uint32_t rim=alpha|RED_COLOR(205,145,102);
++    const uint32_t soil=alpha|RED_COLOR(89,65,48);
++#if VOXEL_INTERIOR_STONE_SIZE > 0
++    const uint8_t* matte=voxelInteriorStone();
++    voxelInteriorStoneBox(view,matte,x+4,y+8,8,6,0,3,voxelShade(clay,217));
++    voxelInteriorStoneBox(view,matte,x+3,y+7,10,8,3,4,clay);
++    voxelInteriorStoneBox(view,matte,x+2,y+6,12,10,7,2,rim);
++#else
++    voxelPropBox(view,x+4,y+8,8,6,0,3,voxelShade(clay,217));
++    voxelPropBox(view,x+3,y+7,10,8,3,4,clay);
++    voxelPropBox(view,x+2,y+6,12,10,7,2,rim);
++#endif
++    voxelPropBox(view,x+4,y+8,8,6,9,1,soil);
++    voxelPropBox(view,x+7,y+10,2,2,10,10,alpha|RED_COLOR(105,95,48));
++    const uint32_t shade=alpha|RED_COLOR(57,108,74);
++    const uint32_t leaf=alpha|RED_COLOR(80,132,89);
++    const uint32_t tip=alpha|RED_COLOR(111,159,103);
++    voxelPropBox(view,x+3,y+9,9,5,14,3,shade);
++    voxelPropBox(view,x+1,y+7,7,5,17,3,leaf);
++    voxelPropBox(view,x+8,y+8,7,6,17,3,voxelShade(leaf,231));
++    voxelPropBox(view,x+3,y+5,7,6,20,3,leaf);
++    voxelPropBox(view,x+8,y+6,6,5,21,3,tip);
++    voxelPropBox(view,x+5,y+6,5,4,23,2,voxelShade(tip,244));
++}
++
++enum RedFurnitureKind { RED_FURNITURE_BOOKCASE, RED_FURNITURE_CHAIR,
++                        RED_FURNITURE_TABLE, RED_FURNITURE_BED, RED_FURNITURE_COUNTER,
++                        RED_FURNITURE_PC, RED_FURNITURE_DESK, RED_FURNITURE_TV_CONSOLE };
++struct RedFurnitureProfile {
++    uint8_t map, tileset, x, y, width, height, kind;
++    uint32_t cells[4];
++};
++#include "pk_gen1_home_furniture_profiles.h"
++
++static int redInteriorFurnitureAt(const struct GbSnap* snap, int map,
++                              const struct RedFurnitureProfile** props) {
++    if (snap->tileset!=2 && map!=37 && map!=38) return 0;
++    if (snap->w!=(map==174 ? 8 : 4) || snap->h!=(map==174 ? 6 : 4)) return 0;
++    const bool stockEnglish=gbGen1BattleCrc==0x9f7fdd53u ||
++        gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u;
++    int count=0;
++    for (unsigned i=0; i<sizeof(redHomeFurniture)/sizeof(*redHomeFurniture); ++i) {
++        const struct RedFurnitureProfile* row=&redHomeFurniture[i];
++        if (row->map!=map || row->tileset!=snap->tileset) continue;
++        if (row->kind>=RED_FURNITURE_PC && !stockEnglish) continue;
++        bool matches=true;
++        for (int y=0; y<row->height && matches; ++y)
++            for (int x=0; x<row->width; ++x)
++                if (gbVoxelSignature(snap,6+row->x+x,6+row->y+y)!=row->cells[y*row->width+x]) {
++                    matches=false;
++                    break;
++                }
++        if (matches) props[count++]=row;
++    }
++    return count;
++}
++
++/* Only verified furniture cells swap to their matching adjacent native
++ * background. Cabinet tops are set into the original striped wall. */
++static int redFurnitureBackground(const struct RedFurnitureProfile* const* props, int count,
++                                  int x, int y) {
++    for (int i=0; i<count; ++i) {
++        const struct RedFurnitureProfile* row=props[i];
++        if ((unsigned)(x-row->x)>=row->width || (unsigned)(y-row->y)>=row->height) continue;
++        if (row->kind==RED_FURNITURE_COUNTER) return 2;
++        bool wall=row->kind==RED_FURNITURE_BOOKCASE || row->kind==RED_FURNITURE_PC ||
++            row->kind==RED_FURNITURE_DESK;
++        return wall && y==row->y ? 0 : 1;
++    }
++    return -1;
++}
++
++static uint32_t redFurnitureInk(const struct VoxelView* view, int x, int y, uint32_t fallback, bool livePalette) {
++    int sy=y-view->top, sx=x-view->left;
++    if ((unsigned)sy>=(unsigned)(view->rows*VOXEL_TILE) || (unsigned)sx>=(unsigned)view->stride)
++        return fallback;
++    uint32_t ink=view->texture[sy*view->stride+sx];
++    return livePalette ? ink : redTint(ink,&redStyles[RED_WALL]);
++}
++
++static void redFurnitureChair(const struct VoxelView* view, int x, int y, uint32_t wood) {
++    for (int leg=0; leg<4; ++leg)
++        voxelPropBox(view,x+3+(leg%2)*7,y+6+(leg/2)*6,2,2,0,4,wood);
++    voxelPropBox(view,x+2,y+5,11,9,4,2,voxelShade(wood,248));
++    voxelPropBox(view,x+2,y+4,11,2,5,7,wood);
++}
++
++static void redFurnitureBooks(const struct VoxelView* view, int x, int y, uint32_t wood) {
++    int front=y+27;
++    if (front<view->top || front>=view->top+view->rows*VOXEL_TILE) return;
++    voxelPropBox(view,x+1,y+15,14,12,0,16,wood);
++    int sx=voxelX(view,x+2,front), sy=voxelY(view,front,15);
++    for (int row=0; row<14; ++row)
++        for (int col=0; col<12; ++col) {
++            uint32_t ink=redFurnitureInk(view,x+2+col,y+4+row*25/14,wood,false);
++            voxelPixel(view,sx+col,sy+row,front,voxelShade(ink,229));
++        }
++}
++
++static void redFurnitureTable(const struct VoxelView* view, int x, int y, uint32_t wood) {
++    for (int leg=0; leg<4; ++leg)
++        voxelPropBox(view,x+3+(leg%2)*23,y+4+(leg/2)*22,3,3,0,7,wood);
++    voxelPropBox(view,x+1,y+2,30,27,7,2,voxelShade(wood,249));
++    for (int row=3; row<28; ++row) {
++        int depth=y+row;
++        if (depth<view->top || depth>=view->top+view->rows*VOXEL_TILE) continue;
++        int sx=voxelX(view,x+3,depth), sy=voxelY(view,depth,9);
++        for (int col=0; col<26; ++col) {
++            uint32_t ink=redFurnitureInk(view,x+3+col,y+3+(row-3)*21/25,wood,false);
++            voxelPixel(view,sx+col,sy,depth,ink);
++        }
++    }
++}
++
++static void redFurnitureBed(const struct VoxelView* view, int x, int y, uint32_t wood, uint32_t alpha) {
++    voxelPropBox(view,x+1,y+2,14,27,0,4,wood);
++    voxelPropBox(view,x+2,y+4,12,23,4,2,alpha|RED_COLOR(238,229,213));
++    voxelPropBox(view,x+2,y+11,12,15,6,2,alpha|RED_COLOR(152,177,154));
++    voxelPropBox(view,x+4,y+5,8,5,6,2,alpha|RED_COLOR(250,244,226));
++    voxelPropBox(view,x+1,y+1,14,3,0,10,wood);
++    voxelPropBox(view,x+1,y+27,14,3,0,6,wood);
++}
++
++static void redFurnitureCounter(const struct VoxelView* view, int x, int y, uint32_t alpha) {
++    uint32_t stone=alpha|RED_COLOR(156,152,135);
++    uint32_t trim=alpha|RED_COLOR(213,208,190);
++#if VOXEL_INTERIOR_STONE_SIZE > 0
++    const uint8_t* relief = voxelInteriorStone();
++    voxelInteriorStoneBox(view,relief,x+3,y+2,10,43,0,6,stone);
++    voxelInteriorStoneBox(view,relief,x+2,y+1,12,45,6,2,trim);
++#else
++    voxelPropBox(view,x+3,y+2,10,43,0,6,stone);
++    voxelPropBox(view,x+2,y+1,12,45,6,2,trim);
++#endif
++
++    // Preserve the recognizable front of the native till on its raised housing.
++    int tillX=x+4, front=y+30;
++    uint32_t caseColor=redFurnitureInk(view,tillX+3,y+23,stone,false);
++    voxelPropBox(view,tillX,y+22,7,8,8,4,caseColor);
++    if (front<view->top || front>=view->top+view->rows*VOXEL_TILE) return;
++    int sx=voxelX(view,tillX,front), top=voxelY(view,front,12);
++    for (int row=0; row<4; ++row)
++        for (int col=0; col<7; ++col) {
++            uint32_t ink=redFurnitureInk(view,tillX+col,y+23+row,caseColor,false);
++            voxelPixel(view,sx+col,top+row,front,voxelShade(ink,229));
++        }
++}
++
++static void redFurnitureMonitor(const struct VoxelView* view, int x, int front, int z,
++                                int artY, uint32_t casing) {
++    voxelPropBox(view,x+1,front-7,14,7,z,10,casing);
++    const int sx=voxelX(view,x+3,front), sy=voxelY(view,front,z+9);
++    for (int row=0; row<7; ++row) {
++        for (int col=0; col<10; ++col) {
++            uint32_t glass=redFurnitureInk(view,x+3+col,artY+row,casing,true);
++            voxelPixel(view,sx+col,sy+row,front,voxelShade(glass,240));
++        }
++    }
++}
++
++static void redFurniturePc(const struct VoxelView* view, int x, int y, uint32_t wood) {
++    uint32_t casing=redFurnitureInk(view,x+2,y+3,wood,true);
++    voxelPropBox(view,x+2,y+14,12,13,0,8,wood);
++    voxelPropBox(view,x+1,y+13,14,15,8,2,voxelShade(wood,248));
++    voxelPropBox(view,x+4,y+23,8,4,10,2,casing);
++    redFurnitureMonitor(view,x,y+23,12,y+5,casing);
++}
++
++static void redFurnitureDesk(const struct VoxelView* view, int x, int y, uint32_t wood) {
++    voxelPropBox(view,x+2,y+11,3,15,0,7,wood);
++    voxelPropBox(view,x+27,y+11,3,15,0,7,wood);
++    voxelPropBox(view,x+3,y+10,26,8,3,4,voxelShade(wood,224));
++    voxelPropBox(view,x+1,y+8,30,20,7,2,voxelShade(wood,249));
++    const uint8_t* grain=voxelBoardTexture();
++    for (int row=10; row<27; ++row) {
++        int depth=y+row;
++        if (depth<view->top || depth>=view->top+view->rows*VOXEL_TILE) continue;
++        int sx=voxelX(view,x+3,depth), sy=voxelY(view,depth,9);
++        for (int col=0; col<26; ++col) {
++            uint32_t ink=redFurnitureInk(view,x+3+col,y+10+(row-10)*14/17,wood,false);
++            voxelPixel(view,sx+col,sy,depth,voxelShade(ink,voxelFacadeSample(grain,col*8,row*8)));
++        }
++    }
++}
++
++static void redFurnitureTvConsole(const struct VoxelView* view, int x, int y, uint32_t wood) {
++    uint32_t casing=redFurnitureInk(view,x+2,y+2,wood,true);
++    voxelPropBox(view,x+3,y+5,10,9,0,4,voxelShade(casing,214));
++    redFurnitureMonitor(view,x,y+13,4,y+4,casing);
++    voxelPropBox(view,x+1,y+19,8,7,0,3,redFurnitureInk(view,x+3,y+23,casing,true));
++    voxelPropBox(view,x+8,y+25,4,1,0,1,voxelShade(casing,216));
++    voxelPropBox(view,x+10,y+25,5,4,0,2,casing);
++}
++
++static void redRenderFurniture(const struct VoxelView* view, const struct RedFurnitureProfile* prop,
++                               uint32_t alpha) {
++    int x=(6+prop->x)*VOXEL_TILE, y=(6+prop->y)*VOXEL_TILE;
++    uint32_t wood=alpha|RED_COLOR(115,86,63);
++    switch (prop->kind) {
++    case RED_FURNITURE_BOOKCASE: redFurnitureBooks(view,x,y,wood); break;
++    case RED_FURNITURE_CHAIR: redFurnitureChair(view,x,y,wood); break;
++    case RED_FURNITURE_TABLE: redFurnitureTable(view,x,y,wood); break;
++    case RED_FURNITURE_BED: redFurnitureBed(view,x,y,wood,alpha); break;
++    case RED_FURNITURE_COUNTER: redFurnitureCounter(view,x,y,alpha); break;
++    case RED_FURNITURE_PC: redFurniturePc(view,x,y,wood); break;
++    case RED_FURNITURE_DESK: redFurnitureDesk(view,x,y,wood); break;
++    case RED_FURNITURE_TV_CONSOLE: redFurnitureTvConsole(view,x,y,wood); break;
++    }
++}
++
++enum RedTerrainDetail { RED_DETAIL_NONE, RED_DETAIL_DOOR, RED_LEDGE_SOUTH, RED_LEDGE_WEST, RED_LEDGE_EAST,
++                        RED_STAIR_UP, RED_STAIR_DOWN, RED_CAVE_MOUTH };
++
++/* Only native Overworld jump signatures with a matching approach get relief.
++ * The standing tile is the bottom-left quadrant of the source cell. */
++static enum RedTerrainDetail redTerrainDetail(const struct GbSnap* snap, uint32_t signature,
++                                              int map, int cx, int cy) {
++    if (signature==0x1c1b0c0bu) {
++        /* One imitation of this door on Route 2 has no native warp. */
++        return map==13 && cx==9 && cy==21 ? RED_DETAIL_NONE : RED_DETAIL_DOOR;
++    }
++    unsigned stand;
++    switch (signature) {
++    case 0x59584948u:
++        /* The reviewed Route 4 entrance to Mt. Moon, with its surrounding cliff. */
++        if (map==15 && snap->w==45 && snap->h==9 && cx==24 && cy==11 &&
++            gbVoxelSignature(snap,cx,cy-1)==0x11111111u &&
++            gbVoxelSignature(snap,cx-1,cy)==0x37373737u &&
++            gbVoxelSignature(snap,cx+1,cy)==0x37373737u)
++            return RED_CAVE_MOUTH;
++        return RED_DETAIL_NONE;
++    case 0x37372c2cu: case 0x34372c2cu: case 0x37373939u: case 0x37363939u:
++        stand=(gbVoxelSignature(snap,cx,cy-1)>>16)&0xffu;
++        return (stand==0x39 || (stand==0x2c && ((signature>>16)&0xffu)==0x37))
++            ? RED_LEDGE_SOUTH : RED_DETAIL_NONE;
++    case 0x2c272c27u:
++        stand=(gbVoxelSignature(snap,cx+1,cy)>>16)&0xffu;
++        return stand==0x2c || stand==0x39 ? RED_LEDGE_WEST : RED_DETAIL_NONE;
++    case 0x241d241du: case 0x240d240du:
++        stand=(gbVoxelSignature(snap,cx-1,cy)>>16)&0xffu;
++        return (stand==0x2c || (stand==0x39 && signature==0x240d240du))
++            ? RED_LEDGE_EAST : RED_DETAIL_NONE;
++    default:
++        return RED_DETAIL_NONE;
++    }
++}
++
++static enum RedTerrainDetail redHomeStair(const struct GbSnap* snap, int map, int cx, int cy) {
++    if (snap->w!=4 || snap->h!=4 || cx!=13 || cy!=7) return RED_DETAIL_NONE;
++    if (map==37 && snap->tileset==1 && gbVoxelSignature(snap,cx,cy)==0x1d1c0d0cu)
++        return RED_STAIR_UP;
++    if (map==38 && snap->tileset==4 && gbVoxelSignature(snap,cx,cy)==0x1b1a0b0au)
++        return RED_STAIR_DOWN;
++    return RED_DETAIL_NONE;
++}
++
++static void redStairTreads(const struct VoxelView* view, int x, int y, bool goingUp) {
++    /* The stock stairs run diagonally, with a distinct rail around the
++     * treads. Keep each projected tread inside the existing staircase. */
++    for (int step=0; step<4; ++step) {
++        int tx=x+2+step*3, ty=y+11-step*3;
++        const uint32_t tone=view->texture[(ty+1-view->top)*view->stride+tx+1-view->left];
++        voxelPropBox(view,tx,ty,3,3,0,goingUp ? step+1 : 4-step,voxelShade(tone,225));
++    }
++}
++
++/* Keep the projected native opening and the dirt approach available to the
++ * depth buffer. Added rock is clipped to the rim and adjacent cliff art. */
++static void redCaveRimPixel(const struct VoxelView* view, int sx, int sy, int depth,
++                            int x, int y, uint32_t color) {
++    int wy=voxelWorldY(view,sy,0), dy=wy-y;
++    int dx=sx-voxelX(view,x,wy);
++    if ((unsigned)dx>=16u || dy < -5 || dy>=16 || (dy>=2 && dx>=2 && dx<14)) return;
++    voxelPixel(view,sx,sy,depth,color);
++}
++
++static void redCaveMouth(const struct VoxelView* view, int x, int y, uint32_t alpha) {
++    uint32_t stone=alpha|RED_COLOR(126,133,126);
++    uint32_t light=alpha|RED_COLOR(176,177,157);
++    uint32_t rockTop=voxelShade(light,224);
++    uint32_t crest=climateMix(rockTop,climateGround(rockTop,2),96);
++    for (int row=0; row<15; ++row) {
++        int wy=y+row, sx=voxelX(view,x,wy);
++        int rise=row<4 ? 4 : row<9 ? 3 : 2;
++        uint32_t cap=row<3 ? crest : (row/3)%2 ? voxelShade(light,219) : stone;
++        int inset=row<4 ? 4-row : 0;
++        for (int col=inset; col<16-inset; ++col) {
++            if (row>=4 && col>=3 && col<13) continue;
++            int sy=voxelY(view,wy,rise);
++            redCaveRimPixel(view,sx+col,sy,wy,x,y,cap);
++            redCaveRimPixel(view,sx+col,sy+1,wy,x,y,voxelShade(cap,188));
++        }
++    }
++}
++
++static void redDoorSill(const struct VoxelView* view, const uint32_t* art, int x, int y) {
++    const uint32_t* source=art+(y+12-view->top)*view->stride+x-view->left;
++    int front=y+16;
++    for (int dx=2; dx<14; ++dx) {
++        uint32_t color=redTint(source[dx],&redStyles[RED_WALL]);
++        voxelPixel(view,voxelX(view,x+dx,front),voxelY(view,front,2),front,voxelShade(color,244));
++        voxelPixel(view,voxelX(view,x+dx,front),voxelY(view,front,1),front,voxelShade(color,181));
++    }
++}
++
++/* Use the same live terrain colors for the raised lip and exposed face.
++ * Depth remains in the source cell, independent of the jump animation. */
++static void redLedgeRiser(const struct VoxelView* view, const uint32_t* floor, int x, int y,
++                          enum RedTerrainDetail detail) {
++#if VOXEL_LEDGE_TEXTURE_SIZE
++    const uint8_t* atlas=voxelLedgeTexture();
++#endif
++    int start=detail==RED_LEDGE_SOUTH ? 0 : detail==RED_LEDGE_WEST ? 2 : 7;
++    int width=detail==RED_LEDGE_SOUTH ? 16 : 3;
++    int firstRow=detail==RED_LEDGE_SOUTH ? 11 : 2;
++    int lastRow=detail==RED_LEDGE_SOUTH ? 12 : 14;
++    for (int row=firstRow; row<lastRow; ++row) {
++        int worldY=y+row;
++        const uint32_t* source=floor+(worldY-view->top)*view->stride+x-view->left;
++        int left=voxelX(view,x+start,worldY);
++        int top=voxelY(view,worldY,3);
++        int face=voxelY(view,worldY,1);
++        for (int col=0; col<width; ++col) {
++            uint32_t color=source[start+col];
++            voxelPixel(view,left+col,top,worldY,voxelShade(color,241));
++#if VOXEL_LEDGE_TEXTURE_SIZE
++            int across=detail==RED_LEDGE_SOUTH ? x+start+col : worldY;
++            unsigned faceShade=voxelLedgeFaceShade(atlas,across,2,183u);
++#else
++            unsigned faceShade=183u;
++#endif
++            voxelPixel(view,left+col,face,worldY,voxelShade(color,faceShade));
++        }
++    }
++}
++
++/* A recognized flower cell consists of one live 8x8 flower and three
++ * ordinary grass tiles. Its bit identifies the source quadrant to replace. */
++static unsigned gbVoxelFlowerMask(uint32_t signature) {
++    switch (signature) {
++    case 0x2c2c2c03u: return 1u << 0;
++    case 0x2c2c032cu: return 1u << 1;
++    case 0x2c032c2cu: return 1u << 2;
++    case 0x032c2c2cu: return 1u << 3;
++    default: return 0;
++    }
++}
++
++/* Each pipe cell is made entirely from rail, joint and clear base art.
++ * Require the complete four-tile pattern so roofs and terrain stay intact. */
++static bool gbVoxelPipe(uint32_t signature) {
++    if (signature==0x23232323u) return false;
++    for (int i=0; i<4; ++i, signature>>=8) {
++        unsigned tile=signature & 255u;
++        if (tile!=0x10 && tile!=0x20 && tile!=0x21 && tile!=0x23) return false;
++    }
++    return true;
++}
++
++static void redPipe(const struct VoxelView* v, int x, int y, uint32_t signature, uint32_t color) {
++    for (int i=0; i<4; ++i, signature>>=8) {
++        int qx=x+(i%2)*8, qy=y+(i/2)*8;
++        unsigned tile=signature & 255u;
++        if (tile==0x10) voxelPropBox(v,qx+3,qy,2,8,4,2,color);
++        if (tile==0x20) voxelPropBox(v,qx,qy+3,8,2,4,2,color);
++        if (tile==0x21) {
++            voxelPropBox(v,qx+2,qy+2,4,4,0,7,color);
++            voxelPropBox(v,qx+3,qy+3,2,2,7,1,color);
++        }
++    }
++}
++
++/* The board's face uses the original field artwork. Only its backing
++ * and support use new geometry. */
++static void redLiveSign(const struct VoxelView* view, int x, int y, uint32_t alpha) {
++    int front=y+10;
++    voxelPropBox(view,x+7,y+7,3,3,0,8,alpha|RED_COLOR(107,82,60));
++    voxelPropBox(view,x+1,y+7,14,3,5,9,alpha|RED_COLOR(177,147,104));
++    int sx=voxelX(view,x+1,front), sy=voxelY(view,front,14);
++    for (int row=0; row<9; ++row) {
++        const uint32_t* glyph=view->texture+(y+row+3-view->top)*view->stride+x+1-view->left;
++        for (int col=0; col<14; ++col)
++            voxelPixel(view,sx+col,sy+row,front,redTint(glyph[col],&redStyles[RED_SIGN]));
++    }
++}
++
++static void redCutTree(const struct VoxelView* view, int x, int y, uint32_t alpha) {
++    uint32_t bark=alpha|RED_COLOR(117,91,61);
++    uint32_t leaves=climateLeafColor(alpha|RED_COLOR(95,147,89));
++    uint32_t tips=climateLeafColor(alpha|RED_COLOR(133,180,104));
++    voxelPropBox(view,x+7,y+9,3,4,0,10,bark);
++    voxelPropBox(view,x+2,y+7,6,5,6,4,leaves);
++    voxelPropBox(view,x+8,y+7,6,5,6,4,leaves);
++    voxelPropBox(view,x+5,y+5,7,6,8,4,tips);
++    voxelPropBox(view,x+7,y+6,3,3,12,2,tips);
++}
++
++/* These cuttable tree blocks all reveal tile 0x2c in the native Cut table.
++ * Sample the same live pattern and palette used by an already-cut cell. */
++static void redLiveTile(uint32_t pixels[64], unsigned tile, uint32_t alpha) {
++    uint8_t attr=gbAttrSeen[tile] ? gbTileAttr[tile] : gbAttrDefault;
++    uint32_t base=gbBgTileBase(tile,attr);
++    for (int y=0; y<8; ++y) for (int x=0; x<8; ++x) {
++        int pixel=gbTilePixel(base,(attr&0x20) ? 7-x : x,(attr&0x40) ? 7-y : y);
++        pixels[y*8+x]=gbBgColor(attr,pixel,alpha,true);
++    }
++}
++
++static void redCutTreeFloor(uint32_t floor[64], uint32_t alpha) {
++    redLiveTile(floor,0x2c,alpha);
++    for (int i=0; i<64; ++i)
++        floor[i]=climateGround(redTint(floor[i],&redStyles[RED_FIELD]),2);
++}
++
++static enum RedMaterial gbVoxelMaterial(uint32_t signature, int cx, int cy,
++                                       bool classicTiles, bool pallet, bool mapCell, unsigned flower) {
++    if (flower) return RED_FLOWER;
++    if (classicTiles && signature==0x57564746u) return RED_SIGN;
++    if (classicTiles && signature==0x3e3d2e2du) return RED_CUT_TREE;
++    if (classicTiles && signature==0x52525252u) return mapCell ? RED_GRASS : RED_FIELD;
++    if (classicTiles && gbVoxelPipe(signature)) return RED_PIPE;
++    int x=cx-6, y=cy-6;
++    if (pallet && (unsigned)x<20 && (unsigned)y<18) return redMaterialAt(x,y);
++    if (!classicTiles) return RED_NATIVE;
++    switch(signature) {
++    case 0x3b3a2b2au: return RED_TREE;
++    case 0x51504140u: return RED_ROUND_TREE;
++    case 0x55550e0eu: return RED_POST;
++    case 0x14141414u: case 0x54141414u: case 0x14141432u: return RED_WATER;
++    case 0x23232323u: case 0x39393939u:
++    case 0x23232339u: case 0x23392323u: case 0x23233923u:
++    case 0x2c2c2c2cu: return RED_FIELD;
++    default: return RED_NATIVE;
++    }
++}
++
++struct GbVoxelHouse { int x, y, width, rows; };
++
++/* Recognize a complete roof and both wall ends. Unknown layouts retain their
++ * live flat textures instead of clearing ground under unmatched fragments. */
++static struct GbVoxelHouse gbVoxelHouseAt(const struct GbSnap* s, int x, int y) {
++    uint32_t first=gbVoxelSignature(s,x,y);
++    bool tall=first==0x38150605u;
++    if (!tall && first!=0x16150605u) return (struct GbVoxelHouse){0};
++    uint32_t middle=tall ? 0x12125353u : 0x17170707u;
++    uint32_t end=tall ? 0x19380908u : 0x19180908u;
++    int width;
++    for (width=1; width<12 && gbVoxelSignature(s,x+width,y)==middle; ++width) {}
++    if (width<2 || gbVoxelSignature(s,x+width,y)!=end) return (struct GbVoxelHouse){0};
++    int rows=2;
++    uint32_t left=gbVoxelSignature(s,x,y+1);
++    uint32_t right=gbVoxelSignature(s,x+width,y+1);
++    if (tall) {
++        rows=4;
++        if (left!=0x16153815u || right!=0x19181938u ||
++            gbVoxelSignature(s,x,y+2)!=0x220f2625u ||
++            gbVoxelSignature(s,x,y+3)!=0x1a4e0a0fu ||
++            gbVoxelSignature(s,x+width,y+3)!=0x4f1a1f0au) return (struct GbVoxelHouse){0};
++    } else if (left==0x175c2625u && right==0x5d172928u) {
++        rows=3;
++        if (gbVoxelSignature(s,x,y+2)!=0x1a4e220fu ||
++            gbVoxelSignature(s,x+width,y+2)!=0x4f1a1f22u) return (struct GbVoxelHouse){0};
++    } else if (left!=0x1a4e2625u || right!=0x4f1a2928u) {
++        return (struct GbVoxelHouse){0};
++    }
++    return (struct GbVoxelHouse){x,y,width+1,rows};
++}
++
++/* Add a short projected apron only below the verified native fascia.
++ * The deck stays on its original plane, as do local actors and collisions. */
++static void redBoardwalkApron(const struct VoxelView* view, int x, int y, int width, uint32_t wood) {
++    for (int sy=voxelY(view,y,0); sy<voxelY(view,y+8,0); ++sy) {
++        if ((unsigned)sy >= (unsigned)view->height) continue;
++        int worldY=voxelWorldY(view,sy,0);
++        int dy=worldY-y;
++        if ((unsigned)dy>=8u || worldY<view->top || worldY>=view->top+view->rows*VOXEL_TILE) continue;
++        int left=voxelX(view,x,worldY);
++        uint32_t floorDepth=(uint32_t)(worldY-view->top+1)*512u;
++        for (int dx=0; dx<width; ++dx) {
++            int sx=left+dx;
++            if ((unsigned)sx >= (unsigned)view->width) continue;
++            int at=sy*view->width+sx;
++            if (view->depth[at]!=floorDepth) continue;
++            if (dy<2) {
++                view->out[at]=voxelShade(wood,dy==0 ? 222u : 178u);
++                continue;
++            }
++            unsigned post=(unsigned)(dx-9)&31u;
++            if (post<5u && dy<7)
++                view->out[at]=voxelShade(wood,post<2u ? 166u : 201u);
++            else if (post<8u && dy>=5)
++                view->out[at]=voxelShade(view->out[at],214u);
++        }
++    }
++}
++
++static bool redBoardwalkVolumeKnown(void) {
++    return gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au ||
++           gbGen1BattleCrc==0x7d527d62u;
++}
++
++enum { GB_ROUTE12_SPAN_COUNT = sizeof(gen1Route12Boardwalks)/sizeof(*gen1Route12Boardwalks) };
++
++static unsigned redRoute12Boardwalks(const struct GbSnap* snap,
++                                    const struct Gen1Boardwalk* out[GB_ROUTE12_SPAN_COUNT]) {
++    enum { collar=6 };
++    if (!gbRoute12BoardwalkProfile || snap->w!=10 || snap->h!=54 ||
++        gbRam(gbCfg[GB_YCOORD]-3)!=0x17) return 0;
++    unsigned count=0;
++    for (unsigned i=0; i<GB_ROUTE12_SPAN_COUNT; ++i) {
++        const struct Gen1Boardwalk* b=&gen1Route12Boardwalks[i];
++        bool matches=true;
++        for (int row=0; row<3 && matches; ++row)
++            for (int col=0; col<b->width; ++col)
++                if (gbVoxelSignature(snap,collar+b->x+col,collar+b->deck+row)!=b->rows[row][col]) {
++                    matches=false;
++                    break;
++                }
++        if (matches) out[count++]=b;
++    }
++    return count;
++}
++
++static void redBoardwalkDeck(const struct VoxelView* v,const struct Gen1Boardwalk* b,uint32_t* floor) {
++#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
++    const int deckX=(6+b->x)*16,deckY=(6+b->deck)*16;
++    if (deckY<v->top || deckY+16>v->top+v->rows*16) return;
++    const uint8_t* atlas=voxelDeckTexture();
++    for (int cell=0;cell<b->width;++cell) {
++        const int wx=deckX+cell*16, col=wx-v->left;
++        if (col<0 || col+16>v->stride || b->rows[0][cell]!=0x3c3c3c3cu) continue;
++        for (int dy=0;dy<16;++dy) {
++            uint32_t* row=floor+(deckY-v->top+dy)*v->stride+col;
++            for (int dx=0;dx<16;++dx) {
++                const unsigned grain=voxelDeckSample(atlas,cell*16+dx,dy);
++                row[dx]=voxelShade(row[dx],(768u+grain)/4u);
++            }
++        }
++    }
++#else
++    (void)v;(void)b;(void)floor;
++#endif
++}
++
++/* The exact native 0x31 fascia supplies the cap and baluster inks. It stays
++ * beneath the raised rail as the deck fascia, with its original water gaps. */
++static void redBoardwalkRail(const struct VoxelView* v,const struct Gen1Boardwalk* b,uint32_t alpha) {
++    const int wx=(6+b->x)*16,wy=(7+b->deck)*16+1,width=b->width*16;
++    if (voxelY(v,wy,8)>=v->height || voxelY(v,wy+4,0)<0 ||
++        voxelX(v,wx+width,wy+4)<0 || voxelX(v,wx,wy)>=v->width) return;
++    uint32_t ink[64];
++    redLiveTile(ink,0x31,alpha);
++    const uint32_t cap=climateMix(ink[8],ink[16],34);
++    const uint32_t post=climateMix(ink[8],ink[16],99);
++    for (int dx=0;dx<width;dx+=8) {
++        voxelPropBox(v,wx+dx+2,wy,1,3,0,6,post);
++        voxelPropBox(v,wx+dx+5,wy,1,3,0,6,post);
++    }
++    voxelPropBox(v,wx,wy,width,3,5,2,cap);
++}
++
++static bool gbSurfaceWaterTile(const struct GbSnap* snap, int tx, int ty, bool includeOverworld) {
++    /* The atlas follows tile 0x14 in the live native Overworld tileset.
++     * Other quadrants in a mixed bank, boardwalk, or reef keep their art. */
++    bool within=includeOverworld
++        ? (unsigned)(tx-12)<(unsigned)snap->w*4 && (unsigned)(ty-12)<(unsigned)snap->h*4
++        : tx>=20 && tx<28 && ty>=40 && ty<48;
++    return within && gbTile(snap,tx,ty)==0x14;
++}
++
++static void gbSurfaceWater(const struct GbSnap* snap, const struct VoxelView* view,
++                           const uint32_t* art, uint32_t* floor, int width, int height,
++                           bool includeOverworld) {
++#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
++    const uint8_t* waterbed=includeOverworld ? voxelWaterbedTexture() : NULL;
++    unsigned samples=0;
++#endif
++    for (int top=0;top<height;top+=8) for(int left=0;left<width;left+=8) {
++        int tx=(view->left+left)/8, ty=(view->top+top)/8;
++        if (!gbSurfaceWaterTile(snap,tx,ty,includeOverworld)) continue;
++        int east=1,west=1,north=1,south=1;
++        while(east<4 && gbSurfaceWaterTile(snap,tx+east,ty,includeOverworld)) ++east;
++        while(west<4 && gbSurfaceWaterTile(snap,tx-west,ty,includeOverworld)) ++west;
++        while(north<4 && gbSurfaceWaterTile(snap,tx,ty-north,includeOverworld)) ++north;
++        while(south<4 && gbSurfaceWaterTile(snap,tx,ty+south,includeOverworld)) ++south;
++        for(int y=0;y<8;++y) for(int x=0;x<8;++x) {
++            int bank=(north-1)*8+y;
++            int edge=waterNearer(waterNearer(west*8-8+x,east*8-1-x),
++                                 waterNearer(bank,south*8-1-y));
++            int at=(top+y)*width+left+x, mirror=top+y-2*bank-1;
++            uint32_t reflected=(unsigned)mirror<(unsigned)height ? art[mirror*width+left+x] : 0x00aaaaaau;
++            uint32_t water=includeOverworld ? redTint(art[at],&redStyles[RED_WATER]) : floor[at];
++            floor[at]=waterSurfacePixel(water,reflected,tx*8+x,ty*8+y,edge,bank);
++#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
++            if (waterbed && edge>=3 && edge<16) {
++                const int wx=tx*8+x,wy=ty*8+y;
++                floor[at]=voxelWaterbedPixel(waterbed,floor[at],wx,wy,edge);
++                const int screenX=voxelX(view,wx,wy),screenY=voxelY(view,wy,0);
++                if ((unsigned)screenX<(unsigned)view->width && (unsigned)screenY<(unsigned)view->height)
++                    ++samples;
++            }
++#endif
++        }
++    }
++#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
++#ifdef __ANDROID__
++    static uint32_t loggedCrc;
++    static int loggedMap=-1;
++    int map=gbRam(gbCfg[GB_YCOORD]-3);
++    if (samples && (loggedCrc!=gbGen1BattleCrc || loggedMap!=map)) {
++        loggedCrc=gbGen1BattleCrc;
++        loggedMap=map;
++        __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "voxel gen1 waterbed atlas crc=%08x map=%d source=%dx%d target=%dx%d samples=%u",
++            gbGen1BattleCrc,map,VOXEL_WATERBED_TEXTURE_SIZE,VOXEL_WATERBED_TEXTURE_SIZE,
++            view->width,view->height,samples);
++    }
++#else
++    (void)samples;
++#endif
++#endif
++}
++
++/* A short west-wall penumbra for the three source-verified Pallet houses.
++ * Shade only native ground. Keep geometry and actor depth entirely intact. */
++static void redHouseContactShadow(const struct GbSnap* snap,const struct VoxelView* v,
++                                  const uint8_t* materials,const uint8_t* details,int x,int y,int h) {
++    static const unsigned strength[] = {205,219,233,243,250};
++    int start=voxelY(v,y+5,0),stop=voxelY(v,y+h-5,0);
++    if (start<0) start=0;
++    if (stop>v->height) stop=v->height;
++    for (int py=start;py<stop;++py) {
++        int wy=voxelWorldY(v,py,0);
++        int row=voxelFloor(wy-v->top,VOXEL_TILE);
++        if ((unsigned)row>=(unsigned)v->rows) continue;
++        int end=wy-y-4,other=y+h-4-wy;
++        if (other<end) end=other;
++        uint32_t groundDepth=(uint32_t)(wy-v->top+1)*512u;
++        for (int distance=1;distance<=5 && distance<end;++distance) {
++            int wx=x-distance,col=voxelFloor(wx-v->left,VOXEL_TILE);
++            if ((unsigned)col>=(unsigned)v->cols) continue;
++            int source=row*v->cols+col;
++            if (materials[source]!=RED_FIELD || details[source]!=RED_DETAIL_NONE ||
++                gbSurfaceWaterTile(snap,wx/8,wy/8,false)) continue;
++            int px=voxelX(v,wx,wy);
++            if ((unsigned)px>=(unsigned)v->width) continue;
++            int at=py*v->width+px;
++            if (v->depth[at]==groundDepth)
++                v->out[at]=voxelShade(v->out[at],strength[distance-1]);
++        }
++    }
++}
++
++static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWideView v, uint32_t alpha) {
++    if (gbGen != 1 || !voxelViewportFits(v.w,v.h)) return false;
++    const uint8_t* tree = snap->tileset==0 ? gbRom(snap->blockset+0x4eu*16u,16) : NULL;
++    bool classicTiles=tree && tree[0]==0x2a && tree[1]==0x2b && tree[4]==0x3a && tree[5]==0x3b;
++    bool pallet=classicTiles && snap->w==10 && snap->h==9 &&
++        gbBlock(snap,5,4)==0x38 && gbBlock(snap,6,4)==0x39 &&
++        gbBlock(snap,8,7)==0x0c && gbBlock(snap,9,7)==0x0d &&
++        gbBlock(snap,10,7)==0x0e;
++    climateUpdate(snap->tileset==0 || snap->tileset==3 || snap->tileset==23,0);
++    struct VoxelSourceWindow window = voxelSourceWindow(ox, oy, v.x, v.y, v.w, v.h, 0);
++    int w = window.right - window.left, h = window.bottom - window.top;
++    if (w <= 0 || h <= 0 || w > PK_WIDE_MAX_VIEW_W || h > PK_WIDE_MAX_VIEW_H) return false;
++    static uint32_t art[GB_BUF], floor[GB_BUF], depth[VOXEL_MAX_W*VOXEL_MAX_H];
++    static const uint8_t flat[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t cavernRises[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t cavernFaces[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t materials[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t groundCells[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t flowerMasks[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t terrainDetails[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    gbDraw(snap, ox, oy, window.left, window.top, w, h, art, w, alpha, false, true);
++    int cols = w / VOXEL_TILE, rows = h / VOXEL_TILE;
++    struct VoxelView view = {
++        gbRaw, depth, art, v.w, v.h, ox+v.x+v.w/2, oy+v.y+v.h/2,
++        ox+window.left, oy+window.top, cols, rows, w, flat
++    };
++    const uint32_t ground=climateGround(redTint(alpha|0x00ffffffu,&redStyles[RED_FIELD]),2);
++    struct GbVoxelHouse houses[64];
++    int houseCount=0, left=view.left/16, top=view.top/16;
++    if (classicTiles && !pallet) {
++        for (int y=top-4; y<top+rows && houseCount<64; ++y) {
++            for (int x=left-12; x<left+cols && houseCount<64; ++x) {
++                struct GbVoxelHouse h=gbVoxelHouseAt(snap,x,y);
++                if (h.width && x+h.width>left && y+h.rows>top) houses[houseCount++]=h;
++            }
++        }
++    }
++    uint32_t cutTreeFloor[64];
++    bool cutTreeFloorReady=false;
++    int map=gbRam(gbCfg[GB_YCOORD]-3);
++    const bool rockTunnel=map==0x52 || map==0xe8;
++    // These carts store wMapPalOffset four bytes before wYCoord. Native
++    // Flash clears it; wait until the native field palette is fully lit.
++    const bool cavernLit=!rockTunnel || (gbRam(gbCfg[GB_YCOORD]-4)==0 &&
++        gbB->memory.io[GB_REG_BGP]==0xe4);
++    const bool cavern=snap->tileset==17 && snap->blockset==0x6d0c0u && cavernLit &&
++        (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
++    uint32_t cavernStone[VOXEL_TILE*VOXEL_TILE];
++    struct VoxelTerrainFaces cavernMaterials={cavernFaces,cavernStone,0,0};
++    if (cavern) {
++        uint32_t ink[64];
++        redLiveTile(ink,0x10,alpha);
++        static const uint8_t strata[16]={250,245,228,226,220,206,225,224,
++                                        222,212,216,204,216,206,190,172};
++        // Keep the native cap art. Stretch its midtone into the rock body
++        // instead of repeating the cap's bright outlines on each face.
++        for (int y=0;y<16;++y) {
++            uint32_t color=voxelShade(y<2?ink[8]:ink[3],strata[y]);
++            for (int x=0;x<16;++x) cavernStone[y*16+x]=color;
++        }
++        view.rises=cavernRises;
++        view.terrainFaces=&cavernMaterials;
++    }
++    const struct RedFurnitureProfile* furniture[sizeof(redHomeFurniture)/sizeof(*redHomeFurniture)];
++    int furnitureCount=redInteriorFurnitureAt(snap,map,furniture);
++    const struct RedPlanterSite* planters[sizeof(redPlanterSites)/sizeof(*redPlanterSites)];
++    const bool stockEnglish=gbGen1BattleCrc==0x9f7fdd53u ||
++        gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u;
++    int planterCount=stockEnglish ? redIndoorPlantersAt(snap,map,planters) : 0;
++    uint32_t furnitureUnderlay[4][64];
++    if (furnitureCount && snap->tileset==2) {
++        static const uint8_t martFloor[] = {0x01,0x0b,0x11,0x1b};
++        for (int i=0; i<4; ++i) redLiveTile(furnitureUnderlay[i],martFloor[i],alpha);
++    } else if (furnitureCount) {
++        redLiveTile(furnitureUnderlay[0],0,alpha);
++        redLiveTile(furnitureUnderlay[1],1,alpha);
++    }
++    for (int y = 0; y < rows; ++y) {
++        for (int x = 0; x < cols; ++x) {
++            uint32_t signature=classicTiles || cavern ? gbVoxelSignature(snap,left+x,top+y) : 0;
++            if (cavern) {
++                // Source rock mass and freestanding divider. Keep native
++                // water, stairs, holes, and their mixed edges at native level.
++                // The last south warp on Rock Tunnel 1F uses divider art.
++                // Keep the authored cell flat within the six-cell map collar.
++                const bool protectedWarp=map==0x52 && left+x==6+15 && top+y==6+35;
++                const int rise=protectedWarp ? 0 : signature==0x10101010u ? 10 : signature==0x1d1c0d0cu ? 5 : 0;
++                cavernRises[y*cols+x]=(uint8_t)rise;
++                cavernFaces[y*cols+x]=rise ? VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_WEST_ROCK : 0;
++            }
++            unsigned flower=gbVoxelFlowerMask(signature);
++            bool mapCell=(unsigned)(left+x-6)<(unsigned)snap->w*2 &&
++                (unsigned)(top+y-6)<(unsigned)snap->h*2;
++            enum RedMaterial material=gbVoxelMaterial(signature,left+x,top+y,classicTiles,pallet,mapCell,flower);
++            for (int i=0; i<houseCount; ++i) {
++                const struct GbVoxelHouse* h=&houses[i];
++                if (left+x>=h->x && left+x<h->x+h->width &&
++                    top+y>=h->y && top+y<h->y+h->rows) {
++                    material=RED_WALL;
++                    break;
++                }
++            }
++            materials[y*cols+x]=(uint8_t)material;
++            enum RedTerrainDetail detail=RED_DETAIL_NONE;
++            if (mapCell) {
++                detail=classicTiles ? redTerrainDetail(snap,signature,map,left+x,top+y)
++                    : redHomeStair(snap,map,left+x,top+y);
++            }
++            terrainDetails[y*cols+x]=(uint8_t)detail;
++            flowerMasks[y*cols+x]=material==RED_FLOWER ? (uint8_t)flower : 0;
++            if (material==RED_CUT_TREE && !cutTreeFloorReady) {
++                redCutTreeFloor(cutTreeFloor,alpha);
++                cutTreeFloorReady=true;
++            }
++            int furnitureBg=furnitureCount ? redFurnitureBackground(furniture,furnitureCount,left+x-6,top+y-6) : -1;
++            const int planterHalf=planterCount ? redPlanterHalf(planters,planterCount,left+x-6,top+y-6) : -1;
++            uint32_t planterGround[4];
++            if (planterHalf>=0) for (int tile=0;tile<4;++tile) {
++                const uint8_t* sample=redPlanterEmptySamples[4*planterHalf+tile];
++                planterGround[tile]=art[(y*VOXEL_TILE+sample[1])*w+x*VOXEL_TILE+sample[0]];
++            }
++            const struct RedMaterialStyle* style = &redStyles[material];
++            // These branches supply real floor or its reconstructed underlay.
++            groundCells[y*cols+x] = cavern ? signature==0x20202020u :
++                material==RED_FIELD || material==RED_FLOWER || material==RED_PIPE || style->rise;
++            for (int dy = 0; dy < VOXEL_TILE; ++dy) {
++                int at = (y*VOXEL_TILE+dy)*w + x*VOXEL_TILE;
++                for (int dx = 0; dx < VOXEL_TILE; ++dx) {
++                    uint32_t color = art[at+dx];
++                    if (planterHalf>=0) {
++                        floor[at+dx]=planterGround[(dy/8)*2+dx/8];
++                    }
++                    else if (furnitureBg>=0) {
++                        int tile=furnitureBg==2 ? (dy/8)*2+dx/8 : furnitureBg;
++                        floor[at+dx]=furnitureUnderlay[tile][(dy&7)*8+(dx&7)];
++                    }
++                    else if (material == RED_NATIVE) floor[at+dx]=color;
++                    else if (material==RED_CUT_TREE) floor[at+dx]=cutTreeFloor[(dy&7)*8+(dx&7)];
++                    else if (material == RED_FLOWER) {
++                        unsigned bit=1u << ((dy/8)*2+dx/8);
++                        floor[at+dx] = (flower & bit) ? ground :
++                            climateGround(redTint(color,&redStyles[RED_FIELD]),2);
++                    } else if (material==RED_PIPE) {
++                        floor[at+dx]=climateGround(redTint(alpha|0x00ffffffu,&redStyles[RED_FIELD]),1);
++                    } else if (style->rise) floor[at+dx]=ground;
++                    else {
++                        uint32_t ink=redTint(color,style);
++                        floor[at+dx]=material==RED_FIELD ? climateGround(ink,2) : ink;
++                    }
++                }
++            }
++        }
++    }
++    const struct VoxelGroundMaterial groundMaterial = {groundCells, 0, 0};
++    bool includeOverworld=false;
++#if SCENERY_GEN1_OVERWORLD_WATER
++    includeOverworld=!pallet && snap->tileset==0 && classicTiles && !gbWinPart && !gbR->d.sgbRenderMode &&
++        (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
++#endif
++    if (pallet || includeOverworld) gbSurfaceWater(snap,&view,art,floor,w,h,includeOverworld);
++    const struct Gen1Boardwalk* boardwalks[GB_ROUTE12_SPAN_COUNT];
++    const unsigned boardwalkCount=classicTiles ? redRoute12Boardwalks(snap,boardwalks) : 0;
++    const bool boardwalkVolume=boardwalkCount && redBoardwalkVolumeKnown();
++    if (boardwalkVolume) for (unsigned i=0;i<boardwalkCount;++i)
++        redBoardwalkDeck(&view,boardwalks[i],floor);
++    voxelTerrainWithGround(&view, floor, classicTiles || cavern ? &groundMaterial : 0);
++    for (unsigned i=0;i<boardwalkCount;++i) {
++        const struct Gen1Boardwalk* b=boardwalks[i];
++        redBoardwalkApron(&view,(6+b->x)*16,(7+b->deck)*16+8,b->width*16,alpha|RED_COLOR(148,128,92));
++        if (boardwalkVolume) redBoardwalkRail(&view,b,alpha);
++    }
++    const int border=96;
++    const uint8_t* roofTexture = pallet || houseCount ? voxelRoofTexture() : 0;
++    if (pallet) {
++        bool winter=voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition);
++        if (gbGen1BattleCrc==0x9f7fdd53u && !winter && voxelClimate.weather<2) {
++            redHouseContactShadow(snap,&view,materials,terrainDetails,border+64,border+48,48);
++            redHouseContactShadow(snap,&view,materials,terrainDetails,border+192,border+48,48);
++            redHouseContactShadow(snap,&view,materials,terrainDetails,border+160,border+128,64);
++        }
++        redHouse(&view,art,border+64,border+48,64,48,20,alpha,roofTexture);
++        redHouse(&view,art,border+192,border+48,64,48,20,alpha,roofTexture);
++        redHouse(&view,art,border+160,border+128,96,64,24,alpha,roofTexture);
++    }
++    for (int i=0; i<houseCount; ++i) {
++        const struct GbVoxelHouse* h=&houses[i];
++        redHouse(&view,art,h->x*16,h->y*16,h->width*16,h->rows*16,
++                 h->rows==4 ? 24 : 20,alpha,roofTexture);
++    }
++#if SCENERY_GEN1_VOLUME_BLOOMS
++    const uint32_t crc=gbGen1BattleCrc;
++    const bool volumeBlooms=!gbR->d.sgbRenderMode && !gbWinPart &&
++        (crc==0x9f7fdd53u || crc==0xd6da8a1au || crc==0x7d527d62u);
++    struct SolidTree flowerArt;
++    flowerArt.art[0]=climateLeafColor(alpha|RED_COLOR(101,171,108));
++    flowerArt.art[2]=alpha|RED_COLOR(244,198,116);
++#endif
++    for (int row=0; row<rows; ++row) {
++        for (int col=0; col<cols; ++col) {
++            int x=view.left+col*16, y=view.top+row*16;
++            enum RedMaterial material=(enum RedMaterial)materials[row*cols+col];
++            enum RedTerrainDetail detail=terrainDetails[row*cols+col];
++            if (detail==RED_DETAIL_DOOR) redDoorSill(&view,art,x,y);
++            else if (detail==RED_CAVE_MOUTH) redCaveMouth(&view,x,y,alpha);
++            else if (detail==RED_STAIR_UP || detail==RED_STAIR_DOWN)
++                redStairTreads(&view,x,y,detail==RED_STAIR_UP);
++            else if (detail!=RED_DETAIL_NONE) redLedgeRiser(&view,floor,x,y,detail);
++            if (material==RED_SIGN) redLiveSign(&view,x,y,alpha);
++            if (material==RED_CUT_TREE) redCutTree(&view,x,y,alpha);
++            if (material==RED_TREE) redTree(&view,x+8,y+8,alpha);
++            if (material==RED_ROUND_TREE) redRoundTree(&view,x+8,y+8,alpha);
++            if (material==RED_POST) {
++                uint32_t wood=alpha|RED_COLOR(165,126,85);
++                // Join only horizontally contiguous, recognized fence cells.
++                // End the rails before openings, paths, and any unknown art.
++                bool nextPost = col + 1 < cols && materials[row*cols+col+1] == RED_POST;
++                uint32_t rail = voxelShade(wood, 216);
++                int width = nextPost ? 16 : 8;
++                voxelPropBox(&view,x+4,y+6,width,2,1,2,rail);
++                voxelPropBox(&view,x+4,y+6,width,2,4,2,rail);
++                for (int dx=2; dx<16; dx+=8) {
++                    voxelPropBox(&view,x+dx,y+5,4,4,0,7,wood);
++                    voxelPropBox(&view,x+dx+1,y+6,2,2,7,2,voxelShade(wood,242));
++                }
++            }
++            if (material==RED_PIPE)
++                redPipe(&view,x,y,gbVoxelSignature(snap,left+col,top+row),alpha|RED_COLOR(172,163,145));
++            if (material==RED_GRASS) {
++                uint32_t base=climateLeafColor(alpha|RED_COLOR(77,133,79));
++                uint32_t tip=climateLeafColor(alpha|RED_COLOR(128,177,99));
++                for (int i=0; i<4; ++i)
++                    voxelGrassTuft(&view,x+4+(i%2)*8,y+3+(i/2)*8+(i%2),0,base,tip);
++            }
++            unsigned flower=flowerMasks[row*cols+col];
++            for (int tile=0; tile<4; ++tile) {
++                if (!(flower & (1u<<tile))) continue;
++                int fx=x+(tile%2)*8+3, fy=y+(tile/2)*8+3;
++#if SCENERY_GEN1_VOLUME_BLOOMS
++                if (volumeBlooms) {
++                    /* The source tile still animates. Read its top-center ink
++                     * from the actual background instead of a fixed palette. */
++                    int index=(fy-2-view.top)*view.stride+fx+1-view.left;
++                    const uint32_t source=art[index];
++                    unsigned tone=224+(source&255u)/8u;
++                    flowerArt.art[1]=voxelShade(alpha|RED_COLOR(241,153,173),tone);
++                    flowerBloomScaled(&view,&flowerArt,fx,fy,0,((x+y)/16)&1,.72f);
++                    continue;
++                }
++#endif
++                redBox(&view,fx,fy,2,2,0,3,climateLeafColor(alpha|RED_COLOR(91,155,101)));
++                redBox(&view,fx-1,fy-1,4,4,3,2,alpha|RED_COLOR(213,127,143));
++            }
++        }
++    }
++    for (int i=0; i<furnitureCount; ++i) redRenderFurniture(&view,furniture[i],alpha);
++    for (int i=0; i<planterCount; ++i) redDrawPlanter(&view,planters[i],alpha);
++    redVoxelActors(snap, &view, ox, oy, alpha);
++    climateAtmosphere(view.out,view.depth,view.width,view.height);
++    return true;
++}
+--- a/app/src/main/cpp/pk_gen1_home_furniture_profiles.h
++++ b/app/src/main/cpp/pk_gen1_home_furniture_profiles.h
+@@ -1,23 +1,26 @@
+-// Exact Gen 1 interior furniture footprints. Generated from verified cartridge art.
+-#pragma once
+-
+-static const struct RedFurnitureProfile redHomeFurniture[] = {
+-    {37, 1, 0, 0, 1, 2, RED_FURNITURE_BOOKCASE, {0x31302926u, 0x33322322u}},
+-    {37, 1, 1, 0, 1, 2, RED_FURNITURE_BOOKCASE, {0x31302926u, 0x33322322u}},
+-    {37, 1, 2, 4, 1, 1, RED_FURNITURE_CHAIR, {0x13120302u}},
+-    {37, 1, 5, 4, 1, 1, RED_FURNITURE_CHAIR, {0x13120302u}},
+-    {37, 1, 2, 5, 1, 1, RED_FURNITURE_CHAIR, {0x13120302u}},
+-    {37, 1, 5, 5, 1, 1, RED_FURNITURE_CHAIR, {0x13120302u}},
+-    {37, 1, 3, 4, 2, 2, RED_FURNITURE_TABLE, {0x37362726u, 0x39382928u, 0x3a3c2a2cu, 0x3b3a2b2au}},
+-    {38, 4, 0, 6, 1, 2, RED_FURNITURE_BED, {0x3e3d2e2du, 0x2f3f3e3du}},
+-    {42, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
+-    {56, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
+-    {67, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
+-    {91, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
+-    {150, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
+-    {152, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
+-    {172, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
+-    {173, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
+-    {174, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
+-    {180, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
+-};
++// Exact Gen 1 interior furniture footprints. Generated from verified cartridge art.
++#pragma once
++
++static const struct RedFurnitureProfile redHomeFurniture[] = {
++    {37, 1, 0, 0, 1, 2, RED_FURNITURE_BOOKCASE, {0x31302926u, 0x33322322u}},
++    {37, 1, 1, 0, 1, 2, RED_FURNITURE_BOOKCASE, {0x31302926u, 0x33322322u}},
++    {37, 1, 2, 4, 1, 1, RED_FURNITURE_CHAIR, {0x13120302u}},
++    {37, 1, 5, 4, 1, 1, RED_FURNITURE_CHAIR, {0x13120302u}},
++    {37, 1, 2, 5, 1, 1, RED_FURNITURE_CHAIR, {0x13120302u}},
++    {37, 1, 5, 5, 1, 1, RED_FURNITURE_CHAIR, {0x13120302u}},
++    {37, 1, 3, 4, 2, 2, RED_FURNITURE_TABLE, {0x37362726u, 0x39382928u, 0x3a3c2a2cu, 0x3b3a2b2au}},
++    {38, 4, 0, 6, 1, 2, RED_FURNITURE_BED, {0x3e3d2e2du, 0x2f3f3e3du}},
++    {42, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
++    {56, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
++    {67, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
++    {91, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
++    {150, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
++    {152, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
++    {172, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
++    {173, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
++    {174, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
++    {180, 2, 1, 4, 1, 3, RED_FURNITURE_COUNTER, {0x29105928u, 0x1f1e0f0eu, 0x18192910u}},
++    {38, 4, 0, 0, 1, 2, RED_FURNITURE_PC, {0x21204140u, 0x33324342u}},
++    {38, 4, 1, 0, 2, 2, RED_FURNITURE_DESK, {0x27260000u, 0x29270000u, 0x3a3c2a2cu, 0x3b3a2b2au}},
++    {38, 4, 3, 4, 1, 2, RED_FURNITURE_TV_CONSOLE, {0x17160706u, 0x1f1e0f0eu}},
++};

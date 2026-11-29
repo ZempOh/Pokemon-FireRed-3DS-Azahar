@@ -1,0 +1,46 @@
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -377,7 +377,7 @@
+ 
+ enum { SAFARI_SHRUB_Z=7, SAFARI_SHRUB_BARK=8 };
+ enum SafariFringeKind { SAFARI_FRINGE_PAIR, SAFARI_BACKED_CROWN, SAFARI_SHRUB_CORNER, SAFARI_NORTH_CAP };
+-struct SafariFringe { int col,row,rise; enum SafariFringeKind kind; };
++struct SafariFringe { int col,row,rise; enum SafariFringeKind kind; uint16_t capMaterial[3]; };
+ static const uint8_t safariShrubCornerSites[][2] = {
+     {12,11},{17,11},{18,11},{19,11},{20,11},{21,11},
+     {9,25},{10,25},{11,25},{12,25},{13,25},
+@@ -437,11 +437,14 @@
+         fringe[count++]=(struct SafariFringe){col,row,voxelRise(v,col,row),SAFARI_SHRUB_CORNER};
+         scenerySafariShrubFloor(s,v,col,row,1,alpha,texture);
+     }
+-    static const uint16_t northCap[]={0x071d,0x071e,0x071f};
+     static const uint16_t northRoot[]={0x0705,0x0706,0x0707};
+     const int northY=5+MAP_OFFSET, northRow=northY-cellY;
+     if (northRow>=0 && northRow<v->rows && northY+1<s->vh) {
+         for (int x=0; x<=3; x+=3) {
++            /* FRLG+ keeps this cap's center in its split native leaf tile.
++             * Its other metatile number is sign art; bind admitted material. */
++            const uint16_t northCap[]={0x071d,
++                solidRom==0x964763c0u && x==3 ? 0x0719:0x071e,0x071f};
+             const int mx=x+MAP_OFFSET,col=mx-cellX;
+             if (col<0 || col+2>=v->cols || mx+2>=s->vw) continue;
+             const uint16_t* words=s->vmap+northY*s->vw+mx;
+@@ -450,7 +453,8 @@
+                 voxelRise(v,col+1,northRow)!=rise || voxelRise(v,col+2,northRow)!=rise ||
+                 !sceneryCellVisible(col,northRow) || !sceneryCellVisible(col+1,northRow) ||
+                 !sceneryCellVisible(col+2,northRow)) continue;
+-            fringe[count++]=(struct SafariFringe){col,northRow,rise,SAFARI_NORTH_CAP};
++            fringe[count++]=(struct SafariFringe){col,northRow,rise,SAFARI_NORTH_CAP,
++                {words[0]&1023,words[1]&1023,words[2]&1023}};
+             for (int y=0; y<14; ++y) for (int u=0; u<48; ++u) {
+                 if (!scenerySafariNorthCapHeight(u,y)) continue;
+                 const uint32_t turf=solidPlantGroundPixel(s,0x318+u/16,u&15,y,alpha,1);
+@@ -515,7 +519,7 @@
+             const int height=scenerySafariNorthCapHeight(x,y);
+             if (!height) continue;
+             const int wx=v->left+fringe->col*16+x,wy=v->top+fringe->row*16+y;
+-            const uint32_t ink=climateSourceFoliage(solidMaterialPixel(s,0x31d+x/16,x&15,y,alpha),2);
++            const uint32_t ink=climateSourceFoliage(solidMaterialPixel(s,fringe->capMaterial[x/16],x&15,y,alpha),2);
+             const int west=scenerySafariNorthCapHeight(x-1,y), south=scenerySafariNorthCapHeight(x,y+1);
+             const int sx=voxelX(v,wx,wy);
+             for (int z=0; z<height; ++z)

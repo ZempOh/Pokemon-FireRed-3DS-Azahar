@@ -2320,3 +2320,34 @@ x12–17, y21–23. The winter masks admit only lower-layer grass in palette slo
 and 12 samples shaded by the existing canopy contact layer in the matching West
 view. The patch preserves contact shading, roots, foliage and pond water.
 The distinct flat crown beside the junction remains outside this material fix.
+
+### Room relief and layered planter corrections
+
+Exact `d4186634cb51` showed the stock bedroom planter volume on the Thor in
+Red, Blue and Yellow. Auto and Winter matched inside that room. The first
+GBA indoor review passed 14 representative rooms and found two specific
+visual holds. Dragon's Den uses 16×28 pots whose earlier narrow stem can fall
+between raster samples. Lazarus has part of the foliage in the middle source
+layer, in addition to the upper cap. The original device app and data were
+restored after this candidate and the failed stills were retained.
+
+The bedroom fixture also exercises the PC, desk and TV console. Their exact
+English footprints admit the new geometry. The screens retain the native live
+palette and the desk samples the wood atlas. The native PC and console routes
+are checked against the original frames and interaction steps.
+
+GBA planter and bamboo relief uses two original 256×256 material atlases with
+model-space sampling while the game's own artwork supplies the surface colors.
+Matched 16×16 and 256×256 controls change the relief in all 19 room fixtures
+without affecting native 2D or indoor climate. Those controls cover 14 distinct
+geometry and native-layer classes across the 16 GBA cartridges. The existing
+rock face sampling retains its art-space mapping. Twelve retained outdoor
+control pairs agree in pixels and native state.
+
+Lazarus uses per-quadrant clear masks for the two additional leaf quadrants
+in its Acrisia City plant. The original machinery pixels and complete lower
+floor are retained. Dragon's Den's 33 matched rows use the already reviewed
+wider stem profile. The source changes and their host controls are staged for
+exact Thor review. Safari's matching West layered crown and the FRLG+ North
+cap have separate source-owned masks and preserve the lower foliage outside
+those footprints.

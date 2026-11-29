@@ -3764,7 +3764,23 @@
     "background": "Composite own metatile layers except the exact reviewed plant layer",
     "reference_secondary": "08e3e624",
     "source_sha256": "53fc7d8109bb934ae6243d89ba4ba132782ca7adc998e34072942dd340f91600",
-    "reviewed": true
+    "reviewed": true,
+    "top_layers_by_quadrant": [
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        2
+      ]
+    ]
   },
   {
     "game": "classic",

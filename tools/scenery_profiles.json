@@ -37,6 +37,11 @@
     }
   },
   "runtime_materials": {
+    "ferieman_pond": {
+      "profile": "better-emerald-2", "map": [0, 0], "source_metatile": "0x0a1", "pure_water_cells": 26,
+      "controls": ["Native 2D", "Mixed bank tiles", "Original object reflections", "Existing FireRed water rules"],
+      "stage": "Host-verified; exact Thor material sampling and visual review pending"
+    },
     "shore_and_crown_successor": {
       "frlgplus": {"kindle_south_face_cells": [[4, 124], [5, 124]], "source_texture": [256, 256]},
       "letsgo": {"pallet_lab_origin": [13, 9], "receiving_metatile": "0x30d4", "receiving_cells": 7},

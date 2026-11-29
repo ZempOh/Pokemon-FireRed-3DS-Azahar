@@ -2208,3 +2208,11 @@ that remain blue when the native night palette is active. Map those exact
 slot-12 and slot-15 foliage pixels to the existing winter foliage
 material. Keep the separate crown floor rule and the original green
 laboratory door panel. Review the Pallet-side fence and doorway fixtures.
+
+Better Emerald 2 has a still pond in Ferieman City. Its 26 interior cells
+share an opaque cyan water tile with an empty upper layer. The water rule
+carries the source metatile ID so this Emerald tile can use the existing
+bank shading and HD bed material. Leave the mixed bank tiles and native
+object reflections to their original paths. Compare Auto, winter and
+native 2D at the exact Ferieman fixture, and keep the original FireRed
+water IDs as regression controls.

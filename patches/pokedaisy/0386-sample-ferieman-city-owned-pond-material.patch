@@ -1,0 +1,112 @@
+--- a/app/src/main/cpp/pk_scenery_water_profiles.h
++++ b/app/src/main/cpp/pk_scenery_water_profiles.h
+@@ -1,18 +1,18 @@
+ #pragma once
+ #include <stdint.h>
+
+-/* Exact CRC, outdoor map and both tilesets from audited FireRed ocean
+- * signatures. The matched metatile is opaque underneath and clear above. */
++/* Exact outdoor maps with an opaque native water base and empty upper layer. */
+ struct SceneryWaterMap {
+     uint32_t rom, primary, secondary;
+-    uint16_t width, height;
++    uint16_t width, height, waterMetatile;
+     uint8_t group, map, type;
+ };
+
+ static const struct SceneryWaterMap sceneryWaterMaps[] = {
+-    {0x63478921u,0x082d4a94u,0x082d4b6cu,120,20,3,38,3},
+-    {0x964763c0u,0x08316a4cu,0x08316a64u, 24,20,3, 0,1},
+-    {0xfba55dd8u,0x082d4a94u,0x082d4aacu, 24,20,3, 0,1},
+-    {0xf2d16ebdu,0x082d4a94u,0x082d4aacu, 24,20,3, 0,1},
+-    {0xb9465c5au,0x082d4a94u,0x082d4af4u, 80,52,3, 3,1},
++    {0x63478921u,0x082d4a94u,0x082d4b6cu,120,20,0x12b,3,38,3},
++    {0x964763c0u,0x08316a4cu,0x08316a64u, 24,20,0x12b,3, 0,1},
++    {0xfba55dd8u,0x082d4a94u,0x082d4aacu, 24,20,0x12b,3, 0,1},
++    {0xf2d16ebdu,0x082d4a94u,0x082d4aacu, 24,20,0x12b,3, 0,1},
++    {0xb9465c5au,0x082d4a94u,0x082d4af4u, 80,52,0x12b,3, 3,1},
++    {0x2be557a3u,0x083df704u,0x083df734u,30,30,0x0a1,0,0,2},
+ };
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6393,22 +6393,22 @@
+     return true;
+ }
+
+-static bool sceneryWaterMap(const struct Snap* s, unsigned mapType) {
++static const struct SceneryWaterMap* sceneryWaterMap(const struct Snap* s, unsigned mapType) {
+     for (size_t i=0;i<sizeof(sceneryWaterMaps)/sizeof(*sceneryWaterMaps);++i) {
+         const struct SceneryWaterMap* profile=&sceneryWaterMaps[i];
+         if (profile->rom==solidRom && profile->group==s->group && profile->map==s->num &&
+             profile->primary==s->primary && profile->secondary==s->secondary &&
+             profile->width==s->width && profile->height==s->height && profile->type==mapType)
+-            return true;
+-    }
+-    return false;
+-}
+-
+-static bool sceneryWaterCell(const struct Snap* s, int x, int y) {
++            return profile;
++    }
++    return NULL;
++}
++
++static bool sceneryWaterCell(const struct Snap* s, int x, int y, int waterMetatile) {
+     int col=x-MAP_OFFSET,row=y-MAP_OFFSET;
+     if ((unsigned)col>=(unsigned)s->width || (unsigned)row>=(unsigned)s->height) return false;
+     int conn;
+-    return blockIn(s,x,y,&conn,false)==0x12b && conn<0;
++    return blockIn(s,x,y,&conn,false)==waterMetatile && conn<0;
+ }
+
+ static bool sceneryKindleDrySnow(const struct Snap* s) {
+@@ -6607,9 +6607,9 @@
+         r32(edge->header)==0x08307840u;
+ }
+
+-static int sceneryWaterReach(const struct Snap* s, int x, int y, int dx, int dy) {
++static int sceneryWaterReach(const struct Snap* s, int x, int y, int dx, int dy, int waterMetatile) {
+     int hop=1;
+-    while(hop<3 && sceneryWaterCell(s,x+hop*dx,y+hop*dy)) ++hop;
++    while(hop<3 && sceneryWaterCell(s,x+hop*dx,y+hop*dy,waterMetatile)) ++hop;
+     return hop;
+ }
+
+@@ -6650,7 +6650,7 @@
+ #endif
+
+ static void sceneryWaterDraw(const struct Snap* s, const struct VoxelView* view,
+-                             int cellX, int cellY, uint32_t* texture) {
++                             int cellX, int cellY, uint32_t* texture, int waterMetatile) {
+ #if VOXEL_WATERBED_TEXTURE_SIZE
+     const uint8_t* waterbed=voxelWaterbedTexture();
+ #ifdef __ANDROID__
+@@ -6660,13 +6660,13 @@
+     struct WaterDeepTint deep[128]={0};
+     for (int row=0;row<view->rows;++row) for (int col=0;col<view->cols;++col) {
+         int x=cellX+col,y=cellY+row;
+-        if (!sceneryWaterCell(s,x,y)) continue;
++        if (!sceneryWaterCell(s,x,y,waterMetatile)) continue;
+         bool covered=false;
+         for (int py=0;py<16 && !covered;++py)
+             covered=memchr(holeBuf[row*16+py]+col*16,1,16)!=NULL;
+         if (covered) continue;
+-        int west=sceneryWaterReach(s,x,y,-1,0),east=sceneryWaterReach(s,x,y,1,0);
+-        int north=sceneryWaterReach(s,x,y,0,-1),south=sceneryWaterReach(s,x,y,0,1);
++        int west=sceneryWaterReach(s,x,y,-1,0,waterMetatile),east=sceneryWaterReach(s,x,y,1,0,waterMetatile);
++        int north=sceneryWaterReach(s,x,y,0,-1,waterMetatile),south=sceneryWaterReach(s,x,y,0,1,waterMetatile);
+         if (west==3 && east==3 && north==3 && south==3) {
+             sceneryWaterDeep(x,row,col,view->stride,texture,deep);
+             continue;
+@@ -7599,8 +7599,9 @@
+ #if VOXEL_INDOOR_WALL_TEXTURE_SIZE && VOXEL_GROUND_TEXTURE_SIZE == 256
+     sceneryIndoorWallPanels(s,&voxel,cellX,cellY,href,vref,mapType,texture);
+ #endif
+-    if (sceneryWaterMap(s,mapType) && solidGroundAligned(href,vref))
+-        sceneryWaterDraw(s,&voxel,cellX,cellY,texture);
++    const struct SceneryWaterMap* waterMap=sceneryWaterMap(s,mapType);
++    if (waterMap && solidGroundAligned(href,vref))
++        sceneryWaterDraw(s,&voxel,cellX,cellY,texture,waterMap->waterMetatile);
+     const struct VoxelRaisedStrip* coast=NULL;
+ #if SCENERY_GAIA_MARINE_ROCKS
+     struct VoxelRaisedStrip marineCoast={0};

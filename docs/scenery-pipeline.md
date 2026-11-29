@@ -2171,3 +2171,28 @@ Review the crop mask against the native source before introducing a new
 UV rule. Gaia's ridge inset keeps its white crest, and the eave insets
 avoid receiving ground pixels. Roof dimensions and wall ownership stay
 the same. Check both exact Auto and winter roof surfaces on Thor.
+
+The Celadon walk starts at (51,17), follows the north path to (51,13), and
+returns through the same tiles. At (51,14), the actor remains visible in
+native 2D while the roof covers the body in projected 3D. Include that tile
+in the silhouette rule. At (51,13), check that the normal actor depth
+resumes. Match native, Auto, and winter movement on the signed build and
+verify the settled coordinates from the new process, including the return.
+
+At each recorded Safari mixed junction, lift the two complete disconnected
+leaf bodies whose pixels match the separately authored overlays. All
+immediate concealed ground contacts resolve to the same native turf palette
+slot. Work inside the existing junction mesh so duplicate geometry cannot
+hide the new forms. Keep the connected lower leaves and native root ink
+until their own underlay can be established.
+
+For the Seafoam route, retain the native state before the boulder push and
+after the descent into B1F. Compare original 2D and projected movement with
+the same save and held steps. A still from each floor verifies appearance.
+Use the live native state and intermediate frames to verify the interaction.
+
+FRLG+ shares FireRed's 151 source-verified Kanto rear art, normal palette,
+and coordinate records. Keep its native relocated battle state bindings.
+Bulbasaur retains the cartridge-specific final animation row. Check several
+rear shapes during native send-out, palette fade, and settled motion. Keep
+the opposing battler, battle HUD, and native state as comparison controls.

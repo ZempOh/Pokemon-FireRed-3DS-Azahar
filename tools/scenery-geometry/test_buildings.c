@@ -13,7 +13,7 @@ static void collect(void* ctx,const SceneryBuildingVertex* a,const SceneryBuildi
 static int same(SceneryBuildingVertex a,SceneryBuildingVertex b) {return a.x==b.x&&a.y==b.y&&a.z==b.z;}
 static void check(int kind,float peak) {
     int flat=kind==1;
-    SceneryBuildingShape s={80,80,16,32,flat?32:56,12,8,48,80,kind,peak,24,56,5,75,78,1,79};
+    SceneryBuildingShape s={80,80,16,32,flat?32:56,12,8,48,80,kind,peak,24,56,5,75,78,1,79,0};
     if(kind==2 && peak>.6f)s.ridgeHeight=48; /* Sloping ridge on compound entry roofs. */
     count=0;SceneryBuilding_Emit(0,collect,&s);
     assert(count==(unsigned)(flat?36:48));
@@ -47,4 +47,23 @@ static void check(int kind,float peak) {
     }
     assert(highest==(flat?32:56));
 }
-int main(void) {check(0,.5f);check(1,.5f);check(2,.5f);check(2,.65f);puts("PASS closed hip/flat/gable buildings, depth, nondegenerate faces, source UV bounds");return 0;}
+static void checkRoofRidgeCrop(void) {
+    SceneryBuildingShape shape={80,80,16,32,56,12,8,48,80,0,.5f,24,56,5,75,78,1,79,19};
+    unsigned ridgeVertices=0;
+    count=0;
+    SceneryBuilding_Emit(0,collect,&shape);
+    for(unsigned i=0;i<count;i++) {
+        SceneryBuildingVertex vertex=vertices[i];
+        if(vertex.y!=shape.ridgeHeight) continue;
+        assert(vertex.z==48);
+        if(vertex.x==shape.hipInset) {
+            assert(vertex.u==shape.roofRidgeInset);
+        } else {
+            assert(vertex.x==shape.width-shape.hipInset);
+            assert(vertex.u==shape.width-shape.roofRidgeInset);
+        }
+        ridgeVertices++;
+    }
+    assert(ridgeVertices==8);
+}
+int main(void) {check(0,.5f);check(1,.5f);check(2,.5f);check(2,.65f);checkRoofRidgeCrop();puts("PASS closed hip/flat/gable buildings, depth, nondegenerate faces, source UV bounds");return 0;}

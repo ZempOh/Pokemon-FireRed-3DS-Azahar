@@ -2066,3 +2066,16 @@ Ash Gray's canal mouth contains two live Cut objects. Use the recognized
 image table and local event IDs before reducing winter exposure on the
 lower faces of those crowns. Keep their original terrain, removal behavior,
 and summer colors. The nearby cliff-backed canopy is a separate asset case.
+
+The next foreground and contact cohort preserves native source layers. Model
+the Safari backed leaf crests through their three verified upper-layer masks.
+Keep the unresolved Fakemon winter tread separate. At Sabulo, taper only
+reviewed stone edges and continue the approved cave-side water ray only when
+its live flipped tile samples wet ink. Inspect both wet and dry Surf phases.
+
+Better Emerald 2's Route 212 uses warm compacted snow on the source-pure sand
+track. Keep the mixed shore cells and other regions' stone paving controls.
+Classic's western Pallet crowns gain winter-only shaded relief in their leaf
+mask. The missing buried floor holds full canopy geometry. In Seaglass, the
+source-matched Littleroot crown now uses a lower physical model. The original
+actor returns to the regular depth test, while Petalburg keeps its roof rule.

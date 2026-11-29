@@ -1,0 +1,117 @@
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -142,6 +142,18 @@
+     {0,0,0,0,0,2,2,2,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,2},
+     {0,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2},
+ };
++/* The third tile is the native end of the same leaf crest. */
++static const uint8_t safariFringeTerminalHeight[5][16] = {
++    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
++    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
++    {2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0},
++    {3,3,3,2,2,2,2,2,0,0,0,0,0,0,0,0},
++    {2,2,2,2,2,2,2,2,2,2,2,2,0,0,0,0},
++};
++static unsigned scenerySafariFringeHeight(int row,int x) {
++    return x<32 ? safariFringeHeight[row][x] : safariFringeTerminalHeight[row][x-32];
++}
++
+ static const uint8_t safariShrubHeight[16][16] = {
+     {0,0,0,0,0,0,2,2,2,2,0,0,0,0,0,0},
+     {0,0,0,0,2,2,4,4,4,4,2,2,0,0,0,0},
+@@ -161,15 +173,19 @@
+     {0,0,2,2,2,2,9,9,9,9,2,2,2,2,0,0},
+ };
+ enum { SAFARI_SHRUB_Z=7, SAFARI_SHRUB_BARK=8 };
+-struct SafariFringe { int col,row,rise; };
+-enum { SAFARI_FRINGE_COUNT=sizeof(safariFringeSites)/sizeof(*safariFringeSites) };
++struct SafariFringe { int col,row,rise; bool backedCrown; };
++static const uint8_t safariBackedCrestX[] = {15,18,21,24,27};
++enum {
++    SAFARI_SHRUB_FRINGE_COUNT=sizeof(safariFringeSites)/sizeof(*safariFringeSites),
++    SAFARI_FRINGE_COUNT=SAFARI_SHRUB_FRINGE_COUNT+sizeof(safariBackedCrestX)
++};
+
+ static int scenerySafariFringePrepare(const struct Snap* s,const struct VoxelView* v,
+                                       int cellX,int cellY,uint32_t alpha,uint32_t* texture,
+                                       struct SafariFringe* fringe) {
+     static const uint16_t crest[]={0x3010,0x3011}, shrub[]={0x06f4,0x06f4};
+     int count=0;
+-    for (unsigned i=0;i<SAFARI_FRINGE_COUNT;++i) {
++    for (unsigned i=0;i<SAFARI_SHRUB_FRINGE_COUNT;++i) {
+         const int mx=MAP_OFFSET+safariFringeSites[i][0],my=MAP_OFFSET+safariFringeSites[i][1];
+         const int col=mx-cellX,row=my-cellY;
+         if (col<0 || col+1>=v->cols || row<0 || row+1>=v->rows ||
+@@ -181,7 +197,7 @@
+             voxelRise(v,col+1,row+1)!=rise || !sceneryCellVisible(col,row) ||
+             !sceneryCellVisible(col+1,row) || !sceneryCellVisible(col,row+1) ||
+             !sceneryCellVisible(col+1,row+1)) continue;
+-        fringe[count++]=(struct SafariFringe){col,row,rise};
++        fringe[count++]=(struct SafariFringe){col,row,rise,false};
+         for (int y=0;y<16-11;++y) for (int x=0;x<32;++x) {
+             if (!safariFringeHeight[y][x]) continue;
+             uint32_t ink=solidPlantGroundPixel(s,crest[x/16]&1023,x&15,y+11,alpha,1);
+@@ -194,24 +210,55 @@
+             pixels[x]=pixels[x+16]=turf;
+         }
+     }
++    /* These are the original leaf pixels on the approach to a larger crown.
++     * Keep the preceding turf row and the crown itself in their own passes. */
++    static const uint16_t backed[]={0x3310,0x3311,0x3312};
++    static const uint16_t crown[]={0x0718,0x0719,0x071a};
++    const int my=29+MAP_OFFSET,row=my-cellY;
++    if (row<0 || row>=v->rows || my+1>=s->vh) return count;
++    for (unsigned i=0; i<sizeof(safariBackedCrestX); ++i) {
++        const int mx=safariBackedCrestX[i]+MAP_OFFSET,col=mx-cellX;
++        if (col<0 || col+2>=v->cols || mx+2>=s->vw) continue;
++        const uint16_t* words=s->vmap+my*s->vw+mx;
++        const int rise=voxelRise(v,col,row);
++        if (memcmp(words,backed,sizeof(backed)) || memcmp(words+s->vw,crown,sizeof(crown)) ||
++            voxelRise(v,col+1,row)!=rise || voxelRise(v,col+2,row)!=rise ||
++            !sceneryCellVisible(col,row) || !sceneryCellVisible(col+1,row) ||
++            !sceneryCellVisible(col+2,row)) continue;
++        fringe[count++]=(struct SafariFringe){col,row,rise,true};
++        for (int y=0; y<5; ++y) for (int x=0; x<48; ++x) {
++            if (!scenerySafariFringeHeight(y,x)) continue;
++            uint32_t turf=solidPlantGroundPixel(s,0x310+x/16,x&15,y+11,alpha,1);
++            texture[(row*16+y+11)*v->stride+col*16+x]=climateGround(turf,2);
++        }
++    }
+     return count;
+ }
+
+ static void scenerySafariFringeDraw(const struct Snap* s,const struct VoxelView* v,
+                                    const struct SafariFringe* fringe,uint32_t alpha) {
+-    for (int y=0;y<16-11;++y) for (int x=0;x<32;++x) {
+-        const unsigned height=safariFringeHeight[y][x];
++    const int width=fringe->backedCrown ? 48 : 32;
++    for (int y=0;y<16-11;++y) for (int x=0;x<width;++x) {
++        const unsigned shape=scenerySafariFringeHeight(y,x);
++        const unsigned height=fringe->backedCrown ? (shape+1u)/2u : shape;
+         if (!height) continue;
+         const int wx=v->left+fringe->col*16+x,wy=v->top+fringe->row*16+y+11;
+         const uint32_t ink=climateSourceFoliage(solidMaterialPixel(s,0x310+x/16,x&15,y+11,alpha),2);
+-        const unsigned west=x ? safariFringeHeight[y][x-1] : 0;
+-        const unsigned south=y+1<16-11 ? safariFringeHeight[y+1][x] : 0;
++        const unsigned west=x ? scenerySafariFringeHeight(y,x-1) : 0;
++        const unsigned south=y+1<16-11 ? scenerySafariFringeHeight(y+1,x) : 0;
+         const int sx=voxelX(v,wx,wy);
+-        const unsigned sill=west<south ? west:south;
++        const unsigned edge=west<south ? west:south;
++        /* The fully grown crown remains the main shape. Its low outer
++         * leaves have a softer relief than the freestanding shrub crest. */
++        const unsigned sill=fringe->backedCrown ? (edge+1u)/2u : edge;
++        const unsigned lower=fringe->backedCrown ? 222u : 165u;
++        const unsigned upper=fringe->backedCrown ? 240u : 207u;
+         for (unsigned z=sill;z<height;++z)
+-            voxelPixel(v,sx,voxelY(v,wy,fringe->rise+(int)z),wy,voxelShade(ink,z?207:165));
+-        voxelPixel(v,sx,voxelY(v,wy,fringe->rise+(int)height),wy,ink);
+-    }
++            voxelPixel(v,sx,voxelY(v,wy,fringe->rise+(int)z),wy,voxelShade(ink,z?upper:lower));
++        const uint32_t cap=fringe->backedCrown ? voxelShade(ink,250) : ink;
++        voxelPixel(v,sx,voxelY(v,wy,fringe->rise+(int)height),wy,cap);
++    }
++    if (fringe->backedCrown) return;
+     for (int row=0;row<16;++row) for (int col=0;col<16;++col) {
+         const unsigned sample=safariShrubHeight[row][col];
+         const unsigned height=sample&SAFARI_SHRUB_Z;

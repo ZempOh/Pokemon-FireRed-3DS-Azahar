@@ -1,0 +1,73 @@
+diff --git a/app/src/main/cpp/pk_scenery_winter_paving.h b/app/src/main/cpp/pk_scenery_winter_paving.h
+--- a/app/src/main/cpp/pk_scenery_winter_paving.h
++++ b/app/src/main/cpp/pk_scenery_winter_paving.h
+@@ -3,11 +3,13 @@
+ struct SceneryPavingMap {
+     uint32_t rom,layout,primary,secondary;
+     unsigned char group,map,width,height,first,count;
++    unsigned char winterMaterial;
+ };
+ struct SceneryPavingCell { uint16_t tile; uint8_t rows; };
+ static const struct SceneryPavingMap sceneryPavingMaps[] = {
+-    {0x558ae42fu,0x8f638a4u,0x8e3e21cu,0x8e3e92cu,0,57,50,36,0,30},
+-    {0x6c5ee1b2u,0x8727f9cu,0x82d4a94u,0x82d4b54u,3,1,40,40,30,9},
++    {0x558ae42fu,0x8f638a4u,0x8e3e21cu,0x8e3e92cu,0,57,50,36,0,30,CLIMATE_GROUND_PACKED_SNOW},
++    {0x6c5ee1b2u,0x8727f9cu,0x82d4a94u,0x82d4b54u,3,1,40,40,30,9,CLIMATE_GROUND_PACKED_SNOW},
++    {0x2be557a3u,0x089d90c0u,0x083df704u,0x083df77cu,0,30,40,80,39,10,CLIMATE_GROUND_PACKED_SAND},
+ };
+ static const struct SceneryPavingCell sceneryPavingCells[] = {
+     {0x0eb,0},
+@@ -49,6 +51,16 @@
+     {0x172,15},
+     {0x173,16},
+     {0x174,17},
++    {0x118,0},
++    {0x119,0},
++    {0x11a,0},
++    {0x120,0},
++    {0x121,0},
++    {0x122,0},
++    {0x124,0},
++    {0x128,0},
++    {0x129,0},
++    {0x12a,0},
+ };
+ static const uint16_t sceneryPavingRows[][16] = {
+     {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff},
+diff --git a/app/src/main/cpp/pk_voxel_climate.h b/app/src/main/cpp/pk_voxel_climate.h
+--- a/app/src/main/cpp/pk_voxel_climate.h
++++ b/app/src/main/cpp/pk_voxel_climate.h
+@@ -122,7 +122,7 @@
+         || (id>=0xe0 && id<=0xe5) || id==0xfe || id==0xff || (id>=0x102 && id<=0x107);
+ }
+ // Verified native snow already carries the map lighting and snow texture.
+-enum { CLIMATE_GROUND_NATIVE_SNOW = 3, CLIMATE_GROUND_PACKED_SNOW = 4 };
++enum { CLIMATE_GROUND_NATIVE_SNOW = 3, CLIMATE_GROUND_PACKED_SNOW = 4, CLIMATE_GROUND_PACKED_SAND = 5 };
+ static uint32_t climateGroundColor(uint32_t c, int path, int season, unsigned blend) {
+     if (season != 3) {
+         unsigned r=c&255, g=(c>>8)&255, b=(c>>16)&255;
+@@ -132,6 +132,12 @@
+     int grass=g>r+8 && g>b+8;
+     int earth=path && r>=g && g>b+16 && r>72;
+     unsigned lum=(r+2*g+b)/4;
++    if (path == CLIMATE_GROUND_PACKED_SAND) {
++        // Thin, compacted snow leaves warm sand visible through the frost.
++        unsigned shade=lum/8;
++        uint32_t snow=(c&0xff000000u)|(192u+shade)|((188u+shade)<<8)|((171u+shade)<<16);
++        return climateMix(c,snow,blend);
++    }
+     if (path == CLIMATE_GROUND_PACKED_SNOW) {
+         // Compacted paving snow keeps more of the source surface relief and
+         // sits below the brightness of the loose snow on nearby turf.
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7630,7 +7630,7 @@
+                      (texture[at]==sandLight || texture[at]==sandDark)));
+                 int climateMaterial = (groundPixel || dryPixel) ? 2 : path;
+                 if (pavingRows && (pavingRows[y]&(1u<<x)) && !holeBuf[sy][sx])
+-                    climateMaterial=CLIMATE_GROUND_PACKED_SNOW;
++                    climateMaterial=paving->winterMaterial;
+                 if (radicalLeaves && (radicalLeaves[y]&(1u<<x)) && !holeBuf[sy][sx]) {
+                     texture[at]=climateSourceFoliage(texture[at],climateMaterial);
+                 } else {

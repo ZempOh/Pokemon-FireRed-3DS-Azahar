@@ -1,0 +1,163 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -1499,7 +1499,6 @@
+     int solidKind,solidLeaf,solidBark;
+     bool vegetation, actor, roundedFollower, winterBerry, rockMaterial, ashCanalSnow;
+     uint8_t flyerDepth, nativeActor;
+-    bool littlerootNpcReveal;
+     int x, y, w, h, tile, prio, pal, mode;   // mode: OAM objMode (0 normal, 1 semi-transparent, 2 OBJ window)
+     bool hflip, vflip;
+     bool copy;                               // a weather sprite repeated past the screen: margins only
+@@ -1544,7 +1543,6 @@
+     int nspr = C[PK_WIDE_MAX_SPRITES];
+     bool actor[SPRITES_CAP] = { false };
+     bool winterBerry[SPRITES_CAP] = { false };
+-    bool littlerootNpcReveal[SPRITES_CAP] = { false };
+     uint8_t flyerDepth[SPRITES_CAP] = { 0 };
+     uint8_t nativeActors[SPRITES_CAP] = { 0 };
+     int classicFollower = -1;
+@@ -1577,10 +1575,6 @@
+         if ((flags&1) && !(flags&(1<<13)) && id<nspr) {
+             actor[id] = true;
+             uint32_t imageTable=le32(s->sprites+0x44*id+0x0c);
+-            if (solidRom==0x14465a33u && oe[8]==10 && oe[9]==9 && oe[10]==0 && oe[6]==1 &&
+-                !(flags&(1<<14)) && imageTable==0x085cedf8u &&
+-                le16(oe+0x10)==MAP_OFFSET+17 && le16(oe+0x12)==MAP_OFFSET+17)
+-                littlerootNpcReveal[id]=true;
+             if (!(flags&(1<<14))) {
+                 uint8_t source=nativeFieldActorSource(s,oe,imageTable);
+                 if (source) nativeActors[id]=nativeActors[id] ? 255 : source;
+@@ -1640,7 +1634,6 @@
+                               .solidKind=propKind[id],.solidLeaf=propLeaf[id],.solidBark=propBark[id],
+                               .actor=actor[id] && !propKind[id], .rockMaterial=rockMaterial[id], .ashCanalSnow=ashCanalSnow[id],
+                               .flyerDepth=flyerDepth[id],
+-                              .littlerootNpcReveal=littlerootNpcReveal[id],
+                               .nativeActor=nativeActors[id]==255 ? 0 : nativeActors[id],
+                               .winterBerry=winterBerry[id],
+                               .vegetation=climateGrassEffect(solidRom,le32(sp+0x14),le32(sp+0x0c)),
+@@ -2251,8 +2244,6 @@
+         const bool shadeRestoredFace=p[i].flyerDepth && nativePose>=0 &&
+                                      nativeFieldActors[p[i].nativeActor-1].shadeRestoredFace;
+         const bool roofReveal=roundActor && voxel->actorCoverage && nativeRoofReadablePlayer(&p[i]);
+-        const bool canopyReveal=solidActor && voxel && voxel->actorCoverage && voxel->actorCoverage->canopy &&
+-            p[i].littlerootNpcReveal && p[i].world && !p[i].copy;
+         struct FieldActorShell shell;
+         int vx = 0, vy = 0;
+         if (voxel && p[i].world) {
+@@ -2392,23 +2383,13 @@
+                     holeBuf[J][X] = 0;
+                 } else if (p[i].world) {
+                     const int sx=vx+xx,sy=vy+yy,nativeX=p[i].x+xx;
+-                    const bool reveal=roofReveal || canopyReveal;
+-                    const bool surfaceOverlap=reveal && voxelSurfaceCoversActor(voxel,sx,sy);
+-                    bool ownsPixel=false;
+-                    if (surfaceOverlap) {
+-                        if (onFrame(nativeX,Y))
+-                            ownsPixel=(c&0xffffffu)==(realFrame[Y*PK_WIDE_W+nativeX]&0xffffffu);
+-                        else
+-                            // The same indexed OBJ and native BG/OBJ priority guards above
+-                            // cover the verified wide-right edge of this NPC's authored pose.
+-                            ownsPixel=canopyReveal && nativeX>=PK_WIDE_W && (unsigned)Y<PK_WIDE_H;
+-                    }
++                    const bool ownsPixel=roofReveal && voxelSurfaceCoversActor(voxel,sx,sy) &&
++                        onFrame(nativeX,Y) && (c&0xffffffu)==(realFrame[Y*PK_WIDE_W+nativeX]&0xffffffu);
+                     if (roundActor) fieldActorPixel(voxel,&shell,vx+xx,vy+yy,foot,i,px,py,c);
+                     else if (solidActor) voxelActorPixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     else voxelSpritePixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     if (ownsPixel && voxelSurfaceCoversActor(voxel,sx,sy)) {
+-                        uint32_t face=roofReveal ? fieldActorRestoredFace(&shell,&p[i],px,py,c) :
+-                            climateMix(voxel->out[sy*voxel->width+sx],c,216);
++                        uint32_t face=fieldActorRestoredFace(&shell,&p[i],px,py,c);
+                         voxelRestoreNativeActorPixel(voxel,sx,sy,face);
+                     }
+                     if (solidActor && p[i].flyerDepth) {
+@@ -7768,10 +7749,10 @@
+     for (int i=0;i<buildingCount;++i) revealRoof|=buildings[i].nativeActorRoofReveal;
+     revealRoof=revealRoof && s->posX>=13 && s->posX<=14 && s->posY>=13 && s->posY<=19;
+     const struct SolidTree* revealCanopy=sceneryLittlerootNpcCanopy(s,&voxel,cellX,cellY,trees,treeCount);
+-    if (revealRoof || revealCanopy) {
++    if (revealRoof) {
+         for (int i=0;i<npieces[shown];++i) {
+             const struct Piece* piece=&pieces[shown][i];
+-            bool actor=revealRoof ? nativeRoofReadablePlayer(piece) : piece->littlerootNpcReveal;
++            bool actor=nativeRoofReadablePlayer(piece);
+             if (!actor || piece->w>VOXEL_OCCLUDED_ACTOR_WIDTH || piece->h>VOXEL_OCCLUDED_ACTOR_HEIGHT)
+                 continue;
+             int foot=piece->y+piece->h-1;
+@@ -7779,14 +7760,18 @@
+             actorCoverage=(struct VoxelActorCoverage){
+                 .x=voxelX(&voxel,piece->x,foot),
+                 .y=voxelY(&voxel,foot,rise)-piece->h+1,
+-                .canopy=revealCanopy,
+             };
+             voxel.actorCoverage=&actorCoverage;
+             break;
+         }
+     }
+     for(int i=0;i<buildingCount;i++)solidBuildingDraw(&voxel,&buildings[i]);
+-    for(int i=0;i<treeCount;i++)solidTreeDraw(&voxel,&trees[i]);
++    for (int i=0;i<treeCount;++i) {
++        // The native path sits immediately behind this one foreground crown.
++        // Model a lower crown so the NPC stands on terrain at its original depth.
++        if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],.48f);
++        else solidTreeDraw(&voxel,&trees[i]);
++    }
+     for (int i=0;i<rocketForestCount;++i)
+         sceneryRocketForestDraw(&voxel,&rocketForestArt,&rocketForestCrowns[i]);
+     if (coastalHedge.count) sceneryCoastalHedgeDraw(&voxel,&coastalHedge);
+diff --git a/app/src/main/cpp/pk_wide_solid.h b/app/src/main/cpp/pk_wide_solid.h
+--- a/app/src/main/cpp/pk_wide_solid.h
++++ b/app/src/main/cpp/pk_wide_solid.h
+@@ -28,8 +28,6 @@
+     if(y0<0)y0=0;
+     if(x1>=view->width)x1=view->width-1;
+     if(y1>=view->height)y1=view->height-1;
+-    struct VoxelActorCoverage* coverage=view->actorCoverage;
+-    if (coverage) coverage->drawingOccluder=coverage->canopy==tree && !bark;
+     unsigned sampled=0;
+     for(int y=y0;y<=y1;y++) for(int x=x0;x<=x1;x++) {
+         float wa=((sy[1]-sy[2])*(x+.5f-sx[2])+(sx[2]-sx[1])*(y+.5f-sy[2]))/den;
+@@ -58,7 +56,6 @@
+ #endif
+         voxelPixel(view,x,y,(int)floorf(wa*a.y+wb*b.y+wc*c.y),voxelShade(color,lit));
+     }
+-    if (coverage) coverage->drawingOccluder=false;
+     return sampled;
+ }
+
+@@ -68,7 +65,7 @@
+     solidTriangleMaterial(view,tree,a,b,c,shade,bark,NULL);
+ }
+
+-static void solidTreeDraw(const struct VoxelView* view,const struct SolidTree* t) {
++static void solidTreeScaledDraw(const struct VoxelView* view,const struct SolidTree* t,float scale) {
+     static const float dx[8]={1,.70710678f,0,-.70710678f,-1,-.70710678f,0,.70710678f};
+     static const float dy[8]={0,.70710678f,1,.70710678f,0,-.70710678f,-1,-.70710678f};
+     static const float radius[5]={8.32f,15.36f,13.60f,6.72f,0};
+@@ -85,6 +82,7 @@
+         int j=(i+1)&7;
+         float r0=k<0?2.56f:radius[k],r1=k<0?2.56f:radius[k+1];
+         float h0=k<0?.16f:height[k],h1=k<0?12.8f:height[k+1];
++        h0*=scale; h1*=scale;
+         struct SolidVertex a={cx+dx[i]*r0,cy+dy[i]*r0,t->rise+h0,8,24};
+         struct SolidVertex b={cx+dx[j]*r0,cy+dy[j]*r0,t->rise+h0,24,24};
+         struct SolidVertex c={cx+dx[j]*r1,cy+dy[j]*r1,t->rise+h1,24,8};
+@@ -94,3 +92,7 @@
+         solidTriangle(view,t,a,c,d,shade,k<0);
+     }
+ }
++
++static void solidTreeDraw(const struct VoxelView* view,const struct SolidTree* t) {
++    solidTreeScaledDraw(view,t,1.f);
++}
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -65,6 +65,5 @@
+ struct VoxelActorCoverage {
+     int x,y;
+     bool drawingOccluder;
+-    const struct SolidTree* canopy;
+     uint8_t pixels[VOXEL_OCCLUDED_ACTOR_HEIGHT][VOXEL_OCCLUDED_ACTOR_WIDTH];
+ };

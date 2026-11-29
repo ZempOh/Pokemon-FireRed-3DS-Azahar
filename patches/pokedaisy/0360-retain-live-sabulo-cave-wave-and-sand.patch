@@ -1,0 +1,34 @@
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -153,7 +153,22 @@
+     {31,17,0x06b0u,0x112bu,0xffffu,true},
+     {27,20,0x06b0u,0x05ccu,0xffffu,true},
+     {27,21,0x0697u,0x05d4u,0xffffu,true},
+-};
++    {31,18,0x071du,0x11fdu,0x0008u,false},
++};
++
++/* At the cave mouth only the verified animated palette-4 highlight can
++ * continue past the raised contact. The other rows contain authored sand. */
++static bool sabuloCaveWestLiveWave(const struct Snap* s,int row,uint32_t ink) {
++    const unsigned entry=0x4da8u;
++    const int bg=metatile(s,0x31d,3)[0]==entry ? 3 : 2;
++    if (row!=3 || metatile(s,0x31d,bg)[0]!=entry) return false;
++    // Both native flips are set, so the westmost source texel is at x=7.
++    const unsigned y=7u-(unsigned)row;
++    const unsigned at=bgChar[bg]+(entry&1023u)*32u+y*4u+3u;
++    const uint8_t* vram=(const uint8_t*)G->video.vram;
++    return at<0x10000u && (vram[at]>>4)==2u &&
++        (ink&0xffffffu)==(color(P[66],0)&0xffffffu);
++}
+
+ static void scenerySabuloWetWest(const struct Snap* s,const struct VoxelView* v,
+                                   int cellX,int cellY,uint32_t alpha) {
+@@ -177,6 +192,7 @@
+             const int y1=first+3<wy+15?first+3:wy+15;
+             const int local=y1-wy;
+             if (!(p->wet&(1u<<local))) continue;
++            if (p->top==0x071du && !sabuloCaveWestLiveWave(s,local,source[local*v->stride])) continue;
+             const uint32_t face=voxelShade(source[local*v->stride],155);
+             const uint32_t key=(uint32_t)(y1-v->top+1)*512u;
+             const int top=voxelY(v,y0,8), bottom=voxelY(v,y1,0);

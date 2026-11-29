@@ -60,6 +60,14 @@
       "ash-gray": {"scene": "Route 12", "canal_mouth_cut_event_ids": [16, 17], "winter_exposure": "Taper frost toward lower canopy faces"},
       "acceptance": "Keep native 2D and source-specific gameplay cues, compare full-size Auto and winter stills, verify affected paths or interactions in motion, and record exact signed Thor scope."
     },
+    "foreground_and_ground_contacts": {
+      "safari_backed_crests": {"profiles": ["firered", "frlgplus", "fakemon", "rocket"], "groups_per_profile": 5, "native_metatiles": ["0x3310", "0x3311", "0x3312"]},
+      "gaia": {"scene": "Sabulo", "verified_reef_face_runs": 14, "conditional_live_wave_cell": [31, 18]},
+      "better-emerald-2": {"scene": "Route 212", "packed_sand_source_metatiles": 10, "placements": 184},
+      "classic": {"scene": "Pallet west boundary", "winter_crown_shading_cards": 9, "full_geometry": "Concealed native underlay unresolved"},
+      "seaglass": {"scene": "Littleroot", "foreground_crown_origin": [16, 18], "occlusion": "Use the regular actor depth test"},
+      "acceptance": "Review exact signed contacts and optional moving-water frames, preserve native 2D, and track unrelated terrain and actor overlap separately."
+    },
     "miniature_world_references": {
       "route12": {"profiles": ["red-en", "blue-en", "yellow-en"], "position": [6, 11], "features": ["boardwalk caps", "open balusters", "deck material", "live water"]},
       "pallet": {"profile": "firered", "position": [16, 14], "features": ["facade depth", "entrance readability", "foreground occlusion"]},

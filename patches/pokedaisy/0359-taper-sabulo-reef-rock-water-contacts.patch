@@ -1,0 +1,132 @@
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -126,6 +126,7 @@
+ struct SabuloWetWestFace {
+     uint8_t x,y;
+     uint16_t top,west,wet;
++    bool nativeLower;
+ };
+ static const struct SabuloWetWestFace sabuloWetWestFaces[] = {
+     {8,27,0x310cu,0x112bu,0xffffu},
+@@ -143,9 +144,19 @@
+     {52,47,0x3114u,0x112bu,0xffffu},
+     {52,48,0x311cu,0x112bu,0xffffu},
+     {4,50,0x311cu,0x112bu,0xffffu},
+-};
+-
+-static void scenerySabuloWetWest(const struct Snap* s,const struct VoxelView* v,int cellX,int cellY) {
++    {31,12,0x0717u,0x112bu,0xffffu,true},
++    {31,13,0x0697u,0x112bu,0xffffu,true},
++    {32,14,0x06b0u,0x112bu,0xffffu,true},
++    {32,15,0x0697u,0x112bu,0xffffu,true},
++    {28,15,0x06b0u,0x112bu,0xffffu,true},
++    {28,16,0x0697u,0x112bu,0xffffu,true},
++    {31,17,0x06b0u,0x112bu,0xffffu,true},
++    {27,20,0x06b0u,0x05ccu,0xffffu,true},
++    {27,21,0x0697u,0x05d4u,0xffffu,true},
++};
++
++static void scenerySabuloWetWest(const struct Snap* s,const struct VoxelView* v,
++                                  int cellX,int cellY,uint32_t alpha) {
+     for (size_t i=0;i<sizeof(sabuloWetWestFaces)/sizeof(*sabuloWetWestFaces);++i) {
+         const struct SabuloWetWestFace* p=&sabuloWetWestFaces[i];
+         const int mx=MAP_OFFSET+p->x,my=MAP_OFFSET+p->y;
+@@ -175,9 +186,81 @@
+                 if (v->depth[at]!=key || v->out[at]!=face) continue;
+                 const int liveY=voxelWorldY(v,y,0);
+                 const int liveX=x-voxelX(v,wx-16,liveY);
+-                v->out[at]=source[((liveY-wy)&15)*v->stride-16+(liveX&15)];
++                // These clipped reef columns have a native all-water lower layer.
++                // Sample it directly so the neighboring foam keeps its own footprint.
++                const int localY=(liveY-wy)&15;
++                v->out[at]=p->nativeLower
++                    ? solidPlantGroundPixel(s,p->top&1023,liveX&15,localY,alpha,1)
++                    : source[localY*v->stride-16+(liveX&15)];
+                 v->depth[at]=(uint32_t)(liveY-v->top+1)*512u;
+             }
++        }
++    }
++}
++
++/* Complete clipped-rock companions following their native water line. */
++struct SabuloReefContact {
++    uint8_t x,y;
++    uint16_t topLeft,topRight,southRight;
++};
++static const struct SabuloReefContact sabuloReefContacts[] = {
++    {28,16,0x06b0u,0x06b2u,0x112bu},
++    {27,21,0x06b0u,0x06b2u,0x112bu},
++    {31,13,0x0717u,0x06cbu,0x06b0u},
++};
++
++static void scenerySabuloReefFoot(const struct VoxelView* view,int col,int row,int half) {
++    const int stride=view->stride;
++    const int wx=view->left+16*col,wy=view->top+16*row;
++    const int sx=voxelX(view,wx,wy+16),sy=voxelY(view,wy+16,8);
++    const unsigned faceDepth=(unsigned)(wy+17-view->top)*512u;
++    const uint32_t* front=view->texture+(row+1)*16*stride+col*16;
++    const uint32_t* rock=front-stride;
++    for (int u=0;u<16;++u) {
++        const int x=sx+u;
++        // The previous right-hand profile already owns these five wave tails.
++        if ((unsigned)x>=(unsigned)view->width || (half && u>=11)) continue;
++        const int span=half*16+u;
++        const int edge=span-5<26-span ? span-5 : 26-span;
++        const int contactRows=edge<0 ? 0 : edge<8 ? 1+edge/2 : 5;
++        const uint32_t face=voxelShade(rock[u],192);
++        for (int dy=0;dy<8;++dy) {
++            const int y=sy+dy;
++            if ((unsigned)y>=(unsigned)view->height) continue;
++            const int at=y*view->width+x;
++            if (view->depth[at]!=faceDepth || view->out[at]!=face) continue;
++            const int phase=voxelWorldY(view,y,0);
++            const int liveX=x-voxelX(view,wx,phase);
++            const uint32_t wave=front[((phase-wy)&15)*stride+(liveX&15)];
++            if (dy>=contactRows) {
++                view->out[at]=wave;
++                view->depth[at]=(unsigned)(phase-view->top+1)*512u;
++            } else {
++                const uint32_t stone=voxelShade(rock[u],228u-(unsigned)dy*11u);
++                view->out[at]=(dy+1==contactRows) ? climateMix(stone,wave,144u) : stone;
++            }
++        }
++    }
++}
++
++static void scenerySabuloReefContacts(const struct Snap* s,const struct VoxelView* view,
++                                     int cellX,int cellY) {
++    for (size_t i=0;i<sizeof(sabuloReefContacts)/sizeof(*sabuloReefContacts);++i) {
++        const struct SabuloReefContact* p=&sabuloReefContacts[i];
++        const int x=MAP_OFFSET+p->x,y=MAP_OFFSET+p->y;
++        const int col=x-cellX,row=y-cellY;
++        const int stride=s->vw;
++        if (col<0 || col+1>=view->cols || row<0 || row+1>=view->rows ||
++            y<=0 || y+1>=s->vh || x+1>=s->vw) continue;
++        const uint16_t* native=s->vmap+y*stride+x;
++        if (native[0]!=0x0697u || native[1]!=0x069fu ||
++            native[-stride]!=p->topLeft || native[-stride+1]!=p->topRight ||
++            native[stride]!=0x112bu || native[stride+1]!=p->southRight) continue;
++        for (int half=0;half<2;++half) {
++            if (native[stride+half]!=0x112bu || voxelRise(view,col+half,row)!=8 ||
++                voxelRise(view,col+half,row+1)!=0 || !sceneryCellVisible(col+half,row) ||
++                !sceneryCellVisible(col+half,row+1)) continue;
++            scenerySabuloReefFoot(view,col+half,row,half);
+         }
+     }
+ }
+@@ -187,7 +270,7 @@
+     if (solidRom!=0xb9465c5au || s->group!=3 || s->num!=26 || !F.mapHeader ||
+         r32(F.mapHeader)!=0x0888f998u || s->primary!=0x082d4a94u || s->secondary!=0x082d4b24u ||
+         s->width!=72 || s->height!=54) return;
+-    scenerySabuloWetWest(s,view,cellX,cellY);
++    scenerySabuloWetWest(s,view,cellX,cellY,alpha);
+     for (size_t i=0;i<sizeof(sabuloWetSouthFaces)/sizeof(*sabuloWetSouthFaces);++i) {
+         const struct SabuloWetSouthFace* p=&sabuloWetSouthFaces[i];
+         const int x=MAP_OFFSET+p->x,y=MAP_OFFSET+p->y;
+@@ -210,4 +293,5 @@
+         }
+         voxelContinueWetSouthFace(view,col,row,water,stride,p->wet,true);
+     }
+-}
++    scenerySabuloReefContacts(s,view,cellX,cellY);
++}

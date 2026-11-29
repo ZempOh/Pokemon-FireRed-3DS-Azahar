@@ -1,0 +1,89 @@
+--- a/app/src/main/cpp/pk_scenery_safari_regular_volume.h
++++ b/app/src/main/cpp/pk_scenery_safari_regular_volume.h
+@@ -289,6 +289,75 @@
+     tree->art[43*32+15]=solidMaterialPixel(s,0x2f6,8,11,alpha);
+ }
+-
++
++/* Four baked east-edge crowns share the regular tree source. The 19
++ * mixed root/continuation pixels at the lower right remain native, as do
++ * all exposed grass and soil pixels. Buried ground uses the existing
++ * regular crown reconstruction from the neighboring native soil. */
++static const uint16_t safariEastEdgeOwned[32][3] = {
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfff8, 0xffff, 0xffff},
++    {0xfff0, 0xffff, 0xffff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfff8, 0xffff, 0x7fff},
++    {0xfffc, 0xffff, 0xffff},
++    {0xfffc, 0xffff, 0xffff},
++    {0xfffe, 0xffff, 0x7fff},
++    {0xffff, 0xffff, 0x7fff},
++    {0xffff, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x1fff},
++    {0xfffc, 0xffff, 0x3fff},
++    {0xfffe, 0xffff, 0x7fff},
++    {0xfffe, 0xffff, 0xffff},
++    {0xfffe, 0xffff, 0xffff},
++    {0xfffc, 0xffff, 0x7fff},
++    {0xfff0, 0xffff, 0x3fff},
++    {0xffc0, 0xffff, 0x07ff},
++    {0xfe00, 0xffff, 0x00ff},
++    {0xfc00, 0xffff, 0x007f},
++    {0xfcc0, 0xffff, 0x033f},
++    {0xf9f0, 0xffff, 0x0f9f},
++    {0xf3f8, 0xffff, 0x1fcf},
++    {0xc7fc, 0xffff, 0x3fe3},
++    {0xffbc, 0x3fff, 0x3de0},
++    {0xffbc, 0xffff, 0x3d83},
++    {0xfff8, 0xffff, 0x1c18},
++    {0xfff0, 0xffff, 0x0000},
++};
++/* The two terminal variants use the already verified alternate mask;
++ * their 0x304/0x30c differences are exposed turf outside that mask. */
++struct SafariEastEdgePlacement { uint8_t x,y,kind; };
++static const struct SafariEastEdgePlacement safariEastEdgePlacements[] = {
++    {9,14,0},{9,16,0},{9,18,0},{9,20,0},{6,5,1},{9,22,1}
++};
++
++static void scenerySafariEastEdgeVolumes(const struct Snap* s,const struct VoxelView* v,
++                                         int cellX,int cellY,uint32_t alpha,const uint32_t floor[2]) {
++    const uint16_t center=solidRom==0x964763c0u ? 0x0719 : 0x06fe;
++    const uint16_t top[3]={0x06fd,center,0x0704};
++    static const uint16_t lower[2][3]={{0x06f5,0x06f6,0x070c},{0x0705,0x0706,0x070c}};
++    struct SolidTree tree;
++    bool materialReady=false;
++    for (unsigned i=0;i<sizeof(safariEastEdgePlacements)/sizeof(*safariEastEdgePlacements);++i) {
++        const struct SafariEastEdgePlacement* p=&safariEastEdgePlacements[i];
++        const int x=p->x+MAP_OFFSET,y=p->y+MAP_OFFSET,col=x-cellX,row=y-cellY;
++        int rise;
++        if (!scenerySafariCompleteBounds(v,col,row,&rise) || x+2>=s->vw || y+1>=s->vh) continue;
++        const uint16_t* native=s->vmap+y*s->vw+x;
++        if (memcmp(native,top,sizeof(top)) || memcmp(native+s->vw,lower[p->kind],sizeof(lower[0]))) continue;
++        if (!materialReady) {
++            scenerySafariCompleteMaterial(s,&tree,center,alpha);
++            materialReady=true;
++        }
++        tree.x=v->left+col*16; tree.y=v->top+row*16; tree.rise=rise;
++        scenerySafariRegularDraw(v,&tree,floor,p->kind ? safariAlternateOwned:safariEastEdgeOwned,
++                                    p->kind ? safariAlternateOutline:safariRegularOutline,&safariRegularShape,32);
++    }
++}
++
+ static void scenerySafariCompleteVolumes(const struct Snap* s,const struct VoxelView* v,
+                                          int cellX,int cellY,uint32_t alpha,const uint32_t floor[2]) {
+     const uint16_t center=solidRom==0x964763c0u ? 0x0719 : 0x06fe;
+@@ -312,6 +381,8 @@
+         scenerySafariRegularDraw(v,&tree,floor,p->kind ? safariAlternateOwned:safariRegularOwned,
+                                     p->kind ? safariAlternateOutline:safariRegularOutline,&safariRegularShape,32);
+     }
++
++    scenerySafariEastEdgeVolumes(s,v,cellX,cellY,alpha,floor);
+-
++
+     if (!safariBakedBorderPattern(s,center)) return;
+ #if SCENERY_SAFARI_TERMINAL_CROWNS

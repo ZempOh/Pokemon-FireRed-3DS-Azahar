@@ -2259,3 +2259,28 @@ masks exclude wood and visible upper rock ink. Warm host controls match
 the previous source in summer and 2D. Compare this candidate to the signed
 night capture at (17,10) to establish any winter correction on the Thor.
 Adjacent crown-root strips need their own source review.
+
+The north Safari crown ring contains dark contact shade in palette slot 185
+and exposed outer turf in slot 189. Match the two native rows by cell and
+layer ownership. Preserve palette slot 180 bark and foliage. The source
+proof and host projection cover the same 1,196 changed pixels. Check
+full-size winter color and tree silhouettes on the signed Thor build.
+
+Six Safari edge crowns share regular and alternate tree materials across
+Fakemon, FireRed, FRLG+ and Rocket Edition. Check the exact six source
+cells at each anchor, keep the mixed root pixels and retain visible
+ground. Use the existing regular crown routine for soil that becomes
+visible beneath the reshaped canopy. Verify the host ownership mask and
+review the north and west views in 2D, Auto and winter on the signed Thor build.
+
+Fakemon has exposed native grass below the north fence crown row. Check
+the exact lower-layer palette slots and fourteen map cells. The host
+control feeds colors sampled from the signed night capture to the renderer.
+The change stays inside the 289 source-owned pixels in that control,
+with matched native 2D, summer and save state.
+
+FireRed's native shiny Pikachu rear uses the verified shiny palette and
+the existing owned rear art. Read live native shiny identity before
+enabling the HD rear relief. Preserve transitions and other poses when a
+palette or pose witness differs. Test the signed APK with the disposable
+native player-side fixture and verify both the material and personality.

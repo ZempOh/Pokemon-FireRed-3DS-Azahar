@@ -1,0 +1,39 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index ebbbd39..70554d1 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5479,6 +5479,16 @@ static struct BattleVolumeCache battlePlayerSideCache;
+ #include "pk_battle_back_family.h"
+ #include "pk_battle_firered_back_poses.h"
+-
++
++static uint32_t battleBackPalette(const struct BattleBackProfile* profile, unsigned species,
++                                  uint32_t normalPalette) {
++    if (profile->crc!=0xdd88761cu || species!=25) return normalPalette;
++    const uint32_t ids=r32(profile->player+0x48)^r32(profile->player+0x54);
++    if ((r32(profile->player+0x50)&(1u<<21)) || ((ids^(ids>>16))&0xffffu)>=8)
++        return normalPalette;
++    // Exact FireRed Pikachu shiny palette, verified at both native rear anchors.
++    return 0xd94ba610u;
++}
++
+ static void battleBackVolumeDraw(const uint32_t* frame, uint32_t* out, struct PkWideView v, uint32_t alpha) {
+     if (!pk_wide_battle_detail_requested()) return;
+     const struct BattleBackProfile* profile=NULL;
+@@ -5501,6 +5511,7 @@ static void battleBackVolumeDraw(const uint32_t* frame, uint32_t* out, struct Pk
+         if (species!=profile->species) return;
+         pose=(struct BattleBackPose){profile->art,profile->palette,profile->firstY,profile->lastY};
+     }
++    const uint32_t expectedPalette=battleBackPalette(profile,species,pose.palette);
+     const uint16_t* oam=lineOamBuf[0];
+     const uint8_t* tiles=(const uint8_t*)G->video.vram+0x10000;
+     struct BattleVolumeTarget back={.object=-1};
+@@ -5513,7 +5524,7 @@ static void battleBackVolumeDraw(const uint32_t* frame, uint32_t* out, struct Pk
+         int palette=256+(a[2]>>12)*16;
+         // Both digests come from the cartridge's native back and palette tables.
+         if (battleVolumeFingerprint(art,2048)!=pose.art ||
+-            battleVolumeFingerprint((const uint8_t*)(linePalBuf[0]+palette+1),30)!=pose.palette) continue;
++            battleVolumeFingerprint((const uint8_t*)(linePalBuf[0]+palette+1),30)!=expectedPalette) continue;
+         const uint16_t* matrix=oam+((a[1]>>9)&31)*16;
+         if (matrix[3]!=256 || matrix[7] || matrix[11] || matrix[15]!=256 || back.object>=0) return;
+         back=(struct BattleVolumeTarget){art,pose.art,k,40,y,palette,true};

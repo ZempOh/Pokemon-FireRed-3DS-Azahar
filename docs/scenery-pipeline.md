@@ -2351,3 +2351,11 @@ wider stem profile. The source changes and their host controls are staged for
 exact Thor review. Safari's matching West layered crown and the FRLG+ North
 cap have separate source-owned masks and preserve the lower foliage outside
 those footprints.
+
+A Lazarus short-planter family occupies three native cells. All 49 mapped
+placements use one of three exact triplets. Require the third cell before
+admitting the model. Its first two quadrants carry the original gold-and-black
+pot base, while the lower layer supplies the native floor and walls. Use the
+full native art height and footing and sample the original gold palette from
+the body. Matched host controls cover 20 indoor cases, including native room
+4/5 and a separate 521/529/537 example in 1/5.

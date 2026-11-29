@@ -202,7 +202,7 @@ def generate(profiles, plants, output):
     lines+=['    return 0;','}']
     output.mkdir(parents=True,exist_ok=True)
     (output/'pk_scenery_candidates.h').write_text('\n'.join(lines)+'\n')
-    lines=['// Generated from verified local ROM profiles; no ROM textures.','#pragma once','struct SolidPlantProfile { uint32_t rom,primary,secondary; uint16_t top,bottom; uint8_t shape,height,width,centerX2,foot,ink[12],topMasks[4],bottomMask; };','static const struct SolidPlantProfile solidPlantProfiles[] = {']
+    lines=['// Generated from verified local ROM profiles; no ROM textures.','#pragma once','struct SolidPlantProfile { uint32_t rom,primary,secondary; uint16_t top,bottom,extension; uint8_t shape,height,width,centerX2,foot,ink[12],topMasks[4],bottomMask,extensionMasks[4]; };','static const struct SolidPlantProfile solidPlantProfiles[] = {']
     seen=set()
     for p in plants:
         assert not {'topLayer','bottomLayer'} & p.keys(), 'Plant profiles require top_layer/bottom_layer; camelCase would silently select the wrong layer'
@@ -212,13 +212,19 @@ def generate(profiles, plants, output):
         assert p['shape'] in (0,1,2)
         if p['shape']==2:
             assert p.get('asset_kind')=='bamboo_room_screen' and p['height']==24 and p['width']==16
-        assert len(p['ink'])==12 and all(0<=v<16 for v in p['ink'][::2]) and all(0<=v<32 for v in p['ink'][1::2])
+        extension=p.get('extension', {'metatile':0,'layers_by_quadrant':[[],[],[],[]]})
+        art_height=48 if extension['metatile'] else 32
+        assert len(p['ink'])==12 and all(0<=v<16 for v in p['ink'][::2]) and all(0<=v<art_height for v in p['ink'][1::2])
         top_layer,bottom_layer=p.get('top_layer',1),p.get('bottom_layer',1)
         assert top_layer in (1,2) and bottom_layer in (1,2)
         quadrants=p.get('top_layers_by_quadrant',[[top_layer]]*4)
         assert len(quadrants)==4 and all(layers and set(layers)<={1,2} for layers in quadrants)
         top_masks=','.join(str(sum(1<<layer for layer in set(layers))) for layers in quadrants)
-        lines.append('    {0x%08x,0x%08x,0x%08x,0x%x,0x%x,%d,%d,%d,%d,%d,{%s},{%s},%d},'%(*key,p['shape'],p['height'],p['width'],p['center_x2'],p['foot'],','.join(map(str,p['ink'])),top_masks,1<<bottom_layer))
+        extent_masks=extension['layers_by_quadrant']
+        assert len(extent_masks)==4 and all(set(layers)<={1,2} for layers in extent_masks)
+        assert bool(extension['metatile'])==any(extent_masks)
+        extent=','.join(str(sum(1<<layer for layer in set(layers))) for layers in extent_masks)
+        lines.append('    {0x%08x,0x%08x,0x%08x,0x%x,0x%x,0x%x,%d,%d,%d,%d,%d,{%s},{%s},%d,{%s}},'%(*key,extension['metatile'],p['shape'],p['height'],p['width'],p['center_x2'],p['foot'],','.join(map(str,p['ink'])),top_masks,1<<bottom_layer,extent))
     lines+=['};','static int solidPlantProfile(uint32_t rom,uint32_t primary,uint32_t secondary,int top,int bottom) {','    for(unsigned i=0;i<sizeof(solidPlantProfiles)/sizeof(solidPlantProfiles[0]);i++) {','        const struct SolidPlantProfile *p=&solidPlantProfiles[i];','        if(p->rom==rom&&p->primary==primary&&(!p->secondary||p->secondary==secondary)&&p->top==top&&p->bottom==bottom)return (int)i;','    }','    return -1;','}','static int solidPlantTileset(uint32_t rom,uint32_t primary) {','    for(unsigned i=0;i<sizeof(solidPlantProfiles)/sizeof(solidPlantProfiles[0]);i++)','        if(solidPlantProfiles[i].rom==rom&&solidPlantProfiles[i].primary==primary)return 1;','    return 0;','}']
     (output/'pk_scenery_plant_profiles.h').write_text('\n'.join(lines)+'\n')
 

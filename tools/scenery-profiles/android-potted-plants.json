@@ -3639,10 +3639,10 @@
     "top": 521,
     "bottom": 529,
     "shape": 1,
-    "height": 24,
+    "height": 31,
     "width": 16,
     "center_x2": 16,
-    "foot": 32,
+    "foot": 39,
     "ink": [
       11,
       9,
@@ -3651,7 +3651,7 @@
       9,
       9,
       7,
-      25,
+      34,
       7,
       26,
       7,
@@ -3662,7 +3662,20 @@
     "background": "Composite own metatile layers except the exact reviewed plant layer",
     "reference_secondary": "08e3e3cc",
     "source_sha256": "74a98a70df444b8898f8e5a5018cba924b04b5bd469af490a87a67e18c5f5216",
-    "reviewed": true
+    "reviewed": true,
+    "extension": {
+      "metatile": 537,
+      "layers_by_quadrant": [
+        [
+          1
+        ],
+        [
+          1
+        ],
+        [],
+        []
+      ]
+    }
   },
   {
     "game": "lazarus",
@@ -3673,10 +3686,10 @@
     "top": 688,
     "bottom": 696,
     "shape": 1,
-    "height": 24,
+    "height": 31,
     "width": 16,
     "center_x2": 16,
-    "foot": 32,
+    "foot": 39,
     "ink": [
       11,
       9,
@@ -3685,7 +3698,7 @@
       9,
       9,
       7,
-      25,
+      34,
       7,
       26,
       7,
@@ -3696,7 +3709,20 @@
     "background": "Composite own metatile layers except the exact reviewed plant layer",
     "reference_secondary": "08e3e3cc",
     "source_sha256": "74a98a70df444b8898f8e5a5018cba924b04b5bd469af490a87a67e18c5f5216",
-    "reviewed": true
+    "reviewed": true,
+    "extension": {
+      "metatile": 704,
+      "layers_by_quadrant": [
+        [
+          1
+        ],
+        [
+          1
+        ],
+        [],
+        []
+      ]
+    }
   },
   {
     "game": "lazarus",
@@ -3707,10 +3733,10 @@
     "top": 690,
     "bottom": 698,
     "shape": 1,
-    "height": 24,
+    "height": 31,
     "width": 16,
     "center_x2": 16,
-    "foot": 32,
+    "foot": 39,
     "ink": [
       11,
       9,
@@ -3719,7 +3745,7 @@
       9,
       9,
       7,
-      25,
+      34,
       7,
       26,
       7,
@@ -3730,7 +3756,20 @@
     "background": "Composite own metatile layers except the exact reviewed plant layer",
     "reference_secondary": "08e3e3cc",
     "source_sha256": "74a98a70df444b8898f8e5a5018cba924b04b5bd469af490a87a67e18c5f5216",
-    "reviewed": true
+    "reviewed": true,
+    "extension": {
+      "metatile": 706,
+      "layers_by_quadrant": [
+        [
+          1
+        ],
+        [
+          1
+        ],
+        [],
+        []
+      ]
+    }
   },
   {
     "game": "lazarus",

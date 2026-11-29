@@ -73,6 +73,8 @@
       "acceptance": "Review exact signed contacts and optional moving-water frames, preserve native 2D, and track unrelated terrain and actor overlap separately."
     },
     "gen1_strength_boulders": {"profiles": ["red-en", "blue-en", "yellow-en"], "maps_per_profile": 9, "placements_per_profile": 25, "native_live_push_sites_per_profile": 21, "representative_replay": "Warden's House", "acceptance": "Drive the exact native push and preserve boulder, actor, and item identity. Seafoam transitions and Victory Road switches require their own fixtures."},
+    "gen1_cavern_relief": {"profiles": ["red-en", "blue-en", "yellow-en"], "tileset": 17, "source_map_count": 19, "scoped_supported_maps": 17, "rock_tunnel_hold": ["52", "e8"], "rock_signatures": ["0x10101010", "0x1d1c0d0c"], "floor_signature": "0x20202020", "fixture_cases": ["Seafoam 1F", "Seafoam B1F", "Warden negative control"]},
+    "radical_rear_idle": {"scene": "Pidgey and Chikorita after Frisk", "native_x": 40, "native_idle_y": [58, 60], "required_controls": ["Native 2D", "Standard 3D", "Two bounded battlers", "Message rows preserved"]},
     "miniature_world_references": {
       "route12": {"profiles": ["red-en", "blue-en", "yellow-en"], "position": [6, 11], "features": ["boardwalk caps", "open balusters", "deck material", "live water"]},
       "pallet": {"profile": "firered", "position": [16, 14], "features": ["facade depth", "entrance readability", "foreground occlusion"]},

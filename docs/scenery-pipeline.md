@@ -2137,3 +2137,14 @@ OAM so the boulder moves smoothly while the native map position updates.
 The Warden's House check uses the real Strength prompt and push. Check the
 Rare Candy beside it as a negative control. Seafoam removal and reappearance
 and the Victory Road switch remain distinct interactions.
+
+Using the same native Cavern blockset, apply raised stone caps and narrow
+dividers with a separate source-palette wall body. Keep the original stairs,
+water and drop markers at their native level. Audit the map warp table before
+admitting a signature. Rock Tunnel stays excluded pending Flash controls
+because one divider signature is also used for a native warp there.
+
+Radical Red's Chikorita rear fixture keeps one exact sprite and palette
+identity across all three movement rows. Advance the native Frisk message
+before reviewing. Check the full idle cycle and preserve both battler
+identities and the original HUD.

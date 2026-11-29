@@ -1,0 +1,73 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -884,6 +884,8 @@
+     if (w <= 0 || h <= 0 || w > PK_WIDE_MAX_VIEW_W || h > PK_WIDE_MAX_VIEW_H) return false;
+     static uint32_t art[GB_BUF], floor[GB_BUF], depth[VOXEL_MAX_W*VOXEL_MAX_H];
+     static const uint8_t flat[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t cavernRises[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t cavernFaces[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t materials[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t groundCells[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t flowerMasks[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+@@ -908,6 +910,25 @@
+     uint32_t cutTreeFloor[64];
+     bool cutTreeFloorReady=false;
+     int map=gbRam(gbCfg[GB_YCOORD]-3);
++    // Rock Tunnel keeps native Flash behavior until its dark and lit views are verified.
++    const bool cavern=snap->tileset==17 && snap->blockset==0x6d0c0u && map!=0x52 && map!=0xe8 &&
++        (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
++    uint32_t cavernStone[VOXEL_TILE*VOXEL_TILE];
++    struct VoxelTerrainFaces cavernMaterials={cavernFaces,cavernStone,0,0};
++    if (cavern) {
++        uint32_t ink[64];
++        redLiveTile(ink,0x10,alpha);
++        static const uint8_t strata[16]={250,245,228,226,220,206,225,224,
++                                        222,212,216,204,216,206,190,172};
++        // Keep the native cap art. Stretch its midtone into the rock body
++        // instead of repeating the cap's bright outlines on each face.
++        for (int y=0;y<16;++y) {
++            uint32_t color=voxelShade(y<2?ink[8]:ink[3],strata[y]);
++            for (int x=0;x<16;++x) cavernStone[y*16+x]=color;
++        }
++        view.rises=cavernRises;
++        view.terrainFaces=&cavernMaterials;
++    }
+     const struct RedFurnitureProfile* furniture[sizeof(redHomeFurniture)/sizeof(*redHomeFurniture)];
+     int furnitureCount=redInteriorFurnitureAt(snap,map,furniture);
+     uint32_t furnitureUnderlay[4][64];
+@@ -920,7 +941,14 @@
+     }
+     for (int y = 0; y < rows; ++y) {
+         for (int x = 0; x < cols; ++x) {
+-            uint32_t signature=classicTiles ? gbVoxelSignature(snap,left+x,top+y) : 0;
++            uint32_t signature=classicTiles || cavern ? gbVoxelSignature(snap,left+x,top+y) : 0;
++            if (cavern) {
++                // Source rock mass and freestanding divider. Keep native
++                // water, stairs, holes, and their mixed edges at native level.
++                const int rise=signature==0x10101010u ? 10 : signature==0x1d1c0d0cu ? 5 : 0;
++                cavernRises[y*cols+x]=(uint8_t)rise;
++                cavernFaces[y*cols+x]=rise ? VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_WEST_ROCK : 0;
++            }
+             unsigned flower=gbVoxelFlowerMask(signature);
+             bool mapCell=(unsigned)(left+x-6)<(unsigned)snap->w*2 &&
+                 (unsigned)(top+y-6)<(unsigned)snap->h*2;
+@@ -948,8 +976,8 @@
+             int furnitureBg=furnitureCount ? redFurnitureBackground(furniture,furnitureCount,left+x-6,top+y-6) : -1;
+             const struct RedMaterialStyle* style = &redStyles[material];
+             // These branches supply real floor or its reconstructed underlay.
+-            groundCells[y*cols+x] = material==RED_FIELD || material==RED_FLOWER ||
+-                material==RED_PIPE || style->rise;
++            groundCells[y*cols+x] = cavern ? signature==0x20202020u :
++                material==RED_FIELD || material==RED_FLOWER || material==RED_PIPE || style->rise;
+             for (int dy = 0; dy < VOXEL_TILE; ++dy) {
+                 int at = (y*VOXEL_TILE+dy)*w + x*VOXEL_TILE;
+                 for (int dx = 0; dx < VOXEL_TILE; ++dx) {
+@@ -987,7 +1015,7 @@
+     const bool boardwalkVolume=boardwalkCount && redBoardwalkVolumeKnown();
+     if (boardwalkVolume) for (unsigned i=0;i<boardwalkCount;++i)
+         redBoardwalkDeck(&view,boardwalks[i],floor);
+-    voxelTerrainWithGround(&view, floor, classicTiles ? &groundMaterial : 0);
++    voxelTerrainWithGround(&view, floor, classicTiles || cavern ? &groundMaterial : 0);
+     for (unsigned i=0;i<boardwalkCount;++i) {
+         const struct Gen1Boardwalk* b=boardwalks[i];
+         redBoardwalkApron(&view,(6+b->x)*16,(7+b->deck)*16+8,b->width*16,alpha|RED_COLOR(148,128,92));

@@ -2373,3 +2373,24 @@ continuous rear wall uses the live native stripe palette, with a recessed
 window and wooden sill. The first and second Pallet home rooms are replayed
 from recorded native movement. Retain the additional matching source
 placement separately from on-device scene coverage.
+
+Stock GBA home stairs are recognized by the original map heading, the
+warp-adjacent cells, and the full 2 by 3 flight footprint. The six matching
+cartridges keep their own room palettes. The upward flight has a solid
+body and rising rail, and the descending flight uses the room's gray
+recess and a connected floor-level corner rail. Preserve tiles outside
+the native ownership masks, including the adjacent stair landing and
+its rug. Use the verified local floor-board donor only under replaced
+native tread art.
+
+Regenerate the stair admission header with `gen_scenery_home_stairs.py`
+and a private reviewed source proof. Verify both reciprocal transitions
+from actual directional input. Compare the native and rendered modes
+before ascending, immediately after ascending, and after descending.
+The 18 bound states are the matched still fixtures. Use the live
+movement scenes to check the warps and occlusion during traversal.
+
+Sabulo's clipped western contact uses the existing exact matching pair
+and receiving-water requirement. The nearby foam fin is eligible only
+for its source-owned, wet upper eight rows. Preserve the earlier wave-tail
+and cave-mouth light coverage during Surf and after returning to land.

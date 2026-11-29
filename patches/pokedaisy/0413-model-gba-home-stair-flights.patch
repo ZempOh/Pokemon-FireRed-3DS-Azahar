@@ -1,0 +1,143 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6018,6 +6018,103 @@
+         (unsigned)(y-neighbor->oy)<(unsigned)neighbor->h;
+ }
+ 
++struct SceneryHomeStairProfile {
++    uint32_t rom,layout,primary,secondary;
++    uint8_t group,map,width,height,x,y;
++    bool upward;
++    uint16_t words[4],flightWords[6];
++};
++#include "pk_scenery_home_stairs.h"
++
++struct SceneryHomeStair { int x,y,z,floor; bool upward; uint32_t step,rail; };
++
++static bool sceneryHomeStairPrepare(const struct Snap* s, const struct VoxelView* view,
++                                    int cellX, int cellY, uint32_t* texture, uint8_t* rises, uint32_t alpha,
++                                    struct SceneryHomeStair* stair) {
++    if (!F.mapHeader) return false;
++    uint32_t layout=r32(F.mapHeader);
++    for (unsigned i=0;i<sizeof(sceneryHomeStairProfiles)/sizeof(*sceneryHomeStairProfiles);++i) {
++        const struct SceneryHomeStairProfile* p=&sceneryHomeStairProfiles[i];
++        if (p->rom!=solidRom || p->layout!=layout || p->primary!=s->primary || p->secondary!=s->secondary ||
++            p->group!=s->group || p->map!=s->num || p->width!=s->width || p->height!=s->height) continue;
++        int x=MAP_OFFSET+p->x,y=MAP_OFFSET+p->y;
++        if (x+1>=s->vw || y+1>=s->vh) return false;
++        const uint16_t* live=s->vmap+y*s->vw+x;
++        if (live[0]!=p->words[0] || live[1]!=p->words[1] ||
++            live[s->vw]!=p->words[2] || live[s->vw+1]!=p->words[3]) return false;
++        int flightX=x+(p->upward?1:-1), flightY=y-1;
++        if (flightX<0 || flightX+1>=s->vw || flightY<0 || flightY+2>=s->vh) return false;
++        for (int row=0;row<3;++row) for (int col=0;col<2;++col) {
++            if (s->vmap[(flightY+row)*s->vw+flightX+col]!=p->flightWords[row*2+col]) return false;
++        }
++        int firstCol=flightX-cellX, firstRow=flightY-cellY;
++        if (firstCol+1<0 || firstCol>=view->cols || firstRow+2<0 || firstRow>=view->rows) return false;
++        int mask=C[PK_WIDE_METATILE_MASK];
++        int top=p->flightWords[p->upward?2:3]&mask;
++        int foot=p->flightWords[p->upward?4:5]&mask;
++        stair->x=view->left+firstCol*16;
++        stair->y=view->top+(firstRow+1)*16;
++        stair->upward=p->upward;
++        stair->floor=terrainRise(s,flightX,flightY+2);
++        stair->z=p->upward ? stair->floor : stair->floor-12;
++        stair->step=solidMaterialPixel(s,top,p->upward?2:13,p->upward?5:8,alpha);
++        stair->rail=solidMaterialPixel(s,foot,p->upward?7:5,p->upward?2:7,alpha);
++        for (int a=0;a<3;++a) for (int b=0;b<2;++b) {
++            int row=firstRow+a,col=firstCol+b;
++            if ((!p->upward && !a && b) || (unsigned)row>=(unsigned)view->rows ||
++                (unsigned)col>=(unsigned)view->cols) continue;
++            int tile=p->flightWords[a*2+b]&mask;
++            const bool well=!p->upward && a==1;
++            if (well) rises[row*view->cols+col]=0;
++            const uint32_t stepWell=voxelShade(solidMaterialPixel(s,0x005,6,4,alpha),208);
++            for (int dy=0;dy<16;++dy) for (int dx=0;dx<16;++dx) {
++                /* Upper rail tiles retain their native wall backing. The
++                 * occluded tread bed uses matching local 009 boards. */
++                bool transparent=tile==0x01e && dx<8 && dy<8;
++                bool covered=(a==1 && !transparent) || (a==2 && dy<8 && tile!=0x026);
++                int donor=covered ? 0x009 : tile;
++                texture[(row*16+dy)*view->stride+col*16+dx]=well ? stepWell :
++                    solidPlantGroundPixel(s,donor,dx,dy,alpha,2u);
++            }
++        }
++        return true;
++    }
++    return false;
++}
++
++static void sceneryHomeStairDraw(const struct VoxelView* view, const struct SceneryHomeStair* stair) {
++    int x=stair->x,y=stair->y,z=stair->z;
++    const uint8_t* timber=voxelBoardTexture();
++    const int face=y+(stair->upward?23:19);
++    for (int step=0;step<8;++step) {
++        int sx=x+step*4, rise=stair->upward ? 2*(step+1) : (step+1)*(stair->floor-z)/8;
++        voxelPropBox(view,sx,y+1,4,face-y-1,z,rise,stair->step);
++        for (int depth=y+1;depth<face;++depth) {
++            int px=voxelX(view,sx,depth),py=voxelY(view,depth,z+rise);
++            for (int off=0;off<4;++off) {
++                unsigned light=voxelFacadeSample(timber,(step*4+off)*8,(depth-y)*8);
++                voxelPixel(view,px+off,py,depth,voxelShade(stair->step,off?light:light*190u/256u));
++            }
++        }
++    }
++    for (int post=0;post<3;++post) {
++        int offset=1+post*14;
++        int postBase=stair->upward ? z+2*(1+offset/4) : stair->floor;
++        voxelPropBox(view,x+offset,face,1,2,postBase,5,stair->rail);
++    }
++    if (!stair->upward) {
++        /* The stock lower opening has continuous front and left rails. */
++        voxelPropBox(view,x,y+2,2,face-y-2,stair->floor+3,2,stair->rail);
++        voxelPropBox(view,x,y+2,2,2,stair->floor,5,stair->rail);
++    }
++    for (int n=1;n<32;++n) {
++        int height=stair->upward ? z+6+n*14/31 : stair->floor+4;
++        int sx=voxelX(view,x+n,face), sy=voxelY(view,face,height);
++        voxelPixel(view,sx,sy,face,stair->rail);
++        voxelPixel(view,sx,sy+1,face,voxelShade(stair->rail,184));
++    }
++}
++
+ static bool sceneryFrozenPlanter(const struct Snap* s,int x,int y) {
+     const int column=x-MAP_OFFSET;
+     if (solidRom!=0x4b3d4957u || !F.mapHeader || r32(F.mapHeader)!=0x08731a50u ||
+@@ -7914,6 +8011,9 @@
+ #endif
+     static struct SolidProp props[384];
+     int propCount=solidPropsPrepare(s,&voxel,cx,cy,texture,props,384,alpha);
++    struct SceneryHomeStair homeStair;
++    bool homeStairReady=solidGroundAligned(href,vref) &&
++        sceneryHomeStairPrepare(s,&voxel,cellX,cellY,texture,rises,alpha,&homeStair);
+     SCENERY_FRAME_MARK(cost4);
+     SCENERY_FRAME_ADD(3,cost3,cost4);
+     const uint32_t* groundMask = sceneryOutdoor(solidRom,s->group,s->num,(int)mapType)
+@@ -7983,6 +8083,7 @@
+     if (span) voxelBridgeDraw(&voxel,span);
+     if (layered) layeredBridgeDraw(&voxel,&layeredRender,cx,cy);
+     if (solidGroundAligned(href,vref)) sceneryOdysseyTreads(s,&voxel,cellX,cellY);
++    if (homeStairReady) sceneryHomeStairDraw(&voxel,&homeStair);
+     if (caveContact) sceneryCaveFootVolume(s,&voxel,cellX,cellY);
+     if (scenerySouthLedgeMap(s) && solidGroundAligned(href,vref))
+         scenerySouthLedgeVolume(s,&voxel,cellX,cellY);
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_home_stairs.h
+@@ -0,0 +1,16 @@
++// Source-verified native reciprocal home staircase footprints.
++#pragma once
++static const struct SceneryHomeStairProfile sceneryHomeStairProfiles[] = {
++    {0xdd88761cu,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,10,2,true,{0x301d,0x041e,0x3025,0x3026},{0x0416,0x0417,0x041e,0x041f,0x3026,0x3027}},
++    {0xdd88761cu,0x082d52fcu,0x082d4bb4u,0x082d4c74u,4,1,12,9,9,2,false,{0x0406,0x3007,0x040e,0x300f},{0x0415,0x0428,0x0405,0x0406,0x040d,0x040e}},
++    {0x964763c0u,0x08317260u,0x08316b6cu,0x08316c2cu,4,0,13,10,10,2,true,{0x301d,0x041e,0x3025,0x3026},{0x0416,0x0417,0x041e,0x041f,0x3026,0x3027}},
++    {0x964763c0u,0x0831735cu,0x08316b6cu,0x08316c2cu,4,1,12,9,9,2,false,{0x0406,0x3007,0x040e,0x300f},{0x0415,0x0428,0x0405,0x0406,0x040d,0x040e}},
++    {0xf2d16ebdu,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,10,2,true,{0x301d,0x041e,0x3025,0x3026},{0x0416,0x0417,0x041e,0x041f,0x3026,0x3027}},
++    {0xf2d16ebdu,0x082d52fcu,0x082d4bb4u,0x082d4c74u,4,1,12,9,9,2,false,{0x0406,0x3007,0x040e,0x300f},{0x0415,0x0428,0x0405,0x0406,0x040d,0x040e}},
++    {0x5e704d77u,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,10,2,true,{0x301d,0x041e,0x3025,0x3026},{0x0416,0x0417,0x041e,0x041f,0x3026,0x3027}},
++    {0x5e704d77u,0x082d52fcu,0x082d4bb4u,0x082d4c74u,4,1,12,9,9,2,false,{0x0406,0x3007,0x040e,0x300f},{0x0415,0x0428,0x0405,0x0406,0x040d,0x040e}},
++    {0xfba55dd8u,0x082d5200u,0x082d4bb4u,0x082d4c74u,4,0,13,10,10,2,true,{0x301d,0x041e,0x3025,0x3026},{0x0416,0x0417,0x041e,0x041f,0x3026,0x3027}},
++    {0xfba55dd8u,0x082d52fcu,0x082d4bb4u,0x082d4c74u,4,1,12,9,9,2,false,{0x0406,0x3007,0x040e,0x300f},{0x0415,0x0428,0x0405,0x0406,0x040d,0x040e}},
++    {0xb9465c5au,0x082d5200u,0x082d4bb4u,0x082d4bccu,4,0,13,10,10,2,true,{0x301d,0x041e,0x3025,0x3026},{0x0416,0x0417,0x041e,0x041f,0x3026,0x3027}},
++    {0xb9465c5au,0x08885c0cu,0x082d4bb4u,0x082d4c74u,4,1,12,9,9,2,false,{0x0406,0x3007,0x040e,0x300f},{0x0415,0x0428,0x0405,0x0406,0x040d,0x040e}},
++};

@@ -28,6 +28,15 @@
       "verified_cut_tree_placements_per_profile": 32,
       "status": "Shared geometry keyed by exact source and native behavior. Host fixtures and signed Thor walkthroughs stay separate."
     },
+    "indoor_planter_source_groups": {
+      "english_gen1_profiles": ["red-en", "blue-en", "yellow-en"],
+      "verified_gen1_placements_per_profile": 97,
+      "gen1_tilesets": [4, 8, 9, 10, 12],
+      "gen1_geometry": "Exact room and paired metatile reference, live background probes, original model and shared 256x256 material",
+      "gba_profile_registry": "scenery-profiles/android-potted-plants.json",
+      "gba_registered_rows": 125,
+      "required_evidence": "Full-size matching 2D and 3D captures, native indoor lighting and passability, and representative exact Thor evidence across distinct geometry and tileset variants"
+    },
     "rock_tunnel_cliff_feet": {
       "game_profiles": 5,
       "flash_controlled_maps": 10,

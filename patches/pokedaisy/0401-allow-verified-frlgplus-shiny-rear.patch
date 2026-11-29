@@ -1,0 +1,19 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index 4b19333..0047036 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5481,11 +5481,12 @@ static struct BattleVolumeCache battlePlayerSideCache;
+ 
+ static uint32_t battleBackPalette(const struct BattleBackProfile* profile, unsigned species,
+                                   uint32_t normalPalette) {
+-    if (profile->crc!=0xdd88761cu || species!=25) return normalPalette;
++    if (species!=25 || (profile->crc!=0xdd88761cu && profile->crc!=0x964763c0u))
++        return normalPalette;
+     const uint32_t ids=r32(profile->player+0x48)^r32(profile->player+0x54);
+     if ((r32(profile->player+0x50)&(1u<<21)) || ((ids^(ids>>16))&0xffffu)>=8)
+         return normalPalette;
+-    // Exact FireRed Pikachu shiny palette, verified at both native rear anchors.
++    // Exact stock Pikachu shiny palette, verified at both native rear anchors.
+     return 0xd94ba610u;
+ }
+ 

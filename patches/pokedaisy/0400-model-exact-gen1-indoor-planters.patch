@@ -1,0 +1,219 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -298,6 +298,63 @@ static uint32_t gbVoxelSignature(const struct GbSnap* s, int cx, int cy) {
+         | ((uint32_t)gbTile(s,tx,ty+1)<<16) | ((uint32_t)gbTile(s,tx+1,ty+1)<<24);
+ }
+ 
++struct RedPlanterSite {
++    uint8_t map, tileset, width, height, x, y;
++    uint32_t top, bottom;
++};
++#include "pk_gen1_indoor_planters.h"
++
++static int redIndoorPlantersAt(const struct GbSnap* snap, int map,
++                               const struct RedPlanterSite** matches) {
++    int count=0;
++    for (unsigned i=0; i<sizeof(redPlanterSites)/sizeof(*redPlanterSites); ++i) {
++        const struct RedPlanterSite* site=&redPlanterSites[i];
++        if (site->map!=map || site->tileset!=snap->tileset ||
++            site->width!=snap->w || site->height!=snap->h) continue;
++        if (gbVoxelSignature(snap,6+site->x,6+site->y)==site->top &&
++            gbVoxelSignature(snap,6+site->x,7+site->y)==site->bottom)
++            matches[count++]=site;
++    }
++    return count;
++}
++
++static int redPlanterHalf(const struct RedPlanterSite* const* matches,int count,int x,int y) {
++    for (int i=0; i<count; ++i) {
++        const struct RedPlanterSite* site=matches[i];
++        if (x==site->x && (unsigned)(y-site->y)<2u)
++            return y-site->y;
++    }
++    return -1;
++}
++
++static void redDrawPlanter(const struct VoxelView* view,const struct RedPlanterSite* site,uint32_t alpha) {
++    const int x=(6+site->x)*VOXEL_TILE, y=(7+site->y)*VOXEL_TILE;
++    const uint32_t clay=alpha|RED_COLOR(170,108,75);
++    const uint32_t rim=alpha|RED_COLOR(205,145,102);
++    const uint32_t soil=alpha|RED_COLOR(89,65,48);
++#if VOXEL_INTERIOR_STONE_SIZE > 0
++    const uint8_t* matte=voxelInteriorStone();
++    voxelInteriorStoneBox(view,matte,x+4,y+8,8,6,0,3,voxelShade(clay,217));
++    voxelInteriorStoneBox(view,matte,x+3,y+7,10,8,3,4,clay);
++    voxelInteriorStoneBox(view,matte,x+2,y+6,12,10,7,2,rim);
++#else
++    voxelPropBox(view,x+4,y+8,8,6,0,3,voxelShade(clay,217));
++    voxelPropBox(view,x+3,y+7,10,8,3,4,clay);
++    voxelPropBox(view,x+2,y+6,12,10,7,2,rim);
++#endif
++    voxelPropBox(view,x+4,y+8,8,6,9,1,soil);
++    voxelPropBox(view,x+7,y+10,2,2,10,10,alpha|RED_COLOR(105,95,48));
++    const uint32_t shade=alpha|RED_COLOR(57,108,74);
++    const uint32_t leaf=alpha|RED_COLOR(80,132,89);
++    const uint32_t tip=alpha|RED_COLOR(111,159,103);
++    voxelPropBox(view,x+3,y+9,9,5,14,3,shade);
++    voxelPropBox(view,x+1,y+7,7,5,17,3,leaf);
++    voxelPropBox(view,x+8,y+8,7,6,17,3,voxelShade(leaf,231));
++    voxelPropBox(view,x+3,y+5,7,6,20,3,leaf);
++    voxelPropBox(view,x+8,y+6,6,5,21,3,tip);
++    voxelPropBox(view,x+5,y+6,5,4,23,2,voxelShade(tip,244));
++}
++
+ enum RedFurnitureKind { RED_FURNITURE_BOOKCASE, RED_FURNITURE_CHAIR,
+                         RED_FURNITURE_TABLE, RED_FURNITURE_BED, RED_FURNITURE_COUNTER };
+ struct RedFurnitureProfile {
+@@ -935,6 +992,10 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+     }
+     const struct RedFurnitureProfile* furniture[sizeof(redHomeFurniture)/sizeof(*redHomeFurniture)];
+     int furnitureCount=redInteriorFurnitureAt(snap,map,furniture);
++    const struct RedPlanterSite* planters[sizeof(redPlanterSites)/sizeof(*redPlanterSites)];
++    const bool stockEnglish=gbGen1BattleCrc==0x9f7fdd53u ||
++        gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u;
++    int planterCount=stockEnglish ? redIndoorPlantersAt(snap,map,planters) : 0;
+     uint32_t furnitureUnderlay[4][64];
+     if (furnitureCount && snap->tileset==2) {
+         static const uint8_t martFloor[] = {0x01,0x0b,0x11,0x1b};
+@@ -981,6 +1042,12 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                 cutTreeFloorReady=true;
+             }
+             int furnitureBg=furnitureCount ? redFurnitureBackground(furniture,furnitureCount,left+x-6,top+y-6) : -1;
++            const int planterHalf=planterCount ? redPlanterHalf(planters,planterCount,left+x-6,top+y-6) : -1;
++            uint32_t planterGround[4];
++            if (planterHalf>=0) for (int tile=0;tile<4;++tile) {
++                const uint8_t* sample=redPlanterEmptySamples[4*planterHalf+tile];
++                planterGround[tile]=art[(y*VOXEL_TILE+sample[1])*w+x*VOXEL_TILE+sample[0]];
++            }
+             const struct RedMaterialStyle* style = &redStyles[material];
+             // These branches supply real floor or its reconstructed underlay.
+             groundCells[y*cols+x] = cavern ? signature==0x20202020u :
+@@ -989,7 +1056,10 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                 int at = (y*VOXEL_TILE+dy)*w + x*VOXEL_TILE;
+                 for (int dx = 0; dx < VOXEL_TILE; ++dx) {
+                     uint32_t color = art[at+dx];
+-                    if (furnitureBg>=0) {
++                    if (planterHalf>=0) {
++                        floor[at+dx]=planterGround[(dy/8)*2+dx/8];
++                    }
++                    else if (furnitureBg>=0) {
+                         int tile=furnitureBg==2 ? (dy/8)*2+dx/8 : furnitureBg;
+                         floor[at+dx]=furnitureUnderlay[tile][(dy&7)*8+(dx&7)];
+                     }
+@@ -1112,6 +1182,7 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+         }
+     }
+     for (int i=0; i<furnitureCount; ++i) redRenderFurniture(&view,furniture[i],alpha);
++    for (int i=0; i<planterCount; ++i) redDrawPlanter(&view,planters[i],alpha);
+     redVoxelActors(snap, &view, ox, oy, alpha);
+     climateAtmosphere(view.out,view.depth,view.width,view.height);
+     return true;
+--- /dev/null
++++ b/app/src/main/cpp/pk_gen1_indoor_planters.h
+@@ -0,0 +1,106 @@
++// Exact indoor planter footprints across English Red, Blue, and Yellow.
++#pragma once
++
++static const struct RedPlanterSite redPlanterSites[] = {
++    {38,4,4,4,6,6,0x09084544u,0x19184746u},
++    {39,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {39,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {43,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {43,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {44,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {44,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {47,9,5,4,0,2,0x16150605u,0x36352625u},
++    {47,9,5,4,9,2,0x16150605u,0x36352625u},
++    {47,9,5,4,0,4,0x16150605u,0x36352625u},
++    {47,9,5,4,9,4,0x16150605u,0x36352625u},
++    {47,9,5,4,0,6,0x16150605u,0x36352625u},
++    {47,9,5,4,9,6,0x16150605u,0x36352625u},
++    {48,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {48,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {49,12,5,4,0,2,0x16150605u,0x36352625u},
++    {49,12,5,4,9,2,0x16150605u,0x36352625u},
++    {49,12,5,4,0,4,0x16150605u,0x36352625u},
++    {49,12,5,4,9,4,0x16150605u,0x36352625u},
++    {49,12,5,4,0,6,0x16150605u,0x36352625u},
++    {49,12,5,4,9,6,0x16150605u,0x36352625u},
++    {50,9,5,4,0,2,0x16150605u,0x36352625u},
++    {50,9,5,4,9,2,0x16150605u,0x36352625u},
++    {50,9,5,4,0,4,0x16150605u,0x36352625u},
++    {50,9,5,4,9,4,0x16150605u,0x36352625u},
++    {50,9,5,4,0,6,0x16150605u,0x36352625u},
++    {50,9,5,4,9,6,0x16150605u,0x36352625u},
++    {52,10,10,4,13,6,0x16150605u,0x36352625u},
++    {52,10,10,4,19,6,0x16150605u,0x36352625u},
++    {55,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {55,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {57,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {57,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {62,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {63,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {63,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {69,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {71,12,4,4,0,0,0x16150605u,0x36352625u},
++    {71,12,4,4,7,0,0x16150605u,0x36352625u},
++    {71,12,4,4,0,6,0x16150605u,0x36352625u},
++    {71,12,4,4,7,6,0x16150605u,0x36352625u},
++    {72,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {72,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {74,12,4,4,0,0,0x16150605u,0x36352625u},
++    {74,12,4,4,7,0,0x16150605u,0x36352625u},
++    {74,12,4,4,0,6,0x16150605u,0x36352625u},
++    {74,12,4,4,7,6,0x16150605u,0x36352625u},
++    {75,12,4,4,0,0,0x16150605u,0x36352625u},
++    {75,12,4,4,7,0,0x16150605u,0x36352625u},
++    {75,12,4,4,0,6,0x16150605u,0x36352625u},
++    {75,12,4,4,7,6,0x16150605u,0x36352625u},
++    {77,12,4,4,0,0,0x16150605u,0x36352625u},
++    {77,12,4,4,7,0,0x16150605u,0x36352625u},
++    {77,12,4,4,0,6,0x16150605u,0x36352625u},
++    {77,12,4,4,7,6,0x16150605u,0x36352625u},
++    {78,12,4,4,0,0,0x16150605u,0x36352625u},
++    {78,12,4,4,7,0,0x16150605u,0x36352625u},
++    {78,12,4,4,0,6,0x16150605u,0x36352625u},
++    {78,12,4,4,7,6,0x16150605u,0x36352625u},
++    {80,12,4,4,0,0,0x16150605u,0x36352625u},
++    {80,12,4,4,7,0,0x16150605u,0x36352625u},
++    {80,12,4,4,0,6,0x16150605u,0x36352625u},
++    {80,12,4,4,7,6,0x16150605u,0x36352625u},
++    {86,12,4,4,0,6,0x16150605u,0x36352625u},
++    {93,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {93,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {132,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {132,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {149,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {149,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {151,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {151,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {153,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {153,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {163,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {163,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {176,4,4,4,6,6,0x09084544u,0x19184746u},
++    {179,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {179,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {183,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {183,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {185,12,4,4,0,6,0x16150605u,0x36352625u},
++    {187,12,4,4,0,6,0x16150605u,0x36352625u},
++    {188,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {188,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {189,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {189,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {191,12,4,4,0,6,0x16150605u,0x36352625u},
++    {195,12,4,4,0,6,0x16150605u,0x36352625u},
++    {196,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {196,8,4,4,7,6,0x09080b0au,0x19181b1au},
++    {221,12,4,4,3,0,0x16150605u,0x36352625u},
++    {223,12,4,4,3,0,0x16150605u,0x36352625u},
++    {224,12,4,4,3,0,0x16150605u,0x36352625u},
++    {225,12,4,4,3,0,0x16150605u,0x36352625u},
++    {229,8,4,4,0,6,0x09080b0au,0x19181b1au},
++    {229,8,4,4,7,6,0x09080b0au,0x19181b1au},
++};
++
++static const uint8_t redPlanterEmptySamples[8][2] = {
++    {0,0},{8,0},{0,8},{15,8},{0,0},{10,0},{0,8},{14,8},
++};

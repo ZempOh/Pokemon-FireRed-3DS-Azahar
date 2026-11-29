@@ -1,0 +1,87 @@
+--- a/app/src/main/cpp/pk_scenery_safari_regular_volume.h
++++ b/app/src/main/cpp/pk_scenery_safari_regular_volume.h
+@@ -334,15 +334,46 @@
+     {9,14,0},{9,16,0},{9,18,0},{9,20,0},{6,5,1},{9,22,1}
+ };
+ 
+-static void scenerySafariEastEdgeVolumes(const struct Snap* s,const struct VoxelView* v,
+-                                         int cellX,int cellY,uint32_t alpha,const uint32_t floor[2]) {
++/* Additional maps activate only their proved edge models, without
++ * broadening the Safari East canopy, root, ground or border policies. */
++static const struct SafariEastEdgePlacement safariCenterEdgePlacements[] = {
++    {21,3,1},{6,13,1}
++};
++struct SafariEdgeProfile {
++    uint32_t crc,layout,primary,secondary;
++    uint16_t width,height;
++    uint8_t group,num;
++    const struct SafariEastEdgePlacement* placements;
++    unsigned count;
++};
++static const struct SafariEdgeProfile safariExtraEdgeProfiles[] = {
++    {0xdd88761cu,0x0830dd38u,0x082d4a94u,0x082d4b54u,51,36,1,63,safariCenterEdgePlacements,2},
++    {0x964763c0u,0x0834faf0u,0x08316a4cu,0x08316b0cu,51,36,1,63,safariCenterEdgePlacements,2},
++    {0x5e704d77u,0x0830dd38u,0x082d4a94u,0x082d4b54u,51,36,1,63,safariCenterEdgePlacements,2},
++    {0xf2d16ebdu,0x0830dd38u,0x082d4a94u,0x082d4b54u,51,36,1,63,safariCenterEdgePlacements,2},
++};
++
++static const struct SafariEdgeProfile* scenerySafariExtraEdgeProfile(const struct Snap* s,unsigned mapType) {
++    if (mapType!=3 || !F.mapHeader) return NULL;
++    const uint32_t layout=r32(F.mapHeader);
++    for (unsigned i=0;i<sizeof(safariExtraEdgeProfiles)/sizeof(*safariExtraEdgeProfiles);++i) {
++        const struct SafariEdgeProfile* p=&safariExtraEdgeProfiles[i];
++        if (p->crc==solidRom && p->layout==layout && p->primary==s->primary && p->secondary==s->secondary &&
++            p->group==s->group && p->num==s->num && p->width==s->width && p->height==s->height) return p;
++    }
++    return NULL;
++}
++
++static void scenerySafariEdgeVolumesAt(const struct Snap* s,const struct VoxelView* v,
++                                       int cellX,int cellY,uint32_t alpha,const uint32_t floor[2],
++                                       const struct SafariEastEdgePlacement* placements,unsigned count) {
+     const uint16_t center=solidRom==0x964763c0u ? 0x0719 : 0x06fe;
+     const uint16_t top[3]={0x06fd,center,0x0704};
+     static const uint16_t lower[2][3]={{0x06f5,0x06f6,0x070c},{0x0705,0x0706,0x070c}};
+     struct SolidTree tree;
+     bool materialReady=false;
+-    for (unsigned i=0;i<sizeof(safariEastEdgePlacements)/sizeof(*safariEastEdgePlacements);++i) {
+-        const struct SafariEastEdgePlacement* p=&safariEastEdgePlacements[i];
++    for (unsigned i=0;i<count;++i) {
++        const struct SafariEastEdgePlacement* p=&placements[i];
+         const int x=p->x+MAP_OFFSET,y=p->y+MAP_OFFSET,col=x-cellX,row=y-cellY;
+         int rise;
+         if (!scenerySafariCompleteBounds(v,col,row,&rise) || x+2>=s->vw || y+1>=s->vh) continue;
+@@ -356,6 +387,12 @@
+         scenerySafariRegularDraw(v,&tree,floor,p->kind ? safariAlternateOwned:safariEastEdgeOwned,
+                                     p->kind ? safariAlternateOutline:safariRegularOutline,&safariRegularShape,32);
+     }
++}
++
++static void scenerySafariEastEdgeVolumes(const struct Snap* s,const struct VoxelView* v,
++                                         int cellX,int cellY,uint32_t alpha,const uint32_t floor[2]) {
++    scenerySafariEdgeVolumesAt(s,v,cellX,cellY,alpha,floor,safariEastEdgePlacements,
++        sizeof(safariEastEdgePlacements)/sizeof(*safariEastEdgePlacements));
+ }
+ 
+ static void scenerySafariCompleteVolumes(const struct Snap* s,const struct VoxelView* v,
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8006,6 +8006,18 @@
+ #endif
+ #endif
+     }
++#if SCENERY_SAFARI_COMPLETE_VOLUMES && SCENERY_SAFARI_BAKED_RELIEF
++    const struct SafariEdgeProfile* extraSafariEdges=solidGroundAligned(href,vref)
++        ? scenerySafariExtraEdgeProfile(s,mapType) : NULL;
++    if (extraSafariEdges) {
++        const uint32_t forestFloor[2]={
++            climateGround(color(P[190],alpha),2),
++            climateGround(color(P[185],alpha),2)
++        };
++        scenerySafariEdgeVolumesAt(s,&voxel,cellX,cellY,alpha,forestFloor,
++            extraSafariEdges->placements,extraSafariEdges->count);
++    }
++#endif
+ #endif
+ #endif
+     for(int i=0;i<propCount;i++)solidPropDraw(&voxel,&props[i]);

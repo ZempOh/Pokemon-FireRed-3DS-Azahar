@@ -2284,3 +2284,39 @@ the existing owned rear art. Read live native shiny identity before
 enabling the HD rear relief. Preserve transitions and other poses when a
 palette or pose witness differs. Test the signed APK with the disposable
 native player-side fixture and verify both the material and personality.
+
+### Indoor planter and Safari source families
+
+Signed `bb216424e7d8` was reviewed at full size in North and West Safari across
+four exact cartridges. The six matched crowns showed the intended volume.
+Fakemon's North under-crown grass changed to snow at all 257 points where the
+previous signed still showed the traced blue source colors. A separate cold
+land band outside the West pond still failed visual review. The distinct flat
+West crown and other root junctions remain open. FireRed's settled shiny
+Pikachu rear independently passed the matched still and idle-motion review.
+Its native colors, placement, HUD and battle text were preserved. The exact
+candidate was rejected and the original app and all device data were restored.
+
+The English Red, Blue and Yellow planter registry matches 97 source placements
+per cartridge across five interior tilesets. It checks the cartridge, room,
+tileset, dimensions and both native cell signatures. Background colors come
+from the exact live tile quadrants. The projected pot and leaves use original
+geometry and the shared interior material. The native door and stairs replay
+covers the bedroom planter. Other mapped rooms still need visual coverage.
+The private GBA room plan reuses exact cartridge fixtures from all 16 games.
+It places 17 registered planter rows near the camera and retains the other
+108 rows for future fixtures and variant checks.
+
+Safari Center uses its own cartridge and layout checks for two alternate edge
+crowns across FireRed, FRLG+, Fakemon and Rocket. Neither the North/West
+profile nor other maps receive the Center replacements. The private fixture
+uses a disposable native Continue seed followed by a verified native step.
+The FRLG+ shiny rear uses its own live player data and native palette checks.
+Source and host results for these additions are staged for signed Thor review.
+
+The Fakemon West source trace isolates exposed grass to 18 checked cells at
+x12–17, y21–23. The winter masks admit only lower-layer grass in palette slots
+12–14 under transparent upper pixels. The trace showed 947 ordinary samples
+and 12 samples shaded by the existing canopy contact layer in the matching West
+view. The patch preserves contact shading, roots, foliage and pond water.
+The distinct flat crown beside the junction remains outside this material fix.

@@ -2394,3 +2394,16 @@ Sabulo's clipped western contact uses the existing exact matching pair
 and receiving-water requirement. The nearby foam fin is eligible only
 for its source-owned, wet upper eight rows. Preserve the earlier wave-tail
 and cave-mouth light coverage during Surf and after returning to land.
+
+The stock English Pallet ground-floor seating uses a common depth for each
+complete native actor sprite group. Activate that behavior only when all
+four original walkable seats match. The open chair backs preserve the
+remaining 3D seat and leg geometry. Check the player's walk through a
+seat, the household NPC near the table, and both native stair directions.
+
+For 18 matching tileset 8 rooms per English Gen 1 revision, admit the shared
+rear wall only when its three wall donors and five furniture footprints
+match. The cabinet faces use the native shelf artwork on the front depth
+plane. The picture and window retain their source colors. The representative
+room39 fixture uses actual entry and the aisle north of the table. Other
+room variants and active hardware interactions remain separate checks.

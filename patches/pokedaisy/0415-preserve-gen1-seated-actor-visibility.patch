@@ -1,0 +1,126 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -131,11 +131,33 @@
+     propMound(view,&rock,x,y,z,7.2f,12.0f,1,-1,0,relief);
+ }
+ 
+-static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy, uint32_t alpha) {
++/* The stock ground-floor seats share tiles with actors. A complete native
++ * OAM quartet has one stance plane at the bottom of its lower quads. */
++static void redHomeActorFeet(int* feet, int oy) {
++    if ((gbLcdc&6)!=2) return;
++    for (int k=0; k+3<gbNativeObjCount; ++k) {
++        const struct GbObj* o=&gbObjs[k];
++        int step=(o->attr&0x20) ? -8 : 8;
++        if ((o->tile&3) || o[3].tile!=o->tile+3 || o[2].tile!=o->tile+2 || o[1].tile!=o->tile+1 ||
++            o[1].x!=o->x+step || o[1].y!=o->y || o[2].x!=o->x || o[2].y!=o->y+8 ||
++            o[3].x!=o[1].x || o[3].y!=o[2].y) continue;
++        if (((o->attr^o[1].attr)|(o->attr^o[2].attr)|(o->attr^o[3].attr))&0xe0) continue;
++        for (int i=0; i<4; ++i) feet[k+i]=oy+o[2].y+8;
++        k+=3;
++    }
++}
++
++static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy,
++                           uint32_t alpha, bool homeSeating) {
+     struct GbActorShell shells[10];
+     yellowFollowerShell(&shells[0]);
+     const bool originalFollower=shells[0].first>=0;
+     const int count=gbFieldActorShells(snap,shells,originalFollower ? 1 : 0);
++    int homeFeet[GB_MAX_OBJS];
++    if (homeSeating) {
++        memset(homeFeet,0,sizeof(homeFeet));
++        redHomeActorFeet(homeFeet,oy);
++    }
+     for (int k = 0; k < gbNObjs; ++k) {
+         const struct GbObj* o = &gbObjs[k];
+         const uint8_t* boulder=gbStrengthBoulderArt(snap,k);
+@@ -147,6 +169,7 @@
+         bool tall = (gbLcdc & 4) != 0;
+         int wx = ox + o->x;
+         int foot = oy + o->y + (tall && !(o->attr & 0x100) ? 16 : 8);
++        if (homeSeating && homeFeet[k]) foot=homeFeet[k];
+         if (foot < view->top || foot >= view->top + view->rows * VOXEL_TILE) continue;
+         int x0 = voxelX(view, wx, foot);
+         int y0 = voxelY(view, foot, foot - oy - o->y);
+@@ -365,12 +388,16 @@
+ };
+ #include "pk_gen1_home_furniture_profiles.h"
+ 
++static bool redStockEnglish(void) {
++    return gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au ||
++        gbGen1BattleCrc==0x7d527d62u;
++}
++
+ static int redInteriorFurnitureAt(const struct GbSnap* snap, int map,
+                               const struct RedFurnitureProfile** props) {
+     if (snap->tileset!=2 && map!=37 && map!=38 && map!=176) return 0;
+     if (snap->w!=(map==174 ? 8 : 4) || snap->h!=(map==174 ? 6 : 4)) return 0;
+-    const bool stockEnglish=gbGen1BattleCrc==0x9f7fdd53u ||
+-        gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u;
++    const bool stockEnglish=redStockEnglish();
+     int count=0;
+     for (unsigned i=0; i<sizeof(redHomeFurniture)/sizeof(*redHomeFurniture); ++i) {
+         const struct RedFurnitureProfile* row=&redHomeFurniture[i];
+@@ -412,11 +439,20 @@
+     return livePalette ? ink : redTint(ink,&redStyles[RED_WALL]);
+ }
+ 
+-static void redFurnitureChair(const struct VoxelView* view, int x, int y, uint32_t wood) {
++static void redFurnitureChair(const struct VoxelView* view, int x, int y, uint32_t wood, bool walkableSeat) {
++    const int seat=walkableSeat ? 3 : 4;
+     for (int leg=0; leg<4; ++leg)
+-        voxelPropBox(view,x+3+(leg%2)*7,y+6+(leg/2)*6,2,2,0,4,wood);
+-    voxelPropBox(view,x+2,y+5,11,9,4,2,voxelShade(wood,248));
+-    voxelPropBox(view,x+2,y+4,11,2,5,7,wood);
++        voxelPropBox(view,x+3+(leg%2)*7,y+6+(leg/2)*6,2,2,0,seat,wood);
++    voxelPropBox(view,x+2,y+5,11,9,seat,2,voxelShade(wood,248));
++    if (walkableSeat) {
++        /* These native tiles can support and be crossed by characters.
++         * Leave an opening through the back for the actor's silhouette. */
++        voxelPropBox(view,x+2,y+4,2,2,4,4,wood);
++        voxelPropBox(view,x+11,y+4,2,2,4,4,wood);
++        voxelPropBox(view,x+2,y+4,11,2,7,1,voxelShade(wood,244));
++    } else {
++        voxelPropBox(view,x+2,y+4,11,2,5,7,wood);
++    }
+ }
+ 
+ static void redFurnitureBooks(const struct VoxelView* view, int x, int y, uint32_t wood) {
+@@ -560,12 +596,12 @@
+ }
+ 
+ static void redRenderFurniture(const struct VoxelView* view, const struct RedFurnitureProfile* prop,
+-                               uint32_t alpha) {
++                               uint32_t alpha, bool walkableSeat) {
+     int x=(6+prop->x)*VOXEL_TILE, y=(6+prop->y)*VOXEL_TILE;
+     uint32_t wood=alpha|RED_COLOR(115,86,63);
+     switch (prop->kind) {
+     case RED_FURNITURE_BOOKCASE: redFurnitureBooks(view,x,y,wood); break;
+-    case RED_FURNITURE_CHAIR: redFurnitureChair(view,x,y,wood); break;
++    case RED_FURNITURE_CHAIR: redFurnitureChair(view,x,y,wood,walkableSeat); break;
+     case RED_FURNITURE_TABLE: redFurnitureTable(view,x,y,wood); break;
+     case RED_FURNITURE_BED: redFurnitureBed(view,x,y,wood,alpha); break;
+     case RED_FURNITURE_COUNTER: redFurnitureCounter(view,x,y,alpha); break;
+@@ -1273,12 +1309,16 @@
+             }
+         }
+     }
+-    unsigned windows=0;
+-    for (int i=0; i<furnitureCount; ++i) windows+=furniture[i]->kind==RED_FURNITURE_WINDOW;
++    unsigned windows=0, chairs=0;
++    for (int i=0; i<furnitureCount; ++i) {
++        windows+=furniture[i]->kind==RED_FURNITURE_WINDOW;
++        chairs+=furniture[i]->kind==RED_FURNITURE_CHAIR;
++    }
+     if (windows==(map==37?3u:2u)) redFurnitureRearWall(&view,snap->w*2*VOXEL_TILE,alpha);
+-    for (int i=0; i<furnitureCount; ++i) redRenderFurniture(&view,furniture[i],alpha);
++    const bool homeSeating=map==37 && chairs==4 && redStockEnglish();
++    for (int i=0; i<furnitureCount; ++i) redRenderFurniture(&view,furniture[i],alpha,homeSeating);
+     for (int i=0; i<planterCount; ++i) redDrawPlanter(&view,planters[i],alpha);
+-    redVoxelActors(snap, &view, ox, oy, alpha);
++    redVoxelActors(snap, &view, ox, oy, alpha, homeSeating);
+     climateAtmosphere(view.out,view.depth,view.width,view.height);
+     return true;
+ }

@@ -1,0 +1,56 @@
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -46,6 +46,29 @@
+     return NULL;
+ }
+
++/* Fakemon's native RTC can warm these original grass and leaf palettes.
++ * Match their ownership by tile and sample, independent of the live hue. */
++static const uint16_t* scenerySafariFakemonWinterInk(int tile,int x,int y) {
++    static const struct { uint16_t tile,rows[16]; } owners[] = {
++        {0x310,{0xffff,0xffff,0xffff,0xffdf,0xfedb,0xff77,0xffff,0xffff,0xffff,0xf7ff,0xb6ff,0xddff,0x03ff,0x00ff,0x001f,0x000f}},
++        {0x311,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffbf,0xfdb7,0xfeef,0xffff,0xffff,0xffff,0xff80,0xf000,0x0000,0x0000,0x0000}},
++        {0x312,{0xffff,0xffff,0xffff,0xffdf,0xfedb,0xff77,0xffff,0xffff,0xffff,0xf7ff,0xb6ff,0xddff,0xffff,0xfff8,0xff00,0xf000}},
++        {0x2f5,{0xfffe,0xfffe,0xfffe,0xfffc,0xfff0,0xf9c0,0xe000,0x0000,0x00c0,0x0130,0x0328,0x078c,0xffa4,0xffbc,0xfff8,0xfff0}},
++        {0x2f6,{0xfe07,0xfc1f,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x7ffe,0x0f80,0x0000,0x007f,0x0fff,0xffff,0xffff,0xffff}},
++        {0x2f7,{0x7fff,0xffff,0xffff,0x7fff,0x3fff,0x07ff,0x00ff,0x0003,0x0300,0x0c80,0x14c0,0x31e0,0x25e0,0x3d87,0x1cff,0x0fff}},
++        {0x2fd,{0xfff8,0xfff8,0xfff0,0xfff8,0xfff8,0xfff8,0xfffc,0xfffc,0xfffe,0xffff,0xffff,0xfffe,0xfffe,0xfffc,0xfffc,0xfffc}},
++        {0x2fe,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffef,0xffef,0xff87,0xf01f,0xfc0f}},
++        {0x2ff,{0x77ff,0xbfff,0xefff,0x7fff,0x7fff,0x7fff,0xffff,0xffff,0x7fff,0x7fff,0x3fff,0x3fef,0x1ffe,0x1fff,0x1fff,0x3fff}},
++    };
++    if ((unsigned)x>=54u) return NULL;
++    const bool bank=y==29 && tile>=0x310 && tile<=0x312;
++    const bool southernTree=y>=31 && ((tile>=0x2f5 && tile<=0x2f7) || (tile>=0x2fd && tile<=0x2ff));
++    if (!bank && !southernTree) return NULL;
++    for (unsigned i=0; i<sizeof(owners)/sizeof(*owners); ++i)
++        if (owners[i].tile==tile) return owners[i].rows;
++    return NULL;
++}
++
+ /* Native outline ink on the already modeled layered crowns. */
+ static unsigned scenerySafariOuterLeafMask(int id,int y) {
+     static const uint16_t masks[][16]={
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7591,6 +7591,11 @@
+                 else if (safariWinterSoil) drySnow=scenerySafariWinterSoil(id);
+ #endif
+             }
++            const uint16_t* safariRtcInk=NULL;
++#if SCENERY_SAFARI_CANOPY
++            if (safariWinterSoil && solidRom==0x5e704d77u && conn<0)
++                safariRtcInk=scenerySafariFakemonWinterInk(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
++#endif
+             const uint16_t* leafMask = winterLeafOpacity && conn < 0
+                 ? sceneryWinterLeafMask(solidRom,primary,secondary,id) : NULL;
+             const uint16_t* radicalLeaves=NULL;
+@@ -7636,7 +7641,8 @@
+                 const bool dryPixel=drySnow && (drySnow[y]&(1u<<x)) &&
+                     (!lazarusSandSnow || (!holeBuf[sy][sx] &&
+                      (texture[at]==sandLight || texture[at]==sandDark)));
+-                int climateMaterial = (groundPixel || dryPixel) ? 2 : path;
++                const bool rtcGround=safariRtcInk && (safariRtcInk[y]&(1u<<x)) && !holeBuf[sy][sx];
++                int climateMaterial = (groundPixel || dryPixel || rtcGround) ? 2 : path;
+                 if (pavingRows && (pavingRows[y]&(1u<<x)) && !holeBuf[sy][sx])
+                     climateMaterial=paving->winterMaterial;
+                 const uint32_t native=texture[at];

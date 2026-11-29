@@ -2079,3 +2079,11 @@ Classic's western Pallet crowns gain winter-only shaded relief in their leaf
 mask. The missing buried floor holds full canopy geometry. In Seaglass, the
 source-matched Littleroot crown now uses a lower physical model. The original
 actor returns to the regular depth test, while Petalburg keeps its roof rule.
+
+Fakemon's own RTC changes the Safari palette before Pokédaisy applies the
+season. Source-masked turf and foliage keep winter coverage after native
+night recoloring. Keep the authored bark, deep shade, paths, and neighboring
+cartridge controls. When matching a signed device frame locally, copy its
+viewport and native clock and pass milliseconds to mGBA's fixed RTC. Its
+unixTime callback returns seconds. Wait for the requested viewport telemetry
+instead of reading the first startup sample.

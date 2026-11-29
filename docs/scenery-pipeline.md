@@ -2434,3 +2434,18 @@ art. A tiled rear plate uses the visible local wall palette. The freestanding
 shelves use the shared native floor donors. Preserve the clerk's counter and
 original parcel script. Check this cohort and keep the distinct larger store
 layout as a separate variant.
+
+The southwest Safari West dry corridor shares its exact indexed floor and
+packed-sand masks across FireRed, FRLG+, Fakemon and Rocket. Reuse the existing
+northwest masks at map 1/64 rows 25 through 27 only after the exact cartridge and
+layout match. Keep the former northwest scope and original fence art. Compare
+both corridors, the adjoining pond and the native 2D scene. Include the
+Fakemon nighttime palette in the signed Winter control.
+
+Eleven stock Pokémon Center interiors per English Gen 1 cartridge share the
+verified counter spans and source-backed planter cells. Keep the native aisle
+and nurse interaction. Use a disposable same-cartridge party missing HP and
+prove that the native healing sequence restores it. In the exact stock Mart
+layouts, use one foot depth for each verified four-part actor sprite. Check
+stationary caps and eyes plus movement, and keep the parcel interaction and
+original native 2D view.

@@ -1,0 +1,125 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -380,9 +380,31 @@
+     uint32_t top, bottom;
+ };
+ #include "pk_gen1_indoor_planters.h"
++#include "pk_gen1_stock_center_planters.h"
++
++static bool redStockEnglish(void);
++
++static int redCenterPlantersAt(const struct GbSnap* snap, int map,
++                               const struct RedPlanterSite** matches) {
++    if (!redStockEnglish() || snap->w!=7 || snap->h!=4) return 0;
++    bool supported=false;
++    for (unsigned i=0; i<sizeof(redCenterPlanterMaps); ++i) supported |= map==redCenterPlanterMaps[i];
++    if (!supported) return 0;
++    int count=0;
++    for (unsigned i=0; i<sizeof(redCenterPlanterSites)/sizeof(*redCenterPlanterSites); ++i) {
++        const struct RedPlanterSite* site=&redCenterPlanterSites[i];
++        const int donor=6+redCenterPlanterDonors[i];
++        if (gbVoxelSignature(snap,donor,12)!=0x1b110b01u || gbVoxelSignature(snap,donor,13)!=0x1b110b01u)
++            continue;
++        if (gbVoxelSignature(snap,6+site->x,12)==site->top && gbVoxelSignature(snap,6+site->x,13)==site->bottom)
++            matches[count++]=site;
++    }
++    return count;
++}
+ 
+ static int redIndoorPlantersAt(const struct GbSnap* snap, int map,
+                                const struct RedPlanterSite** matches) {
++    if (snap->tileset==6) return redCenterPlantersAt(snap,map,matches);
+     int count=0;
+     for (unsigned i=0; i<sizeof(redPlanterSites)/sizeof(*redPlanterSites); ++i) {
+         const struct RedPlanterSite* site=&redPlanterSites[i];
+@@ -399,13 +421,39 @@
+     for (int i=0; i<count; ++i) {
+         const struct RedPlanterSite* site=matches[i];
+         if (x==site->x && (unsigned)(y-site->y)<2u)
+-            return y-site->y;
++            return y-site->y+(site->tileset==6 ? 2 : 0);
+     }
+     return -1;
++}
++
++static void redDrawCenterPlanter(const struct VoxelView* view, int x, int y, uint32_t alpha) {
++    const uint32_t pot=alpha|RED_COLOR(173,185,187), rim=alpha|RED_COLOR(211,219,216);
++#if VOXEL_INTERIOR_STONE_SIZE > 0
++    const uint8_t* ceramic=voxelInteriorStone();
++    voxelInteriorStoneBox(view,ceramic,x+4,y+8,8,7,0,3,voxelShade(pot,205));
++    voxelInteriorStoneBox(view,ceramic,x+3,y+7,10,9,3,4,pot);
++    voxelInteriorStoneBox(view,ceramic,x+2,y+6,12,11,7,2,rim);
++#else
++    voxelPropBox(view,x+4,y+8,8,7,0,3,voxelShade(pot,205));
++    voxelPropBox(view,x+3,y+7,10,9,3,4,pot);
++    voxelPropBox(view,x+2,y+6,12,11,7,2,rim);
++#endif
++    voxelPropBox(view,x+4,y+8,8,7,9,1,alpha|RED_COLOR(76,87,73));
++    voxelPropBox(view,x+7,y+10,2,2,10,11,alpha|RED_COLOR(83,108,58));
++    const uint32_t leaf=alpha|RED_COLOR(95,150,86), lit=alpha|RED_COLOR(139,181,99);
++    voxelPropBox(view,x+1,y+5,6,6,15,3,voxelShade(leaf,217));
++    voxelPropBox(view,x+9,y+7,6,7,16,4,leaf);
++    voxelPropBox(view,x+3,y+6,5,6,18,4,leaf);
++    voxelPropBox(view,x+8,y+5,5,6,19,4,voxelShade(leaf,244));
++    voxelPropBox(view,x+5,y+6,5,5,22,4,lit);
+ }
+ 
+ static void redDrawPlanter(const struct VoxelView* view,const struct RedPlanterSite* site,uint32_t alpha) {
+     const int x=(6+site->x)*VOXEL_TILE, y=(7+site->y)*VOXEL_TILE;
++    if (site->tileset==6) {
++        redDrawCenterPlanter(view,x,y,alpha);
++        return;
++    }
+     const uint32_t clay=alpha|RED_COLOR(170,108,75);
+     const uint32_t rim=alpha|RED_COLOR(205,145,102);
+     const uint32_t soil=alpha|RED_COLOR(89,65,48);
+@@ -1285,7 +1333,7 @@
+         gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u;
+     int planterCount=stockEnglish ? redIndoorPlantersAt(snap,map,planters) : 0;
+     uint32_t furnitureUnderlay[5][64];
+-    if (furnitureCount && (snap->tileset==2 || snap->tileset==6)) {
++    if ((furnitureCount && snap->tileset==2) || (snap->tileset==6 && (furnitureCount || planterCount))) {
+         static const uint8_t martFloor[] = {0x01,0x0b,0x11,0x1b};
+         for (int i=0; i<4; ++i) redLiveTile(furnitureUnderlay[i],martFloor[i],alpha);
+         redLiveTile(furnitureUnderlay[4],0x28,alpha);
+@@ -1333,7 +1381,7 @@
+             int furnitureBg=furnitureCount ? redFurnitureBackground(furniture,furnitureCount,left+x-6,top+y-6) : -1;
+             const int planterHalf=planterCount ? redPlanterHalf(planters,planterCount,left+x-6,top+y-6) : -1;
+             uint32_t planterGround[4];
+-            if (planterHalf>=0) for (int tile=0;tile<4;++tile) {
++            if ((unsigned)planterHalf<2u) for (int tile=0;tile<4;++tile) {
+                 const uint8_t* sample=redPlanterEmptySamples[4*planterHalf+tile];
+                 planterGround[tile]=art[(y*VOXEL_TILE+sample[1])*w+x*VOXEL_TILE+sample[0]];
+             }
+@@ -1345,8 +1393,12 @@
+                 int at = (y*VOXEL_TILE+dy)*w + x*VOXEL_TILE;
+                 for (int dx = 0; dx < VOXEL_TILE; ++dx) {
+                     uint32_t color = art[at+dx];
+-                    if (planterHalf>=0) {
++                    if ((unsigned)planterHalf<2u) {
+                         floor[at+dx]=planterGround[(dy/8)*2+dx/8];
++                    }
++                    else if (planterHalf>=2) {
++                        const int tile=(dy/8)*2+dx/8;
++                        floor[at+dx]=furnitureUnderlay[tile][(dy&7)*8+(dx&7)];
+                     }
+                     else if (furnitureBg>=0) {
+                         int tile=furnitureBg==2 ? (dy/8)*2+dx/8 : furnitureBg;
+--- /dev/null
++++ b/app/src/main/cpp/pk_gen1_stock_center_planters.h
+@@ -0,0 +1,15 @@
++// English Pokemon Center planters with verified nearby native floor donors.
++#pragma once
++
++static const uint8_t redCenterPlanterMaps[] = {41, 58, 64, 68, 81, 89, 133, 141, 154, 171, 182};
++
++static const struct RedPlanterSite redCenterPlanterSites[] = {
++    {0,6,7,4,0,6,0x31302120u,0x33322322u},
++    {0,6,7,4,1,6,0x31302120u,0x33322322u},
++    {0,6,7,4,6,6,0x31302120u,0x33322322u},
++    {0,6,7,4,7,6,0x31302120u,0x33322322u},
++    {0,6,7,4,12,6,0x31302120u,0x33322322u},
++    {0,6,7,4,13,6,0x31302120u,0x33322322u},
++};
++
++static const uint8_t redCenterPlanterDonors[] = {2, 2, 8, 8, 11, 11};

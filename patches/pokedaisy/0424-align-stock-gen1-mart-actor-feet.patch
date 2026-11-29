@@ -1,0 +1,66 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -131,9 +131,8 @@
+     propMound(view,&rock,x,y,z,7.2f,12.0f,1,-1,0,relief);
+ }
+ 
+-/* The stock ground-floor seats share tiles with actors. A complete native
+- * OAM quartet has one stance plane at the bottom of its lower quads. */
+-static void redHomeActorFeet(int* feet, int oy) {
++/* Use the lower quadrants as the stance plane of a complete native actor. */
++static void redIndoorActorFeet(int* feet, int oy) {
+     if ((gbLcdc&6)!=2) return;
+     for (int k=0; k+3<gbNativeObjCount; ++k) {
+         const struct GbObj* o=&gbObjs[k];
+@@ -196,15 +195,15 @@
+ }
+ 
+ static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy,
+-                           uint32_t alpha, bool homeSeating, bool townMapOnTable) {
++                           uint32_t alpha, bool commonActorFoot, bool townMapOnTable) {
+     struct GbActorShell shells[10];
+     yellowFollowerShell(&shells[0]);
+     const bool originalFollower=shells[0].first>=0;
+     const int count=gbFieldActorShells(snap,shells,originalFollower ? 1 : 0);
+-    int homeFeet[GB_MAX_OBJS];
+-    if (homeSeating) {
+-        memset(homeFeet,0,sizeof(homeFeet));
+-        redHomeActorFeet(homeFeet,oy);
++    int actorFeet[GB_MAX_OBJS];
++    if (commonActorFoot) {
++        memset(actorFeet,0,sizeof(actorFeet));
++        redIndoorActorFeet(actorFeet,oy);
+     }
+     for (int k = 0; k < gbNObjs; ++k) {
+         const struct GbObj* o = &gbObjs[k];
+@@ -223,7 +222,7 @@
+         bool tall = (gbLcdc & 4) != 0;
+         int wx = ox + o->x;
+         int foot = oy + o->y + (tall && !(o->attr & 0x100) ? 16 : 8);
+-        if (homeSeating && homeFeet[k]) foot=homeFeet[k];
++        if (commonActorFoot && actorFeet[k]) foot=actorFeet[k];
+         if (foot < view->top || foot >= view->top + view->rows * VOXEL_TILE) continue;
+         int x0 = voxelX(view, wx, foot);
+         int y0 = voxelY(view, foot, foot - oy - o->y);
+@@ -1427,9 +1426,11 @@
+         }
+     }
+     unsigned windows=0, chairs=0;
++    bool stockMart=false;
+     for (int i=0; i<furnitureCount; ++i) {
+         windows+=furniture[i]->kind==RED_FURNITURE_WINDOW;
+         chairs+=furniture[i]->kind==RED_FURNITURE_CHAIR;
++        stockMart |= furniture[i]==&redStockMartDisplays[0];
+     }
+     const bool stockHouseRear=snap->tileset==8 && furnitureCount>=5;
+     if (snap->tileset==2 && furnitureCount>1)
+@@ -1439,7 +1440,7 @@
+     const bool homeSeating=(map==37 || stockHouseRear) && chairs==4 && redStockEnglish();
+     for (int i=0; i<furnitureCount; ++i) redRenderFurniture(&view,furniture[i],alpha,homeSeating);
+     for (int i=0; i<planterCount; ++i) redDrawPlanter(&view,planters[i],alpha);
+-    redVoxelActors(snap, &view, ox, oy, alpha, homeSeating, map==39 && stockHouseRear && homeSeating);
++    redVoxelActors(snap, &view, ox, oy, alpha, homeSeating || stockMart, map==39 && stockHouseRear && homeSeating);
+     climateAtmosphere(view.out,view.depth,view.width,view.height);
+     return true;
+ }

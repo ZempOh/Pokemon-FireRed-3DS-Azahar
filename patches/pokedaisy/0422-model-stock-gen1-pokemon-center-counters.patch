@@ -1,0 +1,117 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -435,7 +435,8 @@
+ enum RedFurnitureKind { RED_FURNITURE_BOOKCASE, RED_FURNITURE_CHAIR,
+                         RED_FURNITURE_TABLE, RED_FURNITURE_BED, RED_FURNITURE_COUNTER,
+                         RED_FURNITURE_PC, RED_FURNITURE_DESK, RED_FURNITURE_TV_CONSOLE,
+-                        RED_FURNITURE_WINDOW, RED_FURNITURE_ART_FRAME, RED_FURNITURE_CABINET };
++                        RED_FURNITURE_WINDOW, RED_FURNITURE_ART_FRAME, RED_FURNITURE_CABINET,
++                        RED_FURNITURE_CENTER_COUNTER };
+ struct RedFurnitureProfile {
+     uint8_t map, tileset, x, y, width, height, kind;
+     uint32_t cells[4];
+@@ -443,6 +444,7 @@
+ #include "pk_gen1_home_furniture_profiles.h"
+ #include "pk_gen1_stock_house_rear.h"
+ #include "pk_gen1_stock_mart_displays.h"
++#include "pk_gen1_stock_center_counter.h"
+ 
+ static bool redFurnitureMatches(const struct GbSnap* snap, const struct RedFurnitureProfile* row) {
+     for (int y=0; y<row->height; ++y)
+@@ -487,8 +489,23 @@
+     return (int)count;
+ }
+ 
++static int redStockCenterFurniture(const struct GbSnap* snap, int map,
++                                   const struct RedFurnitureProfile** props) {
++    bool supported=false;
++    for (unsigned i=0; i<sizeof(redStockCenterMaps); ++i) supported |= map==redStockCenterMaps[i];
++    if (!supported || gbVoxelSignature(snap,17,8)!=0x1b110b01u ||
++        gbVoxelSignature(snap,17,9)!=0x1b110b01u) return 0;
++    const unsigned count=sizeof(redStockCenterCounter)/sizeof(*redStockCenterCounter);
++    for (unsigned i=0; i<count; ++i)
++        if (!redFurnitureMatches(snap,&redStockCenterCounter[i])) return 0;
++    for (unsigned i=0; i<count; ++i) props[i]=&redStockCenterCounter[i];
++    return (int)count;
++}
++
+ static int redInteriorFurnitureAt(const struct GbSnap* snap, int map,
+                               const struct RedFurnitureProfile** props) {
++    if (snap->tileset==6)
++        return redStockEnglish() && snap->w==7 && snap->h==4 ? redStockCenterFurniture(snap,map,props) : 0;
+     if (snap->tileset!=2 && snap->tileset!=8 && map!=37 && map!=38 && map!=176) return 0;
+     if (snap->w!=(map==174 ? 8 : 4) || snap->h!=(map==174 ? 6 : 4)) return 0;
+     const bool stockEnglish=redStockEnglish();
+@@ -512,7 +529,7 @@
+     for (int i=0; i<count; ++i) {
+         const struct RedFurnitureProfile* row=props[i];
+         if ((unsigned)(x-row->x)>=row->width || (unsigned)(y-row->y)>=row->height) continue;
+-        if (row->kind==RED_FURNITURE_COUNTER) return 2;
++        if (row->kind==RED_FURNITURE_COUNTER || row->kind==RED_FURNITURE_CENTER_COUNTER) return 2;
+         if (row->kind==RED_FURNITURE_CABINET && row->tileset==2) return y==0 ? 4 : 2;
+         bool wall=row->kind==RED_FURNITURE_BOOKCASE || row->kind==RED_FURNITURE_PC ||
+             row->kind==RED_FURNITURE_DESK || row->kind==RED_FURNITURE_WINDOW ||
+@@ -709,6 +726,32 @@
+     }
+ }
+ 
++static void redFurnitureCenterCounter(const struct VoxelView* view, int x, int y, int width,
++                                     uint32_t wood) {
++    const int front=y+13;
++    const uint32_t top=redFurnitureInk(view,x+4,y+3,wood,true);
++    const uint8_t* stone=voxelBoardTexture();
++    voxelPropBox(view,x,y+3,width,10,0,8,top);
++    for (int row=3; row<13; ++row) {
++        const int depth=y+row;
++        if (depth<view->top || depth>=view->top+view->rows*VOXEL_TILE) continue;
++        const int left=voxelX(view,x,depth),py=voxelY(view,depth,8);
++        for (int col=0; col<width; ++col) {
++            uint32_t ink=redFurnitureInk(view,x+col,y+row*3/5,top,true);
++            voxelPixel(view,left+col,py,depth,voxelShade(ink,voxelFacadeSample(stone,(x+col)*8,row*8)));
++        }
++    }
++    if (front<view->top || front>=view->top+view->rows*VOXEL_TILE) return;
++    const int left=voxelX(view,x,front);
++    for (int row=0; row<8; ++row) {
++        int py=voxelY(view,front,7-row);
++        for (int col=0;col<width;++col) {
++            uint32_t ink=redFurnitureInk(view,x+col,y+8+row,top,true);
++            voxelPixel(view,left+col,py,front,voxelShade(ink,235));
++        }
++    }
++}
++
+ static void redRenderFurniture(const struct VoxelView* view, const struct RedFurnitureProfile* prop,
+                                uint32_t alpha, bool walkableSeat) {
+     int x=(6+prop->x)*VOXEL_TILE, y=(6+prop->y)*VOXEL_TILE;
+@@ -725,6 +768,7 @@
+     case RED_FURNITURE_WINDOW:
+     case RED_FURNITURE_ART_FRAME: redFurnitureWindow(view,x,y,alpha); break;
+     case RED_FURNITURE_CABINET: redFurnitureCabinet(view,x,y,wood,prop); break;
++    case RED_FURNITURE_CENTER_COUNTER: redFurnitureCenterCounter(view,x,y,16*prop->width,wood); break;
+     }
+ }
+ 
+@@ -1241,7 +1285,7 @@
+         gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u;
+     int planterCount=stockEnglish ? redIndoorPlantersAt(snap,map,planters) : 0;
+     uint32_t furnitureUnderlay[5][64];
+-    if (furnitureCount && snap->tileset==2) {
++    if (furnitureCount && (snap->tileset==2 || snap->tileset==6)) {
+         static const uint8_t martFloor[] = {0x01,0x0b,0x11,0x1b};
+         for (int i=0; i<4; ++i) redLiveTile(furnitureUnderlay[i],martFloor[i],alpha);
+         redLiveTile(furnitureUnderlay[4],0x28,alpha);
+--- /dev/null
++++ b/app/src/main/cpp/pk_gen1_stock_center_counter.h
+@@ -0,0 +1,11 @@
++// Native counter footprints shared by stock English Gen 1 Pokemon Centers.
++#pragma once
++
++static const uint8_t redStockCenterMaps[] = {41, 58, 64, 68, 81, 89, 133, 141, 154, 171, 182};
++
++static const struct RedFurnitureProfile redStockCenterCounter[] = {
++    {0,6,1,2,4,1,RED_FURNITURE_CENTER_COUNTER,{0x19180838u, 0x19180808u, 0x19180a08u, 0x19180808u}},
++    {0,6,6,2,4,1,RED_FURNITURE_CENTER_COUNTER,{0x19180808u, 0x19180808u, 0x19180808u, 0x19180808u}},
++    {0,6,10,2,1,1,RED_FURNITURE_CENTER_COUNTER,{0x18195b5au}},
++    {0,6,12,2,2,1,RED_FURNITURE_CENTER_COUNTER,{0x18195b5au, 0x19180808u}},
++};

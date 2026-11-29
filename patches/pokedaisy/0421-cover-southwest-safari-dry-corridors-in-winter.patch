@@ -1,0 +1,35 @@
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -34,10 +34,10 @@
+     {0x2ee,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff},{0x07ff,0x03ff,0x03ff,0x07ff,0x07ff,0x03ff,0x03ff,0x07ff,0x03ff,0x03ff,0x00c3,0x0000,0x0000,0x0000,0x0000,0x0000}},
+ };
+ 
+-static const struct SafariWestGround* scenerySafariWestGround(int tile,int x,int y) {
+-    if ((unsigned)x>8u || (unsigned)(y-8)>2u) return NULL;
+-    if (y==8) return tile==0x0e6 ? &safariWestGround[0] : NULL;
+-    const unsigned row=(x==8 ? 3u:1u)+(unsigned)(y-9);
++static const struct SafariWestGround* scenerySafariWestGround(int tile,int x,int offset) {
++    if ((unsigned)x>8u || (unsigned)offset>2u) return NULL;
++    if (offset==0) return tile==0x0e6 ? &safariWestGround[0] : NULL;
++    const unsigned row=(x==8 ? 3u:1u)+(unsigned)(offset-1);
+     return safariWestGround[row].tile==tile ? &safariWestGround[row] : NULL;
+ }
+ 
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7927,8 +7927,13 @@
+             const uint16_t* safariFenceGround=NULL;
+ #if SCENERY_SAFARI_CANOPY
+             const struct SafariWestGround* safariWest=NULL;
+-            if (safariWinterSoil && solidRom==0x5e704d77u && conn<0)
+-                safariWest=scenerySafariWestGround(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
++            if (safariWinterSoil && conn<0) {
++                const int mapY=cellY+row-MAP_OFFSET;
++                if ((unsigned)(mapY-25)<=2u)
++                    safariWest=scenerySafariWestGround(id,cellX+col-MAP_OFFSET,mapY-25);
++                else if (solidRom==0x5e704d77u)
++                    safariWest=scenerySafariWestGround(id,cellX+col-MAP_OFFSET,mapY-8);
++            }
+             if (safariWinterSoil && solidRom==0x5e704d77u && conn<0)
+                 safariRtcInk=scenerySafariFakemonWinterInk(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
+             if (safariWinterSoil && solidRom==0x5e704d77u && conn<0)

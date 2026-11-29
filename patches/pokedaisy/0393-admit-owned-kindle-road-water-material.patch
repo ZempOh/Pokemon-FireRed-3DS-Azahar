@@ -1,0 +1,11 @@
+--- a/app/src/main/cpp/pk_scenery_water_profiles.h
++++ b/app/src/main/cpp/pk_scenery_water_profiles.h
+@@ -16,4 +16,8 @@
+     {0xb9465c5au,0x082d4a94u,0x082d4af4u, 80,52,0x12b,3, 3,1},
+     {0x2be557a3u,0x083df704u,0x083df734u,30,30,0x0a1,0,0,2},
+     {0x263a1187u,0x08bb3ac8u,0x08bb3ae0u,30,30,0x0a1,0,0,2},
++    {0xdd88761cu,0x82d4a94u,0x82d504cu,24,140,0x12b,3,45,3},
++    {0x964763c0u,0x8316a4cu,0x8317004u,24,140,0x12b,3,45,3},
++    {0x5e704d77u,0x82d4a94u,0x82d504cu,24,140,0x12b,3,45,3},
++    {0xfba55dd8u,0x82d4a94u,0x82d504cu,24,140,0x12b,3,45,3},
+ };

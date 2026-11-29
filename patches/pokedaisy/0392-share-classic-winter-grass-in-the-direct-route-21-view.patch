@@ -1,0 +1,58 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6493,11 +6493,20 @@
+ // The exact southern tall-grass art owns these slot-12/15 foliage texels.
+ // Unlike the crown turf mask, this ink is in the middle layer, with no floor below.
+ static const uint16_t classicRoute21GrassLightRows[16]={0x0000,0x0100,0x0180,0x389c,0x1038,0x0000,0x0000,0x000e,0x0004,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000};
+-static const uint16_t* sceneryClassicRoute21GrassMask(const struct Snap* s,int conn,int id) {
+-    if (conn<0 || id!=0x00d) return NULL;
+-    const struct Conn* edge=&s->conn[conn];
+-    if (edge->group!=6 || edge->num!=30 || r32(edge->header)!=0x085695c8u ||
+-        edge->primary!=s->primary || edge->secondary!=s->secondary) return NULL;
++static bool sceneryClassicRoute21North(const struct Snap* s) {
++    return solidRom==0xe4deb9beu && s->group==6 && s->num==30 && s->width==24 && s->height==50 &&
++        s->primary==0x084ad600u && s->secondary==0x084add10u && F.mapHeader && r32(F.mapHeader)==0x085695c8u;
++}
++
++static const uint16_t* sceneryClassicRoute21GrassMask(const struct Snap* s,int conn,int id,bool localRoute) {
++    if (id!=0x00d) return NULL;
++    if (conn<0) {
++        if (!localRoute) return NULL;
++    } else {
++        const struct Conn* edge=&s->conn[conn];
++        if (localRoute || edge->group!=6 || edge->num!=30 || r32(edge->header)!=0x085695c8u ||
++            edge->primary!=s->primary || edge->secondary!=s->secondary) return NULL;
++    }
+     static const uint16_t rows[16]={0x0000,0x0100,0x0180,0x389e,0x103c,0x0008,0x000e,0x000e,0x0004,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000};
+     return rows;
+ }
+@@ -7659,10 +7668,12 @@
+         (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition)) &&
+         solidGroundAligned(href,vref) && scenerySafariCanopyMap(s,mapType);
+ #endif
+-    const bool classicRelief=voxelClimate.seasonBlend && outdoor && !nativeWeather &&
+-        solidGroundAligned(href,vref) && sceneryClassicPalletCrownMap(s) &&
++    const bool classicWinter=voxelClimate.seasonBlend && outdoor && !nativeWeather &&
++        solidGroundAligned(href,vref) &&
+         (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition));
+-    const unsigned classicWinterWeight=classicRelief
++    const bool classicPalletWinter=classicWinter && sceneryClassicPalletCrownMap(s);
++    const bool classicRoute21Winter=classicWinter && sceneryClassicRoute21North(s);
++    const unsigned classicWinterWeight=(classicPalletWinter || classicRoute21Winter)
+         ? (voxelClimate.season==3 ? 256u-voxelClimate.seasonTransition : voxelClimate.seasonTransition)
+             *voxelClimate.seasonBlend/256u : 0;
+     if (voxelClimate.seasonBlend) {
+@@ -7718,9 +7729,10 @@
+             const uint16_t* landMask=path==2?0:scenerySecondaryLandMask(solidRom,primary,secondary,id);
+             const uint16_t* pavingRows=paving && conn<0 ? sceneryPavingMask(paving,id) : NULL;
+             const uint16_t* drySnow=NULL;
+-            const uint16_t* classicTurf=classicWinterWeight ? sceneryClassicPalletTurfMask(s,conn,id) : NULL;
+-            const uint16_t* classicGrass=classicWinterWeight ? sceneryClassicRoute21GrassMask(s,conn,id) : NULL;
+-            const bool classicCrown=classicWinterWeight && conn<0 &&
++            const uint16_t* classicTurf=classicWinterWeight && classicPalletWinter ? sceneryClassicPalletTurfMask(s,conn,id) : NULL;
++            const uint16_t* classicGrass=classicWinterWeight
++                ? sceneryClassicRoute21GrassMask(s,conn,id,classicRoute21Winter) : NULL;
++            const bool classicCrown=classicWinterWeight && classicPalletWinter && conn<0 &&
+                 sceneryClassicPalletCrownCell(s,cellX+col,cellY+row);
+             if (conn<0) {
+                 if (kindleDrySnow) drySnow=sceneryKindleDrySnowMask(s,cellX+col,cellY+row);

@@ -1,0 +1,61 @@
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -116,6 +116,24 @@
+     return NULL;
+ }
+-
++
++/* These baked fence gaps are the known 0x0e6 ground, not wooden posts.
++ * Require each complete north fence and the canopy row beneath it. */
++static const uint16_t* scenerySafariNorthFenceGround(const struct Snap* s,int tile,int x,int y) {
++    if (y!=11 || (unsigned)x>=12u || tile!=0x308+x%3) return NULL;
++    const int mx=MAP_OFFSET+x-x%3,my=MAP_OFFSET+y;
++    if (mx+2>=s->vw || my+1>=s->vh) return NULL;
++    static const uint16_t pattern[2][3]={{0x0708,0x0709,0x070a},{0x0718,0x0719,0x071a}};
++    const uint16_t* native=s->vmap+my*s->vw+mx;
++    if (memcmp(native,pattern[0],sizeof(pattern[0])) ||
++        memcmp(native+s->vw,pattern[1],sizeof(pattern[1]))) return NULL;
++    static const uint16_t ground[3][16]={
++        {0xffff,0xffff,0xc3c3,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x0181,0x0001,0x0003,0x0007},
++        {0xffff,0xffff,0xc3c3,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8180,0x8000,0x0000,0x0000,0x0000},
++        {0xffff,0xffff,0xc3c3,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x8181,0x0100,0x0300,0x8000},
++    };
++    return ground[x%3];
++}
++
+ /* The dark native crescent beside the roots is a contact shade on soil.
+  * Use turf-connected shade and the isolated marks verified against split turf art. */
+ static const uint16_t* scenerySafariFakemonSnowShadow(int tile,int x,int y) {
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7731,12 +7731,15 @@
+             }
+             const uint16_t* safariRtcInk=NULL;
+             const uint16_t* safariRtcShadow=NULL;
++            const uint16_t* safariFenceGround=NULL;
+ #if SCENERY_SAFARI_CANOPY
+             const struct SafariWestGround* safariWest=NULL;
+             if (safariWinterSoil && solidRom==0x5e704d77u && conn<0)
+                 safariWest=scenerySafariWestGround(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
+             if (safariWinterSoil && solidRom==0x5e704d77u && conn<0)
+                 safariRtcInk=scenerySafariFakemonWinterInk(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
++            if (safariWinterSoil && solidRom==0x5e704d77u && conn<0)
++                safariFenceGround=scenerySafariNorthFenceGround(s,id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
+             if (safariShadowWeight && conn<0)
+                 safariRtcShadow=scenerySafariFakemonSnowShadow(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
+ #endif
+@@ -7786,11 +7789,13 @@
+                     (!lazarusSandSnow || (!holeBuf[sy][sx] &&
+                      (texture[at]==sandLight || texture[at]==sandDark)));
+                 const bool rtcGround=safariRtcInk && (safariRtcInk[y]&(1u<<x)) && !holeBuf[sy][sx];
++                const bool fenceGround=safariFenceGround && (safariFenceGround[y]&(1u<<x)) &&
++                    !holeBuf[sy][sx] && texture[at]==color(P[31],alpha);
+                 const bool rtcShadow=safariRtcShadow && (safariRtcShadow[y]&(1u<<x)) &&
+                     !holeBuf[sy][sx] && texture[at]==safariShadowInk;
+                 const bool classicGround=classicTurf && (classicTurf[y]&(1u<<x)) &&
+                     !holeBuf[sy][sx] && texture[at]==classicTurfInk;
+-                int climateMaterial = (groundPixel || dryPixel || rtcGround || rtcShadow || classicGround) ? 2 : path;
++                int climateMaterial = (groundPixel || dryPixel || rtcGround || rtcShadow || classicGround || fenceGround) ? 2 : path;
+                 if (pavingRows && (pavingRows[y]&(1u<<x)) && !holeBuf[sy][sx])
+                     climateMaterial=paving->winterMaterial;
+ #if SCENERY_SAFARI_CANOPY

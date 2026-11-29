@@ -2236,3 +2236,26 @@ share the fully matched art. Use winter ground for these 213 texels across
 the four tiles. At the Fakemon native night fixture the source pixels sit
 at ordinary ground depth. Keep the root, leaf layers and existing relief.
 Use the full-size north and south fixtures to check snow and silhouettes.
+
+Classic's Route 21 North direct view uses the same authored 24 tall-grass
+foliage pixels as the Pallet connection. Bind its exact map identity and
+keep the Pallet turf mask restricted to Pallet. Verify the private flash
+seed with both saved warp records and native section checksums. It must
+boot at map 6/30 (14,4). Match original 2D, summer, winter and the already
+reviewed Pallet fence. Review the separate shoreline margins on the Thor.
+
+Kindle Road water in FireRed, FRLG+, Fakemon and Radical Red shares the
+authenticated 0x12b source. Bind the four outdoor map identities and only
+sample the new bed in the opaque base tile with no upper material. The
+existing shore and reef geometry still use their original rules. Use the
+four native Kindle fixtures at (14,122) or (17,119), match 2D, Auto and
+winter, and check the shoreline in motion. The water material check
+does not establish scripted-weather behavior.
+
+Fakemon's north Safari fixture also exposes native turf under a repeating
+fence strip and at two rock groups. Match the entire fence pattern and
+the identified rock cells before sampling winter turf. The fence and rock
+masks exclude wood and visible upper rock ink. Warm host controls match
+the previous source in summer and 2D. Compare this candidate to the signed
+night capture at (17,10) to establish any winter correction on the Thor.
+Adjacent crown-root strips need their own source review.

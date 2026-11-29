@@ -1,0 +1,17 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1715,7 +1715,13 @@
+         if (gbGen == 2) gbObjsOffScreenCrystal(s, ox, oy);
+         else gbObjsOffScreen(s, ox, oy);
+         gbNOver = 0;
+-        if (voxel && gbVoxelProfile && gbLastScene == PK_WIDE_SCENE_FIELD && !centre) {
++        // Gen 1 can wash the whole field through three palette registers while
++        // the old map still matches VRAM. Shading the uniform colour reveals
++        // geometry the cartridge has hidden, including on the tinted SGB LCD.
++        const bool nativeWhiteWash = gbGen == 1 &&
++            !(gbB->memory.io[GB_REG_BGP] | gbB->memory.io[GB_REG_OBP0] |
++              gbB->memory.io[GB_REG_OBP1]);
++        if (voxel && gbVoxelProfile && gbLastScene == PK_WIDE_SCENE_FIELD && !centre && !nativeWhiteWash) {
+             voxelClimate.config = climate;
+             voxelRendered = gbVoxelDraw(s, ox, oy, v, alpha);
+         }

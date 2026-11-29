@@ -1,0 +1,49 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6488,6 +6488,18 @@
+     return NULL;
+ }
+
++// The exact southern tall-grass art owns these slot-12/15 foliage texels.
++// Unlike the crown turf mask, this ink is in the middle layer, with no floor below.
++static const uint16_t classicRoute21GrassLightRows[16]={0x0000,0x0100,0x0180,0x389c,0x1038,0x0000,0x0000,0x000e,0x0004,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000};
++static const uint16_t* sceneryClassicRoute21GrassMask(const struct Snap* s,int conn,int id) {
++    if (conn<0 || id!=0x00d) return NULL;
++    const struct Conn* edge=&s->conn[conn];
++    if (edge->group!=6 || edge->num!=30 || r32(edge->header)!=0x085695c8u ||
++        edge->primary!=s->primary || edge->secondary!=s->secondary) return NULL;
++    static const uint16_t rows[16]={0x0000,0x0100,0x0180,0x389e,0x103c,0x0008,0x000e,0x000e,0x0004,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000};
++    return rows;
++}
++
+ static bool sceneryClassicPalletCrownCell(const struct Snap* s,int x,int y) {
+     const int anchor=y-((y-MAP_OFFSET)&1);
+     if ((unsigned)(x-MAP_OFFSET)>=2u || anchor<MAP_OFFSET+2 || anchor+1>=MAP_OFFSET+s->height ||
+@@ -7662,6 +7674,7 @@
+ #endif
+         const bool ashCanal=sceneryAshCanalView(s);
+         const uint32_t classicTurfInk=classicWinterWeight ? color(P[15],alpha) : 0;
++        const uint32_t classicGrassLight=classicWinterWeight ? color(P[12],alpha) : 0;
+         uint32_t classicLeafInk[4];
+         if (classicWinterWeight)
+             for (unsigned i=0; i<4; ++i) classicLeafInk[i]=color(P[1+i],alpha);
+@@ -7702,6 +7715,7 @@
+             const uint16_t* pavingRows=paving && conn<0 ? sceneryPavingMask(paving,id) : NULL;
+             const uint16_t* drySnow=NULL;
+             const uint16_t* classicTurf=classicWinterWeight ? sceneryClassicPalletTurfMask(s,conn,id) : NULL;
++            const uint16_t* classicGrass=classicWinterWeight ? sceneryClassicRoute21GrassMask(s,conn,id) : NULL;
+             const bool classicCrown=classicWinterWeight && conn<0 &&
+                 sceneryClassicPalletCrownCell(s,cellX+col,cellY+row);
+             if (conn<0) {
+@@ -7773,7 +7787,10 @@
+                 if (pavingRows && (pavingRows[y]&(1u<<x)) && !holeBuf[sy][sx])
+                     climateMaterial=paving->winterMaterial;
+                 const uint32_t native=texture[at];
+-                if (radicalLeaves && (radicalLeaves[y]&(1u<<x)) && !holeBuf[sy][sx]) {
++                const bool classicGrassPixel=classicGrass && (classicGrass[y]&(1u<<x)) &&
++                    !holeBuf[sy][sx] && texture[at]==((classicRoute21GrassLightRows[y]&(1u<<x))
++                        ? classicGrassLight : classicTurfInk);
++                if (classicGrassPixel || (radicalLeaves && (radicalLeaves[y]&(1u<<x)) && !holeBuf[sy][sx])) {
+                     texture[at]=climateSourceFoliage(texture[at],climateMaterial);
+                 } else {
+                     texture[at] = leafMask && (leafMask[y]&(1u<<x)) && !holeBuf[sy][sx]

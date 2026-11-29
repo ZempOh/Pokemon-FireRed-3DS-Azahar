@@ -2196,3 +2196,15 @@ and coordinate records. Keep its native relocated battle state bindings.
 Bulbasaur retains the cartridge-specific final animation row. Check several
 rear shapes during native send-out, palette fade, and settled motion. Keep
 the opposing battler, battle HUD, and native state as comparison controls.
+
+Gen 1 Seafoam washes the screen through all three native palette registers.
+The old field can still match the tilemap during these frames. Use the
+native composition while the registers are zero so relief cannot reveal
+hidden geometry. Match the same fade color in original 2D and projected
+mode while confirming the same B1F arrival.
+
+Classic's adjoining Route 21 tall grass contains foreground highlights
+that remain blue when the native night palette is active. Map those exact
+slot-12 and slot-15 foliage pixels to the existing winter foliage
+material. Keep the separate crown floor rule and the original green
+laboratory door panel. Review the Pallet-side fence and doorway fixtures.

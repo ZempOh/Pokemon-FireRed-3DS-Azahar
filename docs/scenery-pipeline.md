@@ -2092,3 +2092,8 @@ Safari's upper-left shrub cluster adds seven closed models at the reviewed
 placements beside the existing shrub run. The exact native bottom layer
 retains turf under all 222 owned leaf texels per shrub. Check original 2D,
 Auto, and winter on all four cartridge profiles before broader transfer.
+
+The remaining Fakemon stipple at the player is a separate lower tall-grass
+source family under three row-29 crown tips. Snow only the owned ground ink.
+Keep its authored grass shadows and the upper crown layer. Compare the same
+native night clock, player pose, and FireRed control on the signed build.

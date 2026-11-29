@@ -2148,3 +2148,7 @@ Radical Red's Chikorita rear fixture keeps one exact sprite and palette
 identity across all three movement rows. Advance the native Frisk message
 before reviewing. Check the full idle cycle and preserve both battler
 identities and the original HUD.
+
+In Fakemon's settled night palette, match the remaining small turf marks
+against their split-layer equivalents before snow-tinting them. Check the
+same native night clock, authored dark roots, and the unrelated leaf edge.

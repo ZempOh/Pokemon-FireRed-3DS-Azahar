@@ -122,21 +122,6 @@
      for (int i=0;i<rocketForestCount;++i)
          sceneryRocketForestDraw(&voxel,&rocketForestArt,&rocketForestCrowns[i]);
      if (coastalHedge.count) sceneryCoastalHedgeDraw(&voxel,&coastalHedge);
-@@ -8095,3 +8170,14 @@
-     prev = cur;
-     return mix;
- }
-+
-+int fixtureWaterLocation(int out[4]) {
-+    uint32_t state=F.saveStatic ? F.saveBlock1 : r32(F.saveBlock1);
-+    if (state<0x02000000 || state>=0x03008000) return 0;
-+    state+=F.sb1Pos;
-+    out[0]=r8(state+4);
-+    out[1]=r8(state+5);
-+    out[2]=s16(state);
-+    out[3]=s16(state+2);
-+    return 1;
-+}
 --- a/app/src/main/cpp/pk_wide_solid.h
 +++ b/app/src/main/cpp/pk_wide_solid.h
 @@ -65,20 +65,31 @@

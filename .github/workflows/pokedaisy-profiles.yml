@@ -95,7 +95,19 @@ jobs:
         with:
           validate-wrappers: false
       - name: Install Android dependencies
-        run: sdkmanager --install "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-34"
+        run: |
+          # A fresh runner can receive an incomplete SDK archive from the download service.
+          for attempt in 1 2 3; do
+            if sdkmanager --install "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-34"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::Android SDK installation attempt $attempt failed. Retrying the pinned packages."
+              sleep "$((attempt * 5))"
+            fi
+          done
+          echo "::error::Android SDK installation failed after three attempts."
+          exit 1
       - name: Build side-by-side voxel preview APK
         working-directory: pokedaisy
         run: ./gradlew :app:assembleDev --stacktrace

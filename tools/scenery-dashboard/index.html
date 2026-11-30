@@ -283,6 +283,17 @@
       const meta = [formattedDate(profile.evidence_at), profile.build].filter(Boolean);
       if (meta.length) details.append(make("p", "profile-note", meta.join(" · ")));
       if (profile.notes) details.append(make("p", "profile-note", profile.notes));
+      if (profile.scoped_reviews?.length) {
+        const note = make("p", "profile-note", profile.scoped_reviews.length + " scoped scene reviews");
+        const list = make("ul", "profile-note");
+        for (const review of profile.scoped_reviews) {
+          const item = make("li");
+          item.append(make("strong", "", review.name.replaceAll("_", " ") + " · " + review.build.slice(0, 7) + " "));
+          item.append(document.createTextNode(review.note));
+          list.append(item);
+        }
+        details.append(note, list);
+      }
       details.append(renderCheckList("Asset families", profile.assets), renderCheckList("Thor release checks", profile.checks));
       return details;
     }

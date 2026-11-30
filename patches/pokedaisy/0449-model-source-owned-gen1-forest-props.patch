@@ -1,0 +1,147 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1074,6 +1074,71 @@
+     return masks;
+ }
+ 
++/* Forest tileset 3 uses a 32x32 tree across four cells. A partial
++ * or mismatched canopy keeps its native art and floor. */
++enum RedForestProp {
++    RED_FOREST_NONE, RED_FOREST_STUMP,
++    RED_FOREST_TREE_NW, RED_FOREST_TREE_NE, RED_FOREST_TREE_SW, RED_FOREST_TREE_SE
++};
++
++static enum RedForestProp redForestProp(const struct GbSnap* snap, int x, int y, uint32_t signature) {
++    if (signature==0x13120302u) return RED_FOREST_STUMP;
++    static const uint32_t tree[4]={0x15230504u,0x17160706u,0x35002524u,0x30362726u};
++    for (int part=0; part<4; ++part) {
++        if (tree[part]!=signature) continue;
++        const int left=x-(part&1), top=y-(part/2);
++        if ((unsigned)(left-6)>=(unsigned)(snap->w*2-1) ||
++            (unsigned)(top-6)>=(unsigned)(snap->h*2-1)) break;
++        for (int i=0; i<4; ++i)
++            if (tree[i]!=gbVoxelSignature(snap,left+(i&1),top+(i/2))) return RED_FOREST_NONE;
++        return (enum RedForestProp)(RED_FOREST_TREE_NW+part);
++    }
++    return RED_FOREST_NONE;
++}
++
++/* The earliest source-window cell draws the entire verified tree.
++ * Its native anchor can sit above or left of the source window. */
++static bool redForestTreeOrigin(enum RedForestProp prop, int col, int row, int* x, int* y) {
++    if (prop<RED_FOREST_TREE_NW || prop>RED_FOREST_TREE_SE) return false;
++    const int part=prop-RED_FOREST_TREE_NW;
++    const int dx=part&1, dy=part/2;
++    if ((dx && col) || (dy && row)) return false;
++    *x-=dx*16;
++    *y-=dy*16;
++    return true;
++}
++
++static unsigned redForestSproutMask(uint32_t signature) {
++    switch (signature) {
++    case 0x34202020u: return 8u;
++    case 0x20202034u: return 1u;
++    case 0x20203420u: return 2u;
++    default: return 0u;
++    }
++}
++
++static void redForestTree(const struct VoxelView* v, int x, int y, uint32_t alpha) {
++    const uint32_t trunk=alpha|RED_COLOR(113,82,61);
++    const uint32_t leaf=alpha|RED_COLOR(76,133,90);
++    const uint32_t light=alpha|RED_COLOR(108,158,105);
++    struct SolidTree ink;
++    voxelPropBox(v,x-3,y-3,6,6,0,13,trunk);
++    ink.art[0]=climateCanopyColor(leaf,92u);
++    propMound(v,&ink,x,y,7.f,12.f,19.f,0,0,0,NULL);
++    ink.art[0]=climateCanopyColor(light,235u);
++    propMound(v,&ink,x-2,y-2,16.f,8.f,12.5f,0,0,0,NULL);
++}
++
++static void redForestStump(const struct VoxelView* v, int x, int y, uint32_t alpha) {
++    const uint32_t bark=alpha|RED_COLOR(116,83,61);
++    const uint32_t rim=alpha|RED_COLOR(169,127,88);
++    const uint32_t wood=alpha|RED_COLOR(186,155,107);
++    voxelPropBox(v,x-5,y-3,10,7,0,3,bark);
++    voxelPropBox(v,x-4,y-4,8,8,2,3,bark);
++    voxelPropBox(v,x-3,y-3,6,6,5,1,rim);
++    voxelPropBox(v,x-2,y-2,4,4,6,1,wood);
++}
++
+ static enum RedMaterial gbVoxelMaterial(uint32_t signature, int cx, int cy,
+                                        bool classicTiles, bool pallet, bool mapCell, unsigned flower) {
+     if (flower) return RED_FLOWER;
+@@ -1333,6 +1398,8 @@
+     static uint8_t groundCells[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t flowerMasks[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t extraGrassMasks[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t forestProps[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t forestSprouts[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     const enum RedExtraGrass extraGrass =
+         redExtraGrassSet(gbGen1BattleCrc,snap->tileset,snap->blockset);
+     static uint8_t terrainDetails[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+@@ -1360,6 +1427,14 @@
+     static struct ClimateGroundEntry exposedFloorColors[CLIMATE_GROUND_CACHE_SLOTS];
+     if (exposedFloor != RED_GRASS_NONE) memset(exposedFloorColors,0,sizeof(exposedFloorColors));
+     const struct RedMaterialStyle trailStyle={0,184,167,131};
++    const bool forest=exposedFloor==RED_GRASS_FOREST && snap->bgBlock==0x03;
++    uint32_t forestGround[64];
++    if (forest) {
++        redLiveTile(forestGround,0x30,alpha);
++        for (int i=0; i<64; ++i)
++            forestGround[i]=climateGroundCached(exposedFloorColors,
++                redTint(forestGround[i],&redStyles[RED_FIELD]),2);
++    }
+     const bool rockTunnel=map==0x52 || map==0xe8;
+     // These carts store wMapPalOffset four bytes before wYCoord. Native
+     // Flash clears it; wait until the native field palette is fully lit.
+@@ -1421,6 +1496,11 @@
+                 ? redExposedFloorMasks(exposedFloor,signature) : 0;
+             const unsigned packedTrail=ownedFloor>>4;
+             const unsigned exposedTurf=ownedFloor&15u;
++            const bool forestCell=mapCell && forest;
++            const unsigned sprouts=forestCell ? redForestSproutMask(signature) : 0u;
++            const enum RedForestProp prop=forestCell ? redForestProp(snap,left+x,top+y,signature) : RED_FOREST_NONE;
++            forestSprouts[y*cols+x]=(uint8_t)sprouts;
++            forestProps[y*cols+x]=(uint8_t)prop;
+             enum RedMaterial material=gbVoxelMaterial(signature,left+x,top+y,classicTiles,pallet,mapCell,flower);
+             for (int i=0; i<houseCount; ++i) {
+                 const struct GbVoxelHouse* h=&houses[i];
+@@ -1468,9 +1548,11 @@
+                         int tile=furnitureBg==2 ? (dy/8)*2+dx/8 : furnitureBg;
+                         floor[at+dx]=furnitureUnderlay[tile][(dy&7)*8+(dx&7)];
+                     }
+-                    else if ((grass|exposedTurf|packedTrail) & (1u << ((dy/8)*2+dx/8))) {
++                    else if (prop!=RED_FOREST_NONE)
++                        floor[at+dx]=forestGround[(dy&7)*8+(dx&7)];
++                    else if ((grass|sprouts|exposedTurf|packedTrail) & (1u << ((dy/8)*2+dx/8))) {
+                         const unsigned bit=1u << ((dy/8)*2+dx/8);
+-                        if (grass & bit) floor[at+dx]=ground;
++                        if ((grass|sprouts) & bit) floor[at+dx]=ground;
+                         else {
+                             const bool path=packedTrail & bit;
+                             const uint32_t base=redTint(color,path?&trailStyle:&redStyles[RED_FIELD]);
+@@ -1568,6 +1650,22 @@
+             }
+             if (material==RED_PIPE)
+                 redPipe(&view,x,y,gbVoxelSignature(snap,left+col,top+row),alpha|RED_COLOR(172,163,145));
++            const enum RedForestProp prop=(enum RedForestProp)forestProps[row*cols+col];
++            if (prop==RED_FOREST_STUMP) redForestStump(&view,x+8,y+9,alpha);
++            int treeX=x, treeY=y;
++            if (redForestTreeOrigin(prop,col,row,&treeX,&treeY))
++                redForestTree(&view,treeX+16,treeY+19,alpha);
++            const unsigned sprouts=forestSprouts[row*cols+col];
++            if (sprouts) {
++                const uint32_t leaf=climateLeafColor(alpha|RED_COLOR(86,139,83));
++                const uint32_t tip=climateLeafColor(alpha|RED_COLOR(127,169,96));
++                for (int i=0; i<4; ++i) {
++                    if (!(sprouts&(1u<<i))) continue;
++                    const int sx=x+4+(i&1)*8, sy=y+4+(i/2)*8;
++                    voxelPropBox(&view,sx-1,sy-1,2,2,0,3,leaf);
++                    voxelPropBox(&view,sx,sy,2,2,2,1,tip);
++                }
++            }
+             const unsigned grass=material==RED_GRASS ? 15u : extraGrassMasks[row*cols+col];
+             if (grass) {
+                 uint32_t base=climateLeafColor(alpha|RED_COLOR(77,133,79));

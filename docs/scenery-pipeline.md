@@ -1675,9 +1675,12 @@ separately so removed objects do not reappear in the projected view.
   map. Three former holds came from the following FireRed pointer vector. The
   corrected inventory retains all 645 valid Unbound map references and preserves
   its tileset and metatile counts. The initial scan figures above are historical.
-  Ash Gray map 3/70 remains held. Its header points to a corrupt layout and the
-  decoded return warp leads to 3/71. Dynamic script warps, native play,
-  and geometry still require separate checks.
+  Ash Gray CRC32 `63478921` has a legacy 3/70 header whose layout pointer
+  leads into event data. The exact native door route enters playable room 3/71
+  and returns through the same door. Retain 3/70 in the audit as an invalid
+  source row. All literal script matches were inherited from base FireRed,
+  whose map bank ends before 3/70. Reopen reachability if a native script
+  with a computed destination is shown to enter the row.
 - Native input then confirmed both Rocket doors into layout `315` and the
   Landsend City door into layout `59` in Better Emerald 2. Keep the paired host
   warp, destination layout pointer, arrival coordinates, and state controls.
@@ -2696,3 +2699,37 @@ The corrected fixtures use the source maps' own background blocks, `0x03`
 and `0x0f`. In-map host replays retained native 2D and serialized state and
 showed the new seasonal treatment. The compiled admission check leaves
 Route 1 outside this change. Both corrected fixtures passed preflight.
+
+Exact signed `25ec302` passed the central Safari root still check in all four
+registered profiles, the Dragon Den Route 7 gate-foot repair, and the Gaia
+north offshore reef foundation. The Gen 1 full-size review found mixed floor
+pixels and flat trees, stumps and signs in the Forest, along with flat steps,
+rocks and native underlays on Route 23. The Gaia south replay stopped on its
+native 2D input because one press advanced four tiles. Keep the exact build
+rejection and restore receipt. Recheck the south route using discrete pulses.
+
+Patch 0448 covers source-owned shade ink below the two central Safari roots
+in FireRed, FRLG+, and Rocket. It admits only exact lower-layer grass slots in
+`0x315`–`0x317` at the documented anchors, excluding bark and upper-layer art.
+Twelve paired host replays left all 2D and Auto frames, native states and all
+Fakemon modes unchanged. Each affected Winter view changed 64 projected
+pixels inside source masks. The rest of the crown edges and exact Thor motion
+remain open.
+
+Patch 0449 gives three English Forests 228 owned sprout quadrants, 271 modeled
+stumps, and 159 complete tree quartets per cartridge. Check the exact 2-by-2
+live signatures before replacing a canopy. The first visible part draws from
+the native anchor, including when the anchor is clipped left or above the
+source window. The compiled test covered 324 intersections, including 81
+with a clipped anchor. Twelve paired host replays retained native state and
+all three 2D and Route 23 control frames. The new Forest forms and actor
+readability still require a signed motion and still review. Preserve the six
+native signs, rare tuft and warp arrow while their separate geometry is reviewed.
+
+Patch 0450 covers the outer yellow strip seen at the east edge of Route 7.
+Projection tracing located it under the connected Saffron gate on the
+`0x087c11e8` secondary tileset. The six exact lower masks match the Route 7
+footing art and exclude the facade and the neighboring secondary. Host replays
+changed 42 Winter pixels at the original viewport edge and 276 at each foot
+in the centered view. Native 2D, Auto, state and movement remained identical.
+Review the two feet together on the exact signed candidate.

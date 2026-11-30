@@ -8,7 +8,9 @@ python work/pokedaisy-build/tools/scenery_dashboard.py --port 17465
 
 Open [the local dashboard](http://127.0.0.1:17465/). It refreshes every five
 seconds while open. Use the search box and status filter to find a game.
-Expand a cartridge to inspect its asset families and release checks.
+Expand a cartridge to inspect its asset families, release checks, and
+hash-checked scene reviews. A scene review covers only its named fixture and
+build, including any recorded hold.
 
 The dashboard reads the live ledger and checkpoint from
 `work/scenery-completion`. It follows the existing batch planner for the queue.

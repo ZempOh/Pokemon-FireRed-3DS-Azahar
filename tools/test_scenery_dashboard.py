@@ -1,4 +1,5 @@
 """Local dashboard refresh and provenance checks using disposable records."""
+import hashlib
 import json
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -35,6 +36,12 @@ class DashboardTest(unittest.TestCase):
                     "assets": {"work_items": {"grass": {"status": "open"}}},
                 }],
             }
+            scoped_review = completion / "scoped-review.json"
+            scoped_review.write_text('{}', encoding="utf-8")
+            ledger["profiles"][0]["assets"]["work_items"]["grass"]["latest_exact_scoped_scene_checks"] = [{
+                "commit": "a" * 40, "apk_sha256": "d" * 64, "scene": "Three grass tufts reviewed",
+                "review": {"path": str(scoped_review), "sha256": hashlib.sha256(b"{}").hexdigest()},
+            }]
             (ledger_dir / "library-ledger.json").write_text(json.dumps(ledger), encoding="utf-8")
             checkpoint = {"android_live": {"source_head": "b" * 40, "next": "Review grass",
                                            "candidate": {"commit": "b" * 40, "sha256": "c" * 64}}}
@@ -59,6 +66,11 @@ class DashboardTest(unittest.TestCase):
                     self.assertTrue(any("different APK" in warning for warning in snapshot["warnings"]))
                     self.assertEqual(next(row for row in snapshot["metrics"]
                                           if row["label"] == "Thor qualified")["value"], 0)
+                    profile = snapshot["profiles"][0]
+                    self.assertEqual(profile["scoped_reviews"][0]["note"], "Three grass tufts reviewed")
+                    self.assertEqual(profile["assets"][0]["status"], "open")
+                    scoped_review.write_text('{"changed":true}', encoding="utf-8")
+                    self.assertEqual(get()["profiles"][0]["scoped_reviews"], [])
                     gate.verified_hd_library_receipts.assert_not_called()
                     queue = qa / ("b" * 12 + "-queue.json")
                     jobs = {"phases/test-cartridge/field": {"status": "failed", "started": 1770000000}}

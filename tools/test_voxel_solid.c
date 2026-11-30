@@ -25,6 +25,15 @@ static void testSmallFixtures(void) {
     const uint16_t* route7=scenerySecondaryLandMask(0xcec21496,0x087c0e10,0x087c1368,0x138);
     assert(route7 && route7[0]==0x01ff);
     assert(!scenerySecondaryLandMask(0xcec21496,0x087c0e10,0x087c1368,0x183));
+    const int saffronGateCells[]={0x138,0x13c,0x140,0x144,0x148,0x14c};
+    for (unsigned i=0; i<sizeof(saffronGateCells)/sizeof(*saffronGateCells); ++i) {
+        const int id=saffronGateCells[i];
+        const uint16_t* routeMask=scenerySecondaryLandMask(0xcec21496,0x087c0e10,0x087c1368,id);
+        const uint16_t* saffronMask=scenerySecondaryLandMask(0xcec21496,0x087c0e10,0x087c11e8,id);
+        assert(routeMask && saffronMask && !memcmp(routeMask,saffronMask,16*sizeof(*routeMask)));
+        assert(!scenerySecondaryLandMask(0xcec21496,0x087c0e10,0x087c10b0,id));
+    }
+    assert(!scenerySecondaryLandMask(0xcec21496,0x087c0e10,0x087c11e8,0x183));
     assert(scenerySmallFixture(scenerySmallFixtureGroup(0xdd88761c,0x082d4a94,0x082d4aac),0xea)<0);
     assert(scenerySmallFixture(scenerySmallFixtureGroup(0x4b3d4957,0x082d4a94,0x082d4aac),0x284)<0);
     uint32_t pixels[48*48]={0}, depth[48*48]={0};

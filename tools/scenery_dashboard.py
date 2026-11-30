@@ -4,6 +4,8 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
+from functools import cache
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -76,6 +78,20 @@ def ledger_asset(name, item):
         "evidence_at": evidence_at,
         "build": commit_of(item),
     }
+
+
+def scoped_reviews(work_items, check_review):
+    reviews = []
+    for family, item in work_items.items():
+        for scope in item.get("latest_exact_scoped_scene_checks", []):
+            review = scope.get("review", {})
+            path, digest = review.get("path"), review.get("sha256")
+            if not (path and digest and scope.get("scene") and scope.get("commit")):
+                continue
+            if evidence_at := check_review(path, digest):
+                reviews.append({"name": family, "note": scope["scene"], "build": scope["commit"],
+                                "evidence_at": evidence_at})
+    return sorted(reviews, key=lambda row: row["evidence_at"], reverse=True)
 
 
 class Progress:
@@ -186,6 +202,17 @@ class Progress:
         )
         activity = self.queue_activity(candidate, warnings) if candidate_build == source_head and candidate_build else {}
         plan = build_plan(ledger)
+        @cache
+        def check_review(path, digest):
+            try:
+                review = relocated_path(path)
+                with review.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() == digest:
+                        return timestamp(review.stat().st_mtime)
+            except OSError:
+                return None
+            return None
+
         profiles = []
         for profile in platform_profiles:
             key = profile["profile"]
@@ -223,6 +250,7 @@ class Progress:
             profiles.append({
                 "id": key, "title": profile["title"], "platform": profile["platform"],
                 "status": status, "assets": assets, "checks": checks,
+                "scoped_reviews": scoped_reviews(asset_ledger["work_items"], check_review),
                 "notes": ("Cartridge input on hold." if held else
                           "Review unresolved asset families." if not complete else
                           "Review the exact APK checks."),

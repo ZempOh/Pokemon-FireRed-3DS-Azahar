@@ -64,11 +64,16 @@ the player occluded when the older profile began at `y=14`. The native 2D
 before/up/return control keeps the protagonist visible. Patch 0430 adds a
 profile-gated underfoot pavement patch sampled from the live ground texture;
 the existing contact shadow and surface depth are retained. Actor-coverage
-storage is initialized before the roof mask is recorded. The host boundary and
-ground-mask check is `tools/test_celadon_actor_visibility.c`. The d36586d Thor
-candidate remains rejected because the visible player read as standing on the
-roof; require new exact signed captures at y=13 and y=14, return motion, and an
-independent review before clearing the hold.
+storage is initialized before the roof mask is recorded. Exact 435de82 review
+found the player still clipped: only the hair showed at y=13. Source tracing
+found that 0430 enlarged the coverage bitmap to 32x40 while the native OAM
+player remains 16x32; `nativeRoofReadablePlayer` mistakenly used the coverage
+dimensions as the sprite-size check, so the reveal and ground patch never ran.
+Patch 0431 keeps those dimensions separate and adds a regression to
+`tools/test_celadon_actor_visibility.c`. The d36586d and 435de82 candidates
+remain rejected for different visible outcomes; require fresh exact signed
+captures at y=13 and y=14, return motion, and independent review before
+clearing the hold.
 
 The initial Red/FireRed pilot was separate from the sixteen-game rollout.
 The local Pallet Town proof
@@ -2164,12 +2169,15 @@ under midday and night lighting.
 
 The Dragon's Den Celadon apartment projects over the original walkway. The
 exact d36586d Thor capture restored the actor but made the feet read as standing
-on the roof; retain that failure. Patch 0430 restores a small, profile-gated
-ellipse of live pavement under the actor only where the registered roof mask
-covers it. The ground patch carries the existing contact shadow and keeps the
-roof depth for other actors and UI. Review matched native 2D and 3D at `(51,13)`
-and `(51,14)`, north/west/return motion, the road seam, and actor occlusion on
-the next exact signed build. This change is still pending that Thor review.
+on the roof; retain that failure. Patch 0430 adds a small, profile-gated ellipse
+of live pavement under the actor only where the registered roof mask covers it,
+retaining ground contact shadow and roof depth. The exact 435de82 capture still
+showed only the player's hair at y=13. Root cause: the 32x40 coverage bitmap was
+also used to recognize the 16x32 native sprite, disabling the reveal path and
+the 0430 ground patch. Patch 0431 separates those sizes. Host tests check the
+sprite/coverage distinction and a covered versus uncovered ground sample; exact Thor review must
+still show readable, grounded motion at `(51,13)` and `(51,14)` without a roof
+hole. Neither candidate qualifies the profile.
 
 Add the seven Safari end shrubs to the existing matching source family.
 Check the visible west edge and both eastern shrubs in the signed fixture.

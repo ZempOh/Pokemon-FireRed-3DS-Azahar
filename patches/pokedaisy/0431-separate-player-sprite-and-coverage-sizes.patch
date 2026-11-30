@@ -1,0 +1,22 @@
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -63,3 +63,7 @@
+-enum { VOXEL_OCCLUDED_ACTOR_WIDTH = 32, VOXEL_OCCLUDED_ACTOR_HEIGHT = 40 };
++enum { VOXEL_NATIVE_ACTOR_SPRITE_WIDTH = 16, VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT = 32 };
++enum { VOXEL_OCCLUDED_ACTOR_WIDTH = 32, VOXEL_OCCLUDED_ACTOR_HEIGHT = 40 };
++static inline bool voxelNativeActorSpriteSizeMatches(int width, int height) {
++    return width == VOXEL_NATIVE_ACTOR_SPRITE_WIDTH && height == VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT;
++}
+ 
+ struct VoxelActorCoverage {
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2147,5 +2147,5 @@ static bool nativeRoofReadablePlayer(const struct Piece* piece) {
+     if (!piece->nativeActor || !piece->world || piece->copy || piece->mode || piece->rot ||
+-        piece->w!=VOXEL_OCCLUDED_ACTOR_WIDTH || piece->h!=VOXEL_OCCLUDED_ACTOR_HEIGHT) return false;
++        !voxelNativeActorSpriteSizeMatches(piece->w,piece->h)) return false;
+     const struct NativeFieldActorProfile* player=&nativeFieldActors[piece->nativeActor-1];
+     return player->local==255 &&
+         ((player->crc==0x263a1187u && player->images==0x08801f78u) ||

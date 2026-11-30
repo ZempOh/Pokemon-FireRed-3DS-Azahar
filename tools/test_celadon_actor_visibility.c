@@ -36,6 +36,11 @@ static void testCeladonGroundContactPatch(void) {
 }
 
 int main(void) {
+    /* A 32x40 mask is only storage; the live OAM player remains 16x32. */
+    assert(voxelNativeActorSpriteSizeMatches(16, 32));
+    assert(!voxelNativeActorSpriteSizeMatches(32, 40));
+    assert(VOXEL_OCCLUDED_ACTOR_WIDTH == 32 && VOXEL_OCCLUDED_ACTOR_HEIGHT == 40);
+
     const uint32_t celadon = 0xcec21496u;
     const uint32_t petalburg = 0x263a1187u;
     const struct NativeRoofActorRevealProfile* profile;

@@ -1,38 +1,74 @@
 #include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <string.h>
 #include "pk_scenery_native_roof_actor_profiles.h"
 #include "pk_wide_voxel.h"
 
-static void testCeladonGroundContactPatch(void) {
-    enum { SIDE=64 };
+static void testForegroundRoofLip(void) {
+    enum { SIDE=64, FIRST_ROW=12, COVERAGE_X=16, COVERAGE_Y=12 };
     uint32_t out[SIDE*SIDE], depth[SIDE*SIDE], texture[SIDE*SIDE];
     uint8_t rises[16]={0};
-    const uint32_t roof=0xff885522u, ground=0xffaabbddu;
-    for (int i=0;i<SIDE*SIDE;++i) { out[i]=roof; depth[i]=0x123400u; texture[i]=ground; }
+    const uint32_t roof=0xff667744u, actor=0xffddbb99u, ground=0xffd8ae6cu;
     struct VoxelActorCoverage coverage={
-        .x=16,.y=20,.groundPatch=true,.groundPatchRadiusX=2,
-        .groundPatchRadiusY=2,.groundPatchForward=0
+        .x=COVERAGE_X,.y=COVERAGE_Y,.foregroundOcclusionRows=4
     };
     struct VoxelView view={
         .out=out,.depth=depth,.texture=texture,.width=SIDE,.height=SIDE,
         .centreX=16,.centreY=16,.left=0,.top=0,.cols=4,.rows=4,.stride=SIDE,
         .rises=rises,.actorCoverage=&coverage
     };
-    const int sx=voxelX(&view,16,20), sy=voxelY(&view,20,voxelRiseAt(&view,16,20));
-    const int at=sy*SIDE+sx;
-    const unsigned col=(unsigned)(sx-coverage.x), row=(unsigned)(sy-coverage.y);
-    assert(col<VOXEL_OCCLUDED_ACTOR_WIDTH && row<VOXEL_OCCLUDED_ACTOR_HEIGHT);
-    coverage.pixels[row][col]=1; /* a roof actually covers this path sample */
-    assert(voxelRestoreActorGroundPatch(&view,16,20)>0);
-    assert(out[at]==ground);
-    assert(depth[at]==0x123400u); /* preserve normal scene depth ordering */
+    for (int i=0;i<SIDE*SIDE;++i) {
+        out[i]=roof;
+        depth[i]=0x123400u;
+        texture[i]=ground;
+    }
 
-    coverage.pixels[row][col]=0;
-    out[at]=roof;
-    assert(voxelRestoreActorGroundPatch(&view,16,20)==0);
-    assert(out[at]==roof); /* never cut an opening where no roof occludes */
+    /* Simulate a continuous roof over the complete sprite. The top 28 source
+     * rows remain readable; the roof keeps its last four rows in front. */
+    for (int row=0;row<VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT;++row) {
+        const int screenY=FIRST_ROW+row;
+        for (int col=0;col<VOXEL_NATIVE_ACTOR_SPRITE_WIDTH;++col) {
+            const int screenX=COVERAGE_X+col;
+            const unsigned maskX=(unsigned)(screenX-coverage.x);
+            const unsigned maskY=(unsigned)(screenY-coverage.y);
+            coverage.pixels[maskY][maskX]=1;
+            if (voxelRoofActorPixelRestorable(&view,screenX,screenY,row))
+                voxelRestoreNativeActorPixel(&view,screenX,screenY,actor);
+            const int at=screenY*SIDE+screenX;
+            assert(out[at]==(row<VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT-4 ? actor : roof));
+            assert(depth[at]==0x123400u);
+        }
+    }
+
+    /* A roof-mask miss never restores over ordinary scene pixels. */
+    const int uncoveredX=COVERAGE_X+VOXEL_NATIVE_ACTOR_SPRITE_WIDTH+1;
+    const int uncoveredY=FIRST_ROW+VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT-1;
+    assert(!voxelRoofActorPixelRestorable(&view,uncoveredX,uncoveredY,
+                                         VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT-1));
+    out[uncoveredY*SIDE+uncoveredX]=0;
+    depth[uncoveredY*SIDE+uncoveredX]=0;
+    voxelSpritePixel(&view,uncoveredX,uncoveredY,20,0,actor);
+    assert(out[uncoveredY*SIDE+uncoveredX]==actor);
+    assert(depth[uncoveredY*SIDE+uncoveredX] != 0);
+
+    /* Ground texture remains untouched; no pavement ellipse is copied over
+     * the roof, including in a winter palette. */
+    for (int i=0;i<SIDE*SIDE;++i) assert(texture[i]==ground);
+
+    /* A non-Celadon roof profile has no lip cutoff and retains prior behavior. */
+    coverage.foregroundOcclusionRows=0;
+    for (int row=0;row<VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT;++row) {
+        const int screenX=COVERAGE_X, screenY=FIRST_ROW+row, at=screenY*SIDE+screenX;
+        out[at]=roof;
+        assert(voxelRoofActorPixelRestorable(&view,screenX,screenY,row));
+        voxelRestoreNativeActorPixel(&view,screenX,screenY,actor);
+        assert(out[at]==actor);
+        assert(depth[at]==0x123400u);
+    }
+
+    /* Pixels outside the registered roof mask are never restored by this path. */
+    coverage.pixels[0][0]=0;
+    assert(!voxelRoofActorPixelRestorable(&view,COVERAGE_X,COVERAGE_Y,0));
 }
 
 int main(void) {
@@ -64,10 +100,10 @@ int main(void) {
     assert(!nativeRoofActorRevealProfile(petalburg, 12, 13));
     assert(!nativeRoofActorRevealProfile(petalburg, 13, 20));
     profile = nativeRoofActorRevealProfile(celadon, 51, 13);
-    assert(profile->groundPatch && profile->groundPatchRadiusX==11 &&
-           profile->groundPatchRadiusY==5 && profile->groundPatchForward==1);
+    assert(profile->foregroundOcclusionRows==4);
     profile = nativeRoofActorRevealProfile(petalburg, 13, 13);
-    assert(!profile->groundPatch);
-    testCeladonGroundContactPatch();
+    assert(profile->foregroundOcclusionRows==0);
+    assert(!nativeRoofActorRevealProfile(0,51,13));
+    testForegroundRoofLip();
     return 0;
 }

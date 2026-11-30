@@ -1,0 +1,87 @@
+diff --git a/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h b/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h
+--- a/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h
++++ b/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h
+@@ -11,4 +11,3 @@
+     bool occlusionSilhouette;
+-    bool groundPatch;
+-    int groundPatchRadiusX, groundPatchRadiusY, groundPatchForward;
++    int foregroundOcclusionRows;
+ };
+@@ -17,4 +16,4 @@
+ static const struct NativeRoofActorRevealProfile nativeRoofActorRevealProfiles[] = {
+-    {0xcec21496u, 48, 52, 13, 18, true, true, 11, 5, 1},  /* Celadon: reveal path and contact shadow under the actor */
+-    {0x263a1187u, 13, 14, 13, 19, false, false, 0, 0, 0}, /* Dragon's Den: Petalburg */
++    {0xcec21496u, 48, 52, 13, 18, true, 4}, /* Celadon: keep the roof lip over the lowest player rows */
++    {0x263a1187u, 13, 14, 13, 19, false, 0}, /* Dragon's Den: Petalburg */
+ };
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2257,4 +2257,2 @@
+             vy = voxelY(voxel, foot, z) - bh + 1;
+-            if (roofReveal && voxel->actorCoverage->groundPatch)
+-                voxelRestoreActorGroundPatch(voxel,p[i].x+bw/2,foot);
+             if (roundActor) fieldActorShell(&p[i],voxel,vram,foot,z,&shell);
+@@ -2392,3 +2390,3 @@
+                     const int sx=vx+xx,sy=vy+yy,nativeX=p[i].x+xx;
+-                    const bool ownsPixel=roofReveal && voxelSurfaceCoversActor(voxel,sx,sy) &&
++                    const bool ownsPixel=roofReveal && voxelRoofActorPixelRestorable(voxel,sx,sy,yy) &&
+                         onFrame(nativeX,Y) && (c&0xffffffu)==(realFrame[Y*PK_WIDE_W+nativeX]&0xffffffu);
+@@ -8181,6 +8179,3 @@
+                 .occlusionSilhouette=celadonRoof,
+-                .groundPatch=actorReveal->groundPatch,
+-                .groundPatchRadiusX=actorReveal->groundPatchRadiusX,
+-                .groundPatchRadiusY=actorReveal->groundPatchRadiusY,
+-                .groundPatchForward=actorReveal->groundPatchForward,
++                .foregroundOcclusionRows=actorReveal->foregroundOcclusionRows,
+             };
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -70,4 +70,4 @@
+     int x,y;
+-    bool drawingOccluder, occlusionSilhouette, groundPatch;
+-    int groundPatchRadiusX, groundPatchRadiusY, groundPatchForward;
++    bool drawingOccluder, occlusionSilhouette;
++    int foregroundOcclusionRows;
+     uint8_t pixels[VOXEL_OCCLUDED_ACTOR_HEIGHT][VOXEL_OCCLUDED_ACTOR_WIDTH];
+@@ -145,31 +145,9 @@
+-/* Restore the live path under a profiled player when a raised roof projects
+- * into the player's ground tile. The source texture carries the contact shadow;
+- * leave depth unchanged so actors and UI keep normal ordering. */
+-static bool voxelRestoreActorGroundPixel(const struct VoxelView* view,int worldX,int worldY) {
+-    if (!view || !view->actorCoverage || !view->actorCoverage->groundPatch || !view->texture) return false;
+-    int sourceX=worldX-view->left,sourceY=worldY-view->top;
+-    if ((unsigned)sourceX >= (unsigned)view->cols*VOXEL_TILE ||
+-        (unsigned)sourceY >= (unsigned)view->rows*VOXEL_TILE) return false;
+-    int screenX=voxelX(view,worldX,worldY);
+-    int screenY=voxelY(view,worldY,voxelRiseAt(view,worldX,worldY));
+-    if (!voxelSurfaceCoversActor(view,screenX,screenY)) return false;
+-    uint32_t ground=view->texture[sourceY*view->stride+sourceX];
+-    if (!(ground&0xff000000u)) return false;
+-    view->out[screenY*view->width+screenX]=ground;
+-    return true;
+-}
+-
+-static unsigned voxelRestoreActorGroundPatch(const struct VoxelView* view,int worldX,int foot) {
+-    const struct VoxelActorCoverage* coverage=view->actorCoverage;
+-    if (!coverage || !coverage->groundPatch || coverage->groundPatchRadiusX<1 ||
+-        coverage->groundPatchRadiusY<1) return 0;
+-    const int rx=coverage->groundPatchRadiusX,ry=coverage->groundPatchRadiusY;
+-    const int rx2=rx*rx,ry2=ry*ry;
+-    const int centreY=foot+coverage->groundPatchForward;
+-    unsigned restored=0;
+-    for (int dy=-ry;dy<=ry;++dy) for (int dx=-rx;dx<=rx;++dx) {
+-        if (dx*dx*ry2+dy*dy*rx2>rx2*ry2) continue;
+-        restored+=(unsigned)voxelRestoreActorGroundPixel(view,worldX+dx,centreY+dy);
+-    }
+-    return restored;
++/* Keep the registered roof in front of only the lowest sprite rows. The mask
++ * is roof pixels actually written by the exact matched building; other actor
++ * pixels keep the native visibility restoration and ordinary depth. */
++static bool voxelRoofActorPixelRestorable(const struct VoxelView* view,int x,int y,int spriteRow) {
++    if (!voxelSurfaceCoversActor(view,x,y)) return false;
++    const int hiddenRows=view->actorCoverage->foregroundOcclusionRows;
++    if (hiddenRows<=0) return true;
++    return spriteRow < VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT-hiddenRows;
+ }

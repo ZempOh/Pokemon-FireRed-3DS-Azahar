@@ -61,19 +61,19 @@ Dragon's Den Celadon uses an exact native-player roof-readability profile for
 ROM `0xcec21496`, x `48..52`, y `13..18`. The north-step tile `y=13` is required:
 the matched `ad3-field` fixture starts at `(51,14)`, and moving north once left
 the player occluded when the older profile began at `y=14`. The native 2D
-before/up/return control keeps the protagonist visible. Patch 0430 adds a
-profile-gated underfoot pavement patch sampled from the live ground texture;
-the existing contact shadow and surface depth are retained. Actor-coverage
-storage is initialized before the roof mask is recorded. Exact 435de82 review
-found the player still clipped: only the hair showed at y=13. Source tracing
-found that 0430 enlarged the coverage bitmap to 32x40 while the native OAM
-player remains 16x32; `nativeRoofReadablePlayer` mistakenly used the coverage
-dimensions as the sprite-size check, so the reveal and ground patch never ran.
-Patch 0431 keeps those dimensions separate and adds a regression to
-`tools/test_celadon_actor_visibility.c`. The d36586d and 435de82 candidates
-remain rejected for different visible outcomes; require fresh exact signed
-captures at y=13 and y=14, return motion, and independent review before
-clearing the hold.
+before/up/return control keeps the protagonist visible. Three exact candidates
+remain held: d36586d restored the player but made the feet read as standing on
+the roof; 435de82 showed only hair because the 32x40 coverage bitmap had also
+been used to recognize the 16x32 OAM sprite; d4b9e00 fixed sprite recognition
+and route movement but its pavement ellipse broke the roof in Auto and Winter.
+Patch 0431 keeps sprite and coverage dimensions separate. Patch 0432 removes
+the ground-color patch and keeps the registered roof's lowest four native
+player rows in front wherever that exact roof mask covers the actor. The rest
+of the upper silhouette remains readable; ground pixels and roof depth are not
+overwritten. `tools/test_celadon_actor_visibility.c` exercises the shared
+covered-pixel decision, roof/depth retention, and non-Celadon behavior. New
+exact signed captures at y=13 and y=14, return motion, full-size review, and an
+independent verdict are still required before clearing the hold.
 
 The initial Red/FireRed pilot was separate from the sixteen-game rollout.
 The local Pallet Town proof
@@ -2169,15 +2169,17 @@ under midday and night lighting.
 
 The Dragon's Den Celadon apartment projects over the original walkway. The
 exact d36586d Thor capture restored the actor but made the feet read as standing
-on the roof; retain that failure. Patch 0430 adds a small, profile-gated ellipse
-of live pavement under the actor only where the registered roof mask covers it,
-retaining ground contact shadow and roof depth. The exact 435de82 capture still
-showed only the player's hair at y=13. Root cause: the 32x40 coverage bitmap was
-also used to recognize the 16x32 native sprite, disabling the reveal path and
-the 0430 ground patch. Patch 0431 separates those sizes. Host tests check the
-sprite/coverage distinction and a covered versus uncovered ground sample; exact Thor review must
-still show readable, grounded motion at `(51,13)` and `(51,14)` without a roof
-hole. Neither candidate qualifies the profile.
+on the roof; retain that failure. The 435de82 candidate showed only hair at
+y=13 after the coverage-size mismatch disabled player recognition. Patch 0431
+fixes that mismatch. The exact d4b9e00 capture then showed matching route
+positions, but its pale ground ellipse (snow-colored in Winter) broke the roof.
+Patch 0432 removes that ellipse and lets the registered continuous roof cover
+the lowest four player rows at actual roof-overlap pixels, while keeping the
+upper sprite readable. The shared host check confirms the roof color and depth
+remain in front on those pixels, upper actor restoration is preserved, and
+uncovered bottom rows use normal depth. Exact signed review must verify the
+appearance at `(51,13)` and `(51,14)`, north/west/return motion, and no roof
+seam or cutout. No candidate qualifies the profile yet.
 
 Add the seven Safari end shrubs to the existing matching source family.
 Check the visible west edge and both eastern shrubs in the signed fixture.

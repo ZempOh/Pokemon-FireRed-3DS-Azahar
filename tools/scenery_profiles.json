@@ -91,19 +91,21 @@
         "player_checkpoints": [[51,13],[51,14],[51,17],[51,16],[50,17]],
         "roof_actor_ground_contact": {
           "rom_crc32": "0xcec21496",
-          "runtime_patch": "patches/pokedaisy/0430-celadon-ground-contact.patch",
+          "runtime_patch": "patches/pokedaisy/0432-celadon-roof-lip-occlusion.patch",
+          "supersedes_patch": "patches/pokedaisy/0430-celadon-ground-contact.patch",
           "size_guard_patch": "patches/pokedaisy/0431-separate-player-sprite-and-coverage-sizes.patch",
-          "profile": "Restore only where the registered roof mask covers the player's ground tile",
-          "ground_patch": {"source": "live projected ground texture with existing contact shadow", "radii_source_pixels": [11,5], "forward_offset": 1, "depth": "preserved"},
+          "profile": "Preserve the exact apartment roof; allow native actor restoration only above a narrow 4-row foreground roof lip where the registered roof mask covers the player",
+          "foreground_roof_lip": {"sprite_rows_kept_behind_roof": 4, "ground_pixels_overwritten": false, "roof_depth_preserved": true},
           "host_check": "tools/test_celadon_actor_visibility.c",
           "previous_exact_candidate": "d36586d1c4f97aaae874beb632e3eb4db98920f2",
           "previous_result": "HOLD: actor read as standing on the roof; matched 2D showed pavement",
-          "root_cause": "0430 enlarged the mask to 32x40 but reused its dimensions to recognize a 16x32 native player sprite, disabling the Celadon reveal and underfoot patch",
-          "last_exact_candidate": "435de82bad4e87cb076408d745e5fc14958a5641",
-          "last_exact_result": "HOLD: only hair visible at y13; return clipped; independent review confirmed",
-          "status": "0431 host/CI and exact Thor retest pending"
+          "intermediate_exact_candidates": [
+            {"commit": "435de82bad4e87cb076408d745e5fc14958a5641", "result": "HOLD: only hair visible at y13 because coverage dimensions were mistaken for sprite dimensions"},
+            {"commit": "d4b9e001a2f8271c7b62e255112caffca06645ee", "result": "HOLD: player visible and route positions matched, but the pale/snow pavement ellipse broke the roof"}
+          ],
+          "status": "0432 host and exact Thor retest pending"
         },
-        "acceptance": "On the next exact signed build, compare native 2D and 3D at (51,13) and (51,14), review north/west/return motion and the road seam, retain the contact shadow, and verify the actor never reads as standing on the roof."
+        "acceptance": "On the next exact signed build, compare native 2D and 3D at (51,13) and (51,14), review north/west/return motion, confirm the roof has no ground-colored cutout, the upper actor remains readable, and the lowest four actor rows are occluded only where the exact Celadon roof mask covers them."
       },
       "seaglass": {"scene": "Littleroot", "foreground_crown_origin": [16, 18], "occlusion": "Use the regular actor depth test"},
       "acceptance": "Review exact signed contacts and optional moving-water frames, preserve native 2D, and track unrelated terrain and actor overlap separately."

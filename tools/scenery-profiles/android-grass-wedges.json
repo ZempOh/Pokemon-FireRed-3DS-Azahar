@@ -1,0 +1,122 @@
+{
+  "profiles": [
+    {
+      "game": "classic",
+      "rom_crc32": "e4deb9be",
+      "rom_sha256": "4ab7b1f7fb246490d798f49db1511d197d7c72376b6347d08e7c557122c6d722",
+      "primary": "0x084ad600",
+      "ground": 1,
+      "reviewed": true
+    },
+    {
+      "game": "dragonsden",
+      "rom_crc32": "cec21496",
+      "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+      "primary": "0x087c0e10",
+      "ground": 1,
+      "reviewed": true
+    },
+    {
+      "game": "fakemon",
+      "rom_crc32": "dd88761c",
+      "rom_sha256": "05572f4dfbb96a1161a284292971d50c37e521d340bcecf48b574cca3dd8b4c6",
+      "primary": "0x082d4a94",
+      "ground": 17,
+      "reviewed": true
+    },
+    {
+      "game": "firered",
+      "rom_crc32": "5e704d77",
+      "rom_sha256": "3d0c79f1627022e18765766f6cb5ea067f6b5bf7dca115552189ad65a5c3a8ac",
+      "primary": "0x082d4a94",
+      "ground": 1,
+      "reviewed": true
+    },
+    {
+      "game": "frlgplus",
+      "rom_crc32": "964763c0",
+      "rom_sha256": "41b51f4f1d0a894dbb27572d6580821c6a192231f930d85c2805af664c13bbb6",
+      "primary": "0x08316a4c",
+      "ground": 17,
+      "reviewed": true
+    },
+    {
+      "game": "radical",
+      "rom_crc32": "fba55dd8",
+      "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+      "primary": "0x082d4a94",
+      "ground": 1,
+      "reviewed": true
+    },
+    {
+      "game": "rocket",
+      "rom_crc32": "f2d16ebd",
+      "rom_sha256": "e6f232d0df265323c995e6025fe0ebcc532dfaf7634548a13ee9fb5673152442",
+      "primary": "0x082d4a94",
+      "ground": 1,
+      "reviewed": true
+    }
+  ],
+  "metatiles": [
+    {
+      "id": 11,
+      "anchor": [
+        3,
+        10
+      ],
+      "upper_anchor": [
+        5,
+        4
+      ],
+      "rows": [
+        65535,
+        65535,
+        65535,
+        32767,
+        16383,
+        16383,
+        8191,
+        2047,
+        511,
+        511,
+        511,
+        63,
+        63,
+        31,
+        63,
+        15
+      ],
+      "slope_pixels": 87
+    },
+    {
+      "id": 12,
+      "anchor": [
+        12,
+        10
+      ],
+      "upper_anchor": [
+        10,
+        4
+      ],
+      "rows": [
+        65535,
+        65535,
+        65535,
+        65534,
+        65532,
+        65532,
+        65528,
+        65504,
+        65408,
+        65408,
+        65408,
+        64512,
+        64512,
+        63488,
+        64512,
+        61440
+      ],
+      "slope_pixels": 87
+    }
+  ]
+}

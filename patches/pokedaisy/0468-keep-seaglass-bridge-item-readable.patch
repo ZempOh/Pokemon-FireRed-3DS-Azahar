@@ -1,0 +1,80 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5875,21 +5875,38 @@
+     }
+     return n;
+ }
+-/* Bind the nearer tree to its native placement before tracking its occlusion.
+- * The same canopy art elsewhere keeps ordinary foreground depth. */
+-static const struct SolidTree* sceneryLittlerootNpcCanopy(const struct Snap* s,
+-        const struct VoxelView* view,int cellX,int cellY,const struct SolidTree* trees,int count) {
+-    if (solidRom!=0x14465a33u || s->group!=0 || s->num!=9 || !F.mapHeader ||
+-        r32(F.mapHeader)!=0x08aa5df8u || s->width!=20 || s->height!=20 ||
+-        s->primary!=0x08a2e6acu || s->secondary!=0x08a2e6c4u) return NULL;
+-    const int targetX=MAP_OFFSET+16, targetY=MAP_OFFSET+18;
+-    if (targetX+1>=s->vw || targetY+1>=s->vh) return NULL;
+-    const uint16_t* words=s->vmap+targetY*s->vw+targetX;
+-    if (words[0]!=0x05d6u || words[1]!=0x05d5u ||
+-        words[s->vw]!=0x05dcu || words[s->vw+1]!=0x05ddu) return NULL;
+-    const int x=view->left+(targetX-cellX)*16, y=view->top+(targetY-cellY)*16-16;
+-    for (int i=0;i<count;++i)
+-        if (trees[i].x==x && trees[i].y==y) return &trees[i];
++/* Model a shorter crown only where native art exposes a cue behind it. */
++static const struct SolidTree* sceneryNativeCueCanopy(const struct Snap* s,
++        const struct VoxelView* view,int cellX,int cellY,const struct SolidTree* trees,int count,
++        float* height) {
++    static const struct NativeCueCanopy {
++        uint32_t layout, secondary;
++        uint8_t map, width, height, x, y;
++        float scale;
++    } profiles[] = {
++        {0x08aa5df8u,0x08a2e6c4u,9,20,20,16,18,.48f},  // Littleroot NPC
++        {0x08aab674u,0x08a2e6dcu,19,40,80,38,17,.82f}, // Route 104 east-bank item
++    };
++    if (solidRom!=0x14465a33u || s->group!=0 || !F.mapHeader || s->primary!=0x08a2e6acu)
++        return NULL;
++    const uint32_t layout=r32(F.mapHeader);
++    for (unsigned p=0;p<sizeof(profiles)/sizeof(*profiles);++p) {
++        const struct NativeCueCanopy* profile=&profiles[p];
++        if (s->num!=profile->map || layout!=profile->layout || s->secondary!=profile->secondary ||
++            s->width!=profile->width || s->height!=profile->height) continue;
++        const int targetX=MAP_OFFSET+profile->x, targetY=MAP_OFFSET+profile->y;
++        if (targetX+1>=s->vw || targetY+1>=s->vh) return NULL;
++        const uint16_t* words=s->vmap+targetY*s->vw+targetX;
++        if (words[0]!=0x05d6u || words[1]!=0x05d5u ||
++            words[s->vw]!=0x05dcu || words[s->vw+1]!=0x05ddu) return NULL;
++        const int x=view->left+(targetX-cellX)*16, y=view->top+(targetY-cellY)*16-16;
++        for (int i=0;i<count;++i) {
++            if (trees[i].x==x && trees[i].y==y) {
++                *height=profile->scale;
++                return &trees[i];
++            }
++        }
++    }
+     return NULL;
+ }
+ 
+@@ -8187,7 +8204,9 @@
+     const struct NativeRoofActorRevealProfile* actorReveal=nativeRoofActorRevealProfile(solidRom,s->posX,s->posY);
+     const bool celadonRoof=actorReveal && actorReveal->occlusionSilhouette;
+     revealRoof=revealRoof && actorReveal;
+-    const struct SolidTree* revealCanopy=sceneryLittlerootNpcCanopy(s,&voxel,cellX,cellY,trees,treeCount);
++    float revealCanopyHeight=1.f;
++    const struct SolidTree* revealCanopy=sceneryNativeCueCanopy(s,&voxel,cellX,cellY,trees,treeCount,
++                                                               &revealCanopyHeight);
+     if (revealRoof) {
+         for (int i=0;i<npieces[shown];++i) {
+             const struct Piece* piece=&pieces[shown][i];
+@@ -8209,9 +8228,8 @@
+     }
+     for(int i=0;i<buildingCount;i++)solidBuildingDraw(&voxel,&buildings[i]);
+     for (int i=0;i<treeCount;++i) {
+-        // The native path sits immediately behind this one foreground crown.
+-        // Model a lower crown so the NPC stands on terrain at its original depth.
+-        if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],.48f);
++        // Keep the authored tree stable through dialogue, movement and pickup.
++        if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],revealCanopyHeight);
+         else solidTreeDraw(&voxel,&trees[i]);
+     }
+     for (unsigned i=0;i<classicCrownCount;++i)

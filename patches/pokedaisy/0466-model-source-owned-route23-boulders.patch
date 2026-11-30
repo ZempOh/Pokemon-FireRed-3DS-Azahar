@@ -1,0 +1,104 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -103,6 +103,21 @@
+     return NULL;
+ }
+ 
++static void gbBoulderVolume(const struct VoxelView* view,const struct SolidTree* rock,
++                            int x,int y,int z,float radius,float height) {
++    for (int dy=-3;dy<=4;++dy) for (int dx=-6;dx<=6;++dx) {
++        if (dx*dx*16+dy*dy*36>576) continue;
++        const int px=voxelX(view,x+dx,y+dy),py=voxelY(view,y+dy,z);
++        if ((unsigned)px<(unsigned)view->width && (unsigned)py<(unsigned)view->height)
++            voxelPixel(view,px,py,y+dy,voxelShade(view->out[py*view->width+px],228));
++    }
++    const uint8_t* relief=NULL;
++#if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS
++    relief=voxelLedgeTexture();
++#endif
++    propMound(view,rock,x,y,z,radius,height,1,-1,0,relief);
++}
++
+ static void gbStrengthBoulderDraw(const struct VoxelView* view,const struct GbObj* o,
+                                  const uint8_t* art,int ox,int oy,uint32_t alpha) {
+     const int x=ox+o->x+8,y=oy+o->y+11;
+@@ -118,17 +133,7 @@
+         if (row>=12) color=voxelShade(color,row>=13?164u:200u);
+         for (int i=0;i<3;++i) rock.art[(row*3+i)*32+col]=color;
+     }
+-    for (int dy=-3;dy<=4;++dy) for (int dx=-6;dx<=6;++dx) {
+-        if (dx*dx*16+dy*dy*36>576) continue;
+-        const int px=voxelX(view,x+dx,y+dy),py=voxelY(view,y+dy,z);
+-        if ((unsigned)px<(unsigned)view->width && (unsigned)py<(unsigned)view->height)
+-            voxelPixel(view,px,py,y+dy,voxelShade(view->out[py*view->width+px],228));
+-    }
+-    const uint8_t* relief=NULL;
+-#if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS
+-    relief=voxelLedgeTexture();
+-#endif
+-    propMound(view,&rock,x,y,z,7.2f,12.0f,1,-1,0,relief);
++    gbBoulderVolume(view,&rock,x,y,z,7.2f,12.0f);
+ }
+ 
+ /* Use the lower quadrants as the stance plane of a complete native actor. */
+@@ -820,7 +825,7 @@
+ }
+ 
+ enum RedTerrainDetail { RED_DETAIL_NONE, RED_DETAIL_DOOR, RED_LEDGE_SOUTH, RED_LEDGE_WEST, RED_LEDGE_EAST,
+-                        RED_STAIR_UP, RED_STAIR_DOWN, RED_CAVE_MOUTH };
++                        RED_STAIR_UP, RED_STAIR_DOWN, RED_CAVE_MOUTH, RED_PLATEAU_BOULDER };
+ 
+ /* Only native Overworld jump signatures with a matching approach get relief.
+  * The standing tile is the bottom-left quadrant of the source cell. */
+@@ -1499,6 +1504,13 @@
+     const bool route23Wall=redRoute23CheckpointWall(snap,map,exposedFloor);
+     uint8_t route23Bands[10*72];
+     if (route23Wall) redRoute23BandRises(snap,route23Bands);
++    uint32_t plateauRockFloor[64];
++    if (route23Wall) {
++        redLiveTile(plateauRockFloor,0x2c,alpha);
++        for (int i=0;i<64;++i)
++            plateauRockFloor[i]=climateGroundCached(exposedFloorColors,
++                redTint(plateauRockFloor[i],&redStyles[RED_FIELD]),2);
++    }
+     const bool rockTunnel=map==0x52 || map==0xe8;
+     // These carts store wMapPalOffset four bytes before wYCoord. Native
+     // Flash clears it; wait until the native field palette is fully lit.
+@@ -1611,6 +1623,8 @@
+                 detail=classicTiles ? redTerrainDetail(snap,signature,map,left+x,top+y)
+                     : redHomeStair(snap,map,left+x,top+y);
+             }
++            if (mapCell && route23Wall && signature==0x1d222b2au)
++                detail=RED_PLATEAU_BOULDER;
+             terrainDetails[y*cols+x]=(uint8_t)detail;
+             flowerMasks[y*cols+x]=material==RED_FLOWER ? (uint8_t)flower : 0;
+             if (material==RED_CUT_TREE && !cutTreeFloorReady) {
+@@ -1645,6 +1659,8 @@
+                     }
+                     else if (propFloor & (1u << ((dy/8)*2+dx/8)))
+                         floor[at+dx]=forestGround[(dy&7)*8+(dx&7)];
++                    else if (detail==RED_PLATEAU_BOULDER)
++                        floor[at+dx]=plateauRockFloor[(dy&7)*8+(dx&7)];
+                     else if (wallCap || northAbutment || bankRise) {
+                         const unsigned shift=((dy/8)*2+dx/8)*8;
+                         const unsigned tile=(signature>>shift)&255u;
+@@ -1733,6 +1749,19 @@
+             enum RedTerrainDetail detail=terrainDetails[row*cols+col];
+             if (detail==RED_DETAIL_DOOR) redDoorSill(&view,art,x,y);
+             else if (detail==RED_CAVE_MOUTH) redCaveMouth(&view,x,y,alpha);
++            else if (detail==RED_PLATEAU_BOULDER) {
++                struct SolidTree rock;
++                // The exact Plateau boulder art shares palette ink 1 with its grass surround.
++                const uint16_t turf[16]={0x690f, 0x0003, 0x403d, 0x8824, 0x4800, 0x0400, 0x4080, 0x8081, 0x8440, 0x3800, 0x2000, 0x0100, 0x0205, 0x018a, 0x0055, 0xa0aa};
++                const uint32_t light=art[(row*16+5)*w+col*16+9];
++                for (int dy=0;dy<16;++dy) for (int dx=0;dx<16;++dx) {
++                    const uint32_t ink=(turf[dy]&(1u<<dx)) ? light : art[(row*16+dy)*w+col*16+dx];
++                    const uint32_t c=dy>=12 ? voxelShade(ink,dy>=13 ? 164u : 200u) : ink;
++                    for (int layer=0;layer<3;++layer)
++                        rock.art[(dy*3+layer)*32+dx]=c;
++                }
++                gbBoulderVolume(&view,&rock,x+8,y+11,voxelRiseAt(&view,x+8,y+11),7.8f,8.0f);
++            }
+             else if (detail==RED_STAIR_UP || detail==RED_STAIR_DOWN)
+                 redStairTreads(&view,x,y,detail==RED_STAIR_UP);
+             else if (detail!=RED_DETAIL_NONE) redLedgeRiser(&view,floor,x,y,detail);

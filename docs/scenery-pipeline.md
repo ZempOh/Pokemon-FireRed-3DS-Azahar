@@ -2835,3 +2835,48 @@ and the turf beneath them. Full pinned host builds reproduced the
 expected raised tufts in four views, with byte-identical native 2D.
 Review mixed grass and slope variants with their own layer masks. Exact
 signed Thor review of these source changes is pending.
+
+Exact signed `5f55524` passed the island footing and both reef repairs in
+Auto and Winter. All three Surf runs reached the same native checkpoints.
+The separately owned far ocean edge remained on hold. The four static
+grass views, seven live grass routes and nine Forest sign checks passed
+their recorded scope. Both Unbound live runs encountered the same native
+trainer before the intended endpoint. Keep those reports and use a
+dedicated shorter fixture. The regular Thor app and data were restored.
+
+Patch 0465 models 63 complete native Route 23 bank runs per English Gen 1
+cartridge. All 892 admitted cells retain their original collision. The
+native center wall, actor and boulder controls are unchanged. Mixed
+compound terraces remain separate. Patch 0466 extends the shared native
+boulder volume to 44 static source placements in each cartridge. The
+stone samples exclude the original turf ink. An 80-frame Strength push
+matched in both render modes in all three games. The combined host
+renderer preserves the union of the two changes and leaves 2D intact.
+
+Patch 0467 draws five small grass blades only from the owned regions of
+Kanto grass wedges across seven GBA cartridges. Each source profile
+keeps the full 87-pixel slope pattern and the original path behavior.
+Its own generated header carries the masks and terrain source. Generator
+checks, matched Dragon's Den and FireRed scenes, and native movement
+agree with the independently reviewed host candidate.
+
+Patch 0468 gives a single source-bound Seaglass tree a shorter crown.
+The live item at the Route 104 far-bank viewpoint keeps its native outline
+through the crown. Other placements of the same tree art and the path collision
+stay intact. The collected flag continues to control the item, and the
+tree keeps its height if that item is taken. Use the natural no-item
+oblique view and the exact bridge endpoint as separate signed controls.
+
+Patch 0469 treats eight related Unbound grass cells together to keep the
+seasonal patch continuous into its own edges. The floor source is verified
+for 2,844 placements at the applicable native elevations. Another 262
+placements require a different ground source. Grass over the upper cliff
+band uses two authored layers and stays outside this paint rule. Paired
+host comparisons in Auto and Winter fix the flat evergreen edge and keep
+native movement, video, and saves identical.
+
+Patch 0470 keeps the exact Sabulo ocean fallback on the same water plane
+as its native open wave. Six source-verified last-row tails cover the
+otherwise exposed artificial faces. The existing south connection stays
+under its own map, and the near and far reefs keep their source material
+and shape. Review the captured Sabulo endpoint on the exact signed APK.

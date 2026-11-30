@@ -129,6 +129,79 @@ def generate_ground_props(profiles,output):
             '    return 0;','}']
     (output/'pk_scenery_ground_props.h').write_text('\n'.join(lines)+'\n')
 
+
+def generate_grass_patches(profiles, output):
+    lines = [
+        '// Generated grass and native turf ownership; no ROM artwork.',
+        '#pragma once',
+        'struct SceneryGrassPatch { uint16_t id, rows[16]; };',
+        'struct SceneryGrassPatchLevel { uint32_t layout; uint16_t levels; };',
+        'struct SceneryGrassPatchProfile {',
+        '    uint32_t rom, primary;',
+        '    uint16_t ground, tileFirst, tileCount, layoutFirst, layoutCount;',
+        '};',
+        'static const struct SceneryGrassPatch sceneryGrassPatches[] = {',
+    ]
+    tile_index = layout_index = 0
+    owners, floor_contexts, seen = [], [], set()
+    for profile in profiles:
+        crc, primary = (int(profile[name], 16) for name in ('rom_crc32', 'primary'))
+        assert (crc, primary) not in seen and len(profile['rom_sha256']) == 64
+        assert 0 < crc <= 0xffffffff and 0x08000000 <= primary < 0x0a000000
+        seen.add((crc, primary))
+        tiles, layouts, floor = profile['tiles'], profile['floor_contexts'], profile['ground']
+        ids = [tile['id'] for tile in tiles]
+        assert ids and ids == sorted(set(ids)) and all(0 <= tile < 1024 for tile in ids)
+        assert 0 <= floor < 512 and layouts
+        owners.append((crc, primary, floor, tile_index, len(tiles), layout_index, len(layouts)))
+        tile_index += len(tiles)
+        layout_index += len(layouts)
+        assert tile_index <= 0xffff and layout_index <= 0xffff
+        for tile in tiles:
+            rows = tile['rows']
+            assert len(rows) == 16 and all(0 <= row <= 0xffff for row in rows)
+            assert 0 <= tile['native_turf_pixels'] < 256
+            assert 256 - sum(row.bit_count() for row in rows) == tile['native_turf_pixels']
+            for dy in (6, 9, 12):
+                for dx in (4, 8, 11):
+                    assert all(rows[y] & (1 << x) for y in range(dy-2, dy+3) for x in range(dx-1, dx+3))
+            top = ','.join(f'0x{row:04x}' for row in rows[:8])
+            bottom = ','.join(f'0x{row:04x}' for row in rows[8:])
+            lines.extend([f"    {{0x{tile['id']:03x},{{{top},", '            ' + bottom + '}},'])
+        addresses = [int(context['layout'], 16) for context in layouts]
+        assert addresses == sorted(set(addresses))
+        for context, address in zip(layouts, addresses):
+            levels = context['elevation_mask']
+            assert 0x08000000 <= address < 0x0a000000 and 0 < levels <= 0xffff
+            floor_contexts.append((address, levels))
+    lines.extend(['};', 'static const struct SceneryGrassPatchLevel sceneryGrassPatchLevels[] = {'])
+    lines.extend(f'    {{0x{layout:08x},0x{levels:04x}}},' for layout, levels in floor_contexts)
+    lines.extend(['};', 'static const struct SceneryGrassPatchProfile sceneryGrassPatchProfiles[] = {'])
+    for crc, primary, floor, tile_first, tile_count, layout_first, layout_count in owners:
+        lines.append(f'    {{0x{crc:08x},0x{primary:08x},{floor},{tile_first},{tile_count},{layout_first},{layout_count}}},')
+    lines.extend([
+        '};',
+        'static const struct SceneryGrassPatchProfile* sceneryGrassPatchProfile(uint32_t rom,uint32_t primary) {',
+        '    for (unsigned i=0;i<sizeof(sceneryGrassPatchProfiles)/sizeof(sceneryGrassPatchProfiles[0]);++i) {',
+        '        const struct SceneryGrassPatchProfile* p=&sceneryGrassPatchProfiles[i];',
+        '        if (p->rom==rom && p->primary==primary) return p;',
+        '    }',
+        '    return NULL;',
+        '}',
+        'static unsigned sceneryGrassPatchElevation(const struct SceneryGrassPatchProfile* p,uint32_t layout) {',
+        '    for (unsigned i=p->layoutFirst;i<(unsigned)p->layoutFirst+p->layoutCount;++i)',
+        '        if (sceneryGrassPatchLevels[i].layout==layout) return sceneryGrassPatchLevels[i].levels;',
+        '    return 0;',
+        '}',
+        'static const struct SceneryGrassPatch* sceneryGrassPatch(const struct SceneryGrassPatchProfile* p,int id) {',
+        '    for (unsigned i=p->tileFirst;i<(unsigned)p->tileFirst+p->tileCount;++i)',
+        '        if (sceneryGrassPatches[i].id==id) return &sceneryGrassPatches[i];',
+        '    return NULL;',
+        '}',
+    ])
+    (output/'pk_scenery_grass_patches.h').write_text('\n'.join(lines)+'\n')
+
+
 def generate_objects(profiles,output):
     lines=['// Generated from semantically reviewed live-object image tables.','#pragma once',
            'struct SceneryObjectProfile { uint32_t rom,images; uint8_t kind,leaf,bark; };',
@@ -335,6 +408,61 @@ def generate_small_fixtures(profiles, output):
     (output/'pk_scenery_small_fixtures.h').write_text('\n'.join(lines)+'\n')
 
 
+
+def generate_grass_wedges(registry, output):
+    lines = [
+        '// Generated reviewed grass wedges and turf ownership; no ROM artwork.',
+        '#pragma once',
+        'enum { SCENERY_GROUND_GRASS_WEDGE = 17 };',
+        'struct SceneryGrassWedge { uint8_t anchorX, anchorY, upperX, upperY; uint16_t rows[16]; };',
+        '// 0x0b and 0x0c retain their own slope wherever the top source plane is opaque.',
+        'static const struct SceneryGrassWedge sceneryGrassWedges[] = {',
+    ]
+    tiles = registry['metatiles']
+    assert [tile['id'] for tile in tiles] == [0x0b, 0x0c]
+    for tile in tiles:
+        rows = tile['rows']
+        assert len(rows) == 16 and all(0 <= row <= 0xffff for row in rows)
+        assert 0 < tile['slope_pixels'] < 256
+        assert 256 - sum(row.bit_count() for row in rows) == tile['slope_pixels']
+        anchors = (tile['anchor'], tile['upper_anchor'])
+        for x, y in anchors:
+            assert 2 <= x < 14 and 2 <= y < 14
+            assert all(rows[j] & (1 << i) for j in range(y-2, y+3) for i in range(x-2, x+3))
+        top = ','.join(f'0x{row:04x}' for row in rows[:8])
+        bottom = ','.join(f'0x{row:04x}' for row in rows[8:])
+        lower, upper = anchors
+        lines.extend([f'    {{{lower[0]},{lower[1]},{upper[0]},{upper[1]},{{{top},',
+                      '         ' + bottom + '}},'])
+    lines.extend([
+        '};',
+        'static const struct SceneryGrassWedgeProfile {',
+        '    uint32_t rom, primary;',
+        '    uint16_t ground;',
+        '} sceneryGrassWedgeProfiles[] = {',
+    ])
+    seen = set()
+    for row in registry['profiles']:
+        crc, primary = int(row['rom_crc32'], 16), int(row['primary'], 16)
+        key = (crc, primary)
+        assert row['reviewed'] and key not in seen and len(row['rom_sha256']) == 64
+        assert 0 < crc <= 0xffffffff and 0x08000000 <= primary < 0x0a000000
+        assert 0 <= row['ground'] < 512
+        seen.add(key)
+        lines.append(f"    {{0x{crc:08x},0x{primary:08x},{row['ground']}}},")
+    lines.extend([
+        '};',
+        'static int sceneryGrassWedgeFloor(uint32_t rom,uint32_t primary) {',
+        '    for (unsigned i=0;i<sizeof(sceneryGrassWedgeProfiles)/sizeof(sceneryGrassWedgeProfiles[0]);++i) {',
+        '        const struct SceneryGrassWedgeProfile *p=&sceneryGrassWedgeProfiles[i];',
+        '        if (p->rom==rom && p->primary==primary) return p->ground;',
+        '    }',
+        '    return -1;',
+        '}',
+    ])
+    (output/'pk_scenery_grass_wedges.h').write_text('\n'.join(lines)+'\n')
+
+
 def generate_grass_effects(profiles,output):
     lines=['// Generated reviewed live foliage effects; exact ROM/template/image identity.', '#pragma once',
            'struct SceneryGrassEffect { uint32_t rom,template,images; };',
@@ -382,10 +510,12 @@ if __name__=='__main__':
     generate(capabilities,json.loads((root/'android-potted-plants.json').read_text()),args.output)
     generate_engines(json.loads((root/'android-engines.json').read_text()),args.output)
     generate_objects(json.loads((root/'android-live-objects.json').read_text()),args.output)
+    generate_grass_patches(json.loads((root/'android-grass-patches.json').read_text()),args.output)
     generate_trees(json.loads((root/'android-tree-quads.json').read_text()),args.output)
 
     generate_tall_trees(json.loads((root/'android-tall-trees.json').read_text()),args.output)
     generate_ground_props(json.loads((root/'android-ground-props.json').read_text()),args.output)
+    generate_grass_wedges(json.loads((root/'android-grass-wedges.json').read_text()),args.output)
     generate_grass_effects(json.loads((root/'android-grass-effects.json').read_text()),args.output)
     generate_small_fixtures(json.loads((root/'android-small-fixtures.json').read_text()),args.output)
     from gen_scenery_ground_patterns import generate_ground_patterns

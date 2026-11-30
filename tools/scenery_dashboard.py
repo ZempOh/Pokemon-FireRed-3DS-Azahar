@@ -186,6 +186,22 @@ class Progress:
         live = checkpoint["android_live"]
         candidate = live.get("candidate") or {}
         source_head = live.get("source_head")
+        dirty_path = self.qa / "device-dirty.json"
+        provenance_path = self.qa / "candidate/provenance.json"
+        try:
+            dirty = read(dirty_path)
+        except FileNotFoundError:
+            dirty = {}
+        try:
+            prepared = read(provenance_path)
+        except FileNotFoundError:
+            prepared = {}
+        if prepared.get("commit") and (
+            prepared["commit"] == source_head or
+            (prepared["commit"], prepared.get("sha256")) ==
+            (dirty.get("commit"), dirty.get("apk_sha256"))
+        ):
+            candidate = prepared
         warnings = []
         candidate_build = candidate.get("commit")
         if not candidate_build:
@@ -279,13 +295,19 @@ class Progress:
         ci_status = " · ".join(str(x) for x in (ci.get("status"), ci.get("run"), ci.get("detail")) if x)
         restore = self.qa / "restored-apk.json"
         verified_restore = read(restore) if restore.is_file() else {}
-        restore_pending = (self.qa / "device-dirty.json").exists() or live.get("device_dirty")
+        restored = verified_restore.get("restored") is True and (
+            verified_restore.get("candidate_commit") == candidate_build or
+            verified_restore.get("sha256") == live.get("installed_apk_sha256")
+        )
+        matching_install = (
+            live.get("candidate_installed") and live.get("installed_apk_sha256") == candidate.get("sha256")
+        )
         thor = (
-            "Candidate installed for QA · restore pending" if live.get("candidate_installed") and restore_pending
-            else "Restore required" if restore_pending
-            else "Candidate installed" if live.get("candidate_installed")
-            else "Regular app restored and verified" if verified_restore.get("restored") is True
-            and verified_restore.get("sha256") == live.get("installed_apk_sha256")
+            "Candidate installed for QA · restore pending" if dirty and matching_install
+            else "Thor QA active · restore pending" if dirty
+            else "Regular app restored and verified" if restored
+            else "Restore required" if live.get("device_dirty")
+            else "Candidate installed" if matching_install
             else "Installed app differs from the candidate" if live.get("installed_apk_sha256")
             else "Device status unavailable"
         )

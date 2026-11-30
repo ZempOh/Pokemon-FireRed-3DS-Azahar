@@ -1,0 +1,80 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1162,6 +1162,42 @@
+     for (int y=0;y<3;++y) for (int x=0;x<6;++x)
+         if (gbBlock(snap,7+x,22+y)!=blocks[y][x]) return false;
+     return true;
++}
++
++/* Each bank band has a left and right cap and at least one middle block.
++ * Native layouts can repeat or join these bands. Require the whole run. */
++static int redPlateauBandEnd(const struct GbSnap* snap,int x,int y,const uint8_t kind[3]) {
++    if (y<0 || y>=72 || gbBlock(snap,x+3,y+3)!=kind[0]) return 0;
++    int end=x+1;
++    while (end<10 && gbBlock(snap,end+3,y+3)==kind[1]) ++end;
++    return end-x>=2 && end<10 && gbBlock(snap,end+3,y+3)==kind[2] ? end+1 : 0;
++}
++
++static void redRoute23BandRises(const struct GbSnap* snap,uint8_t* bands) {
++    const uint8_t crown[3]={0x35,0x17,0x36};
++    const uint8_t shoulder[3]={0x18,0x1a,0x1b};
++    const uint8_t base[3]={0x2c,0x28,0x2b};
++    memset(bands,0,10*72);
++    for (int y=0;y<72;++y) for (int x=0;x<8;++x) {
++        int start=gbBlock(snap,x+3,y+3),end=0,rise=15;
++        if (start==shoulder[0]) end=redPlateauBandEnd(snap,x,y,shoulder);
++        else if (start==crown[0]) {
++            end=redPlateauBandEnd(snap,x,y,crown);
++            if (end && y==71) end=0;
++            if (end && redPlateauBandEnd(snap,x,y-1,crown)!=end &&
++                redPlateauBandEnd(snap,x,y+1,crown)!=end &&
++                redPlateauBandEnd(snap,x,y-1,shoulder)!=end &&
++                redPlateauBandEnd(snap,x,y+1,shoulder)!=end) end=0;
++        } else if (start==base[0]) {
++            rise=10;
++            end=redPlateauBandEnd(snap,x,y,base);
++            if (end && redPlateauBandEnd(snap,x,y-1,shoulder)!=end) end=0;
++        }
++        if (end) {
++            memset(bands+10*y+x,rise,end-x);
++            x=end-1;
++        }
++    }
+ }
+ 
+ static enum RedMaterial gbVoxelMaterial(uint32_t signature, int cx, int cy,
+@@ -1461,6 +1497,8 @@
+                 redTint(forestGround[i],&redStyles[RED_FIELD]),2);
+     }
+     const bool route23Wall=redRoute23CheckpointWall(snap,map,exposedFloor);
++    uint8_t route23Bands[10*72];
++    if (route23Wall) redRoute23BandRises(snap,route23Bands);
+     const bool rockTunnel=map==0x52 || map==0xe8;
+     // These carts store wMapPalOffset four bytes before wYCoord. Native
+     // Flash clears it; wait until the native field palette is fully lit.
+@@ -1526,9 +1564,14 @@
+             const bool wallCap=route23Wall && (unsigned)wallX<12u && (unsigned)wallY<6u;
+             // Native west stone join immediately behind the owned wall.
+             const bool northAbutment=route23Wall && wallX==0 && wallY==-1 && signature==0x29282625u;
++            const int nativeX=left+x-6,nativeY=top+y-6;
++            const bool reviewedBack=(unsigned)wallX<6u && (unsigned)(wallY+4)<4u;
++            const int bankRise=route23Wall && !reviewedBack && (unsigned)nativeX<20u && (unsigned)nativeY<144u
++                ? route23Bands[(nativeY/2)*10+nativeX/2] : 0;
+             if (route23Wall) {
+-                cavernRises[y*cols+x]=wallCap ? (wallY<4 ? 15 : 10) : 0;
+-                cavernFaces[y*cols+x]=wallCap ? VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_WEST_ROCK : 0;
++                const int rise=wallCap ? (wallY<4 ? 15 : 10) : bankRise;
++                cavernRises[y*cols+x]=(uint8_t)rise;
++                cavernFaces[y*cols+x]=rise ? VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_WEST_ROCK : 0;
+             }
+             unsigned flower=classicTiles || cavern ? gbVoxelFlowerMask(signature) : 0;
+             bool mapCell=(unsigned)(left+x-6)<(unsigned)snap->w*2 &&
+@@ -1602,7 +1645,7 @@
+                     }
+                     else if (propFloor & (1u << ((dy/8)*2+dx/8)))
+                         floor[at+dx]=forestGround[(dy&7)*8+(dx&7)];
+-                    else if (wallCap || northAbutment) {
++                    else if (wallCap || northAbutment || bankRise) {
+                         const unsigned shift=((dy/8)*2+dx/8)*8;
+                         const unsigned tile=(signature>>shift)&255u;
+                         if (tile==0x03) floor[at+dx]=climateGroundCached(exposedFloorColors,

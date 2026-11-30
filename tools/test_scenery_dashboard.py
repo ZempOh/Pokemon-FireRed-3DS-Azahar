@@ -91,6 +91,25 @@ class DashboardTest(unittest.TestCase):
                         self.assertIn("malformed", json.load(response)["error"])
                     checkpoint_path.write_text(json.dumps(checkpoint), encoding="utf-8")
                     self.assertEqual(get()["work"]["active"], "Review cliffs")
+                    # Keep the last checkpoint while the QA runner moves to a new signed candidate.
+                    original=checkpoint["android_live"]["candidate"]
+                    prepared={"commit": "e"*40, "sha256": "f"*64}
+                    checkpoint["android_live"].update(source_head=prepared["commit"],device_dirty=True)
+                    checkpoint_path.write_text(json.dumps(checkpoint), encoding="utf-8")
+                    marker=qa/"device-dirty.json"
+                    marker.write_text(json.dumps({"commit":prepared["commit"], "apk_sha256":prepared["sha256"]}),encoding="utf-8")
+                    provenance=qa/"candidate/provenance.json"
+                    provenance.parent.mkdir()
+                    provenance.write_text(json.dumps(prepared), encoding="utf-8")
+                    live_work=get()["work"]
+                    self.assertIn(prepared["commit"],live_work["candidate"])
+                    self.assertNotIn(original["commit"],live_work["candidate"])
+                    self.assertEqual(live_work["thor"],"Thor QA active · restore pending")
+                    (qa/"restored-apk.json").write_text(json.dumps({
+                        "candidate_commit":prepared["commit"], "sha256":"a"*64, "restored":True
+                    }),encoding="utf-8")
+                    marker.unlink()
+                    self.assertEqual(get()["work"]["thor"],"Regular app restored and verified")
                 finally:
                     server.shutdown()
                     thread.join(5)

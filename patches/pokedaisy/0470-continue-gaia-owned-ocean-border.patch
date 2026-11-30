@@ -1,0 +1,73 @@
+--- a/app/src/main/cpp/pk_scenery_gaia_source_owners.h
++++ b/app/src/main/cpp/pk_scenery_gaia_source_owners.h
+@@ -50,6 +50,19 @@
+     return blockIn(s,x,y,&resolved,false)==(word&1023) && resolved==(int)(owner-s->conn);
+ }
+ 
++static bool sceneryGaiaOwnSouthOcean(const struct Snap* s) {
++    return solidRom==0xb9465c5au && s->group==3 && s->num==26 && F.mapHeader &&
++        r32(F.mapHeader)==0x0888f998u && s->width==72 && s->height==54 &&
++        s->border==0x0888e1f0u && s->bw==2 && s->bh==2 &&
++        r32(s->border)==0x012b012bu && r32(s->border+4u)==0x012b012bu;
++}
++
++static bool sceneryGaiaOwnSouthOceanCell(const struct Snap* s,int x,int y) {
++    if (y<MAP_OFFSET+s->height || (unsigned)(x-MAP_OFFSET)>=(unsigned)s->width) return false;
++    int owner;
++    return blockIn(s,x,y,&owner,false)==0x12b && owner<0;
++}
++
+ /* The native VMap carries only seven cells of a neighboring map. Beyond
+  * that padding terrainRise defaults to ordinary ground (8px). These exact
+  * source-owned 0x112b cells are the opaque, empty-upper water plane at z=0. */
+@@ -59,8 +72,10 @@
+     if(index<0) index=sceneryGaiaConnectedOwner(s,false);
+     if(index<0) return;
+     const struct Conn* c=&s->conn[index];
++    const bool ownSouthOcean=sceneryGaiaOwnSouthOcean(s);
+     for(int row=0;row<v->rows;++row) for(int col=0;col<v->cols;++col) {
+         const int x=cellX+col,y=cellY+row,localX=x-c->ox,localY=y-c->oy;
++        if (ownSouthOcean && sceneryGaiaOwnSouthOceanCell(s,x,y)) rises[row*v->cols+col]=0;
+         if((unsigned)localX>=(unsigned)c->w || (unsigned)localY>=(unsigned)c->h ||
+            marineAerousReefWord(s,c,localX,localY)!=0x112bu ||
+            !sceneryGaiaOwnerCell(s,c,x,y,0x112bu)) continue;
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -333,6 +333,26 @@
+     }
+ }
+ 
++/* The last source row ends in six wave tails beneath the visible reef heads.
++ * Continue the authored ocean after lowering the map's own border backdrop. */
++static void scenerySabuloSouthOceanRim(const struct Snap* s,const struct VoxelView* view,int cellX,int cellY) {
++    if (!sceneryGaiaOwnSouthOcean(s)) return;
++    const int south=MAP_OFFSET+s->height-1;
++    const int row=south-cellY, first=MAP_OFFSET+3;
++    if (row<0 || row+1>=view->rows || south+1>=s->vh) return;
++    static const uint16_t rim[6]={0x05d3u,0x05d4u,0x0518u,0x0519u,0x05d3u,0x05d4u};
++    for (int i=0;i<6;++i)
++        if (s->vmap[south*s->vw+first+i]!=rim[i] ||
++            !sceneryGaiaOwnSouthOceanCell(s,first+i,south+1)) return;
++    for (int i=0;i<6;++i) {
++        const int col=first+i-cellX;
++        if (col<0 || col>=view->cols || voxelRise(view,col,row)!=8 ||
++            voxelRise(view,col,row+1)!=0 || !sceneryCellVisible(col,row) || !sceneryCellVisible(col,row+1)) continue;
++        const uint32_t* water=view->texture+(row+1)*16*view->stride+col*16;
++        voxelContinueWetSouthFace(view,col,row,water,view->stride,0xffffu,true);
++    }
++}
++
+ static void scenerySabuloWetSouthFaces(const struct Snap* s,const struct VoxelView* view,
+                                       int cellX,int cellY,uint32_t alpha) {
+     const int foreign=sceneryGaiaConnectedOwner(s,true);
+@@ -370,5 +390,8 @@
+         }
+         voxelContinueWetSouthFace(view,col,row,water,stride,p->wet,true);
+     }
+-    if(!owner) scenerySabuloReefContacts(s,view,cellX,cellY);
+-}
++    if (!owner) {
++        scenerySabuloReefContacts(s,view,cellX,cellY);
++        scenerySabuloSouthOceanRim(s,view,cellX,cellY);
++    }
++}

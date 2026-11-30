@@ -1,0 +1,127 @@
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_grass_wedges.h
+@@ -0,0 +1,30 @@
++// Generated reviewed grass wedges and turf ownership; no ROM artwork.
++#pragma once
++enum { SCENERY_GROUND_GRASS_WEDGE = 17 };
++struct SceneryGrassWedge { uint8_t anchorX, anchorY, upperX, upperY; uint16_t rows[16]; };
++// 0x0b and 0x0c retain their own slope wherever the top source plane is opaque.
++static const struct SceneryGrassWedge sceneryGrassWedges[] = {
++    {3,10,5,4,{0xffff,0xffff,0xffff,0x7fff,0x3fff,0x3fff,0x1fff,0x07ff,
++         0x01ff,0x01ff,0x01ff,0x003f,0x003f,0x001f,0x003f,0x000f}},
++    {12,10,10,4,{0xffff,0xffff,0xffff,0xfffe,0xfffc,0xfffc,0xfff8,0xffe0,
++         0xff80,0xff80,0xff80,0xfc00,0xfc00,0xf800,0xfc00,0xf000}},
++};
++static const struct SceneryGrassWedgeProfile {
++    uint32_t rom, primary;
++    uint16_t ground;
++} sceneryGrassWedgeProfiles[] = {
++    {0xe4deb9be,0x084ad600,1},
++    {0xcec21496,0x087c0e10,1},
++    {0xdd88761c,0x082d4a94,17},
++    {0x5e704d77,0x082d4a94,1},
++    {0x964763c0,0x08316a4c,17},
++    {0xfba55dd8,0x082d4a94,1},
++    {0xf2d16ebd,0x082d4a94,1},
++};
++static int sceneryGrassWedgeFloor(uint32_t rom,uint32_t primary) {
++    for (unsigned i=0;i<sizeof(sceneryGrassWedgeProfiles)/sizeof(sceneryGrassWedgeProfiles[0]);++i) {
++        const struct SceneryGrassWedgeProfile *p=&sceneryGrassWedgeProfiles[i];
++        if (p->rom==rom && p->primary==primary) return p->ground;
++    }
++    return -1;
++}
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -7,6 +7,7 @@
+ #include "scenery_plant_geometry.h"
+ #include "pk_scenery_plant_profiles.h"
+ #include "pk_scenery_ground_props.h"
++#include "pk_scenery_grass_wedges.h"
+ #include "pk_scenery_small_fixtures.h"
+ #include "pk_scenery_celadon_fence_stack.h"
+ #include "pk_voxel_board_material.h"
+@@ -15,6 +16,7 @@
+     int kind,plantProfile,fixtureProfile;
+     unsigned fenceStackHalf;
+     bool sculptedUrn;
++    uint8_t grassWedge;
+     uint32_t rockRom;
+ #if VOXEL_STEEL_TEXTURE_SIZE
+     uint32_t fenceCrc,fenceLayout;
+@@ -300,6 +302,17 @@
+     }
+     const struct SolidTree* t=&p->surface;
+     float x=t->x+8,y=t->y+9,z=t->rise;
++    if (p->kind==SCENERY_GROUND_GRASS_WEDGE) {
++        const struct SceneryGrassWedge *wedge=&sceneryGrassWedges[p->grassWedge];
++        const float rootX=t->x+wedge->anchorX, rootY=t->y+wedge->anchorY;
++        const float upperX=t->x+wedge->upperX, upperY=t->y+wedge->upperY;
++        propBlade(v,t,upperX-1,upperY,z,6.4f,-.8f,2,0);
++        propBlade(v,t,upperX+1,upperY,z,7.1f,1.0f,0,0);
++        propBlade(v,t,rootX-1,rootY,z,5.5f,-1.1f,0,0);
++        propBlade(v,t,rootX,rootY+1,z,7.7f,.6f,1,0);
++        propBlade(v,t,rootX+1,rootY-1,z,6.3f,1.1f,2,0);
++        return;
++    }
+     if(p->kind==13) {
+         flowerBloomScaled(v,t,x-4,y-2,z,0,1.0f);
+         flowerBloomScaled(v,t,x+4,y+2,z,1,1.0f);
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6152,7 +6152,10 @@
+     int indoor=solidPlantTileset(solidRom,s->primary);
+     int profiled=sceneryGroundPropsTileset(solidRom,s->primary,s->secondary);
+     const struct SceneryFixtureGroup* smallFixtures=scenerySmallFixtureGroup(solidRom,s->primary,s->secondary);
+-    if(!letsgo&&!radical&&!snow&&!unboundGreen&&!indoor&&!profiled&&!smallFixtures)return 0;
++    const int wedgeFloor=sceneryGrassWedgeFloor(solidRom,s->primary);
++    if(!letsgo&&!radical&&!snow&&!unboundGreen&&!indoor&&!profiled&&!smallFixtures&&wedgeFloor<0)return 0;
++    uint32_t wedgeGround[16*16];
++    bool wedgeGroundReady=false;
+ #if VOXEL_STEEL_TEXTURE_SIZE
+     const uint32_t fenceLayout=smallFixtures && F.mapHeader
+         ? voxelSteelLayout(solidRom,r32(F.mapHeader)) : 0;
+@@ -6327,6 +6330,43 @@
+                 }
+                 continue;
+             }
++        }
++        if (wedgeFloor>=0 && (id==0x0b || id==0x0c)) {
++            const bool authored=conn>=0 ||
++                ((unsigned)(cellX+col-MAP_OFFSET)<(unsigned)s->width &&
++                 (unsigned)(cellY+row-MAP_OFFSET)<(unsigned)s->height);
++            if (!authored || count==cap) continue;
++            const struct SceneryGrassWedge *wedge=&sceneryGrassWedges[id-0x0b];
++            struct SolidProp *p=&props[count++];
++            p->kind=SCENERY_GROUND_GRASS_WEDGE;
++            p->grassWedge=(uint8_t)(id-0x0b);
++            struct SolidTree *t=&p->surface;
++            t->x=v->left+col*16;
++            t->y=v->top+row*16;
++            t->rise=voxelRise(v,col,row);
++            t->art[0]=climateLeafColor(color(P[14],alpha));
++            t->art[1]=climateLeafColor(color(P[12],alpha));
++            t->art[2]=climateLeafColor(color(P[15],alpha));
++            if (!wedgeGroundReady) {
++                const int climate=sceneryLand(solidRom,s->primary,wedgeFloor)?2:1;
++                const uint32_t *art=sceneryMaterialTile(&materials,wedgeFloor,solidCachedMaterialSample,&materialContext);
++                for (unsigned i=0;i<sizeof(wedgeGround)/sizeof(wedgeGround[0]);++i)
++                    wedgeGround[i]=climateGround(art[i],climate);
++                wedgeGroundReady=true;
++            }
++            for (int y=0;y<16;++y) {
++                uint32_t *dst=texture+(row*16+y)*v->stride+col*16;
++                const uint16_t support=wedge->rows[y];
++                for (int x=0;x<16;++x) {
++                    if (!(support&(1u<<x))) continue;
++                    uint32_t c=wedgeGround[y*16+x];
++                    const int lower=abs(x-wedge->anchorX)+abs(y-wedge->anchorY);
++                    const int upper=abs(x-wedge->upperX)+abs(y-wedge->upperY);
++                    const int distance=lower<upper ? lower : upper;
++                    dst[x]=distance<3 ? voxelShade(c,210u+(unsigned)distance*15u) : c;
++                }
++            }
++            continue;
+         }
+         if(groundProp) {
+             ground=groundProp->ground;kind=groundProp->kind;

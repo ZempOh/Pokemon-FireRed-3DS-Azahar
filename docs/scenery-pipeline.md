@@ -117,6 +117,20 @@ The signed `4475ad3` candidate passed the targeted Japanese Gen 1 and Better
 Emerald 2 reviews, then failed this check on Classic's green winter petals.
 Use that capture as a regression fixture and qualify each replacement APK.
 
+Classic's Pallet hold is a separate GBA bloom-model issue. Its exact profile is
+CRC32 `e4deb9be`, primary tileset `0x084ad600`, metatile `4`, ground `17`, and
+source flower tiles `0x1fc` through `0x1ff`; the reviewed live inks are
+`[15,11,9]`. The old renderer made narrow, shallow petals and seasonalized only
+ink 0, so the red bloom stayed flat and red in winter. Patch 0427 shares raised,
+faceted petals with thicker sides across registered GBA flowers. A climate fade
+adds a restrained winter tint and growing frost caps from the local winter
+transition or a natural snow front. Scripted weather and indoor behavior remain
+under their existing owners. The climate host checks cover both season
+boundaries and snow-front blend; the solid-render check compares full-size bloom
+silhouette and frost pixels. These checks are host evidence only: require
+matched native 2D, Auto 3D, and Winter 3D captures and a full-size motion review
+from the exact signed Thor build before marking any affected profile passed.
+
 Exact79 passed Classic settled winter and all five pacing phases, but its wide
 LetsGo Pallet showcase failed pacing (59.1 then60.3FPS; work peak26.5ms).
 Retain that failure; do not average away the dip or rerun to cherry-pick.

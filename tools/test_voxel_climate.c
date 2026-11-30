@@ -34,8 +34,54 @@ static void checkGroundCache(void) {
     memset(&voxelClimate,0,sizeof voxelClimate);
 }
 
+static void checkBloomClimate(void) {
+    const uint32_t petal=0xff2457d2u;
+    memset(&voxelClimate,0,sizeof voxelClimate);
+    assert(climateFlowerFrostBlend()==0);
+    assert(climateBloomColor(petal)==petal);
+
+    voxelClimate.outdoor=1;
+    voxelClimate.season=3;
+    voxelClimate.seasonBlend=256;
+    assert(climateFlowerFrostBlend()==256);
+    uint32_t winter=climateBloomColor(petal);
+    assert(winter!=petal && (winter&0xff000000u)==(petal&0xff000000u));
+    voxelClimate.seasonBlend=128;
+    uint32_t transition=climateBloomColor(petal);
+    assert(transition!=petal && transition!=winter);
+    voxelClimate.seasonBlend=256;
+    voxelClimate.seasonTransition=128;
+    assert(climateFlowerFrostBlend()==128); /* Winter fades in after autumn. */
+    voxelClimate.seasonTransition=256;
+    assert(climateFlowerFrostBlend()==0);
+
+    /* Early spring fades the prior winter frost instead of dropping it. */
+    voxelClimate.season=0;
+    voxelClimate.seasonBlend=256;
+    voxelClimate.seasonTransition=256;
+    assert(climateFlowerFrostBlend()==256);
+    voxelClimate.seasonTransition=128;
+    assert(climateFlowerFrostBlend()==128);
+    voxelClimate.seasonTransition=0;
+    assert(climateFlowerFrostBlend()==0);
+
+    /* Natural snow fronts frost blooms outside winter; scripted weather is owned by the game. */
+    voxelClimate.season=1;
+    voxelClimate.weather=3;
+    voxelClimate.blend=96;
+    assert(climateFlowerFrostBlend()==96);
+    voxelClimate.nativeWeather=1;
+    assert(climateFlowerFrostBlend()==0);
+    voxelClimate.nativeWeather=0;
+    voxelClimate.outdoor=0;
+    assert(climateFlowerFrostBlend()==0);
+    assert(climateBloomColor(petal)==petal);
+    memset(&voxelClimate,0,sizeof voxelClimate);
+}
+
 int main(void) {
     checkGroundCache();
+    checkBloomClimate();
     assert(sceneryOceanRoute(0xe4deb9be,0,39));
     assert(sceneryOceanRoute(0xcec21496,0,49));
     assert(!sceneryOceanRoute(0xdd88761c,0,39));

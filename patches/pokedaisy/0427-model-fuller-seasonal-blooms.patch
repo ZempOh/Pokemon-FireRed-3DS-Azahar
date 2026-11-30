@@ -1,0 +1,124 @@
+--- a/app/src/main/cpp/pk_voxel_climate.h
++++ b/app/src/main/cpp/pk_voxel_climate.h
+@@ -110,6 +110,30 @@
+ static uint32_t climateLeafColor(uint32_t c) {
+     return climateCanopyColor(c,256);
+ }
++/* Flower frost follows the local winter fade and independently evolving snow
++ * fronts. A scripted game weather effect remains authoritative for snowfall. */
++static unsigned climateFlowerFrostBlend(void) {
++    if (!voxelClimate.outdoor) return 0;
++    unsigned winter=0;
++    if (voxelClimate.seasonBlend) {
++        if (voxelClimate.season==3)
++            winter=voxelClimate.seasonBlend*(256u-voxelClimate.seasonTransition)/256u;
++        else if (voxelClimate.season==0 && voxelClimate.seasonTransition)
++            winter=voxelClimate.seasonBlend*voxelClimate.seasonTransition/256u;
++    }
++    unsigned snowfall=!voxelClimate.nativeWeather && voxelClimate.weather==3
++        ? voxelClimate.blend : 0;
++    return winter>snowfall ? winter : snowfall;
++}
++static uint32_t climateBloomColor(uint32_t c) {
++    unsigned frost=climateFlowerFrostBlend();
++    unsigned amount=(frost*160u+128u)/256u;
++    return climateMix(c,0x00f3ecdeu,amount);
++}
++static uint32_t climateFlowerFrostMaterial(uint32_t c,unsigned frost) {
++    unsigned amount=(frost*224u+128u)/256u;
++    return climateMix(c,0x00fff8e8u,amount);
++}
+ static uint32_t climateTerrain(uint32_t c) {
+     unsigned r=c&255,g=(c>>8)&255,b=(c>>16)&255;
+     if(g<=r+8 || g<=b+8)return c;
+--- a/app/src/main/cpp/pk_voxel_botanical.h
++++ b/app/src/main/cpp/pk_voxel_botanical.h
+@@ -1,4 +1,6 @@
+ #pragma once
++
++#include "pk_voxel_climate.h"
+ 
+ /* Closed props use native world depth and the caller's live material inks. */
+ static void propFace(const struct VoxelView* v,const struct SolidTree* t,
+@@ -60,18 +62,40 @@
+  * blossom at their registered ground anchor and shade their sides with the live ink. */
+ static void flowerPetal(const struct VoxelView* v,const struct SolidTree* t,
+                        float x,float y,float z,float dx,float dy,
+-                       float length,float width,float curl,int ink,unsigned shade) {
++                       float length,float width,float curl,int ink,unsigned shade,unsigned frost) {
+     const float u=ink+.5f, w=.5f;
+     struct SolidVertex root={x,y,z,u,w};
+     struct SolidVertex left={x+dx*length*.6f-dy*width,y+dy*length*.6f+dx*width,z+curl*.48f,u,w};
+     struct SolidVertex tip={x+dx*length,y+dy*length,z+curl,u,w};
+     struct SolidVertex right={x+dx*length*.6f+dy*width,y+dy*length*.6f-dx*width,z+curl*.48f,u,w};
++    struct SolidVertex ridge={x+dx*length*.56f,y+dy*length*.56f,z+curl*.98f,u,w};
+     struct SolidVertex shape[4]={root,left,tip,right};
+-    propFace(v,t,root,left,tip,right,shade);
++    // Faceted raised spine makes the petal read as a cupped volume at the
++    // handheld viewport instead of a flat four-sided color patch.
++    solidTriangle(v,t,root,left,ridge,shade-5,0);
++    solidTriangle(v,t,left,tip,ridge,shade+12,0);
++    solidTriangle(v,t,tip,right,ridge,shade+8,0);
++    solidTriangle(v,t,right,root,ridge,shade-12,0);
+     struct SolidVertex base=root;
+-    base.z-=1.35f;
++    base.z-=width*.78f;
+     for (int i=0;i<4;++i)
+         solidTriangle(v,t,shape[i],shape[(i+1)&3],base,shade-38,0);
++    if(frost) {
++        float coverage=(float)frost/256.0f;
++        float snowLength=length*(.10f+.24f*coverage);
++        float start=length-snowLength;
++        float spread=width*(.30f+.30f*coverage);
++        float inner=start+snowLength*.44f;
++        const float fu=3.5f,fv=.5f;
++        float startZ=z+curl*(start/length);
++        float innerZ=z+curl*(inner/length)+.12f*coverage;
++        struct SolidVertex a={x+dx*start-dy*spread,y+dy*start+dx*spread,startZ,fu,fv};
++        struct SolidVertex b={x+dx*length,y+dy*length,z+curl,fu,fv};
++        struct SolidVertex c={x+dx*start+dy*spread,y+dy*start-dx*spread,startZ,fu,fv};
++        struct SolidVertex crest={x+dx*inner,y+dy*inner,innerZ,fu,fv};
++        solidTriangle(v,t,a,crest,b,244,0);
++        solidTriangle(v,t,b,crest,c,232,0);
++    }
+ }
+ 
+ static void flowerBloomScaled(const struct VoxelView* v,const struct SolidTree* t,
+@@ -82,13 +106,17 @@
+     const float height=(bloom ? 9.0f : 7.3f)*scale;
+     const int direction=bloom ? 1 : -1;
+     const float tilt=direction*.65f*scale;
++    const unsigned frost=climateFlowerFrostBlend();
+     propBlade(v,t,x,y,z,height,tilt,0,0);
+-    flowerPetal(v,t,x,y,z+1.8f*scale,direction*.92f,.39f,2.8f*scale,.8f*scale,1.6f*scale,0,210);
+-    flowerPetal(v,t,x,y,z+3.1f*scale,-direction*.87f,-.5f,2.4f*scale,.72f*scale,1.3f*scale,0,235);
++    flowerPetal(v,t,x,y,z+1.8f*scale,direction*.92f,.39f,3.1f*scale,.96f*scale,1.7f*scale,0,210,0);
++    flowerPetal(v,t,x,y,z+3.1f*scale,-direction*.87f,-.5f,2.7f*scale,.88f*scale,1.5f*scale,0,235,0);
+     for(int i=0;i<5;++i) {
+-        float curl=1.55f+(i==1 || i==4 ? .75f : 0);
++        float curl=1.8f+(i==1 || i==4 ? .8f : 0);
+         flowerPetal(v,t,x+tilt,y+.6f*scale,z+height-.5f*scale,dx[i]*direction,dy[i],
+-                    4.0f*scale,1.86f*scale,curl*scale,1,light[i]);
++                    4.55f*scale,2.32f*scale,curl*scale,1,light[i],frost);
+     }
+-    propMound(v,t,x+tilt,y+.6f*scale,z+height-.35f*scale,1.43f*scale,1.40f*scale,0,2,0,NULL);
++    float cx=x+tilt,cy=y+.6f*scale,cz=z+height-.35f*scale;
++    propMound(v,t,cx,cy,cz,1.62f*scale,1.55f*scale,0,2,0,NULL);
++    if(frost)
++        propMound(v,t,cx,cy,cz+1.3f*scale,.88f*scale,.34f*scale,0,3,0,NULL);
+ }
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6344,8 +6344,10 @@
+             uint8_t slot=groundProp->paletteInk[ink];
+             uint32_t c=slot ? color(P[slot],alpha)
+                 : solidMaterialPixel(s,id,groundProp->ink[ink*2],groundProp->ink[ink*2+1],alpha);
+-            t->art[ink]=ink==0?climateLeafColor(c):c;
+-        }
++            t->art[ink]=ink==0?climateLeafColor(c):climateBloomColor(c);
++        }
++        if(groundProp&&kind==13)
++            t->art[3]=climateFlowerFrostMaterial(t->art[1],climateFlowerFrostBlend());
+         // A source-owned bloom can retain its own complete lower layer.
+         if (groundProp && groundProp->clearLayer) {
+             for (int y=0;y<16;++y) for (int x=0;x<16;++x) {

@@ -37,6 +37,49 @@ static void testSmallFixtures(void) {
     assert(pixels[26*48+37]!=0); // tiered timber at its source x-position
 }
 
+struct FlowerFrameStats { int pixels, palePixels, minX, maxX, minY, maxY; };
+
+static struct FlowerFrameStats renderFlowerFrame(int season,unsigned seasonBlend) {
+    enum { W=96,H=96,N=W*H };
+    uint32_t pixels[N]={0},depth[N]={0};
+    struct VoxelView view={.out=pixels,.depth=depth,.width=W,.height=H,
+                           .centreX=48,.centreY=48,.top=-64};
+    struct SolidTree tree={.x=40,.y=40,.rise=0};
+    const uint32_t stem=0xff27833du,petal=0xff2651d8u,center=0xff30c9e8u;
+    memset(&voxelClimate,0,sizeof voxelClimate);
+    voxelClimate.outdoor=1;
+    voxelClimate.season=season;
+    voxelClimate.seasonBlend=seasonBlend;
+    tree.art[0]=stem;
+    tree.art[1]=climateBloomColor(petal);
+    tree.art[2]=climateBloomColor(center);
+    tree.art[3]=climateFlowerFrostMaterial(petal,climateFlowerFrostBlend());
+    flowerBloomScaled(&view,&tree,48,48,0,0,1.0f);
+    struct FlowerFrameStats stats={.minX=W,.minY=H,.maxX=-1,.maxY=-1};
+    for(int y=0;y<H;y++)for(int x=0;x<W;x++) {
+        uint32_t c=pixels[y*W+x];
+        if(!c)continue;
+        stats.pixels++;
+        if(x<stats.minX)stats.minX=x;
+        if(x>stats.maxX)stats.maxX=x;
+        if(y<stats.minY)stats.minY=y;
+        if(y>stats.maxY)stats.maxY=y;
+        if((c&255u)>190u && ((c>>8)&255u)>190u && ((c>>16)&255u)>190u)
+            stats.palePixels++;
+    }
+    return stats;
+}
+
+static void testFlowerDepthAndWinter(void) {
+    struct FlowerFrameStats summer=renderFlowerFrame(1,256);
+    struct FlowerFrameStats winter=renderFlowerFrame(3,256);
+    assert(summer.pixels>100 && summer.maxX-summer.minX+1>=15);
+    assert(summer.maxY>summer.minY);
+    assert(winter.pixels>=summer.pixels);
+    assert(winter.palePixels>summer.palePixels);
+    memset(&voxelClimate,0,sizeof voxelClimate);
+}
+
 static void testRoofMaterial(void) {
     const uint8_t* atlas=voxelRoofTexture();
     assert(VOXEL_ROOF_TEXTURE_SIZE==256);
@@ -49,6 +92,7 @@ static void testRoofMaterial(void) {
 
 int main(void) {
     testSmallFixtures();
+    testFlowerDepthAndWinter();
     testRoofMaterial();
     /* Mixed grass/sand caps must not expose yellow land in winter battles. */
     assert(sceneryLandCapRows(0x25c3d89f,0x82d4a94,0xc0)==8);

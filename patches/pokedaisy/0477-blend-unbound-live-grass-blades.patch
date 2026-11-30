@@ -1,0 +1,221 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -1502,8 +1502,8 @@
+ 
+ struct Piece {
+     int solidKind,solidLeaf,solidBark;
+-    bool vegetation, actor, roundedFollower, winterBerry, rockMaterial, ashCanalSnow;
+-    uint8_t flyerDepth, nativeActor;
++    bool actor, roundedFollower, winterBerry, rockMaterial, ashCanalSnow;
++    uint8_t vegetation, flyerDepth, nativeActor;
+     int x, y, w, h, tile, prio, pal, mode;   // mode: OAM objMode (0 normal, 1 semi-transparent, 2 OBJ window)
+     bool hflip, vflip;
+     bool copy;                               // a weather sprite repeated past the screen: margins only
+@@ -2255,6 +2255,8 @@
+         bool solidActor = p[i].actor && !p[i].vegetation && p[i].mode == 0 && !(p[i].rot & 1);
+         // The renderer already validates the native template and frame table.
+         const bool volumetricGrass=p[i].vegetation && p[i].mode==0 && !(p[i].rot&1);
++        const bool contactBlades=voxel && volumetricGrass &&
++            p[i].vegetation==SCENERY_GRASS_CONTACT_BLADES && sw==16 && sh==16;
+         const bool mayRound=voxel && p[i].world && solidActor;
+         const int nativePose=mayRound ? nativeFieldActorPose(&p[i],vram,oam) : -1;
+         const bool roundActor=mayRound && (p[i].roundedFollower || nativePose>=0);
+@@ -2385,6 +2387,10 @@
+                 uint8_t v = line[(px & 7) / 2];
+                 int ci = px & 1 ? v >> 4 : v & 15;
+                 if (!ci || (!voxel && takenBuf[J][X])) continue;
++                // Restrict this exact plane to the gaps and tapered ends of the grass.
++                static const uint8_t bladeTop[16]={16,16,10,8,11,16,10,7,10,12,16,9,7,11,13,16};
++                static const uint8_t bladeBase[16]={0,0,13,14,13,0,13,14,14,13,0,14,13,14,13,0};
++                if (contactBlades && (py<bladeTop[px] || py>bladeBase[px])) continue;
+                 if (p[i].copy && onFrame(p[i].x + xx, Y)) continue;   // the real frame has its own
+                 int wl = windowLayers(p[i].x + xx, Y);
+                 if (!(wl & 0x10)) continue;
+@@ -2393,7 +2399,10 @@
+                 uint16_t ink=P[256+p[i].pal*16+ci];
+                 uint32_t c=color(ink,alpha);
+                 bool frostBerry=p[i].winterBerry && voxelClimate.season==3 && ci>=8 && ci<=10 && solidCutLeaf(ink);
+-                if(voxel && p[i].world && (p[i].vegetation || frostBerry)) c=climateLeafColor(c);
++                if (contactBlades) {
++                    c=climateLeafColor(c);
++                    c=voxelShade(c, (unsigned)(230-(py-bladeTop[px])*5));
++                } else if(voxel && p[i].world && (p[i].vegetation || frostBerry)) c=climateLeafColor(c);
+                 c = p[i].mode == 1 ? blend(c, OBJ_BELOW(J, X), OBJ_LAYER(J, X)) : wl & 0x20 ? brightness(c, 4) : c;
+                 if (!voxel) {
+                     dst[J * stride + X] = c;
+--- a/app/src/main/cpp/pk_scenery_grass_effects.h
++++ b/app/src/main/cpp/pk_scenery_grass_effects.h
+@@ -1,92 +1,93 @@
+ // Generated reviewed live foliage effects; exact ROM/template/image identity.
+ #pragma once
+-struct SceneryGrassEffect { uint32_t rom,template,images; };
++enum { SCENERY_GRASS_CARD = 1, SCENERY_GRASS_CONTACT_BLADES };
++struct SceneryGrassEffect { uint32_t rom,template,images; uint8_t projection; };
+ static const struct SceneryGrassEffect sceneryGrassEffects[] = {
+-    {0x14465a33,0x085d566c,0x085d5628},
+-    {0x14465a33,0x085d58bc,0x085d5884},
+-    {0x14465a33,0x085d5be8,0x085d5ba4},
+-    {0x14465a33,0x085d5c50,0x085d5c00},
+-    {0x14465a33,0x085d6134,0x085d6114},
+-    {0x25c3d89f,0x083a5420,0x083a53dc},
+-    {0x25c3d89f,0x083a5698,0x083a5660},
+-    {0x25c3d89f,0x083a593c,0x083a58f8},
+-    {0x25c3d89f,0x083a59a4,0x083a5954},
+-    {0x25c3d89f,0x083a5e38,0x083a5e18},
+-    {0x263a1187,0x0881438c,0x08814348},
+-    {0x263a1187,0x088145dc,0x088145a4},
+-    {0x263a1187,0x08814908,0x088148c4},
+-    {0x263a1187,0x08814970,0x08814920},
+-    {0x263a1187,0x08814e54,0x08814e34},
+-    {0x2be557a3,0x0850caa0,0x0850ca5c},
+-    {0x2be557a3,0x0850ccf0,0x0850ccb8},
+-    {0x2be557a3,0x0850cf94,0x0850cf50},
+-    {0x2be557a3,0x0850cffc,0x0850cfac},
+-    {0x2be557a3,0x0850d4e0,0x0850d4c0},
+-    {0x4b3d4957,0x083a5420,0x083a53dc},
+-    {0x4b3d4957,0x083a5698,0x083a5660},
+-    {0x4b3d4957,0x083a593c,0x083a58f8},
+-    {0x4b3d4957,0x083a59a4,0x083a5954},
+-    {0x4b3d4957,0x083a5e38,0x083a5e18},
+-    {0x558ae42f,0x087b7cf0,0x087b7cac},
+-    {0x558ae42f,0x087b7f40,0x087b7f08},
+-    {0x558ae42f,0x087b826c,0x087b8228},
+-    {0x558ae42f,0x087b82d4,0x087b8284},
+-    {0x558ae42f,0x087b87b8,0x087b8798},
+-    {0x5e704d77,0x083a5420,0x083a53dc},
+-    {0x5e704d77,0x083a5698,0x083a5660},
+-    {0x5e704d77,0x083a593c,0x083a58f8},
+-    {0x5e704d77,0x083a59a4,0x083a5954},
+-    {0x5e704d77,0x083a5e38,0x083a5e18},
+-    {0x63478921,0x083a5420,0x083a53dc},
+-    {0x63478921,0x083a5698,0x083a5660},
+-    {0x63478921,0x083a59a4,0x083a5954},
+-    {0x6c5ee1b2,0x083a5420,0x083a53dc},
+-    {0x6c5ee1b2,0x083a5698,0x083a5660},
+-    {0x6c5ee1b2,0x083a593c,0x083a58f8},
+-    {0x6c5ee1b2,0x083a59a4,0x083a5954},
+-    {0x6c5ee1b2,0x083a5e38,0x083a5e18},
+-    {0x964763c0,0x0841cdbc,0x0841cd28},
+-    {0x964763c0,0x0841d064,0x0841d02c},
+-    {0x964763c0,0x0841d308,0x0841d2c4},
+-    {0x964763c0,0x0841d370,0x0841d320},
+-    {0x964763c0,0x0841d804,0x0841d7e4},
+-    {0xb9465c5a,0x083a5420,0x083a53dc},
+-    {0xb9465c5a,0x083a5698,0x083a5660},
+-    {0xb9465c5a,0x083a593c,0x083a58f8},
+-    {0xb9465c5a,0x083a59a4,0x083a5954},
+-    {0xb9465c5a,0x083a5e38,0x083a5e18},
+-    {0xcec21496,0x08ba5884,0x08ba5840},
+-    {0xcec21496,0x08ba5ad4,0x08ba5a9c},
+-    {0xcec21496,0x08ba5d78,0x08ba5d34},
+-    {0xcec21496,0x08ba5de0,0x08ba5d90},
+-    {0xcec21496,0x08ba62c4,0x08ba62a4},
+-    {0xdd88761c,0x083a5420,0x083a53dc},
+-    {0xdd88761c,0x083a5698,0x083a5660},
+-    {0xdd88761c,0x083a593c,0x083a58f8},
+-    {0xdd88761c,0x083a59a4,0x083a5954},
+-    {0xdd88761c,0x083a5e38,0x083a5e18},
+-    {0xe4deb9be,0x08873920,0x088738dc},
+-    {0xe4deb9be,0x08873b70,0x08873b38},
+-    {0xe4deb9be,0x08873e14,0x08873dd0},
+-    {0xe4deb9be,0x08873e7c,0x08873e2c},
+-    {0xe4deb9be,0x08874360,0x08874340},
+-    {0xf2d16ebd,0x083a5420,0x083a53dc},
+-    {0xf2d16ebd,0x083a5698,0x083a5660},
+-    {0xf2d16ebd,0x083a593c,0x083a58f8},
+-    {0xf2d16ebd,0x083a59a4,0x083a5954},
+-    {0xf2d16ebd,0x083a5e38,0x083a5e18},
+-    {0xfba55dd8,0x083a5420,0x083a53dc},
+-    {0xfba55dd8,0x083a5698,0x083a5660},
+-    {0xfba55dd8,0x083a593c,0x083a58f8},
+-    {0xfba55dd8,0x083a59a4,0x083a5954},
+-    {0xfba55dd8,0x083a5e38,0x083a5e18},
++    {0x14465a33,0x085d566c,0x085d5628,SCENERY_GRASS_CARD},
++    {0x14465a33,0x085d58bc,0x085d5884,SCENERY_GRASS_CARD},
++    {0x14465a33,0x085d5be8,0x085d5ba4,SCENERY_GRASS_CARD},
++    {0x14465a33,0x085d5c50,0x085d5c00,SCENERY_GRASS_CARD},
++    {0x14465a33,0x085d6134,0x085d6114,SCENERY_GRASS_CARD},
++    {0x25c3d89f,0x083a5420,0x083a53dc,SCENERY_GRASS_CARD},
++    {0x25c3d89f,0x083a5698,0x083a5660,SCENERY_GRASS_CARD},
++    {0x25c3d89f,0x083a593c,0x083a58f8,SCENERY_GRASS_CARD},
++    {0x25c3d89f,0x083a59a4,0x083a5954,SCENERY_GRASS_CARD},
++    {0x25c3d89f,0x083a5e38,0x083a5e18,SCENERY_GRASS_CARD},
++    {0x263a1187,0x0881438c,0x08814348,SCENERY_GRASS_CARD},
++    {0x263a1187,0x088145dc,0x088145a4,SCENERY_GRASS_CARD},
++    {0x263a1187,0x08814908,0x088148c4,SCENERY_GRASS_CARD},
++    {0x263a1187,0x08814970,0x08814920,SCENERY_GRASS_CARD},
++    {0x263a1187,0x08814e54,0x08814e34,SCENERY_GRASS_CARD},
++    {0x2be557a3,0x0850caa0,0x0850ca5c,SCENERY_GRASS_CARD},
++    {0x2be557a3,0x0850ccf0,0x0850ccb8,SCENERY_GRASS_CARD},
++    {0x2be557a3,0x0850cf94,0x0850cf50,SCENERY_GRASS_CARD},
++    {0x2be557a3,0x0850cffc,0x0850cfac,SCENERY_GRASS_CARD},
++    {0x2be557a3,0x0850d4e0,0x0850d4c0,SCENERY_GRASS_CARD},
++    {0x4b3d4957,0x083a5420,0x083a53dc,SCENERY_GRASS_CONTACT_BLADES},
++    {0x4b3d4957,0x083a5698,0x083a5660,SCENERY_GRASS_CARD},
++    {0x4b3d4957,0x083a593c,0x083a58f8,SCENERY_GRASS_CARD},
++    {0x4b3d4957,0x083a59a4,0x083a5954,SCENERY_GRASS_CARD},
++    {0x4b3d4957,0x083a5e38,0x083a5e18,SCENERY_GRASS_CARD},
++    {0x558ae42f,0x087b7cf0,0x087b7cac,SCENERY_GRASS_CARD},
++    {0x558ae42f,0x087b7f40,0x087b7f08,SCENERY_GRASS_CARD},
++    {0x558ae42f,0x087b826c,0x087b8228,SCENERY_GRASS_CARD},
++    {0x558ae42f,0x087b82d4,0x087b8284,SCENERY_GRASS_CARD},
++    {0x558ae42f,0x087b87b8,0x087b8798,SCENERY_GRASS_CARD},
++    {0x5e704d77,0x083a5420,0x083a53dc,SCENERY_GRASS_CARD},
++    {0x5e704d77,0x083a5698,0x083a5660,SCENERY_GRASS_CARD},
++    {0x5e704d77,0x083a593c,0x083a58f8,SCENERY_GRASS_CARD},
++    {0x5e704d77,0x083a59a4,0x083a5954,SCENERY_GRASS_CARD},
++    {0x5e704d77,0x083a5e38,0x083a5e18,SCENERY_GRASS_CARD},
++    {0x63478921,0x083a5420,0x083a53dc,SCENERY_GRASS_CARD},
++    {0x63478921,0x083a5698,0x083a5660,SCENERY_GRASS_CARD},
++    {0x63478921,0x083a59a4,0x083a5954,SCENERY_GRASS_CARD},
++    {0x6c5ee1b2,0x083a5420,0x083a53dc,SCENERY_GRASS_CARD},
++    {0x6c5ee1b2,0x083a5698,0x083a5660,SCENERY_GRASS_CARD},
++    {0x6c5ee1b2,0x083a593c,0x083a58f8,SCENERY_GRASS_CARD},
++    {0x6c5ee1b2,0x083a59a4,0x083a5954,SCENERY_GRASS_CARD},
++    {0x6c5ee1b2,0x083a5e38,0x083a5e18,SCENERY_GRASS_CARD},
++    {0x964763c0,0x0841cdbc,0x0841cd28,SCENERY_GRASS_CARD},
++    {0x964763c0,0x0841d064,0x0841d02c,SCENERY_GRASS_CARD},
++    {0x964763c0,0x0841d308,0x0841d2c4,SCENERY_GRASS_CARD},
++    {0x964763c0,0x0841d370,0x0841d320,SCENERY_GRASS_CARD},
++    {0x964763c0,0x0841d804,0x0841d7e4,SCENERY_GRASS_CARD},
++    {0xb9465c5a,0x083a5420,0x083a53dc,SCENERY_GRASS_CARD},
++    {0xb9465c5a,0x083a5698,0x083a5660,SCENERY_GRASS_CARD},
++    {0xb9465c5a,0x083a593c,0x083a58f8,SCENERY_GRASS_CARD},
++    {0xb9465c5a,0x083a59a4,0x083a5954,SCENERY_GRASS_CARD},
++    {0xb9465c5a,0x083a5e38,0x083a5e18,SCENERY_GRASS_CARD},
++    {0xcec21496,0x08ba5884,0x08ba5840,SCENERY_GRASS_CARD},
++    {0xcec21496,0x08ba5ad4,0x08ba5a9c,SCENERY_GRASS_CARD},
++    {0xcec21496,0x08ba5d78,0x08ba5d34,SCENERY_GRASS_CARD},
++    {0xcec21496,0x08ba5de0,0x08ba5d90,SCENERY_GRASS_CARD},
++    {0xcec21496,0x08ba62c4,0x08ba62a4,SCENERY_GRASS_CARD},
++    {0xdd88761c,0x083a5420,0x083a53dc,SCENERY_GRASS_CARD},
++    {0xdd88761c,0x083a5698,0x083a5660,SCENERY_GRASS_CARD},
++    {0xdd88761c,0x083a593c,0x083a58f8,SCENERY_GRASS_CARD},
++    {0xdd88761c,0x083a59a4,0x083a5954,SCENERY_GRASS_CARD},
++    {0xdd88761c,0x083a5e38,0x083a5e18,SCENERY_GRASS_CARD},
++    {0xe4deb9be,0x08873920,0x088738dc,SCENERY_GRASS_CARD},
++    {0xe4deb9be,0x08873b70,0x08873b38,SCENERY_GRASS_CARD},
++    {0xe4deb9be,0x08873e14,0x08873dd0,SCENERY_GRASS_CARD},
++    {0xe4deb9be,0x08873e7c,0x08873e2c,SCENERY_GRASS_CARD},
++    {0xe4deb9be,0x08874360,0x08874340,SCENERY_GRASS_CARD},
++    {0xf2d16ebd,0x083a5420,0x083a53dc,SCENERY_GRASS_CARD},
++    {0xf2d16ebd,0x083a5698,0x083a5660,SCENERY_GRASS_CARD},
++    {0xf2d16ebd,0x083a593c,0x083a58f8,SCENERY_GRASS_CARD},
++    {0xf2d16ebd,0x083a59a4,0x083a5954,SCENERY_GRASS_CARD},
++    {0xf2d16ebd,0x083a5e38,0x083a5e18,SCENERY_GRASS_CARD},
++    {0xfba55dd8,0x083a5420,0x083a53dc,SCENERY_GRASS_CARD},
++    {0xfba55dd8,0x083a5698,0x083a5660,SCENERY_GRASS_CARD},
++    {0xfba55dd8,0x083a593c,0x083a58f8,SCENERY_GRASS_CARD},
++    {0xfba55dd8,0x083a59a4,0x083a5954,SCENERY_GRASS_CARD},
++    {0xfba55dd8,0x083a5e38,0x083a5e18,SCENERY_GRASS_CARD},
+ };
+ static int sceneryGrassEffect(uint32_t rom,uint32_t template,uint32_t images) {
+     unsigned first=0, end=sizeof(sceneryGrassEffects)/sizeof(sceneryGrassEffects[0]);
+     while(first<end) {
+         const unsigned mid=first+(end-first)/2;
+         const struct SceneryGrassEffect *p=&sceneryGrassEffects[mid];
+-        if(p->rom==rom && p->template==template && p->images==images)return 1;
++        if(p->rom==rom && p->template==template && p->images==images)return p->projection;
+         if(p->rom<rom || (p->rom==rom && (p->template<template ||
+            (p->template==template && p->images<images))))first=mid+1;
+         else end=mid;

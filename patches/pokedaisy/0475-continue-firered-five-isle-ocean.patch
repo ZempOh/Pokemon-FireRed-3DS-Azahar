@@ -1,0 +1,73 @@
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_five_isle_water.h
+@@ -0,0 +1,43 @@
++#pragma once
++
++static bool sceneryFiveIsleWaterMap(const struct Snap* s) {
++    return solidRom==0xdd88761cu && s->group==3 && s->num==56 && F.mapHeader &&
++        r32(F.mapHeader)==0x0832bae4u && s->width==24 && s->height==40 &&
++        s->primary==0x082d4a94u && s->secondary==0x082d5064u &&
++        s->border==0x0832b35cu && s->bw==2 && s->bh==2 &&
++        r32(s->border)==0x01d901d9u && r32(s->border+4u)==0x01d901d9u;
++}
++
++// Its unspecified VMap padding uses the same opaque, empty-upper water as the
++// native 0x11d9 cells at z=0. Keep any connected map's own geometry.
++static void sceneryFiveIsleOceanPrepare(const struct Snap* s,const struct VoxelView* v,
++                                        int cellX,int cellY,uint8_t* rises) {
++    for (int row=0;row<v->rows;++row) for (int col=0;col<v->cols;++col) {
++        const int x=cellX+col,y=cellY+row;
++        const int mapX=x-MAP_OFFSET,mapY=y-MAP_OFFSET;
++        const bool north=mapX>=0 && mapY<0;
++        const bool east=mapX>=s->width && (unsigned)mapY<20u;
++        if (!north && !east) continue;
++        int owner;
++        if (blockIn(s,x,y,&owner,false)==0x1d9 && owner<0)
++            rises[row*v->cols+col]=0;
++    }
++}
++
++// The two reef crowns sit above the live wave plane. Only water occupies
++// their native tail row, so continue the receiving sea along the south face.
++static void sceneryFiveIsleReefRim(const struct Snap* s,const struct VoxelView* v,int cellX,int cellY) {
++    const int x=MAP_OFFSET+22,y=MAP_OFFSET+10;
++    const int first=x-cellX,row=y-cellY;
++    if (row<0 || row+1>=v->rows || x+1>=s->vw || y+1>=s->vh) return;
++    const uint16_t* upper=s->vmap+y*s->vw+x;
++    const uint16_t* lower=upper+s->vw;
++    if (upper[0]!=0x061au || upper[1]!=0x061bu || lower[0]!=0x11d9u || lower[1]!=0x11d9u) return;
++    for (int i=0;i<2;++i) {
++        const int col=first+i;
++        if ((unsigned)col>=(unsigned)v->cols || voxelRise(v,col,row)!=8 || voxelRise(v,col,row+1)!=0 ||
++            !sceneryCellVisible(col,row) || !sceneryCellVisible(col,row+1)) continue;
++        const uint32_t* sea=v->texture+(row+1)*16*v->stride+col*16;
++        voxelContinueWetSouthFace(v,col,row,sea,v->stride,0xffffu,true);
++    }
++}
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7827,6 +7827,7 @@
+ #endif
+ #include "pk_scenery_marine_cluster.h"
+ #include "pk_scenery_sabulo_wet_faces.h"
++#include "pk_scenery_five_isle_water.h"
+ #include "pk_scenery_sabulo_cave_feet.h"
+ 
+ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+@@ -7905,6 +7906,8 @@
+     const struct SceneryWaterMap* waterMap=sceneryWaterMap(s,mapType);
+     if (waterMap && solidGroundAligned(href,vref))
+         sceneryWaterDraw(s,&voxel,cellX,cellY,texture,waterMap->waterMetatile);
++    const bool fiveIsleWater=solidGroundAligned(href,vref) && sceneryFiveIsleWaterMap(s);
++    if (fiveIsleWater) sceneryFiveIsleOceanPrepare(s,&voxel,cellX,cellY,rises);
+     const struct VoxelRaisedStrip* coast=NULL;
+ #if SCENERY_GAIA_MARINE_ROCKS
+     struct VoxelRaisedStrip marineCoast={0};
+@@ -8250,6 +8253,7 @@
+     if (nativeWaterline && solidRom==0x964763c0u) sceneryFrlgKindleFaces(s,&voxel,cellX,cellY,alpha);
+ #endif
+     if (solidGroundAligned(href,vref)) scenerySabuloWetSouthFaces(s,&voxel,cellX,cellY,alpha);
++    if (fiveIsleWater) sceneryFiveIsleReefRim(s,&voxel,cellX,cellY);
+ #if VOXEL_DRY_CLIFF_TEXTURE_SIZE && VOXEL_LEDGE_TEXTURE_SIZE == 256
+     if (solidGroundAligned(href,vref)) sceneryDryCliffFaces(s,&voxel,cellX,cellY,mapType,alpha);
+     if (solidGroundAligned(href,vref)) scenerySabuloCaveFeet(s,&voxel,cellX,cellY,alpha);

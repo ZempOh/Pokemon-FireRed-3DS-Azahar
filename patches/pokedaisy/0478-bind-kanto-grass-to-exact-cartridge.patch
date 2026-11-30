@@ -1,0 +1,13 @@
+diff --git a/app/src/main/cpp/pk_scenery_grass_wedges.h b/app/src/main/cpp/pk_scenery_grass_wedges.h
+--- a/app/src/main/cpp/pk_scenery_grass_wedges.h
++++ b/app/src/main/cpp/pk_scenery_grass_wedges.h
+@@ -15,8 +15,8 @@
+ } sceneryGrassWedgeProfiles[] = {
+     {0xe4deb9be,0x084ad600,1},
+     {0xcec21496,0x087c0e10,1},
++    {0x5e704d77,0x082d4a94,17},
+     {0xdd88761c,0x082d4a94,17},
+-    {0x5e704d77,0x082d4a94,1},
+     {0x964763c0,0x08316a4c,17},
+     {0xfba55dd8,0x082d4a94,1},
+     {0xf2d16ebd,0x082d4a94,1},

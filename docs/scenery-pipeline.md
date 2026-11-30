@@ -2880,3 +2880,66 @@ as its native open wave. Six source-verified last-row tails cover the
 otherwise exposed artificial faces. The existing south connection stays
 under its own map, and the near and far reefs keep their source material
 and shape. Review the captured Sabulo endpoint on the exact signed APK.
+
+## Route 23 bank wings, Pallet fencing, and Gaia grass
+
+Exact signed `fea7b6e` passed narrow checks for the complete Route 23 banks,
+static boulders, Kanto grass wedges, the Seaglass bridge-end item, and the
+Gaia far-ocean edge. Unbound reached the same grass entry and return points
+in 2D and Winter. The winter contact at the player still needs visual work.
+FireRed showed dark rises in the open water at Five Isle Meadow, and the
+Seaglass side view lost the offscreen item cue. Keep the exact defective
+captures. The strict gate rejected this APK and the regular Thor app and
+personal data were verified after restoration.
+
+Patch 0471 models five compound Route 23 bank wings across Red, Blue, and
+Yellow. Only connected shoulders and bases ending in both original caps
+are admitted. The 96 added cells per cartridge retain their original
+collision, controls and 2D track. The narrower two-cap banks and other
+mixed edges remain separate. Review the private native (12,54) fixture
+on the signed APK.
+
+Patch 0472 adds height to Gaia’s distinct native snow, authored rust
+and naturally seasonal warm grass. The 1,443 admitted placements are
+guarded by cartridge, source tilesets, native layout and elevation.
+Native cold and rust colors are retained while the warm variant uses
+the ordinary calendar. Four independent fixtures cover snow, the snow
+alias, warm ground and rust. Host runs match the original native
+movement and save data. Keep the mixed green 0xdc and layered accents
+under separate review.
+
+Patch 0473 recognizes the exact native horizontal fence before Pallet’s
+original positional terrain rules. All 650 authored placements per
+cartridge share the four-tile source signature. The one missed lab
+section now joins its neighboring rails. Genuine Pallet fixtures show
+unchanged signs and native 2D in all three games. Check the same (9,8)
+scene on Thor before judging the fence fix.
+
+Patch 0474 draws the exact Seaglass Route 104 pickup template when it
+is outside the native spawn window and its original flag remains clear.
+The renderer uses ordinary depth and declines a second copy while the live
+object exists. Review the bridge endpoint, oblique view and a disposable
+collected-state control on the same signed build.
+
+Patch 0475 extends the original wave surface across the encoded Five Isle
+Meadow border and two reef tail rows. The verified FireRed CRC and exact
+map layout own the change. Host controls retain reef heads and original
+lighting, field actors, native movement and Gaia geometry.
+
+Patch 0476 separates the selected Celadon roof into a foreground pass.
+Actual native actor depth smoothly changes the roof opacity at the relevant
+apartments. Exposed rear faces no longer draw the front-window texture over
+the walkway, and the front and side walls stay solid. Record the entire
+approach and return, checking the mask, the scene composition and motion.
+Native 2D and the outside-apartment controls remain byte-identical.
+
+Patch 0477 gives the reviewed Unbound live tall grass a tapered blade
+profile. Its sprite timing and source palette still come from the cartridge.
+The thin blades replace the cyan screen-facing block in Winter, while
+native 2D and movement are unchanged. Tiny dark pixels outside the live
+sprite need a separate ground review.
+
+Patch 0478 binds FireRed and Fakemon grass wedges to their verified ROM
+identities and their adjacent same-elevation donor 0x11. FireRed already used
+that donor at runtime, and Fakemon now uses it too. The edited profile data
+regenerates the shipped header exactly.

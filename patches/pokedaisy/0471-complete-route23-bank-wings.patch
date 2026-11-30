@@ -1,0 +1,36 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1178,6 +1178,22 @@
+     return end-x>=2 && end<10 && gbBlock(snap,end+3,y+3)==kind[2] ? end+1 : 0;
+ }
+ 
++/* A shoulder wing shares the inner cap of a complete bank. Its native
++ * shoulder and base must align through the outer cap, or keep both flat. */
++static void redRoute23BankWing(const struct GbSnap* snap,uint8_t* bands,int column,int y,int step) {
++    const int outerShoulder=step<0 ? 0x18 : 0x1b;
++    const int outerBase=step<0 ? 0x2c : 0x2b;
++    int cap=column;
++    while ((unsigned)cap<10u && gbBlock(snap,cap+3,y+3)==0x1a &&
++           gbBlock(snap,cap+3,y+4)==0x28) cap+=step;
++    if (cap==column || (unsigned)cap>=10u ||
++        gbBlock(snap,cap+3,y+3)!=outerShoulder || gbBlock(snap,cap+3,y+4)!=outerBase) return;
++    const int left=step<0 ? cap : column;
++    const int width=step<0 ? column-cap+1 : cap-column+1;
++    memset(bands+10*y+left,15,width);
++    memset(bands+10*(y+1)+left,10,width);
++}
++
+ static void redRoute23BandRises(const struct GbSnap* snap,uint8_t* bands) {
+     const uint8_t crown[3]={0x35,0x17,0x36};
+     const uint8_t shoulder[3]={0x18,0x1a,0x1b};
+@@ -1200,6 +1216,10 @@
+         }
+         if (end) {
+             memset(bands+10*y+x,rise,end-x);
++            if (start==shoulder[0] && y+1<72) {
++                redRoute23BankWing(snap,bands,x-1,y,-1);
++                redRoute23BankWing(snap,bands,end,y,1);
++            }
+             x=end-1;
+         }
+     }

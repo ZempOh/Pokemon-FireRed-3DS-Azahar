@@ -1,0 +1,146 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6620,6 +6620,48 @@
+         }
+     }
+     return count;
++}
++
++static float celadonRoofSmooth(float x) {
++    x=fminf(1.f,fmaxf(0.f,x));
++    return x*x*(3.f-2.f*x);
++}
++
++/* Test the current native actor against the exact flat roof plane. The live
++ * OAM anchor and interpolated map scroll supply sub-tile movement. */
++static unsigned celadonRoofRevealWeight(const struct VoxelView* view,const struct SolidBuilding* building,
++                                       const struct Piece* piece) {
++    const SceneryBuildingShape* shape=&building->profile->shape;
++    if (shape->roofKind!=1) return 0;
++    const int foot=piece->y+piece->h-1, x=piece->x+piece->w/2;
++    const int ground=voxelRiseAt(view,x,foot);
++    const float roofBack=building->y+shape->back,roofFront=building->y+shape->depth;
++    if (roofFront<=foot) return 0;
++    const float dz=building->rise+shape->wallHeight-ground;
++    const float rear=(roofBack-foot)*.75f-dz,front=(roofFront-foot)*.75f-dz;
++    const float overlapStart=fmaxf(4.f-piece->h,rear),overlapEnd=fminf(0.f,front);
++    const float overlap=overlapEnd-overlapStart;
++    if (overlap<=1.f) return 0;
++    const float roofY=fmaxf(roofBack,fminf(roofFront,foot+((overlapStart+overlapEnd)*.5f+dz)/.75f));
++    const float roofX=x-(roofY-foot)*.25f-building->x;
++    const float nearEdge=fminf(roofX,shape->width-roofX)+piece->w*.25f;
++    const float reveal=celadonRoofSmooth((overlap-1.f)/13.f)*celadonRoofSmooth(nearEdge/10.f)*
++        celadonRoofSmooth((roofFront-foot)/9.f);
++    return (unsigned)(213.f*reveal+.5f);
++}
++
++static void celadonCompositeRoof(const struct VoxelView* view,const struct SolidBuilding* building,unsigned weight) {
++    static uint32_t colors[640*480],depths[640*480];
++    const int pixels=view->width*view->height;
++    memset(depths,0,(size_t)pixels*sizeof(*depths));
++    struct VoxelView roof=*view;
++    roof.out=colors;
++    roof.depth=depths;
++    roof.actorCoverage=NULL;
++    solidBuildingDrawSurfaces(&roof,building,SOLID_SURFACES_ROOF);
++    for (int i=0;i<pixels;++i)
++        if (depths[i] && depths[i]>=view->depth[i])
++            view->out[i]=voxelBlendActorUnderRoof(colors[i],view->out[i],weight);
+ }
+ 
+ /* Per-line scroll effects can put pixels from another cell under a map mask.
+@@ -8325,7 +8367,27 @@
+             break;
+         }
+     }
+-    for(int i=0;i<buildingCount;i++)solidBuildingDraw(&voxel,&buildings[i]);
++    const struct SolidBuilding* fadedRoof=NULL;
++    unsigned roofWeight=0;
++    const int pixels=voxel.width*voxel.height;
++    if (solidRom==0xcec21496u && s->group==1 && s->num==6 && pixels<=640*480) {
++        for (int i=0;i<npieces[shown];++i) {
++            const struct Piece* player=&pieces[shown][i];
++            if (!nativeRoofReadablePlayer(player)) continue;
++            for (int b=0;b<buildingCount;++b) {
++                if (!buildings[b].nativeActorRoofReveal) continue;
++                roofWeight=celadonRoofRevealWeight(&voxel,&buildings[b],player);
++                if (roofWeight) fadedRoof=&buildings[b];
++                break;
++            }
++            break;
++        }
++    }
++    for (int i=0;i<buildingCount;++i) {
++        const struct SolidBuilding* building=&buildings[i];
++        if (building==fadedRoof) solidBuildingDrawSurfaces(&voxel,building,SOLID_SURFACES_WALLS);
++        else solidBuildingDraw(&voxel,building);
++    }
+     for (int i=0;i<treeCount;++i) {
+         // Keep the authored tree stable through dialogue, movement and pickup.
+         if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],revealCanopyHeight);
+@@ -8378,6 +8440,7 @@
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);
+     drawObjects(s, cx, cy, left, top, right, bottom, texture, w, alpha, &voxel);
++    if (fadedRoof) celadonCompositeRoof(&voxel,fadedRoof,roofWeight);
+     // Reviewed unspawned pickups use the same terrain depth as live objects.
+     if (scenerySeaglassRoute104PickupMap(s)
+ #if SCENERY_GAIA_MARINE_ROCKS
+--- a/app/src/main/cpp/pk_wide_buildings.h
++++ b/app/src/main/cpp/pk_wide_buildings.h
+@@ -19,7 +19,9 @@
+     const uint8_t* roofTexture;
+     uint32_t art[SOLID_BUILDING_MAX_W*SOLID_BUILDING_MAX_H];
+ };
++enum SolidBuildingSurface { SOLID_SURFACES_ALL, SOLID_SURFACES_WALLS, SOLID_SURFACES_ROOF };
+ struct SolidBuildingContext {
++    enum SolidBuildingSurface surface;
+     const struct VoxelView* view;
+     const struct SolidBuilding* building;
+     const uint8_t* facadeTexture;
+@@ -86,7 +88,14 @@
+     int width=building->profile->width*16,height=building->profile->height*16;
+     // The normal's vertical component is zero for facades and gables.
+     const float up=(b->x-a->x)*(c->z-a->z)-(c->x-a->x)*(b->z-a->z);
+-    const uint8_t* roof=fabsf(up)>.01f ? building->roofTexture : 0;
++    const bool roofPlane=fabsf(up)>.01f;
++    if ((ctx->surface==SOLID_SURFACES_WALLS && roofPlane) ||
++        (ctx->surface==SOLID_SURFACES_ROOF && !roofPlane)) return;
++    /* The roof normally hides this camera-away surface. Do not expose the
++     * front-window UVs on the inside of the cutaway when the roof fades. */
++    const float rear=building->profile->shape.back;
++    if (ctx->surface==SOLID_SURFACES_WALLS && a->z==rear && b->z==rear && c->z==rear) return;
++    const uint8_t* roof=roofPlane ? building->roofTexture : 0;
+     // The UVs for side posts, roof and gables do not use the front-wall mask.
+     const float front=building->profile->shape.depth;
+     const uint8_t* facade=a->z==front && b->z==front && c->z==front ? ctx->facadeTexture : 0;
+@@ -119,10 +128,11 @@
+         voxelPixel(view,x,y,(int)floorf(wa*wy[0]+wb*wy[1]+wc*wy[2]),voxelShade(color,shade));
+     }
+ }
+-static void solidBuildingDraw(const struct VoxelView* view,const struct SolidBuilding* building) {
++static void solidBuildingDrawSurfaces(const struct VoxelView* view,const struct SolidBuilding* building,
++                                      enum SolidBuildingSurface surface) {
+     const struct SceneryBuildingProfile* p=building->profile;
+     int width=p->width*16,front=p->height*16;
+-    if (!building->groundContact)
++    if (surface!=SOLID_SURFACES_ROOF && !building->groundContact)
+     for(int y=(int)p->shape.back+3;y<front+8;y++)for(int x=3;x<width+9;x++) {
+         if(x<width && y<front)continue;
+         int wx=building->x+x,wy=building->y+y;
+@@ -134,10 +144,14 @@
+     const unsigned material=regional ? regional->material : solidBuildingPalletMaterial(p);
+     const uint8_t* facade=material==FACADE_BOARDS ? voxelBoardTexture()
+         : material==FACADE_ASHLAR ? voxelAshlarTexture() : 0;
+-    struct SolidBuildingContext ctx={.view=view,.building=building,.facadeTexture=facade,.material=material,.regional=regional};
++    struct SolidBuildingContext ctx={.surface=surface,.view=view,.building=building,.facadeTexture=facade,.material=material,.regional=regional};
+     SceneryBuilding_Emit(&ctx,solidBuildingTriangle,&p->shape);
+     if (view->actorCoverage) view->actorCoverage->drawingOccluder=false;
+ #ifdef __ANDROID__
+     voxelFacadeProbe(p->crc,material,view->width,view->height,ctx.facadeSamples);
+ #endif
+ }
++
++static void solidBuildingDraw(const struct VoxelView* view,const struct SolidBuilding* building) {
++    solidBuildingDrawSurfaces(view,building,SOLID_SURFACES_ALL);
++}

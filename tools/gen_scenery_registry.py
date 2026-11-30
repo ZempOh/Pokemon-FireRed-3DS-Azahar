@@ -139,6 +139,7 @@ def generate_grass_patches(profiles, output):
         'struct SceneryGrassPatchProfile {',
         '    uint32_t rom, primary;',
         '    uint16_t ground, tileFirst, tileCount, layoutFirst, layoutCount;',
+        '    uint8_t nativeClimate;',
         '};',
         'static const struct SceneryGrassPatch sceneryGrassPatches[] = {',
     ]
@@ -152,8 +153,10 @@ def generate_grass_patches(profiles, output):
         tiles, layouts, floor = profile['tiles'], profile['floor_contexts'], profile['ground']
         ids = [tile['id'] for tile in tiles]
         assert ids and ids == sorted(set(ids)) and all(0 <= tile < 1024 for tile in ids)
-        assert 0 <= floor < 512 and layouts
-        owners.append((crc, primary, floor, tile_index, len(tiles), layout_index, len(layouts)))
+        assert 0 <= floor < 1024 and layouts
+        native_climate = profile.get('native_climate', False)
+        assert isinstance(native_climate, bool)
+        owners.append((crc, primary, floor, tile_index, len(tiles), layout_index, len(layouts), int(native_climate)))
         tile_index += len(tiles)
         layout_index += len(layouts)
         assert tile_index <= 0xffff and layout_index <= 0xffff
@@ -177,8 +180,8 @@ def generate_grass_patches(profiles, output):
     lines.extend(['};', 'static const struct SceneryGrassPatchLevel sceneryGrassPatchLevels[] = {'])
     lines.extend(f'    {{0x{layout:08x},0x{levels:04x}}},' for layout, levels in floor_contexts)
     lines.extend(['};', 'static const struct SceneryGrassPatchProfile sceneryGrassPatchProfiles[] = {'])
-    for crc, primary, floor, tile_first, tile_count, layout_first, layout_count in owners:
-        lines.append(f'    {{0x{crc:08x},0x{primary:08x},{floor},{tile_first},{tile_count},{layout_first},{layout_count}}},')
+    for crc, primary, floor, tile_first, tile_count, layout_first, layout_count, native_climate in owners:
+        lines.append(f'    {{0x{crc:08x},0x{primary:08x},{floor},{tile_first},{tile_count},{layout_first},{layout_count},{native_climate}}},')
     lines.extend([
         '};',
         'static const struct SceneryGrassPatchProfile* sceneryGrassPatchProfile(uint32_t rom,uint32_t primary) {',
@@ -465,7 +468,8 @@ def generate_grass_wedges(registry, output):
 
 def generate_grass_effects(profiles,output):
     lines=['// Generated reviewed live foliage effects; exact ROM/template/image identity.', '#pragma once',
-           'struct SceneryGrassEffect { uint32_t rom,template,images; };',
+           'enum { SCENERY_GRASS_CARD = 1, SCENERY_GRASS_CONTACT_BLADES };',
+           'struct SceneryGrassEffect { uint32_t rom,template,images; uint8_t projection; };',
            'static const struct SceneryGrassEffect sceneryGrassEffects[] = {']
     seen=set()
     for p in profiles:
@@ -476,14 +480,15 @@ def generate_grass_effects(profiles,output):
         seen.add(key)
         if not p['climate_foliage']:
             assert p['exclusion'];continue
-        lines.append('    {0x%08x,0x%08x,0x%08x},'%tuple(int(value,16) for value in key))
-    lines[4:] = sorted(lines[4:])
+        projection={'card':'SCENERY_GRASS_CARD','contact_blades':'SCENERY_GRASS_CONTACT_BLADES'}[p.get('projection','card')]
+        lines.append('    {0x%08x,0x%08x,0x%08x,%s},'%(*[int(value,16) for value in key],projection))
+    lines[5:] = sorted(lines[5:])
     lines+=['};','static int sceneryGrassEffect(uint32_t rom,uint32_t template,uint32_t images) {',
             '    unsigned first=0, end=sizeof(sceneryGrassEffects)/sizeof(sceneryGrassEffects[0]);',
             '    while(first<end) {',
             '        const unsigned mid=first+(end-first)/2;',
             '        const struct SceneryGrassEffect *p=&sceneryGrassEffects[mid];',
-            '        if(p->rom==rom && p->template==template && p->images==images)return 1;',
+            '        if(p->rom==rom && p->template==template && p->images==images)return p->projection;',
             '        if(p->rom<rom || (p->rom==rom && (p->template<template ||',
             '           (p->template==template && p->images<images))))first=mid+1;',
             '        else end=mid;',

@@ -1,0 +1,87 @@
+--- a/app/src/main/cpp/pk_scenery_grass_patches.h
++++ b/app/src/main/cpp/pk_scenery_grass_patches.h
+@@ -5,6 +5,7 @@
+ struct SceneryGrassPatchProfile {
+     uint32_t rom, primary;
+     uint16_t ground, tileFirst, tileCount, layoutFirst, layoutCount;
++    uint8_t nativeClimate;
+ };
+ static const struct SceneryGrassPatch sceneryGrassPatches[] = {
+     {0x00a,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,
+@@ -22,6 +23,16 @@
+     {0x219,{0x7fff,0x7fff,0x7fff,0x7fff,0xffff,0xffff,0xffff,0xffff,
+             0xffff,0xffff,0x7fff,0xffff,0xffff,0xffff,0xffff,0x7e7c}},
+     {0x228,{0x11b0,0x3ff8,0x7ffe,0xffff,0xffff,0xffff,0xffff,0xffff,
++            0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff}},
++    {0x00d,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,
++            0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff}},
++    {0x00d,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,
++            0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff}},
++    {0x0e7,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,
++            0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff}},
++    {0x00d,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,
++            0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff}},
++    {0x2fe,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,
+             0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff}},
+ };
+ static const struct SceneryGrassPatchLevel sceneryGrassPatchLevels[] = {
+@@ -41,9 +52,19 @@
+     {0x08b5dfc8,0x0008},
+     {0x08b89330,0x0028},
+     {0x08bceab0,0x0038},
++    {0x088ab904,0x0008},
++    {0x08963120,0x0008},
++    {0x0897532c,0x0008},
++    {0x089f00b4,0x0008},
++    {0x08af5598,0x0008},
++    {0x089665c4,0x0008},
+ };
+ static const struct SceneryGrassPatchProfile sceneryGrassPatchProfiles[] = {
+-    {0x4b3d4957,0x082d4a94,1,0,8,0,16},
++    {0x4b3d4957,0x082d4a94,1,0,8,0,16,0},
++    {0xb9465c5a,0x082d4fbc,113,8,1,16,2,1},
++    {0xb9465c5a,0x082d4dac,113,9,2,18,1,1},
++    {0xb9465c5a,0x082d5004,16,11,1,19,2,0},
++    {0xb9465c5a,0x082d4a94,751,12,1,21,1,1},
+ };
+ static const struct SceneryGrassPatchProfile* sceneryGrassPatchProfile(uint32_t rom,uint32_t primary) {
+     for (unsigned i=0;i<sizeof(sceneryGrassPatchProfiles)/sizeof(sceneryGrassPatchProfiles[0]);++i) {
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6192,6 +6192,7 @@
+     const struct SceneryGrassPatchProfile* grassPatches=sceneryGrassPatchProfile(solidRom,s->primary);
+     const unsigned grassLevels=grassPatches && F.mapHeader
+         ? sceneryGrassPatchElevation(grassPatches,r32(F.mapHeader)) : 0;
++    const bool nativeGrassClimate=grassPatches && grassPatches->nativeClimate;
+     const uint32_t* grassMaterial=NULL;
+     uint32_t grassGround[16*16];
+     int count=0,cellX=(cx+v->left)/16,cellY=(cy+v->top)/16;
+@@ -6338,7 +6339,7 @@
+             if (!grassMaterial) {
+                 grassMaterial=sceneryMaterialTile(&materials,grassPatches->ground,solidCachedMaterialSample,&materialContext);
+                 for (unsigned i=0;i<sizeof(grassGround)/sizeof(grassGround[0]);++i)
+-                    grassGround[i]=climateGround(grassMaterial[i],2);
++                    grassGround[i]=nativeGrassClimate ? grassMaterial[i] : climateGround(grassMaterial[i],2);
+             }
+             struct SolidProp* p=&props[count++];
+             p->kind=1;
+@@ -6348,15 +6349,16 @@
+             t->rise=voxelRise(v,col,row);
+             for (unsigned i=0;i<sizeof(solidGrassInkX)/sizeof(solidGrassInkX[0]);++i) {
+                 const int x=solidGrassInkX[i];
+-                t->art[SOLID_GRASS_INK_Y*32+x]=climateLeafColor(solidMaterialPixel(s,id,x,SOLID_GRASS_INK_Y/3,alpha));
++                const uint32_t ink=solidMaterialPixel(s,id,x,SOLID_GRASS_INK_Y/3,alpha);
++                t->art[SOLID_GRASS_INK_Y*32+x]=nativeGrassClimate ? ink : climateLeafColor(ink);
+             }
+             for (int y=0;y<16;++y) {
+                 uint32_t* dst=texture+(row*16+y)*v->stride+col*16;
+                 for (int x=0;x<16;++x) {
+                     const bool foliage=grassPatch->rows[y]&(1u<<x);
+                     // Exposed turf keeps its own native ink at the current seasonal light.
+-                    dst[x]=foliage ? grassGround[y*16+x]
+-                                   : climateGround(solidMaterialPixel(s,id,x,y,alpha),2);
++                    const uint32_t ground=foliage ? grassGround[y*16+x] : solidMaterialPixel(s,id,x,y,alpha);
++                    dst[x]=(foliage || nativeGrassClimate) ? ground : climateGround(ground,2);
+                 }
+             }
+             continue;

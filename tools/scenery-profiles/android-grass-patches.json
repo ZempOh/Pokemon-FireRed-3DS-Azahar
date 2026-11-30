@@ -249,5 +249,187 @@
         "elevation_mask": 56
       }
     ]
+  },
+  {
+    "game": "gaia",
+    "rom_crc32": "b9465c5a",
+    "rom_sha256": "186a36cd389aecf10fb9ba112e7340fd81127fcb23d9564294df80b1e1473ab5",
+    "primary": "0x082d4fbc",
+    "ground": 113,
+    "native_climate": true,
+    "tiles": [
+      {
+        "id": 13,
+        "rows": [
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535
+        ],
+        "native_turf_pixels": 0
+      }
+    ],
+    "floor_contexts": [
+      {
+        "layout": "0x088ab904",
+        "elevation_mask": 8
+      },
+      {
+        "layout": "0x08963120",
+        "elevation_mask": 8
+      }
+    ]
+  },
+  {
+    "game": "gaia",
+    "rom_crc32": "b9465c5a",
+    "rom_sha256": "186a36cd389aecf10fb9ba112e7340fd81127fcb23d9564294df80b1e1473ab5",
+    "primary": "0x082d4dac",
+    "ground": 113,
+    "native_climate": true,
+    "tiles": [
+      {
+        "id": 13,
+        "rows": [
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535
+        ],
+        "native_turf_pixels": 0
+      },
+      {
+        "id": 231,
+        "rows": [
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535
+        ],
+        "native_turf_pixels": 0
+      }
+    ],
+    "floor_contexts": [
+      {
+        "layout": "0x0897532c",
+        "elevation_mask": 8
+      }
+    ]
+  },
+  {
+    "game": "gaia",
+    "rom_crc32": "b9465c5a",
+    "rom_sha256": "186a36cd389aecf10fb9ba112e7340fd81127fcb23d9564294df80b1e1473ab5",
+    "primary": "0x082d5004",
+    "ground": 16,
+    "native_climate": false,
+    "tiles": [
+      {
+        "id": 13,
+        "rows": [
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535
+        ],
+        "native_turf_pixels": 0
+      }
+    ],
+    "floor_contexts": [
+      {
+        "layout": "0x089f00b4",
+        "elevation_mask": 8
+      },
+      {
+        "layout": "0x08af5598",
+        "elevation_mask": 8
+      }
+    ]
+  },
+  {
+    "game": "gaia",
+    "rom_crc32": "b9465c5a",
+    "rom_sha256": "186a36cd389aecf10fb9ba112e7340fd81127fcb23d9564294df80b1e1473ab5",
+    "primary": "0x082d4a94",
+    "ground": 751,
+    "native_climate": true,
+    "tiles": [
+      {
+        "id": 766,
+        "rows": [
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535
+        ],
+        "native_turf_pixels": 0
+      }
+    ],
+    "floor_contexts": [
+      {
+        "layout": "0x089665c4",
+        "elevation_mask": 8
+      }
+    ]
   }
 ]

@@ -1,0 +1,26 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -29,7 +29,6 @@
+     if (home && cy == 5) return RED_WALL;
+     if (cx >= 10 && cx < 16 && (cy == 8 || cy == 9)) return RED_ROOF;
+     if (cx >= 10 && cx < 16 && (cy == 10 || cy == 11)) return RED_WALL;
+-    if ((cy == 9 && cx >= 4 && cx <= 7) || (cy == 13 && cx >= 11 && cx <= 15)) return RED_POST;
+     if (cy >= 14 && cx >= 4 && cx <= 7) return RED_WATER;
+     return RED_FIELD;
+ }
+@@ -1209,6 +1208,7 @@
+                                        bool classicTiles, bool pallet, bool mapCell, unsigned flower) {
+     if (flower) return RED_FLOWER;
+     if (classicTiles && signature==0x57564746u) return RED_SIGN;
++    if (classicTiles && signature==0x55550e0eu) return RED_POST;
+     if (classicTiles && signature==0x3e3d2e2du) return RED_CUT_TREE;
+     if (classicTiles && signature==0x52525252u) return mapCell ? RED_GRASS : RED_FIELD;
+     if (classicTiles && gbVoxelPipe(signature)) return RED_PIPE;
+@@ -1218,7 +1218,6 @@
+     switch(signature) {
+     case 0x3b3a2b2au: return RED_TREE;
+     case 0x51504140u: return RED_ROUND_TREE;
+-    case 0x55550e0eu: return RED_POST;
+     case 0x14141414u: case 0x54141414u: case 0x14141432u: return RED_WATER;
+     case 0x23232323u: case 0x39393939u:
+     case 0x23232339u: case 0x23392323u: case 0x23233923u:

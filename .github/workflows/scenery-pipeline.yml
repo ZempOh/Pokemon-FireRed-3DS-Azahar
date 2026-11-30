@@ -22,6 +22,7 @@ jobs:
       - run: python tools/test_scenery_push_routes.py
       - run: python tools/test_scenery_battle_observation.py
       - run: python tools/test_scenery_patch_audit.py
+      - run: python tools/test_scenery_batch_plan.py
       - run: python tools/test_scenery_secondary_land.py
       - run: python tools/test_scenery_ground_patterns.py
       - run: python tools/test_scenery_buildings.py

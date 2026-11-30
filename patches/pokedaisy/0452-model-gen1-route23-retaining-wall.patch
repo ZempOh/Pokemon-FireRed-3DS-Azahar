@@ -1,0 +1,85 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1148,6 +1148,20 @@
+     voxelPropBox(v,x-2,y+1,2,1,0,2,blade);
+     voxelPropBox(v,x-1,y-1,2,2,0,3,blade);
+     voxelPropBox(v,x+1,y,2,1,0,2,tip);
++}
++
++/* The two joined Route 23 walls above the south field share one complete
++ * native footprint. No stair, warp, or passable turf is inside it. */
++static bool redRoute23CheckpointWall(const struct GbSnap* snap,int map,enum RedExtraGrass plateau) {
++    if (map!=0x22 || plateau!=RED_GRASS_PLATEAU || snap->w!=10 || snap->h!=72) return false;
++    static const uint8_t blocks[3][6]={
++        {0x35,0x17,0x36,0x17,0x17,0x36},
++        {0x18,0x1a,0x1b,0x1a,0x1a,0x1b},
++        {0x2c,0x28,0x2b,0x28,0x28,0x2b}
++    };
++    for (int y=0;y<3;++y) for (int x=0;x<6;++x)
++        if (gbBlock(snap,7+x,22+y)!=blocks[y][x]) return false;
++    return true;
+ }
+ 
+ static enum RedMaterial gbVoxelMaterial(uint32_t signature, int cx, int cy,
+@@ -1446,6 +1460,7 @@
+             forestGround[i]=climateGroundCached(exposedFloorColors,
+                 redTint(forestGround[i],&redStyles[RED_FIELD]),2);
+     }
++    const bool route23Wall=redRoute23CheckpointWall(snap,map,exposedFloor);
+     const bool rockTunnel=map==0x52 || map==0xe8;
+     // These carts store wMapPalOffset four bytes before wYCoord. Native
+     // Flash clears it; wait until the native field palette is fully lit.
+@@ -1468,6 +1483,15 @@
+         }
+         view.rises=cavernRises;
+         view.terrainFaces=&cavernMaterials;
++    } else if (route23Wall) {
++        uint32_t source[64];
++        redLiveTile(source,0x0f,alpha);
++        const struct RedMaterialStyle stone={0,160,154,133};
++        const uint32_t cap=redTint(source[20],&stone);
++        for (int y=0;y<16;++y) for (int x=0;x<16;++x)
++            cavernStone[y*16+x]=voxelShade(cap,240u-(unsigned)(y/4)*12u-(y%4==3 ? 15u : 0u));
++        view.rises=cavernRises;
++        view.terrainFaces=&cavernMaterials;
+     }
+     const struct RedFurnitureProfile* furniture[sizeof(redHomeFurniture)/sizeof(*redHomeFurniture)];
+     int furnitureCount=redInteriorFurnitureAt(snap,map,furniture);
+@@ -1497,6 +1521,12 @@
+                 const int rise=protectedWarp ? 0 : signature==0x10101010u ? 10 : signature==0x1d1c0d0cu ? 5 : 0;
+                 cavernRises[y*cols+x]=(uint8_t)rise;
+                 cavernFaces[y*cols+x]=rise ? VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_WEST_ROCK : 0;
++            }
++            const int wallX=left+x-14,wallY=top+y-44;
++            const bool wallCap=route23Wall && (unsigned)wallX<12u && (unsigned)wallY<6u;
++            if (route23Wall) {
++                cavernRises[y*cols+x]=wallCap ? (wallY<4 ? 15 : 10) : 0;
++                cavernFaces[y*cols+x]=wallCap ? VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_WEST_ROCK : 0;
+             }
+             unsigned flower=classicTiles || cavern ? gbVoxelFlowerMask(signature) : 0;
+             bool mapCell=(unsigned)(left+x-6)<(unsigned)snap->w*2 &&
+@@ -1563,6 +1593,16 @@
+                     }
+                     else if (propFloor & (1u << ((dy/8)*2+dx/8)))
+                         floor[at+dx]=forestGround[(dy&7)*8+(dx&7)];
++                    else if (wallCap) {
++                        const unsigned shift=((dy/8)*2+dx/8)*8;
++                        const unsigned tile=(signature>>shift)&255u;
++                        if (tile==0x03) floor[at+dx]=climateGroundCached(exposedFloorColors,
++                            redTint(color,&redStyles[RED_FIELD]),2);
++                        else {
++                            const struct RedMaterialStyle stone={0,196,187,154};
++                            floor[at+dx]=redTint(color,&stone);
++                        }
++                    }
+                     else if ((grass|sprouts|exposedTurf|packedTrail) & (1u << ((dy/8)*2+dx/8))) {
+                         const unsigned bit=1u << ((dy/8)*2+dx/8);
+                         if ((grass|sprouts) & bit) floor[at+dx]=ground;
+@@ -1601,6 +1641,7 @@
+     const bool boardwalkVolume=boardwalkCount && redBoardwalkVolumeKnown();
+     if (boardwalkVolume) for (unsigned i=0;i<boardwalkCount;++i)
+         redBoardwalkDeck(&view,boardwalks[i],floor);
++    if (route23Wall) view.texture=floor;
+     voxelTerrainWithGround(&view, floor, classicTiles || cavern ? &groundMaterial : 0);
+     for (unsigned i=0;i<boardwalkCount;++i) {
+         const struct Gen1Boardwalk* b=boardwalks[i];

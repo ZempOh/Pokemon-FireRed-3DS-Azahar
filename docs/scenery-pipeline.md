@@ -2733,3 +2733,21 @@ footing art and exclude the facade and the neighboring secondary. Host replays
 changed 42 Winter pixels at the original viewport edge and 276 at each foot
 in the centered view. Native 2D, Auto, state and movement remained identical.
 Review the two feet together on the exact signed candidate.
+
+Exact signed `4f3d11c` confirmed the two Safari seams cover correctly in
+Winter with the nearby bark unchanged. The Saffron gate feet and the Route 7
+edge witness passed scoped still review. Volumetric Forest trees, stumps and
+sprouts are visible in all three English profiles. The disposable Forest state
+carried stale map objects, so its occluded actors cannot verify real native
+Forest cues. Rebuild the state through a native map load before retesting.
+The southern Gaia replay was held before movement. The regular Thor app and
+all personal data were restored after the install session.
+
+Patch 0451 covers the six Forest boards with matching native text events and
+models ten short, walkable tufts per exact English cartridge. The sign retains
+its live glyph. Matched native dialogue and movement stayed intact across the
+three cartridges. Patch 0452 adds a 3D retaining wall and seasonal terrace
+at the central Route 23 checkpoint. Each cartridge has 18 verified source
+blocks and 72 native impassable cells. The wall still blocks movement and the
+side path remains available. The composed host replay matches both standalone
+patches. Both changes require a fresh signed Thor retest.

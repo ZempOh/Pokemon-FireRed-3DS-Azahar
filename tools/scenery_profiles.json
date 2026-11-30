@@ -8,7 +8,7 @@
   },
   "terrain_and_small_prop_rollout": {
     "dashboard_asset_batch": {
-      "stage": "Exact signed 25ec302 Safari roots, Dragon Den gate feet and Gaia north reef passed scoped checks. Viridian Forest and Route 23 retained exact visual holds. Successor requires a new signed Thor review.",
+      "stage": "Exact signed 25ec302 Safari roots, Dragon Den gate feet and Gaia north reef passed scoped checks. Viridian Forest and Route 23 retained exact visual holds. Exact 4f3d11c confirmed the Safari seams, Forest props and the Saffron gate ground. Forest actor review requires native map-event fixtures and Gaia southern Surf remains open.",
       "gaia_shore": {"patches": [439, 440], "primary_pebble": "0x04a7", "placements": 3, "remaining": ["raised reef tops", "offshore foundation"]},
       "shared_kanto_flowers": {"patch": 441, "profiles": ["fakemon", "dragonsden"], "placed_uses": 3846, "source_pairs": 44, "fixture_exception": "Dragon's Den alternate Kanto primary"},
       "gba_live_grass": {"patch": 442, "profiles": 16, "native_entries": 80, "approved_runtime_identities": 78, "authored_exclusions": 2},
@@ -20,6 +20,8 @@
       "dragonsden_saffron_gate": {"patch": 450, "scene": "Saffron City to Route 7 connection", "map": [1,10], "layout": "0x0886e27c", "primary": "0x087c0e10", "secondary": "0x087c11e8", "ground_masks": ["0x138","0x13c","0x140","0x144","0x148","0x14c"], "acceptance": "Inspect both sides of the connected gate, including the eastern Route 7 viewport witness. Require unchanged facade, native 2D, Auto and native movement."},
       "gen1_forest_plateau_ground": {"patch": 447, "profiles": ["red-en", "blue-en", "yellow-en"], "forest_cells_per_profile": 513, "plateau_cells_per_profile": 939, "fixture_background_blocks": {"viridian_forest": "0x03", "route23": "0x0f"}, "acceptance": "Use corrected background blocks, match the native borders, and verify only reviewed visible ground receives seasonal relief. Keep Route 1 outside the new admission gate."},
       "gen1_forest_props": {"patch": 449, "map": "0x33", "tileset": 3, "profiles": ["red-en","blue-en","yellow-en"], "props_per_profile": {"mixed_sprout_quadrants": 228, "stumps": 271, "verified_tree_quartets": 159}, "acceptance": "Compare both mixed sprout pixels, check native arrow and readable actors, and pan across the edge of a complete crown. Forest signs and separate Route 23 props stay open."},
+      "gen1_forest_sign_and_tuft": {"patch": 451, "map": "0x33", "profiles": ["red-en","blue-en","yellow-en"], "source_sign_events_per_profile": 6, "source_low_tufts_per_profile": 10, "acceptance": "Verify live sign glyph, identical native read and walkable tufts. Load native map events before reviewing actors."},
+      "gen1_route23_retaining_wall": {"patch": 452, "map": "0x22", "profiles": ["red-en","blue-en","yellow-en"], "verified_blocks_per_profile": 18, "impassable_source_cells_per_profile": 72, "acceptance": "Compare raised center wall, seasonal terrace, unchanged side path, and unchanged native collision. Other cliff and rock variants stay open."},
       "acceptance": "Verify both Sabulo Surf directions, the entered shoreline contacts, matched flower summer and winter behavior, and ROM-specific live grass recognition and movement on the exact signed APK."
     },
     "gba_boundary_inventory": {

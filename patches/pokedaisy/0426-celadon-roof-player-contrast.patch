@@ -1,0 +1,11 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2398,7 +2398,7 @@
+                             const uint32_t roof=voxel->out[sy*voxel->width+sx];
+                             const uint32_t bit=1u<<px;
+                             const bool rim=!(shell.core[py]&bit);
+-                            const unsigned amount=rim?182u:98u;
++                            const unsigned amount=rim?244u:210u;
+                             const uint32_t ink=rim?0xff28241du:face;
+                             const uint32_t rb=(((roof&0xff00ffu)*(256u-amount)+(ink&0xff00ffu)*amount)>>8)&0xff00ffu;
+                             const uint32_t g=(((roof&0xff00u)*(256u-amount)+(ink&0xff00u)*amount)>>8)&0xff00u;

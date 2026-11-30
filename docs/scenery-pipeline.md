@@ -2597,6 +2597,26 @@ weight based on the depth gap, without changing roof depth or writing ground.
 When the actor is in front, the roof is uncovered, or the profile is not
 Celadon, the established depth behavior remains in effect. The regression
 fixture checks both depth ordering cases, mask exclusion, preserved roof
-depth, and a changing blend across depth gaps. Host and exact Thor acceptance
-are pending; the exact route must include native 2D, Auto, Winter, the full
+depth, and a changing blend across depth gaps. Host regression passed in CI run
+46482226622. Android run 46482225910 stopped at Gradle dependency resolution
+because the Paparazzi plugin was unavailable; no APK was produced. Exact Thor
+acceptance is pending and must include native 2D, Auto, Winter, the full
 north/south walk, return, west step, and a non-Celadon control.
+
+
+### Family-first batch planning
+
+Generate a bounded work order from the live ledger before assigning asset work:
+
+```sh
+python tools/scenery_batch_plan.py --batch-size 6 --format markdown \
+  --output ../scenery-completion/active-family-batches.md
+```
+
+The planner groups open work by platform and asset family, ranks groups by
+runnable profile count, keeps held profiles visible, and includes each entry's
+scene, acceptance check, and evidence count without exposing private paths. It
+is read-only: it never edits ledger status or claims verification. Regenerate
+the local report after ledger changes. Reuse successful `run-host` cache keys
+for unchanged inputs, but rerun every device check on the exact frozen APK;
+device evidence is never inferred from a cached host pass.

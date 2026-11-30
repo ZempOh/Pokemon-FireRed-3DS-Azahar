@@ -57,6 +57,14 @@ any resulting encounter. For battle trainers, bind the live owner's exact tile
 and palette identity. Review the same standing pose on the Thor and retain
 native throw, slide, HUD, and opponent controls.
 
+Dragon's Den Celadon uses an exact native-player roof-readability profile for
+ROM `0xcec21496`, x `48..52`, y `13..18`. The north-step tile `y=13` is required:
+the matched `ad3-field` fixture starts at `(51,14)`, and moving north once left
+the player occluded when the older profile began at `y=14`. The native 2D
+before/up/return control keeps the protagonist visible. The host boundary check
+is `tools/test_celadon_actor_visibility.c`; exact signed Thor captures are still
+required after each renderer change.
+
 The initial Red/FireRed pilot was separate from the sixteen-game rollout.
 The local Pallet Town proof
 reads the ROM map and 2bpp tiles and shows independently drawn voxel houses,

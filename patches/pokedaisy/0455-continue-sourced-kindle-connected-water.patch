@@ -1,0 +1,45 @@
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -287,6 +287,24 @@
+ }
+ #endif
+ 
++/* The foreground wave in Route 12 owns this edge of the connected reef.
++ * Its lower source row is all water beneath the reef silhouette. */
++static bool kindleConnectedWestWetFace(const struct Snap* s,int mx,int my) {
++    if (solidRom!=0xdd88761cu && solidRom!=0x5e704d77u) return false;
++    const uint16_t* live=s->vmap+my*s->vw+mx;
++    if (live[0]!=0x0519u || live[s->vw]!=0x112bu) return false;
++    int upper,lower;
++    if (blockIn(s,mx,my,&upper,false)!=0x0119 || blockIn(s,mx,my+1,&lower,false)!=0x012b ||
++        upper<0 || upper!=lower) return false;
++    const struct Conn* west=&s->conn[upper];
++    if (west->degree!=1 || west->dir!=3 || west->group!=3 || west->num!=12 ||
++        west->header!=0x08350768u || r32(west->header)!=0x08321714u ||
++        west->primary!=0x082d4a94u || west->secondary!=0x082d504cu ||
++        west->w!=24 || west->h!=20 || west->ox!=MAP_OFFSET-24 || west->oy!=MAP_OFFSET+120) return false;
++    const uint32_t tile=west->data+2u*(2u*24u+23u);
++    return r16(tile)==0x0519u && r16(tile+48u)==0x112bu;
++}
++
+ /* A source-owned wet shore edge continues the live water behind its lip. */
+ static void sceneryKindleShoreFaces(const struct Snap* s,const struct VoxelView* view,
+                                     int cellX,int cellY,uint32_t alpha) {
+@@ -298,9 +316,15 @@
+         if ((unsigned)(my-MAP_OFFSET)>=(unsigned)(s->height-1) || my+1>=s->vh) continue;
+         for (int col=0; col<view->cols; ++col) {
+             int mx=cellX+col;
+-            if ((unsigned)(mx-MAP_OFFSET)>=(unsigned)s->width || mx>=s->vw) continue;
++            if (mx<0 || mx>=s->vw ||
++                voxelRise(view,col,row)!=8 || voxelRise(view,col,row+1)!=0) continue;
++            if (mx==MAP_OFFSET-1 && my==MAP_OFFSET+122 && kindleConnectedWestWetFace(s,mx,my)) {
++                const uint32_t* water=view->texture+(row+1)*16*view->stride+col*16;
++                voxelContinueWetSouthFace(view,col,row,water,view->stride,0xffffu,true);
++                continue;
++            }
++            if ((unsigned)(mx-MAP_OFFSET)>=(unsigned)s->width) continue;
+             const uint16_t* words=s->vmap+my*s->vw+mx;
+-            if (voxelRise(view,col,row)!=8 || voxelRise(view,col,row+1)!=0) continue;
+             /* The western point meets a second mixed tile. Its first six
+              * south-edge pixels are native sand. Continue only the wet ten. */
+             const bool westTip=mx==9+MAP_OFFSET && my==123+MAP_OFFSET &&

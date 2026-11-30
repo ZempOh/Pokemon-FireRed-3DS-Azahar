@@ -1,0 +1,20 @@
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -310,8 +310,15 @@
+             const bool waterFace=westTip ||
+                 ((words[0]==0x311du || words[0]==0x311eu) && words[s->vw]==0x112bu);
+ #if VOXEL_LEDGE_TEXTURE_SIZE == 256
+-            const bool rockFace=(words[0]==0x0479u || words[0]==0x047cu || words[0]==0x04aau) &&
+-                (words[s->vw]==0x11fbu || (words[0]==0x047cu && kindleWestShoreReef(s,mx,my+1)));
++            /* These two clipped FireRed/Fakemon tiers end on 11fc sand.
++             * Match their precise source cliff and front words. */
++            const bool firstTier=(solidRom==0xdd88761cu || solidRom==0x5e704d77u) &&
++                words[s->vw]==0x11fcu &&
++                ((mx==MAP_OFFSET+2 && my==MAP_OFFSET+123 && words[0]==0x047cu) ||
++                 (mx==MAP_OFFSET && my==MAP_OFFSET+118 && words[0]==0x0479u));
++            const bool rockFace=firstTier ||
++                ((words[0]==0x0479u || words[0]==0x047cu || words[0]==0x04aau) &&
++                 (words[s->vw]==0x11fbu || (words[0]==0x047cu && kindleWestShoreReef(s,mx,my+1))));
+ #else
+             const bool rockFace=false;
+             (void)alpha;

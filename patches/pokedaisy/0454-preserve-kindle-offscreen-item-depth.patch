@@ -1,0 +1,79 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -235,7 +235,7 @@
+ struct Ghost {
+     int x, y, w, h;      // its box, in VMap pixels
+     uint32_t pixels;     // its frame's 4bpp tiles (ROM)
+-    bool hflip;
++    bool hflip, kindleItem;
+     int prio;            // OAM priority, from its elevation
+     uint32_t palTag;
+ };
+@@ -416,6 +416,8 @@
+     g->h = h;
+     g->pixels = img;
+     g->hflip = hflip;
++    g->kindleItem = s->group==3 && s->num==45 && ox==MAP_OFFSET && oy==MAP_OFFSET &&
++        x==18 && y==114 && r8(t)==29 && gfx==92 && flag==477 && inanimate && w==16 && h==16;
+     g->prio = C[PK_WIDE_ELEVATION_PRIO] ? (int) (r8((uint32_t) C[PK_WIDE_ELEVATION_PRIO] + (r8(t + 8) & 15)) & 3) : 2;
+     g->palTag = r16(info + 2);
+ }
+@@ -1929,11 +1931,12 @@
+ 
+ /** The snapshot's ghosts over the rectangle, behind every real sprite and each other front first (takenBuf). */
+ static void drawGhosts(const struct Snap* s, int cx, int cy, int x0, int y0, int x1, int y1, uint32_t* dst, int stride,
+-                       uint32_t alpha) {
++                       uint32_t alpha, const struct VoxelView* voxel) {
+     int w = x1 - x0;
+     if (s->nghosts) measureTint(s);
+     for (int i = 0; i < s->nghosts; i++) {
+         const struct Ghost* g = &s->ghosts[i];
++        if (voxel && !g->kindleItem) continue;
+         int gx = g->x - cx, gy = g->y - cy;   // on screen
+         if (gx + g->w <= x0 || gx >= x1 || gy + g->h <= y0 || gy >= y1) continue;
+         const uint8_t* px4 = mem(g->pixels, (uint32_t) (g->w * g->h / 2));
+@@ -1943,6 +1946,9 @@
+         // at the frame and gone inside it (GitHub #208).
+         if (!px4 || g->palTag == 0x8001 || g->palTag == 0x8002 || !romPalette(g->palTag) ||
+             !ghostPalette(g->palTag, alpha, pal)) continue;
++        const int foot=gy+g->h-1;
++        const int vx=voxel ? voxelX(voxel,gx,foot) : 0;
++        const int vy=voxel ? voxelY(voxel,foot,voxelRiseAt(voxel,gx+g->w/2,foot))-g->h+1 : 0;
+         for (int yy = 0; yy < g->h; yy++) {
+             int Y = gy + yy, J = Y - y0;
+             if (Y < y0 || Y >= y1) continue;
+@@ -1961,8 +1967,12 @@
+                 if (!ci) continue;
+                 takenBuf[J][X] = 1;
+                 if (g->prio > OBJ_PRIO(J, X)) continue;
+-                dst[J * stride + X] = wl & 0x20 ? brightness(pal[ci], 4) : pal[ci];
+-                holeBuf[J][X] = 0;
++                uint32_t ink=wl & 0x20 ? brightness(pal[ci],4) : pal[ci];
++                if (voxel) voxelSpritePixel(voxel,vx+xx,vy+yy,foot,256+i,ink);
++                else {
++                    dst[J*stride+X]=ink;
++                    holeBuf[J][X]=0;
++                }
+             }
+         }
+     }
+@@ -2435,7 +2445,7 @@
+     PW_MARK(dr3);
+     PW_ADD(6, dr2, dr3);
+     if (!voxel) {
+-        drawGhosts(s, cx, cy, x0, y0, x1, y1, dst, stride, alpha);
++        drawGhosts(s, cx, cy, x0, y0, x1, y1, dst, stride, alpha, NULL);
+         drawPartner(x0, y0, x1, y1, dst, stride, alpha);
+     }
+     useLive();
+@@ -8249,6 +8259,10 @@
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);
+     drawObjects(s, cx, cy, left, top, right, bottom, texture, w, alpha, &voxel);
++#if SCENERY_GAIA_MARINE_ROCKS
++    // The unspawned, uncollected item still belongs to the source rock cap.
++    if (nativeWaterline) drawGhosts(s,cx,cy,left,top,right,bottom,texture,w,alpha,&voxel);
++#endif
+ 
+     SCENERY_FRAME_MARK(cost7);
+     SCENERY_FRAME_ADD(6,cost6,cost7);

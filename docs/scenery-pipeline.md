@@ -2751,3 +2751,34 @@ at the central Route 23 checkpoint. Each cartridge has 18 verified source
 blocks and 72 native impassable cells. The wall still blocks movement and the
 side path remains available. The composed host replay matches both standalone
 patches. Both changes require a fresh signed Thor retest.
+
+Exact signed `23766e3` passed the scoped native Forest actor view, raised sign
+stills, Yellow camera walk and central Route 23 wall. Kindle Road stills
+confirmed the long wet lip and east steps, and retained the FRLG+ stone
+control. A visible pickup from the 2D scene was absent in 3D. FireRed and
+Fakemon also retained two dark footing faces. The device was restored before
+staging a successor.
+
+Patch 0453 associates two FireRed/Fakemon rock faces with their exact source
+cells and `0x11fc` sand below them. The existing depth and shade checks bound
+the change. Eight paired host replays preserve native state, movement and
+2D video. Auto and Winter change 192 FireRed or 196 Fakemon pixels in the
+two face regions. FRLG+ and Radical controls are RGB-identical. A separate
+projected wet strip belongs to the connected western source map and still
+requires a source-owned continuation. Exact signed retest is pending.
+
+Patch 0454 uses the cartridge's existing off-screen template for the Kindle
+item at `(18,114)` before the native sprite range reaches it. The template
+uses the same collected flag and the same active-object exclusion as wide
+2D. In 3D the item is projected at the terrain rise of 12. Eighteen paired
+host replays across FireRed, Fakemon, and FRLG+ retain all native output and
+state. Each dormant Auto view changes 76 item pixels. Active and taken
+controls remain identical. Verify the matched exact signed views before
+claiming on-device item coverage.
+
+Patch 0455 continues the native west connection water at the remaining
+Kindle Road screen-edge strip. The exact connected source cell `(23,2)` in
+map 3/12 owns a fully wet lower row. Its next row supplies the live wave.
+FireRed and Fakemon change 80 internal pixels each in Auto and Winter, with
+both earlier footing regions and native controls unchanged. Confirm the
+connection and water animation on the exact signed Thor candidate.

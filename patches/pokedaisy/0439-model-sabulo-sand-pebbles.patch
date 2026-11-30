@@ -1,0 +1,80 @@
+--- a/app/src/main/cpp/pk_scenery_marine_cluster.h
++++ b/app/src/main/cpp/pk_scenery_marine_cluster.h
+@@ -247,19 +247,22 @@
+     }
+ }
+ 
+-/* Shape the sheer support under the 06a0 boulder using the original sand
+- * layer and the adjacent live waves. The flat dry terrace is untouched. */
++/* Shape the exposed island support with the original dry sand layer and
++ * adjacent live waves. Inland pebbles have no shoreline face to reskin. */
+ static void marineSandShoulder(const struct Snap* s,const struct VoxelView* v,
+                                const struct MarineCluster* rock,uint32_t alpha) {
+-    if (rock->profile->words!=sabuloSandstoneWords) return;
+-    const int wx=rock->x, wy=rock->y+16;
++    const struct MarineClusterProfile* p=rock->profile;
++    const bool shorelinePebble=p->words==sabuloPrimarySandPebbleWords && p->x==10 && p->y==31;
++    if (p->words!=sabuloSandstoneWords && !shorelinePebble) return;
++    const int wx=rock->x, wy=rock->y+(shorelinePebble ? 0 : 16);
+     const int col=(wx-v->left)/16,row=(wy-v->top)/16;
+     if (col<=0 || col>=v->cols || row<0 || row+1>=v->rows ||
+         voxelRise(v,col,row)!=8 || voxelRise(v,col-1,row)!=0 || voxelRise(v,col,row+1)!=0 ||
+         !sceneryCellVisible(col,row) || !sceneryCellVisible(col-1,row) ||
+         !sceneryCellVisible(col,row+1)) return;
+ 
+-    marineSandFaces(s,v,col,row,0x2a0,32u*16u,true,true,alpha);
++    const int tile=shorelinePebble ? p->words[0]&1023 : 0x2a0;
++    marineSandFaces(s,v,col,row,tile,(unsigned)p->x*16u,true,true,alpha);
+ }
+ 
+ /* Exact three-cell sand apron, with unobstructed water on both ends and
+--- a/app/src/main/cpp/pk_scenery_sabulo_marine_profiles.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_marine_profiles.h
+@@ -622,7 +622,47 @@
+     0x00, 0x00, 0x00, 0x10, 0x11, 0x11, 0x11, 0x00,
+ };
+ 
++/* These primary-palette pebbles share the exact modeled upper silhouette
++ * and the sand underlay of the secondary-palette 06a4 pebble. */
++static const uint16_t sabuloPrimarySandPebbleWords[] = {0x04a7u};
++static const struct MarineClusterEdge sabuloPrimarySandPebbleEdges0[] = {
++    {-1, -1, 0x310cu},
++    {0, -1, 0x3210u},
++    {1, -1, 0x06a2u},
++    {-1, 0, 0x3114u},
++    {1, 0, 0x06a2u},
++    {-1, 1, 0x3114u},
++    {0, 1, 0x3115u},
++    {1, 1, 0x06a2u},
++};
++static const struct MarineClusterEdge sabuloPrimarySandPebbleEdges1[] = {
++    {-1, -1, 0x3218u},
++    {0, -1, 0x06a0u},
++    {1, -1, 0x0692u},
++    {-1, 0, 0x1204u},
++    {1, 0, 0x3115u},
++    {-1, 1, 0x120cu},
++    {0, 1, 0x11fbu},
++    {1, 1, 0x05f8u},
++};
++static const struct MarineClusterEdge sabuloPrimarySandPebbleEdges2[] = {
++    {-1, -1, 0x310cu},
++    {0, -1, 0x3125u},
++    {1, -1, 0x0498u},
++    {-1, 0, 0x3114u},
++    {1, 0, 0x04a0u},
++    {-1, 1, 0x3114u},
++    {0, 1, 0x3115u},
++    {1, 1, 0x04a8u},
++};
++
+ static const struct MarineClusterProfile sabuloMarineClusterProfiles[] = {
++    {9, 28, 1, 1, 1u, sabuloPrimarySandPebbleWords, sabuloPrimarySandPebbleEdges0,
++     sizeof(sabuloPrimarySandPebbleEdges0)/sizeof(*sabuloPrimarySandPebbleEdges0), sabuloSandPebbleRelief, 8},
++    {10, 31, 1, 1, 1u, sabuloPrimarySandPebbleWords, sabuloPrimarySandPebbleEdges1,
++     sizeof(sabuloPrimarySandPebbleEdges1)/sizeof(*sabuloPrimarySandPebbleEdges1), sabuloSandPebbleRelief, 8},
++    {5, 48, 1, 1, 1u, sabuloPrimarySandPebbleWords, sabuloPrimarySandPebbleEdges2,
++     sizeof(sabuloPrimarySandPebbleEdges2)/sizeof(*sabuloPrimarySandPebbleEdges2), sabuloSandPebbleRelief, 8},
+     {34, 36, 1, 1, 1u, sabuloSandPebbleWords, sabuloSandPebbleEdges,
+      sizeof(sabuloSandPebbleEdges)/sizeof(*sabuloSandPebbleEdges), sabuloSandPebbleRelief, 8},
+     {32, 34, 2, 2, 0x0fu, sabuloSandstoneWords, sabuloSandstoneEdges,

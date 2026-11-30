@@ -7,6 +7,13 @@
     "total_profiles": 19
   },
   "terrain_and_small_prop_rollout": {
+    "dashboard_asset_batch": {
+      "stage": "Host verified within the recorded cases; exact signed Thor checks pending",
+      "gaia_shore": {"patches": [439, 440], "primary_pebble": "0x04a7", "placements": 3, "remaining": ["raised reef tops", "offshore foundation"]},
+      "shared_kanto_flowers": {"patch": 441, "profiles": ["fakemon", "dragonsden"], "placed_uses": 3846, "source_pairs": 44, "fixture_exception": "Dragon's Den alternate Kanto primary"},
+      "gba_live_grass": {"patch": 442, "profiles": 16, "native_entries": 80, "approved_runtime_identities": 78, "authored_exclusions": 2},
+      "acceptance": "Verify both Sabulo Surf directions, the entered shoreline contacts, matched flower summer and winter behavior, and ROM-specific live grass recognition and movement on the exact signed APK."
+    },
     "gba_boundary_inventory": {
       "game_profiles": 16,
       "validated_map_references": 8989,
@@ -128,7 +135,7 @@
             {"commit": "889b771222d4f442f9e648a649b5e47a276a774b", "result": "HOLD: upper player readable and roof lip continuous, but lower body/feet read as standing on the roof plane rather than pavement"},
             {"commit": "3bf0ed3789ec7ac1b08faab8288585bbc5a9a429", "result": "HOLD: the 13x2 live-ground strip appeared as a road-colored line on the roof; y14 actor still read as roof-standing and y13 lower sprite was partly masked"}
           ],
-          "status": "0435 exact signed Thor HOLD: torso disappears at y14; 0438 host depth-gap regression PASS in CI run 46482226622; Android build run 46482225910 failed resolving Paparazzi plugin; exact signed Thor review pending",
+          "status": "0438 exact signed 0e586ef Thor HOLD: matched 2D, Auto, and Winter north and west routes completed. Torso is readable at y14. The actor reads as standing on the roof at y15 and the west segment still obscures the body. FireRed control passed the scoped check.",
           "rejected_ground_patches": ["patches/pokedaisy/0430-celadon-ground-contact.patch", "patches/pokedaisy/0434-celadon-foot-pavement-contact.patch"]
         },
         "acceptance": "Repeat the exact walk in native 2D, Auto, and Winter through (51,17), (51,16), (51,15), (51,14), (51,13), and return; include the west step to (50,17). At (51,14), depth-fade only the exact mask-covered actor pixels so the torso remains legible behind the roof; at (51,13), avoid an abrupt visibility pop. Keep roof pixels and depth unchanged, preserve continuous movement and the native 2D comparison, and confirm non-Celadon profiles are unchanged."

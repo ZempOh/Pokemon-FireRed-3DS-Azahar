@@ -1,0 +1,345 @@
+"""Serve the local Pokédaisy ledger and exact-build evidence on loopback."""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+from pathlib import Path
+import subprocess
+import sys
+from urllib.parse import urlsplit
+
+from scenery_batch_plan import build_plan
+
+
+TOOLS = Path(__file__).resolve().parent
+COMPLETION = TOOLS.parents[1] / "scenery-completion"
+PAGE = TOOLS / "scenery-dashboard" / "index.html"
+QUEUE_CHECK = {
+    "rooms": "full_size_visual_and_motion_review",
+    "phases": "field_and_battle_pacing",
+    "interactions": "applicable_gameplay_interactions",
+    "boundaries": "season_weather_and_fast_forward",
+    "grass": "season_weather_and_fast_forward",
+    "gallery": "full_size_visual_and_motion_review",
+    "battle": "full_size_visual_and_motion_review",
+}
+sys.path.insert(0, str(COMPLETION / "all16-thor"))
+import hd_library_release_gate as gate
+
+from private_storage import relocated_path
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def timestamp(epoch):
+    return datetime.fromtimestamp(epoch, timezone.utc).isoformat()
+
+
+def latest_evidence(paths):
+    dates = []
+    for path in paths:
+        if isinstance(path, str):
+            try:
+                dates.append(relocated_path(path).stat().st_mtime)
+            except OSError:
+                continue
+    return timestamp(max(dates)) if dates else None
+
+
+def commit_of(value):
+    return value.get("commit") if isinstance(value, dict) else None
+
+
+def ledger_asset(name, item):
+    evidence = item.get("existing_evidence", [])
+    status = item.get("status", "open")
+    if status == "hold":
+        status = "blocked"
+    if status in {"passed", "not_applicable"} and not (
+        evidence or item.get("qualification_evidence")
+    ):
+        status = "open"
+    evidence_at = latest_evidence(evidence)
+    if status == "not_applicable" and (
+        not item.get("reason") or not (evidence_at or item.get("qualification_evidence"))
+    ):
+        status = "open"
+    return {
+        "name": name, "status": status,
+        "note": item.get("blocker") or item.get("reason") or item.get("acceptance")
+        or item.get("scene"),
+        "evidence_at": evidence_at,
+        "build": commit_of(item),
+    }
+
+
+class Progress:
+    def __init__(self, completion=COMPLETION, *, release_gate=gate):
+        self.completion = completion
+        self.qa = completion / "all16-thor"
+        self.gate = release_gate
+
+    def exact_receipts(self, candidate, ledger, warnings):
+        index = self.qa / "hd-library-qualification.json"
+        if not index.is_file():
+            return {}
+        report = read(index)
+        if (not candidate or report.get("commit") != candidate.get("commit")
+                or report.get("apk_sha256") != candidate.get("sha256")):
+            warnings.append("Qualification receipts belong to an older or different APK.")
+            return {}
+        try:
+            return self.gate.verified_hd_library_receipts(candidate, ledger)
+        except (gate.ReleaseGateError, OSError, ValueError, KeyError, TypeError,
+                subprocess.CalledProcessError):
+            warnings.append("The exact APK has qualification records that did not clear the release gate.")
+            return {}
+
+    def queue_activity(self, candidate, warnings):
+        path = self.qa / f"{candidate['commit'][:12]}-queue.json"
+        if not path.is_file():
+            return {}
+        queue = read(path)
+        if (queue.get("commit"), queue.get("apk_sha256")) != (
+            candidate["commit"], candidate["sha256"]
+        ):
+            warnings.append("The Thor queue belongs to a different APK.")
+            return {}
+        activity = {}
+        for key, job in queue["jobs"].items():
+            stage, _, rest = key.partition("/")
+            profile, _, _ = rest.partition("/")
+            if not profile or stage not in QUEUE_CHECK:
+                continue
+            jobs = activity.setdefault(profile, {}).setdefault(QUEUE_CHECK[stage], [])
+            jobs.append((key, job))
+        return activity
+
+    def check_rows(self, profile, qualified, candidate, names, activity):
+        rows = []
+        for name in names:
+            exact = qualified.get("checks", {}).get(name)
+            historical = {
+                "actual_hd_material_rendering": profile.get("hd", {}),
+                "hd_pokemon_material_rendering": profile.get("pokemon_hd", {}),
+            }.get(name, {})
+            runtime_sample = historical.get("thor_runtime_sample", {})
+            build = candidate.get("commit") if exact else (
+                commit_of(historical) or commit_of(runtime_sample)
+            )
+            paths = (
+                [str(self.qa / ref["path"]) for ref in exact["artifacts"].values()]
+                if exact else [
+                    historical.get("independent_review"), historical.get("screenshot"),
+                    runtime_sample.get("receipt"), runtime_sample.get("independent_review"),
+                ]
+            )
+            row = {
+                "name": name, "status": "passed" if exact else "pending",
+                "note": ("Verified exact APK evidence." if exact else
+                         "Representative evidence from an earlier review." if build else
+                         "Awaiting a verified exact APK receipt."),
+                "evidence_at": latest_evidence(paths), "build": build,
+            }
+            jobs = activity.get(name, [])
+            if jobs and not exact:
+                failed = [entry for entry in jobs if entry[1]["status"] == "failed"]
+                key, latest = max(failed or jobs, key=lambda entry: entry[1]["started"])
+                status = latest["status"]
+                row.update(
+                    status="failed" if status == "failed" else "pending",
+                    note=f"Thor queue {status} · {key}",
+                    evidence_at=timestamp(latest.get("finished", latest["started"])),
+                    build=candidate["commit"],
+                )
+            rows.append(row)
+        return rows
+
+    def snapshot(self):
+        ledger_path = self.completion / "fidelity-pilot/library-ledger.json"
+        checkpoint_path = self.completion / "checkpoint.json"
+        ledger, checkpoint = read(ledger_path), read(checkpoint_path)
+        platform_profiles = ledger["profiles"]
+        families = ledger["required_asset_families"]
+        check_names = ledger["required_release_checks"]
+        live = checkpoint["android_live"]
+        candidate = live.get("candidate") or {}
+        source_head = live.get("source_head")
+        warnings = []
+        candidate_build = candidate.get("commit")
+        if not candidate_build:
+            warnings.append("The checkpoint has no signed candidate identity.")
+        elif candidate_build != source_head:
+            warnings.append("The last signed candidate belongs to an earlier source commit.")
+        rejected_path = self.qa / "rejected-candidates.json"
+        rejection = read(rejected_path).get(candidate_build, {}) if rejected_path.is_file() else {}
+        if rejection.get("apk_sha256") != candidate.get("sha256"):
+            rejection = {}
+        receipts = (
+            self.exact_receipts(candidate, ledger, warnings)
+            if candidate_build and candidate_build == source_head else {}
+        )
+        activity = self.queue_activity(candidate, warnings) if candidate_build == source_head and candidate_build else {}
+        plan = build_plan(ledger)
+        profiles = []
+        for profile in platform_profiles:
+            key = profile["profile"]
+            asset_ledger = profile["assets"]
+            receipt = receipts.get(key, {})
+            assets = [ledger_asset(name, asset_ledger["work_items"].get(name, {})) for name in families]
+            for row in assets:
+                if result := receipt.get("asset_families", {}).get(row["name"]):
+                    row.update(
+                        status=result["status"], build=candidate_build,
+                        note=result.get("reason") or "Verified exact APK evidence.",
+                        evidence_at=latest_evidence(
+                            str(self.qa / ref["path"]) for ref in result["artifacts"].values()
+                        ),
+                    )
+            checks = self.check_rows(profile, receipt, candidate, check_names, activity.get(key, {}))
+            held = bool(profile.get("active_input_hold")) or profile.get("input_verified") is not True
+            statuses = {row["status"] for row in assets}
+            complete = statuses <= {"passed", "not_applicable"}
+            visual_hold = rejection.get("game") == key or key in (rejection.get("profiles") or [])
+            if visual_hold and candidate_build == source_head:
+                for check in checks:
+                    if check["name"] == "full_size_visual_and_motion_review":
+                        check.update(status="failed", build=candidate_build,
+                                     note="The signed candidate has a recorded visual hold.")
+            review_rows = assets + checks
+            latest = max((row for row in review_rows if row["evidence_at"]),
+                         default=None, key=lambda row: row["evidence_at"])
+            status = (
+                "qualified" if receipt else "blocked" if held or "blocked" in statuses else
+                "failed" if "failed" in statuses or any(row["status"] == "failed" for row in checks) else
+                "ready" if complete and candidate_build == source_head and candidate_build
+                and not live.get("rejected") and not live.get("device_dirty") else "pending"
+            )
+            profiles.append({
+                "id": key, "title": profile["title"], "platform": profile["platform"],
+                "status": status, "assets": assets, "checks": checks,
+                "notes": ("Cartridge input on hold." if held else
+                          "Review unresolved asset families." if not complete else
+                          "Review the exact APK checks."),
+                "evidence_at": latest["evidence_at"] if latest else None,
+                "build": candidate_build if receipt else latest["build"] if latest else None,
+            })
+
+        titles = {profile["title_key"] for profile in platform_profiles}
+        counts = ledger["counts"]
+        assets = Counter(row["status"] for profile in profiles for row in profile["assets"])
+        applicable = sum(assets.values()) - assets["not_applicable"]
+        metrics = [
+            {"label": label, "value": value, "total": total, "note": note}
+            for label, value, total, note in (
+                ("HD scenery", counts["hd_games_verified_on_thor"], len(titles), "Representative Thor evidence"),
+                ("HD Pokémon", counts["pokemon_hd_games_verified_on_thor"], len(titles), "Representative Thor evidence"),
+                ("Complete 3D coverage", counts["games_with_complete_asset_coverage"], len(titles), "Games with all required families resolved"),
+                ("Thor qualified", len(receipts), len(profiles), "Profiles on the exact candidate APK"),
+                ("Published", counts["upgrade_published_games"], len(titles), "Games in a verified published upgrade"),
+                ("Verified asset checks", assets["passed"], applicable, "Applicable profile and family checks"),
+                ("Documented absences", assets["not_applicable"], sum(assets.values()), "Profile and family checks"),
+                ("Unresolved asset checks", applicable - assets["passed"], applicable, "Applicable profile and family checks"),
+            )
+        ]
+        ci = live.get("ci") or {}
+        ci_status = " · ".join(str(x) for x in (ci.get("status"), ci.get("run"), ci.get("detail")) if x)
+        restore = self.qa / "restored-apk.json"
+        verified_restore = read(restore) if restore.is_file() else {}
+        restore_pending = (self.qa / "device-dirty.json").exists() or live.get("device_dirty")
+        thor = (
+            "Candidate installed for QA · restore pending" if live.get("candidate_installed") and restore_pending
+            else "Restore required" if restore_pending
+            else "Candidate installed" if live.get("candidate_installed")
+            else "Regular app restored and verified" if verified_restore.get("restored") is True
+            and verified_restore.get("sha256") == live.get("installed_apk_sha256")
+            else "Installed app differs from the candidate" if live.get("installed_apk_sha256")
+            else "Device status unavailable"
+        )
+        source_epoch = max(path.stat().st_mtime for path in (ledger_path, checkpoint_path))
+        now = datetime.now(timezone.utc)
+        if now.timestamp() - source_epoch > 24 * 60 * 60:
+            warnings.append("The ledger and checkpoint have not been updated in the past 24 hours.")
+        return {
+            "updated_at": now.isoformat(), "sources_updated_at": timestamp(source_epoch),
+            "warnings": warnings, "metrics": metrics, "profiles": profiles,
+            "work": {
+                "active": live.get("next"), "active_batch": live.get("active_batch"),
+                "ci": ci_status or "Current CI status unavailable",
+                "thor": thor, "source_head": source_head,
+                "candidate": " / ".join(x for x in (candidate_build, candidate.get("sha256")) if x),
+                "candidate_result": (
+                    f"Visual hold · {rejection['game']}" if rejection.get("game") else
+                    "Rejected" if rejection else None
+                ),
+                "queued_total": plan["batch_count"],
+                "batches": [
+                    {"family": batch["asset_family"], "platform": batch["platform"],
+                     "profiles": [item["profile"] for item in batch["profiles"]],
+                     "held": batch["blocked_count"]}
+                    for batch in plan["batches"]
+                ],
+            },
+        }
+
+
+def handler_for(progress):
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            expected = f"127.0.0.1:{self.server.server_port}"
+            if self.headers.get("Host") != expected:
+                self.send_error(403)
+                return
+            path = urlsplit(self.path).path
+            try:
+                if path == "/":
+                    self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                elif path == "/api/progress":
+                    payload = json.dumps(progress.snapshot()).encode("utf-8")
+                    self.reply(200, payload, "application/json; charset=utf-8")
+                else:
+                    self.send_error(404)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                print(f"Dashboard could not read project records: {exc}", file=sys.stderr, flush=True)
+                self.reply(503, b'{"error":"A progress record is unavailable or malformed."}',
+                           "application/json; charset=utf-8")
+
+        def reply(self, status, payload, content_type):
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args):
+            pass
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--snapshot", action="store_true", help="Print one live snapshot as JSON")
+    args = parser.parse_args()
+    progress = Progress()
+    if args.snapshot:
+        print(json.dumps(progress.snapshot()))
+        return
+    with HTTPServer(("127.0.0.1", args.port), handler_for(progress)) as server:
+        print(f"Pokédaisy progress is at http://127.0.0.1:{server.server_port}/", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()

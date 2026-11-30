@@ -1,0 +1,12 @@
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -144,6 +144,9 @@
+     {52,47,0x3114u,0x112bu,0xffffu},
+     {52,48,0x311cu,0x112bu,0xffffu},
+     {4,50,0x311cu,0x112bu,0xffffu},
++    /* The first southern reef's raised card meets this native wave and foam cell.
++     * Continue the donor only on the synthetic west face. Leave the reef top. */
++    {9,51,0x0500u,0x120cu,0xffffu,false},
+     {31,12,0x0717u,0x112bu,0xffffu,true},
+     {31,13,0x0697u,0x112bu,0xffffu,true},
+     {32,14,0x06b0u,0x112bu,0xffffu,true},

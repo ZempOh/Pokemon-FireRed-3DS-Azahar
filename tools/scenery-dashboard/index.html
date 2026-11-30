@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Pokédaisy Graphics Progress</title>
+  <style>
+    :root {
+      font-family: system-ui, sans-serif;
+      color: #e9f1ec;
+      background: #101713;
+      color-scheme: dark;
+      --panel: #18221c;
+      --line: #344338;
+      --muted: #a2b4a7;
+      --mint: #94e6b7;
+      --amber: #f4c283;
+      --red: #f4a1a4;
+      --blue: #b4d3fb;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 300px; }
+    header { border-bottom: 1px solid var(--line); background: #151f19; }
+    .top, main { width: min(1280px, 100% - 48px); margin-inline: auto; }
+    .top { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .wordmark { font-weight: 800; letter-spacing: -.02em; font-size: 1.1rem; color: var(--mint); }
+    .sync { color: var(--muted); font-size: .82rem; text-align: right; }
+    main { padding-block: 30px 56px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); letter-spacing: -.055em; line-height: 1.12; }
+    h2 { font-size: 1.2rem; letter-spacing: -.025em; }
+    h3 { font-size: .94rem; }
+    .lead { margin-top: 8px; color: var(--muted); font-size: .92rem; }
+    .alert { margin-top: 16px; padding: 12px 15px; border-radius: 10px; border: 1px solid #775546; background: #33281e; color: var(--amber); }
+    .alert:empty { display: none; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-block: 23px 10px; }
+    .metric, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 13px; }
+    .metric { padding: 14px 15px; display: flex; flex-direction: column; gap: 8px; }
+    .metric h2 { color: var(--muted); font-weight: 610; font-size: .82rem; letter-spacing: 0; min-height: 2.2em; }
+    .metric strong { font-size: 1.43rem; font-variant-numeric: tabular-nums; line-height: 1; }
+    progress { display: block; width: 100%; height: 6px; border-radius: 20px; border: 0; appearance: none; color: var(--mint); background: #334238; overflow: hidden; }
+    progress::-webkit-progress-bar { background: #334238; }
+    progress::-webkit-progress-value { background: var(--bar-color, var(--mint)); border-radius: 20px; }
+    progress::-moz-progress-bar { background: var(--bar-color, var(--mint)); border-radius: 20px; }
+    .metric.unresolved { --bar-color: var(--amber); }
+    .metric.absent { --bar-color: var(--blue); }
+    .small { font-size: .8rem; color: var(--muted); }
+    .split { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(245px, 1fr); gap: 16px; margin-top: 24px; align-items: start; }
+    .panel { min-width: 0; }
+    .panel-head { padding: 17px 18px 13px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; }
+    input, select { background: #101a14; border: 1px solid #4a5b4f; color: inherit; border-radius: 8px; padding: 7px 9px; width: auto; font: inherit; font-size: .85rem; }
+    input { width: 168px; max-width: 100%; }
+    ::placeholder { color: var(--muted); }
+    :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+    .table-head, .game-summary { display: grid; grid-template-columns: minmax(130px, 1.5fr) minmax(94px, 1fr) minmax(80px, .85fr); gap: 12px; align-items: center; }
+    .table-head { border-bottom: 1px solid var(--line); background: #1d2b22; padding: 10px 18px 10px 34px; font-size: .76rem; color: var(--muted); font-weight: 700; }
+    details > summary { cursor: pointer; }
+    .game-summary { padding: 13px 18px 13px 34px; list-style: none; position: relative; }
+    .game-summary::-webkit-details-marker { display: none; }
+    .game-summary::before { content: "›"; color: var(--mint); position: absolute; left: 18px; transition: transform .12s; }
+    details[open] > .game-summary::before { transform: rotate(90deg); }
+    .game-summary:hover, .game[open] > .game-summary { background: #1d2b22; }
+    .game + .game, .profile + .profile { border-top: 1px solid var(--line); }
+    .game:last-child > summary { border-radius: 0 0 12px 12px; }
+    .game-title { font-size: .9rem; font-weight: 680; }
+    .row-progress { display: grid; gap: 4px; font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .tag { display: inline-block; width: fit-content; max-width: 100%; border-radius: 5px; padding: 3px 6px; font-size: .73rem; font-weight: 650; background: #29392e; color: #ccd9d0; overflow-wrap: anywhere; }
+    .tag.ok { background: #254833; color: var(--mint); }
+    .tag.hold { background: #473822; color: var(--amber); }
+    .tag.bad { background: #4a2c30; color: var(--red); }
+    .tag.active { background: #2a3f54; color: var(--blue); }
+    .inside { background: #141d17; padding: 13px 18px 14px; }
+    .profile > summary { padding-block: 9px; font-size: .9rem; font-weight: 650; }
+    .profile-note { padding-block: 3px 9px; font-size: .83rem; color: var(--muted); }
+    .profile .small { margin-left: 8px; }
+    .checks { margin-block: 8px 15px; width: 100%; border-collapse: collapse; text-align: left; font-size: .8rem; }
+    .checks caption { text-align: left; font-weight: 700; margin-bottom: 6px; }
+    .checks th { font-size: .74rem; color: var(--muted); }
+    .checks th, .checks td { padding: 6px 9px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+    .checks td:first-child { min-width: 90px; }
+    .checks td:nth-child(2) { min-width: 75px; }
+    .checks td:nth-child(3) { color: var(--muted); }
+    .checks td:nth-child(4) { width: 49%; }
+    .status-content, .batch-content { padding: 0 18px 15px; }
+    .status-content dl { margin: 0; }
+    .status-content .fact { border-top: 1px solid var(--line); padding-block: 10px; }
+    .fact dt { font-weight: 700; font-size: .77rem; color: var(--muted); margin-bottom: 3px; }
+    .fact dd { margin: 0; font-size: .88rem; white-space: pre-line; overflow-wrap: anywhere; }
+    .secondary { margin-top: 14px; }
+    .queue { margin: 0; padding: 0; list-style: none; display: grid; gap: 11px; }
+    .queue li { border-top: 1px solid var(--line); padding-top: 9px; display: grid; gap: 3px; }
+    .queue strong { font-size: .84rem; }
+    .batch-content details { margin-top: 14px; color: var(--muted); font-size: .82rem; }
+    .batch-content details ol { margin-top: 11px; }
+    .empty { padding: 18px; color: var(--muted); }
+    a { color: var(--mint); }
+    @media (max-width: 800px) { .split { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 600px) {
+      .top, main { width: calc(100% - 24px); }
+      main { padding-top: 22px; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+      .metric { padding: 11px 12px; }
+      .table-head, .game-summary { grid-template-columns: minmax(90px, 1.4fr) minmax(55px, .65fr) minmax(72px, .8fr); gap: 7px; padding-right: 10px; padding-left: 24px; }
+      .game-summary::before { left: 11px; }
+      .inside { padding-inline: 9px; }
+      .checks th, .checks td { padding-right: 4px; }
+      .checks td:first-child, .checks td:nth-child(2) { min-width: auto; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="top">
+      <div class="wordmark">Pokédaisy</div>
+      <div class="sync" id="sync">Connecting to local records…</div>
+    </div>
+  </header>
+  <main>
+    <h1>Graphics upgrade progress</h1>
+    <p class="lead" id="scope">English library</p>
+    <div class="alert" id="alert" role="status" aria-live="polite"></div>
+    <section class="metrics" id="metrics" aria-label="Overall milestones"></section>
+    <p class="small" id="coverage-detail"></p>
+    <div class="split">
+      <section class="panel" aria-labelledby="games-heading">
+        <div class="panel-head">
+          <h2 id="games-heading">Games</h2>
+          <div class="filters">
+            <label><span class="sr-only">Search games and profiles</span><input id="search" type="search" placeholder="Search games"></label>
+            <label><span class="sr-only">Filter by status</span><select id="filter">
+              <option value="all">All statuses</option>
+              <option value="failed">Failures</option>
+              <option value="held">On hold</option>
+              <option value="ready">Ready for Thor</option>
+              <option value="qualified">Thor qualified</option>
+              <option value="open">Unresolved</option>
+            </select></label>
+          </div>
+        </div>
+        <div class="table-head" aria-hidden="true"><span>Game</span><span>Assets verified</span><span>Thor gate</span></div>
+        <div id="games" aria-label="Game progress"><p class="empty">Waiting for local records.</p></div>
+      </section>
+      <aside aria-label="Current work">
+        <section class="panel">
+          <div class="panel-head"><h2>Current work</h2></div>
+          <div class="status-content" id="status"><p class="small">Waiting for local records.</p></div>
+        </section>
+        <section class="panel secondary">
+          <div class="panel-head"><h2>Batch queue</h2><span class="small" id="queue-count"></span></div>
+          <div class="batch-content" id="queue"><p class="small">Waiting for local records.</p></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <script>
+    "use strict";
+    const elements = Object.fromEntries(
+      ["sync", "scope", "alert", "metrics", "coverage-detail", "games", "search", "filter", "status", "queue-count", "queue"]
+        .map(id => [id, document.getElementById(id)])
+    );
+    const statusLabels = {
+      passed: ["Verified", "ok"], qualified: ["Qualified", "ok"], ready: ["Ready for Thor", "active"],
+      blocked: ["On hold", "hold"], failed: ["Failed", "bad"], pending: ["Pending", ""],
+      open: ["Open", ""], not_applicable: ["Absent", ""],
+    };
+    let model;
+    let rendered = "";
+    let queueExpanded = false;
+    const expandedGames = new Set();
+    const expandedProfiles = new Set();
+    const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+    const times = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+
+    function make(tag, className, content) {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      if (content != null) element.textContent = content;
+      return element;
+    }
+
+    function badge(status) {
+      const [label, tone] = Object.hasOwn(statusLabels, status) ? statusLabels[status] : ["Unknown", ""];
+      return make("span", "tag " + tone, label);
+    }
+
+    function formattedDate(value, formatter = dates) {
+      const date = value ? new Date(value) : null;
+      return date && Number.isFinite(date.getTime()) ? formatter.format(date) : "";
+    }
+
+    function progress(value, total, label) {
+      if (!Number.isFinite(value) || !Number.isFinite(total) || total <= 0) return null;
+      const bar = make("progress");
+      bar.max = total;
+      bar.value = value;
+      bar.setAttribute("aria-label", label + " " + value + " of " + total);
+      return bar;
+    }
+
+    function fraction(value, total) {
+      return Number.isFinite(value) && Number.isFinite(total) ? value + " / " + total : "Unavailable";
+    }
+
+    function coverage(profiles) {
+      let passed = 0;
+      let absent = 0;
+      let unresolved = 0;
+      for (const profile of profiles) {
+        for (const asset of profile.assets) {
+          if (asset.status === "passed") passed++;
+          else if (asset.status === "not_applicable") absent++;
+          else unresolved++;
+        }
+      }
+      return { passed, absent, unresolved, total: passed + unresolved };
+    }
+
+    function metrics(data) {
+      const assets = coverage(data.profiles);
+      const cards = data.metrics.map(metric => {
+        const tone = { "Unresolved asset checks": "unresolved", "Documented absences": "absent" }[metric.label] || "";
+        const card = make("article", "metric " + tone);
+        card.append(make("h2", "", metric.label), make("strong", "", fraction(metric.value, metric.total)));
+        const bar = progress(metric.value, metric.total, metric.label);
+        if (bar) card.append(bar);
+        if (metric.note) card.append(make("p", "small", metric.note));
+        return card;
+      });
+      elements.metrics.replaceChildren(...cards);
+      elements["coverage-detail"].textContent = cards.length < 8
+        ? fraction(assets.passed, assets.total) + " applicable asset checks verified · "
+          + assets.absent + " documented absent · " + assets.unresolved + " unresolved"
+        : "";
+      elements.scope.textContent = new Set(data.profiles.map(profile => profile.title_key || profile.title)).size
+        + " games across " + data.profiles.length + " cartridge profiles";
+    }
+
+    function renderCheckList(label, items) {
+      if (!items.length) return make("p", "profile-note", "No " + label.toLowerCase() + " recorded.");
+      const table = make("table", "checks");
+      table.append(make("caption", "", label));
+      const header = table.createTHead().insertRow();
+      for (const name of ["Check", "Status", "Evidence", "Notes / next action"]) {
+        const column = make("th", "", name);
+        column.scope = "col";
+        header.append(column);
+      }
+      const rows = table.createTBody();
+      for (const item of items) {
+        const row = rows.insertRow();
+        row.insertCell().textContent = item.name;
+        row.insertCell().append(badge(item.status));
+        const evidence = [formattedDate(item.evidence_at), item.build].filter(Boolean);
+        row.insertCell().textContent = evidence.join(" · ") || "—";
+        row.insertCell().textContent = item.note || "—";
+      }
+      return table;
+    }
+
+    function saveOpenStates() {
+      for (const item of elements.games.querySelectorAll("details[data-id]")) {
+        const states = item.classList.contains("game") ? expandedGames : expandedProfiles;
+        if (item.open) states.add(item.dataset.id);
+        else states.delete(item.dataset.id);
+      }
+      const otherBatches = elements.queue.querySelector("details");
+      if (otherBatches) queueExpanded = otherBatches.open;
+    }
+
+    function renderProfile(profile) {
+      const details = make("details", "profile");
+      details.dataset.id = profile.id;
+      details.open = expandedProfiles.has(profile.id);
+      const title = make("summary");
+      title.append(document.createTextNode(profile.id + " "), badge(profile.status));
+      if (profile.platform) title.append(make("span", "small", profile.platform.toUpperCase()));
+      details.append(title);
+      const meta = [formattedDate(profile.evidence_at), profile.build].filter(Boolean);
+      if (meta.length) details.append(make("p", "profile-note", meta.join(" · ")));
+      if (profile.notes) details.append(make("p", "profile-note", profile.notes));
+      details.append(renderCheckList("Asset families", profile.assets), renderCheckList("Thor release checks", profile.checks));
+      return details;
+    }
+
+    function gateStatus(profiles) {
+      if (profiles.every(profile => profile.status === "qualified")) return "qualified";
+      for (const status of ["failed", "blocked"]) {
+        if (profiles.some(profile => profile.status === status || profile.checks.some(check => check.status === status))) return status;
+      }
+      return profiles.every(profile => ["ready", "qualified"].includes(profile.status)) ? "ready" : "pending";
+    }
+
+    function matches(profiles, status) {
+      const has = expected => profiles.some(profile => profile.status === expected
+        || [...profile.assets, ...profile.checks].some(item => item.status === expected));
+      if (status === "all") return true;
+      if (status === "open") return coverage(profiles).unresolved > 0 || profiles.some(profile => profile.status !== "qualified");
+      if (status === "held") return has("blocked");
+      return has(status);
+    }
+
+    function searchKey(text) {
+      return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+    }
+
+    function renderGames() {
+      if (!model) return;
+      const query = searchKey(elements.search.value.trim());
+      const filter = elements.filter.value;
+      const games = new Map();
+      for (const profile of model.profiles) {
+        const key = profile.title_key || profile.title;
+        if (!games.has(key)) games.set(key, []);
+        games.get(key).push(profile);
+      }
+      const rows = [];
+      for (const [key, profiles] of games) {
+        const name = profiles[0].title;
+        if (!searchKey([name, ...profiles.map(profile => profile.id)].join(" ")).includes(query) || !matches(profiles, filter)) continue;
+        const details = make("details", "game");
+        details.dataset.id = key;
+        details.open = expandedGames.has(key);
+        const summary = make("summary", "game-summary");
+        const stats = coverage(profiles);
+        const assetProgress = make("span", "row-progress", fraction(stats.passed, stats.total));
+        const bar = progress(stats.passed, stats.total, name + " assets verified");
+        if (bar) assetProgress.append(bar);
+        summary.append(make("span", "game-title", name), assetProgress, badge(gateStatus(profiles)));
+        const body = make("div", "inside");
+        for (const profile of profiles) body.append(renderProfile(profile));
+        details.append(summary, body);
+        rows.push(details);
+      }
+      elements.games.replaceChildren(...(rows.length ? rows : [make("p", "empty", "No games match this view.")]));
+    }
+
+    function renderWork(work) {
+      const list = make("dl");
+      const facts = [
+        ["Next action", work.active], ["GitHub Actions", work.ci], ["Thor", work.thor],
+        ["Signed candidate", work.candidate], ["Source commit", work.source_head],
+      ];
+      if (work.active_batch) facts.unshift(["Active batch", work.active_batch]);
+      if (work.candidate_result) facts.splice(-1, 0, ["Candidate result", work.candidate_result]);
+      for (const [label, value] of facts) {
+        const item = make("div", "fact");
+        item.append(make("dt", "", label), make("dd", "", value || "Unavailable"));
+        list.append(item);
+      }
+      elements.status.replaceChildren(list);
+      elements["queue-count"].textContent = Number.isFinite(work.queued_total) ? work.queued_total + " batches" : "";
+      if (!work.batches.length) {
+        elements.queue.replaceChildren(make("p", "small", "No queued batches recorded."));
+        return;
+      }
+      function batchList(batches, start) {
+        const list = make("ol", "queue");
+        list.start = start;
+        for (const batch of batches) {
+          const entry = make("li");
+          entry.append(
+            make("strong", "", batch.family.replaceAll("_", " ") + " · " + batch.platform.toUpperCase()),
+            make("p", "small", batch.profiles.join(", ") + (batch.held ? " · " + batch.held + " held" : ""))
+          );
+          list.append(entry);
+        }
+        return list;
+      }
+      elements.queue.replaceChildren(batchList(work.batches.slice(0, 5), 1));
+      if (work.batches.length > 5) {
+        const more = make("details");
+        more.open = queueExpanded;
+        more.append(make("summary", "", "Show " + (work.batches.length - 5) + " more batches"), batchList(work.batches.slice(5), 6));
+        elements.queue.append(more);
+      }
+      if (work.queued_total > work.batches.length) {
+        elements.queue.append(make("p", "small secondary", "Showing the next " + work.batches.length + " batches."));
+      }
+    }
+
+    function displayWarning(message) {
+      if (elements.alert.textContent !== message) elements.alert.textContent = message;
+    }
+
+    async function refresh() {
+      try {
+        const response = await fetch("/api/progress", { cache: "no-store", signal: AbortSignal.timeout(4000) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Local progress service returned " + response.status + ".");
+        if (!Array.isArray(data.metrics) || !Array.isArray(data.profiles) || !Array.isArray(data.work?.batches)) {
+          throw new Error("Local progress records are incomplete.");
+        }
+        const signature = JSON.stringify([data.metrics, data.profiles, data.work]);
+        if (signature !== rendered) {
+          saveOpenStates();
+          model = data;
+          metrics(data);
+          renderGames();
+          renderWork(data.work);
+          rendered = signature;
+        }
+        const lastRead = formattedDate(data.updated_at, times) || formattedDate(Date.now(), times);
+        const recordTime = formattedDate(data.sources_updated_at);
+        elements.sync.textContent = "Refreshed " + lastRead + (recordTime ? " · Records " + recordTime : "");
+        displayWarning(Array.isArray(data.warnings) ? data.warnings.filter(Boolean).join(" ") : "");
+      } catch (error) {
+        elements.sync.textContent = model ? "Refresh paused · retrying" : "Local records unavailable · retrying";
+        const detail = error instanceof TypeError || error.name === "TimeoutError"
+          ? "The local progress service did not respond."
+          : error.message;
+        displayWarning(detail + (model ? " Showing the last available records." : ""));
+      } finally {
+        setTimeout(refresh, 5000);
+      }
+    }
+
+    function updateFilters() {
+      saveOpenStates();
+      renderGames();
+    }
+    elements.search.addEventListener("input", updateFilters);
+    elements.filter.addEventListener("change", updateFilters);
+    refresh();
+  </script>
+</body>
+</html>

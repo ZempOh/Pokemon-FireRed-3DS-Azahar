@@ -1,0 +1,86 @@
+"""Local dashboard refresh and provenance checks using disposable records."""
+import json
+from http.server import HTTPServer
+from pathlib import Path
+import tempfile
+from threading import Thread
+import unittest
+from unittest.mock import Mock
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
+from scenery_dashboard import Progress, handler_for
+
+
+class DashboardTest(unittest.TestCase):
+    def test_refresh_bad_records_and_previous_candidate(self):
+        with tempfile.TemporaryDirectory() as root:
+            completion = Path(root)
+            ledger_dir = completion / "fidelity-pilot"
+            ledger_dir.mkdir()
+            qa = completion / "all16-thor"
+            qa.mkdir()
+            checkpoint_path = completion / "checkpoint.json"
+            ledger = {
+                "required_asset_families": ["grass"],
+                "required_release_checks": ["field_and_battle_pacing"],
+                "counts": {
+                    "hd_games_verified_on_thor": 0, "pokemon_hd_games_verified_on_thor": 0,
+                    "games_with_complete_asset_coverage": 0, "upgrade_published_games": 0,
+                },
+                "profiles": [{
+                    "profile": "test-cartridge", "title": "Test", "title_key": "test",
+                    "platform": "gba", "input_verified": True,
+                    "assets": {"work_items": {"grass": {"status": "open"}}},
+                }],
+            }
+            (ledger_dir / "library-ledger.json").write_text(json.dumps(ledger), encoding="utf-8")
+            checkpoint = {"android_live": {"source_head": "b" * 40, "next": "Review grass",
+                                           "candidate": {"commit": "b" * 40, "sha256": "c" * 64}}}
+            checkpoint_path.write_text(json.dumps(checkpoint), encoding="utf-8")
+            (qa / "hd-library-qualification.json").write_text(
+                json.dumps({"commit": "a" * 40, "apk_sha256": "d" * 64}), encoding="utf-8"
+            )
+            gate = Mock()
+            with HTTPServer(("127.0.0.1", 0), handler_for(Progress(completion, release_gate=gate))) as server:
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                url = f"http://127.0.0.1:{server.server_port}/api/progress"
+
+                def get():
+                    with urlopen(url, timeout=5) as response:
+                        return json.load(response)
+
+                try:
+                    snapshot = get()
+                    self.assertEqual(snapshot["work"]["active"], "Review grass")
+                    self.assertTrue(any("different APK" in warning for warning in snapshot["warnings"]))
+                    self.assertEqual(next(row for row in snapshot["metrics"]
+                                          if row["label"] == "Thor qualified")["value"], 0)
+                    gate.verified_hd_library_receipts.assert_not_called()
+                    queue = qa / ("b" * 12 + "-queue.json")
+                    jobs = {"phases/test-cartridge/field": {"status": "failed", "started": 1770000000}}
+                    record = {"commit": "b" * 40, "apk_sha256": "d" * 64, "jobs": jobs}
+                    queue.write_text(json.dumps(record), encoding="utf-8")
+                    self.assertEqual(get()["profiles"][0]["checks"][0]["status"], "pending")
+                    record["apk_sha256"] = "c" * 64
+                    queue.write_text(json.dumps(record), encoding="utf-8")
+                    self.assertEqual(get()["profiles"][0]["status"], "failed")
+                    checkpoint["android_live"]["next"] = "Review cliffs"
+                    checkpoint_path.write_text(json.dumps(checkpoint), encoding="utf-8")
+                    self.assertEqual(get()["work"]["active"], "Review cliffs")
+                    checkpoint_path.write_text("{", encoding="utf-8")
+                    with self.assertRaises(HTTPError) as error:
+                        get()
+                    with error.exception as response:
+                        self.assertEqual(response.code, 503)
+                        self.assertIn("malformed", json.load(response)["error"])
+                    checkpoint_path.write_text(json.dumps(checkpoint), encoding="utf-8")
+                    self.assertEqual(get()["work"]["active"], "Review cliffs")
+                finally:
+                    server.shutdown()
+                    thread.join(5)
+
+
+if __name__ == "__main__":
+    unittest.main()

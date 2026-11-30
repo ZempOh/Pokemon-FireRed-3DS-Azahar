@@ -348,11 +348,17 @@ def generate_grass_effects(profiles,output):
         seen.add(key)
         if not p['climate_foliage']:
             assert p['exclusion'];continue
-        lines.append('    {0x%s,%s,%s},'%key)
+        lines.append('    {0x%08x,0x%08x,0x%08x},'%tuple(int(value,16) for value in key))
+    lines[4:] = sorted(lines[4:])
     lines+=['};','static int sceneryGrassEffect(uint32_t rom,uint32_t template,uint32_t images) {',
-            '    for(unsigned i=0;i<sizeof(sceneryGrassEffects)/sizeof(sceneryGrassEffects[0]);i++) {',
-            '        const struct SceneryGrassEffect *p=&sceneryGrassEffects[i];',
+            '    unsigned first=0, end=sizeof(sceneryGrassEffects)/sizeof(sceneryGrassEffects[0]);',
+            '    while(first<end) {',
+            '        const unsigned mid=first+(end-first)/2;',
+            '        const struct SceneryGrassEffect *p=&sceneryGrassEffects[mid];',
             '        if(p->rom==rom && p->template==template && p->images==images)return 1;',
+            '        if(p->rom<rom || (p->rom==rom && (p->template<template ||',
+            '           (p->template==template && p->images<images))))first=mid+1;',
+            '        else end=mid;',
             '    }','    return 0;','}']
     (output/'pk_scenery_grass_effects.h').write_text('\n'.join(lines)+'\n')
 

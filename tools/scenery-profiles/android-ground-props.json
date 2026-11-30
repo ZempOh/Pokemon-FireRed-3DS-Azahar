@@ -1048,5 +1048,86 @@
       42,
       33
     ]
+  },
+  {
+    "game": "fakemon",
+    "rom_crc32": "5e704d77",
+    "rom_sha256": "05572f4dfbb96a1161a284292971d50c37e521d340bcecf48b574cca3dd8b4c6",
+    "primary": "0x082d4a94",
+    "id": 4,
+    "kind": 13,
+    "ground": 17,
+    "ink": [
+      3,
+      10,
+      5,
+      1,
+      4,
+      4
+    ],
+    "source_sha256": "198afb1386a9e7f14f9374dd0855e4a3c69e689efcef2e939fbb3b165a23ea59",
+    "reviewed": true,
+    "enabled": false,
+    "thor_qualified": false,
+    "palette_inks": [
+      15,
+      11,
+      9
+    ],
+    "ground_sha256": "2ac691155451152075f28c01bfd7997effbc71c367732afd39cdb35e786c9275"
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x087c0e10",
+    "id": 4,
+    "kind": 13,
+    "ground": 17,
+    "ink": [
+      3,
+      10,
+      5,
+      1,
+      4,
+      4
+    ],
+    "source_sha256": "198afb1386a9e7f14f9374dd0855e4a3c69e689efcef2e939fbb3b165a23ea59",
+    "reviewed": true,
+    "enabled": false,
+    "thor_qualified": false,
+    "palette_inks": [
+      15,
+      11,
+      9
+    ],
+    "ground_sha256": "2ac691155451152075f28c01bfd7997effbc71c367732afd39cdb35e786c9275"
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x087c14a0",
+    "id": 4,
+    "kind": 13,
+    "ground": 17,
+    "ink": [
+      3,
+      10,
+      5,
+      1,
+      4,
+      4
+    ],
+    "source_sha256": "198afb1386a9e7f14f9374dd0855e4a3c69e689efcef2e939fbb3b165a23ea59",
+    "reviewed": true,
+    "enabled": false,
+    "thor_qualified": false,
+    "palette_inks": [
+      15,
+      11,
+      9
+    ],
+    "ground_sha256": "2ac691155451152075f28c01bfd7997effbc71c367732afd39cdb35e786c9275"
   }
 ]

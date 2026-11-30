@@ -2405,5 +2405,560 @@
     "reviewed": true,
     "climate_foliage": true,
     "review": "Own-ROM field table and all indexed frames reviewed: tall/long grass foliage and movement rustles. Exact template/image identities only; Thor winter walking still required."
+  },
+  {
+    "game": "letsgo",
+    "rom_crc32": "25c3d89f",
+    "rom_sha256": "ffb57f40fa4be71707fec0d36b0356220edc9b30648c31641d2b97118d792282",
+    "field_table": "0x83a0010",
+    "index": 4,
+    "template": "0x83a5420",
+    "images": "0x83a53dc",
+    "palette_tag": "0x1005",
+    "template_sha256": "9cffc379cc85378fed5d3322158711413def5102df123344f65cfeaaedcee806",
+    "frames": [
+      {
+        "pointer": "0x839a008",
+        "bytes": 128,
+        "sha256": "7b893f71e47b44351c302c047efdb4e97faa8932ef1cea564e3b96768922a294"
+      },
+      {
+        "pointer": "0x839a088",
+        "bytes": 128,
+        "sha256": "becf25e20cfc9802ef638ce58ebbe54ff0872e9a189af257e5a16dabc88266ac"
+      },
+      {
+        "pointer": "0x839a108",
+        "bytes": 128,
+        "sha256": "32eed571e2a130141bdd812b8c560344353f89b979981bb9dae38d13a2bd6196"
+      },
+      {
+        "pointer": "0x839a188",
+        "bytes": 128,
+        "sha256": "510271b2ce7d5e6e71ce559c6353971744625c17af77f954e8bee5c7eb23bf77"
+      },
+      {
+        "pointer": "0x839a208",
+        "bytes": 128,
+        "sha256": "d8420cbc5479d9969719fb86c0d408a3c839d13baa431ab3fd50d74890de9d24"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "letsgo",
+    "rom_crc32": "25c3d89f",
+    "rom_sha256": "ffb57f40fa4be71707fec0d36b0356220edc9b30648c31641d2b97118d792282",
+    "field_table": "0x83a0010",
+    "index": 10,
+    "template": "0x83a5698",
+    "images": "0x83a5660",
+    "palette_tag": "0x1005",
+    "template_sha256": "3cd687037c658639687bc5007fb3654881fba6bf35673b9bd1840dee0fa5fb10",
+    "frames": [
+      {
+        "pointer": "0x8399188",
+        "bytes": 64,
+        "sha256": "3b144de10d9054af7e24663082ece211f48bdd4f8013c82672d0fd144b55b0b6"
+      },
+      {
+        "pointer": "0x83991c8",
+        "bytes": 64,
+        "sha256": "2089afe124a43f46d2d345d8aba2abd9896be965534f8e778ca1d997c329d319"
+      },
+      {
+        "pointer": "0x8399208",
+        "bytes": 64,
+        "sha256": "4eada3bf42c2e8457fa4b146cfa788bfcfb7f06fc068453a8f3b4c13f46e4e1f"
+      },
+      {
+        "pointer": "0x8399248",
+        "bytes": 64,
+        "sha256": "6325cdebc7c4400828b227f0b40d2c4a454030aa04a6c9119fc620c4fbf7dc9b"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "letsgo",
+    "rom_crc32": "25c3d89f",
+    "rom_sha256": "ffb57f40fa4be71707fec0d36b0356220edc9b30648c31641d2b97118d792282",
+    "field_table": "0x83a0010",
+    "index": 15,
+    "template": "0x83a593c",
+    "images": "0x83a58f8",
+    "palette_tag": "0x1005",
+    "template_sha256": "f2c32604e141935c7c5efe112f13009bcf9772064d791dd95fe93c1a5106d658",
+    "frames": [
+      {
+        "pointer": "0x8399e08",
+        "bytes": 128,
+        "sha256": "743467b8cfcba712759014232a75da223f543bd2871dfd2343b3795ae8ac3e53"
+      },
+      {
+        "pointer": "0x8399e88",
+        "bytes": 128,
+        "sha256": "0ee65b8fac77e4a37790f0fc05d968a0eabd4c820390ac50c62387e4402f1718"
+      },
+      {
+        "pointer": "0x8399f08",
+        "bytes": 128,
+        "sha256": "b6574d42c9142925083ddea480201eee4c6326b3b362db540ec29fd135803d05"
+      },
+      {
+        "pointer": "0x8399f88",
+        "bytes": 128,
+        "sha256": "4b0fb8c4b82e8cc8f690b2d3bef5a41c8e49bab232fb702d4f825de57a14a024"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "letsgo",
+    "rom_crc32": "25c3d89f",
+    "rom_sha256": "ffb57f40fa4be71707fec0d36b0356220edc9b30648c31641d2b97118d792282",
+    "field_table": "0x83a0010",
+    "index": 16,
+    "template": "0x83a59a4",
+    "images": "0x83a5954",
+    "palette_tag": "0x1005",
+    "template_sha256": "25284128c380e678f4cfece894177142d439f9bbcce19408460cc00ed14a2f04",
+    "frames": [
+      {
+        "pointer": "0x8399488",
+        "bytes": 128,
+        "sha256": "0dd24cfbde76db49cdfd36870ab0e12dc4026db9404fdcd5171acfa652fc1b2a"
+      },
+      {
+        "pointer": "0x8399508",
+        "bytes": 128,
+        "sha256": "39d3237baaff0fac9673757928ae1c42be53a7f73240a2cd13657d47460a4e19"
+      },
+      {
+        "pointer": "0x8399588",
+        "bytes": 128,
+        "sha256": "3d4fd0908f68e9dc3238de17baa894889441f097ee2a1be9ca77db110c8d257b"
+      },
+      {
+        "pointer": "0x8399608",
+        "bytes": 128,
+        "sha256": "0ed6742d0043f8a248d6bb20bab0d5cc90c5bbfc528d4c1c62f53537c8566fa7"
+      },
+      {
+        "pointer": "0x8399688",
+        "bytes": 128,
+        "sha256": "2e895c2a86fb568eda603e1379bcfd112718f1e82da99901e4de0fa8c8fd0c30"
+      },
+      {
+        "pointer": "0x8399788",
+        "bytes": 128,
+        "sha256": "bb7641a8d6b2a7555671515f9013153d7ae7445fee8df4b38f3809af343a72d5"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "letsgo",
+    "rom_crc32": "25c3d89f",
+    "rom_sha256": "ffb57f40fa4be71707fec0d36b0356220edc9b30648c31641d2b97118d792282",
+    "field_table": "0x83a0010",
+    "index": 30,
+    "template": "0x83a5e38",
+    "images": "0x83a5e18",
+    "palette_tag": "0x1005",
+    "template_sha256": "0e956e02a7d9ed5714be7ffea398b5f32f29eb60e8e0c6e03dff99d8d23560b1",
+    "frames": [
+      {
+        "pointer": "0x839a288",
+        "bytes": 128,
+        "sha256": "b5f91160dba34f6c8d9e6fb611cbaf27a32ffb9e94a1b856a0d4f59c07e5237b"
+      },
+      {
+        "pointer": "0x839a308",
+        "bytes": 128,
+        "sha256": "a01897513bfaed76563b2b5dcfe0407112b13c654f8d9f26d15f18065d0684ed"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "field_table": "0x83a0010",
+    "index": 4,
+    "template": "0x83a5420",
+    "images": "0x83a53dc",
+    "palette_tag": "0x1005",
+    "template_sha256": "9cffc379cc85378fed5d3322158711413def5102df123344f65cfeaaedcee806",
+    "frames": [
+      {
+        "pointer": "0x839a008",
+        "bytes": 128,
+        "sha256": "a04fb0db353777d1af1a2dd586d497b37cec0019a55714507758b1f674ebc35b"
+      },
+      {
+        "pointer": "0x839a088",
+        "bytes": 128,
+        "sha256": "1f3519247d88961e304a9cb2a8db4e9740de6368bcb7fcda628631f93d5972ff"
+      },
+      {
+        "pointer": "0x839a108",
+        "bytes": 128,
+        "sha256": "af8ba5ddf1c92b8cdc2730532e839984681ebac2ce9428df8361bff8204045b0"
+      },
+      {
+        "pointer": "0x839a188",
+        "bytes": 128,
+        "sha256": "13e312fd8fc8f424d796db4d688b0b3232e9660001114ca9066053f537e706e9"
+      },
+      {
+        "pointer": "0x839a208",
+        "bytes": 128,
+        "sha256": "a820ceda1cf2ef42b2f9387f092a56d6f7cfbf2324a342e64cdd901647b5c372"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "field_table": "0x83a0010",
+    "index": 10,
+    "template": "0x83a5698",
+    "images": "0x83a5660",
+    "palette_tag": "0x1005",
+    "template_sha256": "3cd687037c658639687bc5007fb3654881fba6bf35673b9bd1840dee0fa5fb10",
+    "frames": [
+      {
+        "pointer": "0x8399188",
+        "bytes": 64,
+        "sha256": "701d2ff11d7dcfef2d22877421ba0a6bbe08f027a2b1953db1356c78a9713c68"
+      },
+      {
+        "pointer": "0x83991c8",
+        "bytes": 64,
+        "sha256": "55f6003ad4fbbe405e724ba31a18a199c9a6bfc2db59bc48b2a150520f7b057b"
+      },
+      {
+        "pointer": "0x8399208",
+        "bytes": 64,
+        "sha256": "3195a6f074889c8b1368e26d7e6a3b4e636a81103b3c9deded62c353f7d74279"
+      },
+      {
+        "pointer": "0x8399248",
+        "bytes": 64,
+        "sha256": "b8d661ad45a1a3f5d58dae8b25a1b8ca46ab85633b15870297075dd02e5b2243"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "field_table": "0x83a0010",
+    "index": 15,
+    "template": "0x83a593c",
+    "images": "0x83a58f8",
+    "palette_tag": "0x1005",
+    "template_sha256": "f2c32604e141935c7c5efe112f13009bcf9772064d791dd95fe93c1a5106d658",
+    "frames": [
+      {
+        "pointer": "0x8399e08",
+        "bytes": 128,
+        "sha256": "75146b7dbca803e85f139bb9fa9b7e17a92369d5785c6ba301d947d10273481f"
+      },
+      {
+        "pointer": "0x8399e88",
+        "bytes": 128,
+        "sha256": "95b41af9904957a4ac9b19212fc6855796f8e6ba90aabf86a6b0cc9d7b1e2247"
+      },
+      {
+        "pointer": "0x8399f08",
+        "bytes": 128,
+        "sha256": "791665dd614bd6a76435fafcc5ca37cd8abf661abb078b90bcaeacb0f100f865"
+      },
+      {
+        "pointer": "0x8399f88",
+        "bytes": 128,
+        "sha256": "2caf8906c1be35348e023c0230d420ccf322f52aedb83c2110cefd09bc9083e1"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "field_table": "0x83a0010",
+    "index": 16,
+    "template": "0x83a59a4",
+    "images": "0x83a5954",
+    "palette_tag": "0x1005",
+    "template_sha256": "25284128c380e678f4cfece894177142d439f9bbcce19408460cc00ed14a2f04",
+    "frames": [
+      {
+        "pointer": "0x8399488",
+        "bytes": 128,
+        "sha256": "151aa542662b5eca787d3e1be21d988c3c62b3d47dee427aeeb97916e9f253e3"
+      },
+      {
+        "pointer": "0x8399508",
+        "bytes": 128,
+        "sha256": "f8754f163791c1c143f0c35ac625d430676cb53211ec844b110ac23209160c9c"
+      },
+      {
+        "pointer": "0x8399588",
+        "bytes": 128,
+        "sha256": "2b3daf1f70e89ef1ae5a1949ca4ef62b7d096c3c06cd569d4188b6cf163d99d7"
+      },
+      {
+        "pointer": "0x8399608",
+        "bytes": 128,
+        "sha256": "13a36a8bf36540af57ddf16e8e07de7c18e26910a7f9d3246d9a5b767e79d1aa"
+      },
+      {
+        "pointer": "0x8399688",
+        "bytes": 128,
+        "sha256": "0738781e9b9a0e3b480473eb9e0f981ae211692f1ded24d70a3c09dc6279cddf"
+      },
+      {
+        "pointer": "0x8399788",
+        "bytes": 128,
+        "sha256": "5f973565acb4a9e4e596a8f587d596eff84054bc967bfe0a34340e886eec5b7a"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "field_table": "0x83a0010",
+    "index": 30,
+    "template": "0x83a5e38",
+    "images": "0x83a5e18",
+    "palette_tag": "0x1005",
+    "template_sha256": "0e956e02a7d9ed5714be7ffea398b5f32f29eb60e8e0c6e03dff99d8d23560b1",
+    "frames": [
+      {
+        "pointer": "0x839a288",
+        "bytes": 128,
+        "sha256": "b5f91160dba34f6c8d9e6fb611cbaf27a32ffb9e94a1b856a0d4f59c07e5237b"
+      },
+      {
+        "pointer": "0x839a308",
+        "bytes": 128,
+        "sha256": "a01897513bfaed76563b2b5dcfe0407112b13c654f8d9f26d15f18065d0684ed"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "unbound",
+    "rom_crc32": "4b3d4957",
+    "rom_sha256": "7aa25bbf568f7cfcf6ee1cf2e9e6ff637350b3d0705c2375cabb6baa7d9739f7",
+    "field_table": "0x83a0010",
+    "index": 4,
+    "template": "0x83a5420",
+    "images": "0x83a53dc",
+    "palette_tag": "0x1005",
+    "template_sha256": "9cffc379cc85378fed5d3322158711413def5102df123344f65cfeaaedcee806",
+    "frames": [
+      {
+        "pointer": "0x839a008",
+        "bytes": 128,
+        "sha256": "729b0f081a95ade26774e369f8567083e5a7d0af9633acbd8b1fa38507e39af6"
+      },
+      {
+        "pointer": "0x839a088",
+        "bytes": 128,
+        "sha256": "5df721222b244b841c7430c848001d81653b7b3a0a7ba82c0ac3f8ecd2fe1fea"
+      },
+      {
+        "pointer": "0x839a108",
+        "bytes": 128,
+        "sha256": "dffa3bdb5068bda982494ab87491bf93015d70885498312801850c26ad890763"
+      },
+      {
+        "pointer": "0x839a188",
+        "bytes": 128,
+        "sha256": "5df721222b244b841c7430c848001d81653b7b3a0a7ba82c0ac3f8ecd2fe1fea"
+      },
+      {
+        "pointer": "0x839a208",
+        "bytes": 128,
+        "sha256": "e7cde4cfa481a66f1ae68620dfbe9e9846ff5f4abf5668ef91a03993fd430b69"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "unbound",
+    "rom_crc32": "4b3d4957",
+    "rom_sha256": "7aa25bbf568f7cfcf6ee1cf2e9e6ff637350b3d0705c2375cabb6baa7d9739f7",
+    "field_table": "0x83a0010",
+    "index": 10,
+    "template": "0x83a5698",
+    "images": "0x83a5660",
+    "palette_tag": "0x1005",
+    "template_sha256": "3cd687037c658639687bc5007fb3654881fba6bf35673b9bd1840dee0fa5fb10",
+    "frames": [
+      {
+        "pointer": "0x8399188",
+        "bytes": 64,
+        "sha256": "701d2ff11d7dcfef2d22877421ba0a6bbe08f027a2b1953db1356c78a9713c68"
+      },
+      {
+        "pointer": "0x83991c8",
+        "bytes": 64,
+        "sha256": "55f6003ad4fbbe405e724ba31a18a199c9a6bfc2db59bc48b2a150520f7b057b"
+      },
+      {
+        "pointer": "0x8399208",
+        "bytes": 64,
+        "sha256": "3195a6f074889c8b1368e26d7e6a3b4e636a81103b3c9deded62c353f7d74279"
+      },
+      {
+        "pointer": "0x8399248",
+        "bytes": 64,
+        "sha256": "b8d661ad45a1a3f5d58dae8b25a1b8ca46ab85633b15870297075dd02e5b2243"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "unbound",
+    "rom_crc32": "4b3d4957",
+    "rom_sha256": "7aa25bbf568f7cfcf6ee1cf2e9e6ff637350b3d0705c2375cabb6baa7d9739f7",
+    "field_table": "0x83a0010",
+    "index": 15,
+    "template": "0x83a593c",
+    "images": "0x83a58f8",
+    "palette_tag": "0x1005",
+    "template_sha256": "f2c32604e141935c7c5efe112f13009bcf9772064d791dd95fe93c1a5106d658",
+    "frames": [
+      {
+        "pointer": "0x8399e08",
+        "bytes": 128,
+        "sha256": "bb61c9670b2cf7aac1003f2dc8a5ceff44ee649466eb75edd7d7dd253e6307bd"
+      },
+      {
+        "pointer": "0x8399e88",
+        "bytes": 128,
+        "sha256": "bb61c9670b2cf7aac1003f2dc8a5ceff44ee649466eb75edd7d7dd253e6307bd"
+      },
+      {
+        "pointer": "0x8399f08",
+        "bytes": 128,
+        "sha256": "f8840a367d3b3b3db7a5ffd2e0e4cf9a1399d38ff7357664df509ff7fe7a411e"
+      },
+      {
+        "pointer": "0x8399f88",
+        "bytes": 128,
+        "sha256": "f8840a367d3b3b3db7a5ffd2e0e4cf9a1399d38ff7357664df509ff7fe7a411e"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "unbound",
+    "rom_crc32": "4b3d4957",
+    "rom_sha256": "7aa25bbf568f7cfcf6ee1cf2e9e6ff637350b3d0705c2375cabb6baa7d9739f7",
+    "field_table": "0x83a0010",
+    "index": 16,
+    "template": "0x83a59a4",
+    "images": "0x83a5954",
+    "palette_tag": "0x1005",
+    "template_sha256": "25284128c380e678f4cfece894177142d439f9bbcce19408460cc00ed14a2f04",
+    "frames": [
+      {
+        "pointer": "0x8399488",
+        "bytes": 128,
+        "sha256": "3e68e8d0d9df551c430865f33bab716f4469ab2929b1bebfe5d102044d634578"
+      },
+      {
+        "pointer": "0x8399508",
+        "bytes": 128,
+        "sha256": "9dcf2869d00d22c74869d19d40a04f9b38d1cd617f6f5ebbde7b8416aa1aa451"
+      },
+      {
+        "pointer": "0x8399588",
+        "bytes": 128,
+        "sha256": "4ad9098553892bd2f20fc29c9f47d401e01469ec6c0e6a6122eb3e78c0afe4ac"
+      },
+      {
+        "pointer": "0x8399608",
+        "bytes": 128,
+        "sha256": "b074fe47e20b0f6ac5fdd812ee23903122b5b55dc380da5cc89c7ec23fa6bf5a"
+      },
+      {
+        "pointer": "0x8399688",
+        "bytes": 128,
+        "sha256": "5cb9bdf880da85f604e6c87777ff2e49e1e80b03b3c2261cb620799cf30329c6"
+      },
+      {
+        "pointer": "0x8399788",
+        "bytes": 128,
+        "sha256": "d4a4d750600f5c2116fd089777553be36617114f860c0b7fe325106a508f4b78"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "unbound",
+    "rom_crc32": "4b3d4957",
+    "rom_sha256": "7aa25bbf568f7cfcf6ee1cf2e9e6ff637350b3d0705c2375cabb6baa7d9739f7",
+    "field_table": "0x83a0010",
+    "index": 30,
+    "template": "0x83a5e38",
+    "images": "0x83a5e18",
+    "palette_tag": "0x1005",
+    "template_sha256": "0e956e02a7d9ed5714be7ffea398b5f32f29eb60e8e0c6e03dff99d8d23560b1",
+    "frames": [
+      {
+        "pointer": "0x839a288",
+        "bytes": 128,
+        "sha256": "b5f91160dba34f6c8d9e6fb611cbaf27a32ffb9e94a1b856a0d4f59c07e5237b"
+      },
+      {
+        "pointer": "0x839a308",
+        "bytes": 128,
+        "sha256": "a01897513bfaed76563b2b5dcfe0407112b13c654f8d9f26d15f18065d0684ed"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
   }
 ]

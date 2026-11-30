@@ -2585,7 +2585,7 @@ shore family nor replace the exact-build publication gate.
 
 The exact 7e8b2e6 signed Thor route exposed an actor visibility defect in
 Dragon's Den: at `(51,14)` the roof hid the player's torso and at `(51,13)`
-only the head remained visible. The prior roof-mask rule correctly preserved
+it partly masked the lower sprite. The prior roof-mask rule preserved
 the roof depth, but rejecting every covered actor pixel made the player vanish
 abruptly as the route crossed the roof edge. Patches 0435 through 0437 remain
 recorded as exact-build holds and are not release evidence.
@@ -2600,8 +2600,15 @@ fixture checks both depth ordering cases, mask exclusion, preserved roof
 depth, and a changing blend across depth gaps. Host regression passed in CI run
 46482226622. Android run 46482225910 stopped at Gradle dependency resolution
 because the Paparazzi plugin was unavailable; no APK was produced. Exact Thor
-acceptance is pending and must include native 2D, Auto, Winter, the full
-north/south walk, return, west step, and a non-Celadon control.
+release required a separate exact signed APK and Thor capture.
+
+Android run 46487672712 produced the exact signed `0e586ef` candidate. Native
+2D, Auto and Winter completed the same 15-point route through the northern
+turn and the west return. The torso is readable at `(51,14)`, but the player
+reads as standing on the roof at `(51,15)` and remains partly obscured near
+`(48,17)`. The matched FireRed Pallet control preserved ground contact. The
+exact candidate has a recorded visual rejection and the original Thor APK,
+saves and states were restored and hash verified.
 
 
 ### Family-first batch planning
@@ -2620,3 +2627,29 @@ is read-only: it never edits ledger status or claims verification. Regenerate
 the local report after ledger changes. Reuse successful `run-host` cache keys
 for unchanged inputs, but rerun every device check on the exact frozen APK;
 device evidence is never inferred from a cached host pass.
+
+Use the [local dashboard](scenery-dashboard.md) to see the same work queue,
+candidate status, and complete-library milestones. Scoped findings and
+verified exact release evidence stay tied to their recorded APK.
+
+### Dashboard batch: shoreline, flowers, and live grass
+
+Patches 0439 and 0440 give Sabulo's three `0x04a7` sand pebbles their modeled
+silhouette and sand contact, then extend the live water across the west face
+of the exact southern reef card. Matched 480×270 host stills and the 420-frame
+Surf round trip retain native 2D, saves and player motion. Raised reef tops
+and the offshore foundation remain separate holds.
+
+Patch 0441 shares the verified FireRed Kanto flower and turf pair with one
+Fakemon tileset and two Dragon's Den tilesets. The three exact source matches
+cover 3,846 placements. Fakemon and Dragon's Den host replays show raised
+petals and winter frost. The alternate Dragon's Den tileset still needs its
+own runtime fixture.
+
+Patch 0442 uses one generated lookup for all 16 GBA cartridges. The source
+census covered 80 native effect entries. All 78 approved ROM, template, and
+image identities retained their previous behavior, including 15 moved from
+the renderer's separate list. Both authored Ash Gray exclusions remain.
+The sorted lookup keeps recognition cost bounded across the larger table.
+The existing climate tests passed on the host. These four patches require
+exact signed Thor checks.

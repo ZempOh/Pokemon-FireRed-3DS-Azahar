@@ -1,0 +1,13 @@
+--- a/app/src/main/cpp/pk_scenery_ground_props.h
++++ b/app/src/main/cpp/pk_scenery_ground_props.h
+@@ -54,6 +54,10 @@
+     {0x5e704d77,0x082d4a94,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0},
+     {0xcec21496,0x087c0e10,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0},
+     {0xcec21496,0x087c14a0,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0},
++    {0xe4deb9be,0x084ad600,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
++    {0xcec21496,0x087c0e10,0x87c1368,850,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
++    {0x14465a33,0x08a2e6ac,0x0,454,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
++    {0x14465a33,0x08a2e6ac,0x0,455,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+ };
+ static const struct SceneryGroundProp *sceneryGroundProp(uint32_t rom,uint32_t primary,uint32_t secondary,int id) {
+     for(unsigned i=0;i<sizeof(sceneryGroundProps)/sizeof(sceneryGroundProps[0]);i++) {

@@ -1,0 +1,20 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2253,6 +2253,8 @@
+         int pc = (int16_t) oam[(4 * m + 2) * 4 + 3], pd = (int16_t) oam[(4 * m + 3) * 4 + 3];
+         int foot = p[i].y + bh - 1;
+         bool solidActor = p[i].actor && !p[i].vegetation && p[i].mode == 0 && !(p[i].rot & 1);
++        // The renderer already validates the native template and frame table.
++        const bool volumetricGrass=p[i].vegetation && p[i].mode==0 && !(p[i].rot&1);
+         const bool mayRound=voxel && p[i].world && solidActor;
+         const int nativePose=mayRound ? nativeFieldActorPose(&p[i],vram,oam) : -1;
+         const bool roundActor=mayRound && (p[i].roundedFollower || nativePose>=0);
+@@ -2401,7 +2403,7 @@
+                     const bool ownsPixel=roofReveal &&
+                         onFrame(nativeX,Y) && (c&0xffffffu)==(realFrame[Y*PK_WIDE_W+nativeX]&0xffffffu);
+                     if (roundActor) fieldActorPixel(voxel,&shell,vx+xx,vy+yy,foot,i,px,py,c);
+-                    else if (solidActor) voxelActorPixel(voxel, vx + xx, vy + yy, foot, i, c);
++                    else if (solidActor || volumetricGrass) voxelActorPixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     else voxelSpritePixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     if (ownsPixel && voxelSurfaceCoversActor(voxel,sx,sy)) {
+                         uint32_t face=fieldActorRestoredFace(&shell,&p[i],px,py,c);

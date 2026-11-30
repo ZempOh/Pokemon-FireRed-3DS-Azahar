@@ -1,0 +1,28 @@
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -133,6 +133,7 @@
+     uint8_t x,y;
+     uint16_t top,west,wet;
+     bool nativeLower;
++    uint8_t firstWetRow;
+ };
+ static const struct SabuloWetWestFace sabuloWetWestFaces[] = {
+     {8,27,0x310cu,0x112bu,0xffffu},
+@@ -153,6 +154,9 @@
+     /* The southwest cliff card meets open live water along these two native edges. */
+     {3,52,0x05cbu,0x112bu,0xffffu},
+     {3,53,0x05d3u,0x112bu,0xffffu},
++    /* This upper layer's first five rows are beach. Only its real wave wraps the reef. */
++    {11,32,0x05f8u,0x11fbu,0xffe0u,true,5},
++    {11,33,0x0518u,0x112bu,0xffffu},
+     /* The first southern reef's raised card meets this native wave and foam cell.
+      * Continue the donor only on the synthetic west face. Leave the reef top. */
+     {9,51,0x0500u,0x120cu,0xffffu,false},
+@@ -220,6 +224,7 @@
+                 const int at=y*v->width+x;
+                 if (v->depth[at]!=key || v->out[at]!=face) continue;
+                 const int liveY=voxelWorldY(v,y,0);
++                if (p->firstWetRow && liveY<wy+p->firstWetRow) continue;
+                 const int liveX=x-voxelX(v,wx-16,liveY);
+                 // These clipped reef columns have a native all-water lower layer.
+                 // Sample it directly so the neighboring foam keeps its own footprint.

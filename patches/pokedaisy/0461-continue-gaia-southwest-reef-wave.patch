@@ -1,0 +1,12 @@
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -150,6 +150,9 @@
+     {52,47,0x3114u,0x112bu,0xffffu},
+     {52,48,0x311cu,0x112bu,0xffffu},
+     {4,50,0x311cu,0x112bu,0xffffu},
++    /* The southwest cliff card meets open live water along these two native edges. */
++    {3,52,0x05cbu,0x112bu,0xffffu},
++    {3,53,0x05d3u,0x112bu,0xffffu},
+     /* The first southern reef's raised card meets this native wave and foam cell.
+      * Continue the donor only on the synthetic west face. Leave the reef top. */
+     {9,51,0x0500u,0x120cu,0xffffu,false},

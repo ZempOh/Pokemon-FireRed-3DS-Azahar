@@ -1129,5 +1129,90 @@
       9
     ],
     "ground_sha256": "2ac691155451152075f28c01bfd7997effbc71c367732afd39cdb35e786c9275"
+  },
+  {
+    "game": "classic",
+    "rom_crc32": "e4deb9be",
+    "rom_sha256": "4ab7b1f7fb246490d798f49db1511d197d7c72376b6347d08e7c557122c6d722",
+    "primary": "0x084ad600",
+    "id": 13,
+    "kind": 1,
+    "ground": 1,
+    "ink": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "source_sha256": "bb21761412f5255814dda5943bd4aa8c8975028d220d1dd717cfd2cbae82897e",
+    "reviewed": true,
+    "behavior": 2,
+    "review_note": "Walkable native tall grass. Matched every used context's full source layers and turf below against reviewed slot 13."
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x087c0e10",
+    "id": 850,
+    "kind": 1,
+    "ground": 1,
+    "ink": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "source_sha256": "bb21761412f5255814dda5943bd4aa8c8975028d220d1dd717cfd2cbae82897e",
+    "reviewed": true,
+    "behavior": 2,
+    "review_note": "Walkable native tall grass. Matched every used context's full source layers and turf below against reviewed slot 13.",
+    "secondary": "0x087c1368"
+  },
+  {
+    "game": "seaglass",
+    "rom_crc32": "14465a33",
+    "rom_sha256": "6098296dca53655bb51493658d74ba206abe6bacbbe60db8d4f497367926809f",
+    "primary": "0x08a2e6ac",
+    "id": 454,
+    "kind": 1,
+    "ground": 1,
+    "ink": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "source_sha256": "3b5d7b552d61a4c09c929038a6ee7268ad1684467ee6dd58c674cc4aeb925617",
+    "reviewed": true,
+    "behavior": 2,
+    "review_note": "Walkable native tall grass. Matched every used context's full source layers and turf below against reviewed slot 13."
+  },
+  {
+    "game": "seaglass",
+    "rom_crc32": "14465a33",
+    "rom_sha256": "6098296dca53655bb51493658d74ba206abe6bacbbe60db8d4f497367926809f",
+    "primary": "0x08a2e6ac",
+    "id": 455,
+    "kind": 1,
+    "ground": 1,
+    "ink": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "source_sha256": "3b5d7b552d61a4c09c929038a6ee7268ad1684467ee6dd58c674cc4aeb925617",
+    "reviewed": true,
+    "behavior": 2,
+    "review_note": "Walkable native tall grass. Matched every used context's full source layers and turf below against reviewed slot 13."
   }
 ]

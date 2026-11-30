@@ -1,0 +1,92 @@
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -1,8 +1,9 @@
+ /* Exact actively animated shoreline masks for Gaia's Sabulo Cross. */
+ #pragma once
+ 
++enum { SABULO_FACE_LOWER_WATER=1, SABULO_FACE_ISLAND_FOOTING=2 };
+ struct SabuloWetSouthFace {
+-    uint8_t x,y,lowerOnly;
++    uint8_t x,y,material;
+     uint16_t top,front,wet;
+ };
+ static const struct SabuloWetSouthFace sabuloWetSouthFaces[] = {
+@@ -40,12 +41,11 @@
+     {6,50,0,0x311du,0x112bu,0xffffu},
+     {7,50,0,0x311du,0x112bu,0xffffu},
+     {8,50,0,0x3218u,0x120cu,0xffffu},
+-    /* These synthetic coastal faces become visible when the authenticated
+-     * reefs below return to water height. Keep the live native wet rim. */
+-    {9,50,1,0x3115u,0x0500u,0xffffu},
+-    {10,50,1,0x04a8u,0x0501u,0xffffu},
+-    {11,50,1,0x0479u,0x0500u,0xffffu},
+-    {12,50,1,0x0479u,0x0501u,0xffffu},
++    /* The lowered reef reveals the raised island's native sand and stone face. */
++    {9,50,SABULO_FACE_ISLAND_FOOTING,0x3115u,0x0500u,0},
++    {10,50,SABULO_FACE_ISLAND_FOOTING,0x04a8u,0x0501u,0},
++    {11,50,SABULO_FACE_ISLAND_FOOTING,0x0479u,0x0500u,0},
++    {12,50,SABULO_FACE_ISLAND_FOOTING,0x0479u,0x0501u,0},
+     {32,1,0,0x05d3u,0x112bu,0xffffu},
+     {44,1,0,0x05d3u,0x112bu,0xffffu},
+     {49,4,0,0x05d3u,0x112bu,0xffffu},
+@@ -298,6 +298,33 @@
+     }
+ }
+ 
++/* Reuse the upper tile's side art and leave the reef's own water plane intact. */
++static void scenerySabuloIslandFooting(const struct Snap* s,const struct VoxelView* view,
++                                      const struct SabuloWetSouthFace* face,int col,int row,
++                                      uint32_t alpha) {
++    const int wx=view->left+col*16,wy=view->top+(row+1)*16;
++    const int sx=voxelX(view,wx,wy),sy=voxelY(view,wy,8);
++    if (sx>=view->width || sx+16<=0 || sy>=view->height || sy+8<=0) return;
++    const uint32_t key=(uint32_t)(wy-view->top+1)*512u;
++    const uint32_t* bottom=view->texture+(row*16+15)*view->stride+col*16;
++    for (int v=0;v<8;++v) {
++        const int y=sy+v;
++        if ((unsigned)y>=(unsigned)view->height) continue;
++        for (int u=0;u<16;++u) {
++            const int x=sx+u;
++            if ((unsigned)x>=(unsigned)view->width) continue;
++            const int at=y*view->width+x;
++            if (view->depth[at]!=key || view->out[at]!=voxelShade(bottom[u],192)) continue;
++            const uint32_t native=solidMaterialPixel(s,face->top&1023,u,8+v,alpha);
++            unsigned light=224-v*4;
++#if VOXEL_LEDGE_TEXTURE_SIZE == 256
++            light=voxelLedgeFaceShade(voxelLedgeTexture(),face->x*16+u,v+1,light);
++#endif
++            view->out[at]=voxelShade(native,light);
++        }
++    }
++}
++
+ static void scenerySabuloWetSouthFaces(const struct Snap* s,const struct VoxelView* view,
+                                       int cellX,int cellY,uint32_t alpha) {
+     const int foreign=sceneryGaiaConnectedOwner(s,true);
+@@ -310,7 +337,7 @@
+         const struct SabuloWetSouthFace* p=&sabuloWetSouthFaces[i];
+         const int x=(owner?owner->ox:MAP_OFFSET)+p->x,y=(owner?owner->oy:MAP_OFFSET)+p->y;
+         const int col=x-cellX,row=y-cellY;
+-        if(owner && p->lowerOnly) continue;
++        if (owner && p->material) continue;
+         if (col<0 || row<0 || col>=view->cols || row+1>=view->rows ||
+             (!owner && (x>=s->vw || y+1>=s->vh)) || voxelRise(view,col,row)!=8 || voxelRise(view,col,row+1)!=0) continue;
+         if (owner && (!sceneryGaiaOwnerCell(s,owner,x,y,p->top) ||
+@@ -318,12 +345,16 @@
+         if (marineAerousReefWord(s,owner,p->x,p->y)!=p->top ||
+             marineAerousReefWord(s,owner,p->x,p->y+1)!=p->front ||
+             !sceneryCellVisible(col,row) || !sceneryCellVisible(col,row+1)) continue;
++        if (p->material==SABULO_FACE_ISLAND_FOOTING) {
++            scenerySabuloIslandFooting(s,view,p,col,row,alpha);
++            continue;
++        }
+         const uint32_t* water=view->texture+(row+1)*16*view->stride+col*16;
+         int stride=view->stride;
+         uint32_t lower[16*16];
+         // These two native reefs have a separately animated lower wave.
+         // Continue it, rather than duplicating the foreground rock or foam.
+-        if (p->lowerOnly) {
++        if (p->material==SABULO_FACE_LOWER_WATER) {
+             for (int v=0;v<16;++v) for (int u=0;u<16;++u)
+                 lower[v*16+u]=solidPlantGroundPixel(s,p->front&1023,u,v,alpha,1);
+             water=lower;

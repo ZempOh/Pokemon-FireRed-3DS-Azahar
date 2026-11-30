@@ -2808,3 +2808,30 @@ views lose their isolated dark cutoff. Both wider views, the item controls,
 the live west connection and the FRLG+ and Radical controls remain intact.
 The paired Classic and Kindle replay matched the isolated host fixes.
 The composed candidate still requires the same exact signed device checks.
+
+Exact signed `63e4e1e` passed the two Classic Route 21 water views, the
+closer Kindle water edge in FireRed and Fakemon, and the Route 23 stone
+join and north turf in Red, Blue, and Yellow. Matched Forest sign reads and
+native movement over three bridges were retained separately. Route 23 still
+shows flat boulders and banks. The regular Thor app and its data were restored.
+
+Patches 0460, 0461, and 0464 repair three distinct Sabulo shore cases. Four
+island faces now use their own sand and rock. The southwest reef carries
+the live wave across two exact west edges. The upper reef uses only the
+verified wet part of its mixed top row, so the dry sand keeps its original
+material. Matched host previews and the full native Surf route preserve
+native 2D and state. The far edge of the scene has a separate source hold.
+
+Patch 0462 gives the opaque native grass effects rear depth using the
+same original animation frames and draw order. Admission uses the
+reviewed template and frame tables. Paired host walks in FireRed, Radical
+Red, and Modern Emerald preserved exact movement and native state. A
+separate source audit counted 80 effect entries, with 78 approved and two
+documented Ash Gray exclusions. Verify live motion by source signature.
+
+Patch 0463 models 5,932 exact tall-grass placements in Classic, Dragon's
+Den, and Seaglass. The four new identities match both the source layers
+and the turf beneath them. Full pinned host builds reproduced the
+expected raised tufts in four views, with byte-identical native 2D.
+Review mixed grass and slope variants with their own layer masks. Exact
+signed Thor review of these source changes is pending.

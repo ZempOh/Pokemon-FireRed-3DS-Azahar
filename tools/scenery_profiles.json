@@ -8,7 +8,7 @@
   },
   "terrain_and_small_prop_rollout": {
     "dashboard_asset_batch": {
-      "stage": "Exact signed 881ca76 passed scoped Kindle item and footing stills and native Gaia south Surf movement. Kindle's closer water cutoff and Gaia's southern shore seam remain visual holds. The next Classic, Route 23 and Kindle changes passed paired host checks and await exact signed Thor review.",
+      "stage": "Exact signed 63e4e1e passed scoped Classic and Kindle shore stills, Route 23 stone and winter turf, three native bridge paths, and the Forest sign read. Whole-scene Route 23 boulders and banks remain held. The Gaia shoreline and GBA grass successor has scoped host evidence and awaits signed Thor review.",
       "gaia_shore": {"patches": [439, 440], "primary_pebble": "0x04a7", "placements": 3, "remaining": ["raised reef tops", "offshore foundation"]},
       "shared_kanto_flowers": {"patch": 441, "profiles": ["fakemon", "dragonsden"], "placed_uses": 3846, "source_pairs": 44, "fixture_exception": "Dragon's Den alternate Kanto primary"},
       "gba_live_grass": {"patch": 442, "profiles": 16, "native_entries": 80, "approved_runtime_identities": 78, "authored_exclusions": 2},
@@ -28,6 +28,9 @@
       "classic_route21_connected_water": {"patch": 456, "profiles": ["classic"], "map": [6,30], "reef_anchors": [[17,11],[16,13],[17,15]], "acceptance": "Review the north-facing channel from both adjacent positions. Check reef silhouettes, flowing water and cliff contact in 3D Auto and Winter against the matching native 2D."},
       "gen1_route23_north_terrace": {"patches": [457,458], "profiles": ["red-en","blue-en","yellow-en"], "map": "0x22", "source_turf_quadrants_per_profile": 56, "acceptance": "Review the west stone join and north turf strip at full size. Preserve native paths, foliage and the central retaining wall."},
       "kindle_own_ocean_border": {"patch": 459, "profiles": ["firered","fakemon"], "map": [3,45], "border_source": "0x08324328", "resolved_ocean": "0x01d9", "acceptance": "The closer view at (14,120) should keep connected water level at the left edge. Preserve the standard view, real west-connection wave and native item cue."},
+      "gaia_sabulo_native_shore": {"patches": [460,461,464], "profiles": ["gaia"], "map": [3,26], "island_owned_faces": [[9,50],[10,50],[11,50],[12,50]], "southwest_west_faces": [[3,52],[3,53]], "upper_west_faces": [[11,32],[11,33]], "acceptance": "From the exact south Surf viewpoints, keep the rock and dry bank and remove only the wrong wave edges. Compare native 2D, Auto and Winter movement."},
+      "gba_native_grass_effect_depth": {"patch": 462, "profiles": 16, "source_effects": 80, "approved_effects": 78, "host_motion_controls": ["firered","radical","modern-emerald"], "acceptance": "Keep the native grass animation and player cue through each verified action. Review live mound depth, winter ground contact and original native 2D."},
+      "gba_exact_tall_grass_duplicate_layers": {"patch": 463, "profiles": ["classic","dragonsden","seaglass"], "placements": 5932, "metatile_ids": {"classic": ["0x00d"], "dragonsden": ["0x352"], "seaglass": ["0x1c6","0x1c7"]}, "acceptance": "Check all four authored fixture views. The matching grass source and turf retain separate depth and color in Auto and Winter."},
       "acceptance": "Verify both Sabulo Surf directions, the entered shoreline contacts, matched flower summer and winter behavior, and ROM-specific live grass recognition and movement on the exact signed APK."
     },
     "gba_boundary_inventory": {

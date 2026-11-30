@@ -1,0 +1,97 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1023,6 +1023,36 @@
+         floor[i]=climateGround(redTint(floor[i],&redStyles[RED_FIELD]),2);
+ }
+ 
++enum RedExtraGrass { RED_GRASS_NONE, RED_GRASS_FOREST, RED_GRASS_PLATEAU };
++
++static enum RedExtraGrass redExtraGrassSet(uint32_t crc, int tileset, uint32_t blockset) {
++    static const struct { uint32_t crc, forest, plateau; } cartridges[] = {
++        {0x9f7fdd53u, 0x6a9ffu, 0x67b50u},
++        {0xd6da8a1au, 0x6a9efu, 0x67b50u},
++        {0x7d527d62u, 0x6a9f0u, 0x67b70u},
++    };
++    if (tileset != 3 && tileset != 23) return RED_GRASS_NONE;
++    for (unsigned i=0; i<sizeof(cartridges)/sizeof(*cartridges); ++i) {
++        if (cartridges[i].crc != crc) continue;
++        if (tileset == 3 && blockset == cartridges[i].forest) return RED_GRASS_FOREST;
++        if (tileset == 23 && blockset == cartridges[i].plateau) return RED_GRASS_PLATEAU;
++    }
++    return RED_GRASS_NONE;
++}
++
++static unsigned redExtraGrassMask(enum RedExtraGrass kind, uint32_t signature) {
++    if (kind == RED_GRASS_PLATEAU) return signature == 0x45454545u ? 15u : 0u;
++    if (kind != RED_GRASS_FOREST) return 0u;
++    // The 0x34 quadrant in the mixed Forest cells keeps its live floor.
++    switch (signature) {
++    case 0x20202020u: return 15u;
++    case 0x34202020u: return 7u;
++    case 0x20202034u: return 14u;
++    case 0x20203420u: return 13u;
++    default: return 0u;
++    }
++}
++
+ static enum RedMaterial gbVoxelMaterial(uint32_t signature, int cx, int cy,
+                                        bool classicTiles, bool pallet, bool mapCell, unsigned flower) {
+     if (flower) return RED_FLOWER;
+@@ -1281,6 +1311,9 @@
+     static uint8_t materials[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t groundCells[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t flowerMasks[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t extraGrassMasks[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    const enum RedExtraGrass extraGrass =
++        redExtraGrassSet(gbGen1BattleCrc,snap->tileset,snap->blockset);
+     static uint8_t terrainDetails[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     gbDraw(snap, ox, oy, window.left, window.top, w, h, art, w, alpha, false, true);
+     int cols = w / VOXEL_TILE, rows = h / VOXEL_TILE;
+@@ -1342,7 +1375,8 @@
+     }
+     for (int y = 0; y < rows; ++y) {
+         for (int x = 0; x < cols; ++x) {
+-            uint32_t signature=classicTiles || cavern ? gbVoxelSignature(snap,left+x,top+y) : 0;
++            uint32_t signature=classicTiles || cavern || extraGrass!=RED_GRASS_NONE ?
++                gbVoxelSignature(snap,left+x,top+y) : 0;
+             if (cavern) {
+                 // Source rock mass and freestanding divider. Keep native
+                 // water, stairs, holes, and their mixed edges at native level.
+@@ -1353,9 +1387,11 @@
+                 cavernRises[y*cols+x]=(uint8_t)rise;
+                 cavernFaces[y*cols+x]=rise ? VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_WEST_ROCK : 0;
+             }
+-            unsigned flower=gbVoxelFlowerMask(signature);
++            unsigned flower=classicTiles || cavern ? gbVoxelFlowerMask(signature) : 0;
+             bool mapCell=(unsigned)(left+x-6)<(unsigned)snap->w*2 &&
+                 (unsigned)(top+y-6)<(unsigned)snap->h*2;
++            unsigned grass=mapCell ? redExtraGrassMask(extraGrass,signature) : 0;
++            extraGrassMasks[y*cols+x]=(uint8_t)grass;
+             enum RedMaterial material=gbVoxelMaterial(signature,left+x,top+y,classicTiles,pallet,mapCell,flower);
+             for (int i=0; i<houseCount; ++i) {
+                 const struct GbVoxelHouse* h=&houses[i];
+@@ -1403,6 +1439,7 @@
+                         int tile=furnitureBg==2 ? (dy/8)*2+dx/8 : furnitureBg;
+                         floor[at+dx]=furnitureUnderlay[tile][(dy&7)*8+(dx&7)];
+                     }
++                    else if (grass & (1u << ((dy/8)*2+dx/8))) floor[at+dx]=ground;
+                     else if (material == RED_NATIVE) floor[at+dx]=color;
+                     else if (material==RED_CUT_TREE) floor[at+dx]=cutTreeFloor[(dy&7)*8+(dx&7)];
+                     else if (material == RED_FLOWER) {
+@@ -1494,11 +1531,14 @@
+             }
+             if (material==RED_PIPE)
+                 redPipe(&view,x,y,gbVoxelSignature(snap,left+col,top+row),alpha|RED_COLOR(172,163,145));
+-            if (material==RED_GRASS) {
++            const unsigned grass=material==RED_GRASS ? 15u : extraGrassMasks[row*cols+col];
++            if (grass) {
+                 uint32_t base=climateLeafColor(alpha|RED_COLOR(77,133,79));
+                 uint32_t tip=climateLeafColor(alpha|RED_COLOR(128,177,99));
+-                for (int i=0; i<4; ++i)
++                for (int i=0; i<4; ++i) {
++                    if (!(grass & (1u << i))) continue;
+                     voxelGrassTuft(&view,x+4+(i%2)*8,y+3+(i/2)*8+(i%2),0,base,tip);
++                }
+             }
+             unsigned flower=flowerMasks[row*cols+col];
+             for (int tile=0; tile<4; ++tile) {

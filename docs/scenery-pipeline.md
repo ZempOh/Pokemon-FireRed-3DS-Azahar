@@ -2651,5 +2651,12 @@ census covered 80 native effect entries. All 78 approved ROM, template, and
 image identities retained their previous behavior, including 15 moved from
 the renderer's separate list. Both authored Ash Gray exclusions remain.
 The sorted lookup keeps recognition cost bounded across the larger table.
-The existing climate tests passed on the host. These four patches require
-exact signed Thor checks.
+The existing climate tests passed on the host.
+
+Patch 0443 adds 1,045 matching grass placements per English Gen 1 cartridge
+across Viridian Forest, Safari Zone, and Route 23. The exact blockset and
+live source quadrant must agree. Mixed cells keep the original non-grass
+quadrant. An English Yellow host replay showed the new geometry in Viridian
+Forest and on Route 23, with matched native 2D and serialized state. The
+Route 1 3D control was pixel identical. Signed Thor checks remain required
+for these five patches.

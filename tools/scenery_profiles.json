@@ -12,6 +12,7 @@
       "gaia_shore": {"patches": [439, 440], "primary_pebble": "0x04a7", "placements": 3, "remaining": ["raised reef tops", "offshore foundation"]},
       "shared_kanto_flowers": {"patch": 441, "profiles": ["fakemon", "dragonsden"], "placed_uses": 3846, "source_pairs": 44, "fixture_exception": "Dragon's Den alternate Kanto primary"},
       "gba_live_grass": {"patch": 442, "profiles": 16, "native_entries": 80, "approved_runtime_identities": 78, "authored_exclusions": 2},
+      "gen1_grass": {"patch": 443, "profiles": ["red-en", "blue-en", "yellow-en"], "added_placements_per_profile": 1045, "host_scene_controls": ["Yellow Viridian Forest", "Yellow Route 23", "Yellow Route 1"], "acceptance": "Verify owned 8x8 grass quadrants, unchanged mixed non-grass quadrants, winter and motion on the exact signed Thor build."},
       "acceptance": "Verify both Sabulo Surf directions, the entered shoreline contacts, matched flower summer and winter behavior, and ROM-specific live grass recognition and movement on the exact signed APK."
     },
     "gba_boundary_inventory": {

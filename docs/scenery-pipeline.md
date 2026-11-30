@@ -2658,5 +2658,27 @@ across Viridian Forest, Safari Zone, and Route 23. The exact blockset and
 live source quadrant must agree. Mixed cells keep the original non-grass
 quadrant. An English Yellow host replay showed the new geometry in Viridian
 Forest and on Route 23, with matched native 2D and serialized state. The
-Route 1 3D control was pixel identical. Signed Thor checks remain required
-for these five patches.
+Route 1 3D control was pixel identical.
+
+Exact signed `21b2861` captured both Gaia outward Surf routes in native 2D
+and Auto. The native checkpoints matched, the gray pebble base was absent in
+the north, and the dark west seam was absent in the south. Winter contact
+and the remaining reef tops require separate checks. The matched Fakemon
+Pallet and Dragon's Den Route 7 stills showed modeled flowers and winter
+frost. Route 7 still has uncovered yellow terrain near its gate. Yellow's
+Viridian Forest and Route 23 tufts showed volume and seasonal response
+while surrounding flat terrain remained open. The Thor was restored after
+this session. Full-library qualification remained blocked.
+
+Patch 0444 shares rounded Safari root geometry at the exact central
+`(27,32)` and `(36,32)` footprints in Fakemon, FireRed, FRLG+, and Rocket.
+Fourteen paired host replays bounded changes to both root masks while native
+2D, states, and movement matched. Deep crown shade and peripheral foliage
+remain open.
+
+Patch 0445 replaces three confirmed raised Sabulo cards with reef volume.
+A southern contact rule preserves the native live-water and foam layers
+instead of exposing the generic wall below the adjacent shore. Twelve
+matched stills and two 420-frame Surf round trips retained native video,
+saves, state, and movement. The small pale toe and remaining wet transition
+require exact signed Thor review.

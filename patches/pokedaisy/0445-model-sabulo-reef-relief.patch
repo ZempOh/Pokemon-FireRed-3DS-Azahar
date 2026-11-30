@@ -1,0 +1,77 @@
+--- a/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
++++ b/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
+@@ -95,6 +95,14 @@
+                                   sabuloWallRingWords,false,&rocks[count]))
+                 ++count;
+         }
++        for (size_t k=0;k<sizeof(sabuloSouthReefPlacements)/sizeof(*sabuloSouthReefPlacements);++k) {
++            const struct MarineRockPlacement* reef=&sabuloSouthReefPlacements[k];
++            const int reefCol=MAP_OFFSET+reef->x-cellX,reefRow=MAP_OFFSET+reef->y-cellY;
++            if (reefCol<0 || reefRow<0 || reefCol+1>=view->cols || reefRow+1>=view->rows ||
++                !marineAerousReefMatches(s,-1,reef,sabuloSouthReefWords)) continue;
++            if (marineRockPrepare(s,view,reefCol,reefRow,alpha,rises,texture,&marineRockShapes[reef->shape],
++                                  sabuloSouthReefWords,false,&rocks[count])) ++count;
++        }
+         return count;
+     }
+     return 0;
+--- a/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
++++ b/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
+@@ -247,5 +247,13 @@
+ };
+ static const uint16_t sabuloWallRingWords[] = {0x0510u, 0x0766u, 0x0518u, 0x076eu};
+ 
+-enum { marineRockCapacity=2+sizeof(marineRockPlacements)/sizeof(*marineRockPlacements)+1+
++/* Shape 0 reef, with the native southern wave and sand rim in the lower layer. */
++static const uint16_t sabuloSouthReefWords[] = {0x0500u, 0x0501u, 0x0518u, 0x0519u};
++static const struct MarineRockPlacement sabuloSouthReefPlacements[] = {
++    {9, 51, 0, {0x3115u, 0x04a8u, 0x112bu, 0x112bu, 0x120cu, 0x05ccu, 0x0500u, 0x0518u}},
++    {11, 51, 0, {0x0479u, 0x0479u, 0x112bu, 0x112bu, 0x0501u, 0x0519u, 0x11fbu, 0x112bu}},
++};
++
++enum { marineRockCapacity=2+sizeof(sabuloSouthReefPlacements)/sizeof(*sabuloSouthReefPlacements)+
++    sizeof(marineRockPlacements)/sizeof(*marineRockPlacements)+1+
+     sizeof(marineAerousEastPlacements)/sizeof(*marineAerousEastPlacements) };
+--- a/app/src/main/cpp/pk_scenery_sabulo_marine_profiles.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_marine_profiles.h
+@@ -656,7 +656,25 @@
+     {1, 1, 0x04a8u},
+ };
+ 
++/* Same water-backed pale outcrop as (38,22), beside the western cliff. */
++static const struct MarineClusterEdge paleWestContactEdges[] = {
++    {-1, -1, 0x112bu},
++    {0, -1, 0x112bu},
++    {1, -1, 0x112bu},
++    {2, -1, 0x112bu},
++    {-1, 0, 0x05ccu},
++    {2, 0, 0x112bu},
++    {-1, 1, 0x05d4u},
++    {2, 1, 0x112bu},
++    {-1, 2, 0x11fdu},
++    {0, 2, 0x06a5u},
++    {1, 2, 0x06a6u},
++    {2, 2, 0x06a6u},
++};
++
+ static const struct MarineClusterProfile sabuloMarineClusterProfiles[] = {
++    {10, 24, 2, 2, 0x0fu, paleRoundWords, paleWestContactEdges,
++     sizeof(paleWestContactEdges)/sizeof(*paleWestContactEdges), paleRoundRelief},
+     {9, 28, 1, 1, 1u, sabuloPrimarySandPebbleWords, sabuloPrimarySandPebbleEdges0,
+      sizeof(sabuloPrimarySandPebbleEdges0)/sizeof(*sabuloPrimarySandPebbleEdges0), sabuloSandPebbleRelief, 8},
+     {10, 31, 1, 1, 1u, sabuloPrimarySandPebbleWords, sabuloPrimarySandPebbleEdges1,
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -40,6 +40,12 @@
+     {6,50,0,0x311du,0x112bu,0xffffu},
+     {7,50,0,0x311du,0x112bu,0xffffu},
+     {8,50,0,0x3218u,0x120cu,0xffffu},
++    /* These synthetic coastal faces become visible when the authenticated
++     * reefs below return to water height. Keep the live native wet rim. */
++    {9,50,1,0x3115u,0x0500u,0xffffu},
++    {10,50,1,0x04a8u,0x0501u,0xffffu},
++    {11,50,1,0x0479u,0x0500u,0xffffu},
++    {12,50,1,0x0479u,0x0501u,0xffffu},
+     {32,1,0,0x05d3u,0x112bu,0xffffu},
+     {44,1,0,0x05d3u,0x112bu,0xffffu},
+     {49,4,0,0x05d3u,0x112bu,0xffffu},

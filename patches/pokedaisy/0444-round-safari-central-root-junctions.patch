@@ -1,0 +1,44 @@
+--- a/app/src/main/cpp/pk_scenery_safari_regular_volume.h
++++ b/app/src/main/cpp/pk_scenery_safari_regular_volume.h
+@@ -224,7 +224,7 @@
+ 
+ enum { SAFARI_JUNCTION_Z_MASK = 7, SAFARI_JUNCTION_CRESCENT_LEAF = 8, SAFARI_JUNCTION_ROUNDED_LEAF = 16 };
+ 
+-struct SafariJunction { int col,row,rise; bool roundedWest; };
++struct SafariJunction { int col,row,rise; bool roundedRoots; };
+ enum { SAFARI_JUNCTION_COUNT = sizeof(safariJunctionAnchors)/sizeof(*safariJunctionAnchors) };
+ 
+ static unsigned scenerySafariJunctionPrepare(const struct Snap* s,const struct VoxelView* v,
+@@ -239,8 +239,12 @@
+         if (!scenerySafariCompleteBounds(v,col,row,&rise) || mx+2>=s->vw || my+1>=s->vh) continue;
+         const uint16_t* words=s->vmap+my*s->vw+mx;
+         if (memcmp(words,upper,sizeof(upper)) || memcmp(words+s->vw,lower,sizeof(lower))) continue;
+-        const bool roundedWest=my==MAP_OFFSET+33 && (mx==MAP_OFFSET || mx==MAP_OFFSET+6);
+-        out[count++]=(struct SafariJunction){col,row,rise,roundedWest};
++        /* The two central junctions have the same audited roots and underlay
++         * as the rounded west pair. Other placements keep their relief. */
++        const int x=mx-MAP_OFFSET,y=my-MAP_OFFSET;
++        const bool roundedRoots=(y==33 && (x==0 || x==6)) ||
++            (y==32 && (x==27 || x==36));
++        out[count++]=(struct SafariJunction){col,row,rise,roundedRoots};
+         for (int y=0;y<32;++y) for (int x=0;x<48;++x) {
+             if (!safariJunctionHeight[y][x]) continue;
+             /* The source is baked. Continue the native crescent beneath the
+@@ -254,7 +258,7 @@
+ 
+ static unsigned scenerySafariJunctionZ(const struct SafariJunction* j,int x,int y) {
+     if ((unsigned)x>=48 || (unsigned)y>=32) return 0;
+-    if (j->roundedWest) return (safariWestJunctionRelief[y][x/2]>>((x&1)*4))&15u;
++    if (j->roundedRoots) return (safariWestJunctionRelief[y][x/2]>>((x&1)*4))&15u;
+     return safariJunctionHeight[y][x]&SAFARI_JUNCTION_Z_MASK;
+ }
+ 
+@@ -270,7 +274,7 @@
+         if (y>=16 || (safariJunctionHeight[y][x]&SAFARI_JUNCTION_CRESCENT_LEAF)) ink=climateSourceFoliage(ink,2);
+         const unsigned left=scenerySafariJunctionZ(j,x-1,y);
+         const unsigned front=scenerySafariJunctionZ(j,x,y+1);
+-        if (j->roundedWest || (safariJunctionHeight[y][x]&SAFARI_JUNCTION_ROUNDED_LEAF)) {
++        if (j->roundedRoots || (safariJunctionHeight[y][x]&SAFARI_JUNCTION_ROUNDED_LEAF)) {
+             const int east=scenerySafariJunctionZ(j,x+1,y);
+             const int north=scenerySafariJunctionZ(j,x,y-1);
+             for (unsigned h=0;h<z;++h)

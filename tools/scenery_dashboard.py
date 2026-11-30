@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import subprocess
@@ -290,6 +290,8 @@ class Progress:
 
 def handler_for(progress):
     class Handler(BaseHTTPRequestHandler):
+        timeout = 8
+
         def do_GET(self):
             expected = f"127.0.0.1:{self.server.server_port}"
             if self.headers.get("Host") != expected:
@@ -333,7 +335,7 @@ def main():
     if args.snapshot:
         print(json.dumps(progress.snapshot()))
         return
-    with HTTPServer(("127.0.0.1", args.port), handler_for(progress)) as server:
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(progress)) as server:
         print(f"Pokédaisy progress is at http://127.0.0.1:{server.server_port}/", flush=True)
         try:
             server.serve_forever()

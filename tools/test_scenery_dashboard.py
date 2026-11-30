@@ -1,7 +1,8 @@
 """Local dashboard refresh and provenance checks using disposable records."""
 import json
-from http.server import HTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+import socket
 import tempfile
 from threading import Thread
 import unittest
@@ -42,7 +43,7 @@ class DashboardTest(unittest.TestCase):
                 json.dumps({"commit": "a" * 40, "apk_sha256": "d" * 64}), encoding="utf-8"
             )
             gate = Mock()
-            with HTTPServer(("127.0.0.1", 0), handler_for(Progress(completion, release_gate=gate))) as server:
+            with ThreadingHTTPServer(("127.0.0.1", 0), handler_for(Progress(completion, release_gate=gate))) as server:
                 thread = Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 url = f"http://127.0.0.1:{server.server_port}/api/progress"
@@ -52,7 +53,8 @@ class DashboardTest(unittest.TestCase):
                         return json.load(response)
 
                 try:
-                    snapshot = get()
+                    with socket.create_connection(("127.0.0.1", server.server_port), timeout=2):
+                        snapshot = get()
                     self.assertEqual(snapshot["work"]["active"], "Review grass")
                     self.assertTrue(any("different APK" in warning for warning in snapshot["warnings"]))
                     self.assertEqual(next(row for row in snapshot["metrics"]

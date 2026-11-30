@@ -2782,3 +2782,29 @@ map 3/12 owns a fully wet lower row. Its next row supplies the live wave.
 FireRed and Fakemon change 80 internal pixels each in Auto and Winter, with
 both earlier footing regions and native controls unchanged. Confirm the
 connection and water animation on the exact signed Thor candidate.
+
+Exact signed `881ca76` confirmed the two Kindle feet, the standard view's
+connected shore and the pending item cue. The closer FireRed view exposed
+another dark edge from the map's own fallback water. Gaia's south Surf replay
+reached the same ten native waypoints in 2D, Auto and Winter. Both 3D modes
+retained a rectangular water gap at the island and dark reef lips. Keep
+the movement pass and visual rejection attached to their individual scope.
+Forest sign and bridge interactions require the corrected fixture and timing
+plans. The regular Thor app and its personal data were restored.
+
+Patch 0456 carries Classic's Route 21 water plane through owned border and
+shore cells, and gives three exact native reef arrangements full depth.
+The alternate viewpoint and native controls remain unchanged outside the
+target. Review the reef and the cliff at both adjacent player positions.
+
+Patches 0457 and 0458 use the native art for the Route 23 western stone join
+and 56 grass quadrants on the north terrace in each English Gen 1 cartridge.
+The paired host run preserved native frames, movement and state. Inspect
+the remaining raised and flat props separately during signed Thor review.
+
+Patch 0459 holds the Kindle west fallback ocean at water level only when the
+map owns the verified fallback tile. The two closer FireRed and Fakemon
+views lose their isolated dark cutoff. Both wider views, the item controls,
+the live west connection and the FRLG+ and Radical controls remain intact.
+The paired Classic and Kindle replay matched the isolated host fixes.
+The composed candidate still requires the same exact signed device checks.

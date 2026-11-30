@@ -1,0 +1,31 @@
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -216,17 +216,22 @@
+                                       bool nativeWaterline) {
+     if (sharedShapes && sceneryClassicRoute21North(s))
+         classicRoute21WaterPlane(s,view,cellX,cellY,rises);
++    /* The four authored border cells of these two Kindle layouts are
++     * entirely water. Stop their fallback from creating a raised wall where
++     * the source map ends, while keeping foreign connection heights. */
++    const bool ownOceanBorder=nativeWaterline && (solidRom==0xdd88761cu || solidRom==0x5e704d77u) &&
++        s->border==0x08324328u && s->bw==2 && s->bh==2 &&
++        r32(s->border)==0x01d901d9u && r32(s->border+4u)==0x01d901d9u;
+     for (int row=0; row<view->rows; ++row) {
+         int my=cellY+row;
+-        if ((unsigned)(my-MAP_OFFSET)>=(unsigned)s->height || my>=s->vh) continue;
++        const bool localRow=(unsigned)(my-MAP_OFFSET)<(unsigned)s->height && my<s->vh;
++        if (!localRow && !ownOceanBorder) continue;
+         for (int col=0; col<view->cols; ++col) {
+             int mx=cellX+col,x=mx-MAP_OFFSET;
+-            if (x<0) continue;
+-            if (x>=s->width) {
++            if (!localRow || x<0 || x>=s->width) {
+                 int conn=-1;
+-                /* Exact current-map border, including its stitched fallback. */
+-                if ((!sharedShapes || nativeWaterline) &&
+-                    blockIn(s,mx,my,&conn,false)==0x1d9 && conn<0)
++                bool admittedBorder=ownOceanBorder || (localRow && x>=s->width && (!sharedShapes || nativeWaterline));
++                if (admittedBorder && blockIn(s,mx,my,&conn,false)==0x1d9 && conn<0)
+                     rises[row*view->cols+col]=0;
+                 continue;
+             }

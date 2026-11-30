@@ -1,0 +1,20 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1524,6 +1524,8 @@
+             }
+             const int wallX=left+x-14,wallY=top+y-44;
+             const bool wallCap=route23Wall && (unsigned)wallX<12u && (unsigned)wallY<6u;
++            // Native west stone join immediately behind the owned wall.
++            const bool northAbutment=route23Wall && wallX==0 && wallY==-1 && signature==0x29282625u;
+             if (route23Wall) {
+                 cavernRises[y*cols+x]=wallCap ? (wallY<4 ? 15 : 10) : 0;
+                 cavernFaces[y*cols+x]=wallCap ? VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_WEST_ROCK : 0;
+@@ -1593,7 +1595,7 @@
+                     }
+                     else if (propFloor & (1u << ((dy/8)*2+dx/8)))
+                         floor[at+dx]=forestGround[(dy&7)*8+(dx&7)];
+-                    else if (wallCap) {
++                    else if (wallCap || northAbutment) {
+                         const unsigned shift=((dy/8)*2+dx/8)*8;
+                         const unsigned tile=(signature>>shift)&255u;
+                         if (tile==0x03) floor[at+dx]=climateGroundCached(exposedFloorColors,

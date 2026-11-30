@@ -8,7 +8,7 @@
   },
   "terrain_and_small_prop_rollout": {
     "dashboard_asset_batch": {
-      "stage": "Exact signed 25ec302 Safari roots, Dragon Den gate feet and Gaia north reef passed scoped checks. Viridian Forest and Route 23 retained exact visual holds. Exact 4f3d11c confirmed the Safari seams, Forest props and the Saffron gate ground. Forest actor review requires native map-event fixtures and Gaia southern Surf remains open.",
+      "stage": "Exact signed 881ca76 passed scoped Kindle item and footing stills and native Gaia south Surf movement. Kindle's closer water cutoff and Gaia's southern shore seam remain visual holds. The next Classic, Route 23 and Kindle changes passed paired host checks and await exact signed Thor review.",
       "gaia_shore": {"patches": [439, 440], "primary_pebble": "0x04a7", "placements": 3, "remaining": ["raised reef tops", "offshore foundation"]},
       "shared_kanto_flowers": {"patch": 441, "profiles": ["fakemon", "dragonsden"], "placed_uses": 3846, "source_pairs": 44, "fixture_exception": "Dragon's Den alternate Kanto primary"},
       "gba_live_grass": {"patch": 442, "profiles": 16, "native_entries": 80, "approved_runtime_identities": 78, "authored_exclusions": 2},
@@ -25,6 +25,9 @@
       "kindle_rock_footings": {"patch": 453, "map": [3,45], "layout": "0x08325d70", "profiles": ["firered","fakemon"], "top_placements": [[2,123],[0,118]], "lower_word": "0x11fc", "acceptance": "Check the two formerly dark 8-to-0 stone faces in the matched 480-by-270 field. Keep native 2D, FRLG+ and Radical controls. Treat the connected west wet strip separately."},
       "kindle_ledge_item": {"patch": 454, "map": [3,45], "profiles": ["firered","fakemon","frlgplus"], "source_position": [18,114], "local_id": 29, "graphics": 92, "collected_flag": 477, "acceptance": "Confirm the pending item reads on the raised ledge in 3D, appears only once when the native object wakes, and disappears when collected. Match native 2D."},
       "kindle_west_wave_face": {"patch": 455, "profiles": ["firered","fakemon"], "connected_map": [3,12], "layout": "0x08321714", "primary": "0x082d4a94", "secondary": "0x082d504c", "wet_top": [23,2], "water_below": [23,3], "acceptance": "Keep screen-edge wave phase continuous and preserve dry shore, foam and the two corrected cliff feet. Use the same signed native 2D and non-admitted profile controls."},
+      "classic_route21_connected_water": {"patch": 456, "profiles": ["classic"], "map": [6,30], "reef_anchors": [[17,11],[16,13],[17,15]], "acceptance": "Review the north-facing channel from both adjacent positions. Check reef silhouettes, flowing water and cliff contact in 3D Auto and Winter against the matching native 2D."},
+      "gen1_route23_north_terrace": {"patches": [457,458], "profiles": ["red-en","blue-en","yellow-en"], "map": "0x22", "source_turf_quadrants_per_profile": 56, "acceptance": "Review the west stone join and north turf strip at full size. Preserve native paths, foliage and the central retaining wall."},
+      "kindle_own_ocean_border": {"patch": 459, "profiles": ["firered","fakemon"], "map": [3,45], "border_source": "0x08324328", "resolved_ocean": "0x01d9", "acceptance": "The closer view at (14,120) should keep connected water level at the left edge. Preserve the standard view, real west-connection wave and native item cue."},
       "acceptance": "Verify both Sabulo Surf directions, the entered shoreline contacts, matched flower summer and winter behavior, and ROM-specific live grass recognition and movement on the exact signed APK."
     },
     "gba_boundary_inventory": {

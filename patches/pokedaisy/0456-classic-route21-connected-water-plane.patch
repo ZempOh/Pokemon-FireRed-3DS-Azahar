@@ -1,0 +1,157 @@
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -1,5 +1,7 @@
+ /* Kindle Road's native small reef and open-water layers. */
+ #pragma once
++
++enum { CLASSIC_REEF_UPPER_WEST=14, CLASSIC_REEF_UPPER_EAST };
+ 
+ static const struct {
+     uint16_t word;
+@@ -10,6 +12,7 @@
+     {0x0613,0,1}, {0x061b,0,3},
+     {0x05f8,0,0}, {0x05f9,0,1},
+     {0x07c8,0,0}, {0x07c9,0,1},
++    [CLASSIC_REEF_UPPER_WEST]={0x0508,0,0}, [CLASSIC_REEF_UPPER_EAST]={0x0509,0,1},
+ };
+ 
+ static const uint16_t* sceneryKindleDrySnowMask(const struct Snap* s,int x,int y);
+@@ -66,6 +69,7 @@
+ static uint8_t scenerySharedReefMap(const struct Snap* s,unsigned mapType) {
+     if (mapType<1 || mapType>3 || !F.mapHeader) return 0;
+     const uint32_t layout=r32(F.mapHeader);
++    if (sceneryClassicRoute21North(s)) return 1;
+     for (size_t i=0;i<sizeof(sharedReefMaps)/sizeof(*sharedReefMaps);++i) {
+         const struct SharedReefMap* map=&sharedReefMaps[i];
+         if (map->rom==solidRom && map->layout==layout && map->primary==s->primary &&
+@@ -75,13 +79,55 @@
+     return 0;
+ }
+ 
++/* These Classic reefs share the stone, water and outline layers with
++ * the existing reef model. Match their authored mixed-water neighbors. */
++static bool classicRoute21ReefOwner(const struct Snap* s,int mx,int my) {
++    static const struct {
++        uint8_t x, y;
++        uint16_t neighborhood[4][4];
++    } reefs[] = {
++        {17, 11, {
++                {0x300d, 0x04fc, 0x04e7, 0x04e7},
++                {0x1123, 0x0508, 0x0509, 0x0523},
++                {0x112b, 0x0518, 0x0519, 0x052b},
++                {0x0510, 0x0511, 0x052b, 0x052b},
++        }},
++        {16, 13, {
++                {0x112b, 0x112b, 0x0518, 0x0519},
++                {0x112b, 0x0510, 0x0511, 0x052b},
++                {0x112b, 0x0518, 0x0519, 0x052b},
++                {0x112b, 0x112b, 0x0510, 0x0511},
++        }},
++        {17, 15, {
++                {0x0518, 0x0519, 0x052b, 0x052b},
++                {0x112b, 0x0510, 0x0511, 0x052b},
++                {0x112b, 0x0518, 0x0519, 0x052b},
++                {0x112b, 0x112b, 0x112b, 0x05cb},
++        }},
++    };
++    const uint16_t* origin=s->vmap+my*s->vw+mx;
++    for (size_t i=0; i<sizeof(reefs)/sizeof(*reefs); ++i) {
++        if (mx-MAP_OFFSET!=reefs[i].x || my-MAP_OFFSET!=reefs[i].y) continue;
++        for (int y=0; y<4; ++y) for (int x=0; x<4; ++x)
++            if (origin[(y-1)*s->vw+x-1]!=reefs[i].neighborhood[y][x]) return false;
++        return true;
++    }
++    return false;
++}
++
+ static bool sharedReefOwner(const struct Snap* s,int mx,int my,unsigned index,uint8_t shapes) {
++    const bool classic=solidRom==0xe4deb9beu && s->group==6 && s->num==30;
++    if (index==CLASSIC_REEF_UPPER_WEST || index==CLASSIC_REEF_UPPER_EAST) {
++        if (!classic) return false;
++        index-=CLASSIC_REEF_UPPER_WEST;
++    }
+     if (index>=8 || !(shapes & (1u << (index/4)))) return false;
+     const unsigned quarter=index%4, first=index-quarter;
+     mx-=quarter&1;
+     my-=quarter/2;
+     if (mx<=MAP_OFFSET || my<=MAP_OFFSET || mx+2>=s->width+MAP_OFFSET ||
+         my+2>=s->height+MAP_OFFSET || mx+2>=s->vw || my+2>=s->vh) return false;
++    if (classic) return first==0 && classicRoute21ReefOwner(s,mx,my);
+     const uint16_t* words=s->vmap+my*s->vw+mx;
+     for (int dy=-1;dy<=2;++dy) for (int dx=-1;dx<=2;++dx) {
+         const bool center=(unsigned)dx<2u && (unsigned)dy<2u;
+@@ -112,10 +158,64 @@
+         raw[s->vw]==0x0518u && raw[1+s->vw]==0x0519u;
+ }
+ 
++static bool classicRoute21WaterWord(uint16_t word) {
++    switch (word) {
++    case 0x0508u: case 0x0509u: case 0x0510u: case 0x0511u:
++    case 0x0518u: case 0x0519u: case 0x0523u: case 0x052bu:
++    case 0x05cbu: case 0x05ccu: case 0x05d0u: case 0x05d1u:
++    case 0x05d2u: case 0x05d3u: case 0x05d4u: case 0x05d8u:
++    case 0x05d9u: case 0x05dau: case 0x05e0u: case 0x05e1u:
++    case 0x05e2u:
++        return true;
++    default:
++        return false;
++    }
++}
++
++/* This estuary stores its water under the native cliff cap and reef ink.
++ * Keep the cap in the original upper layer while replacing water height.
++ * Neighboring land and unowned connection strips keep their own rise. */
++static void classicRoute21WaterPlane(const struct Snap* s,const struct VoxelView* view,
++                                     int cellX,int cellY,uint8_t* rises) {
++    const struct Conn* south=NULL;
++    for (int i=0; i<s->nconn; ++i) {
++        const struct Conn* edge=&s->conn[i];
++        if (edge->degree==1 && edge->dir==1 && edge->group==6 && edge->num==31 &&
++            edge->header==0x085a0a30u && r32(edge->header)==0x08569f4cu &&
++            edge->primary==0x084ad600u && edge->secondary==0x084addd4u &&
++            edge->w==24 && edge->h==50 && edge->ox==MAP_OFFSET && edge->oy==MAP_OFFSET+50)
++            south=edge;
++    }
++    for (int row=0; row<view->rows; ++row) {
++        int my=cellY+row, y=my-MAP_OFFSET;
++        for (int col=0; col<view->cols; ++col) {
++            int mx=cellX+col, x=mx-MAP_OFFSET;
++            if ((unsigned)x<(unsigned)s->width && (unsigned)y<(unsigned)s->height) {
++                if (mx<s->vw && my<s->vh && classicRoute21WaterWord(s->vmap[my*s->vw+mx]))
++                    rises[row*view->cols+col]=0;
++                continue;
++            }
++            int conn;
++            int metatile=blockIn(s,mx,my,&conn,false);
++            if (south && conn>=0 && &s->conn[conn]==south &&
++                (unsigned)x<24u && (unsigned)(my-south->oy)<50u) {
++                unsigned cell=(unsigned)(my-south->oy)*24u+(unsigned)x;
++                if (classicRoute21WaterWord(r16(south->data+2u*cell)))
++                    rises[row*view->cols+col]=0;
++            } else if (conn<0 && metatile==0x01d9) {
++                /* Route 21's four exact authored border words are all ocean. */
++                rises[row*view->cols+col]=0;
++            }
++        }
++    }
++}
++
+ static void sceneryKindleReefPrepare(const struct Snap* s,const struct VoxelView* view,
+                                       int cellX,int cellY,uint32_t alpha,uint8_t* rises,
+                                       uint32_t* texture,uint8_t* models,uint8_t sharedShapes,
+                                       bool nativeWaterline) {
++    if (sharedShapes && sceneryClassicRoute21North(s))
++        classicRoute21WaterPlane(s,view,cellX,cellY,rises);
+     for (int row=0; row<view->rows; ++row) {
+         int my=cellY+row;
+         if ((unsigned)(my-MAP_OFFSET)>=(unsigned)s->height || my>=s->vh) continue;
+@@ -138,7 +238,8 @@
+             }
+             for (size_t i=0; i<sizeof(kindleReefCells)/sizeof(*kindleReefCells); ++i) {
+                 if (kindleReefCells[i].word!=word) continue;
+-                if (sharedShapes && !nativeWaterline && !sharedReefOwner(s,mx,my,(unsigned)i,sharedShapes)) break;
++                if (((sharedShapes && !nativeWaterline) || i>=CLASSIC_REEF_UPPER_WEST) &&
++                    !sharedReefOwner(s,mx,my,(unsigned)i,sharedShapes)) break;
+                 if ((word==0x05f8u || word==0x05f9u) && !kindleWestShoreReef(s,mx,my)) break;
+                 if ((word==0x07c8u || word==0x07c9u) &&
+                     (!nativeWaterline || !frlgKindleShoreReef(s,mx,my))) break;

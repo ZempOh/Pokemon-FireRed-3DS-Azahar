@@ -1,0 +1,18 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1538,7 +1538,14 @@
+             const unsigned ownedFloor=mapCell && exposedFloor != RED_GRASS_NONE
+                 ? redExposedFloorMasks(exposedFloor,signature) : 0;
+             const unsigned packedTrail=ownedFloor>>4;
+-            const unsigned exposedTurf=ownedFloor&15u;
++            // Keep the grass in the source-aligned terrace north of the retaining wall.
++            const bool northTerrace=route23Wall && (unsigned)(wallX-1)<4u && (unsigned)(wallY+4)<4u;
++            unsigned terraceTurf=0;
++            if (northTerrace) {
++                if (signature==0x03030303u) terraceTurf=15u;
++                else if (signature==0x0d0d0303u) terraceTurf=3u;
++            }
++            const unsigned exposedTurf=(ownedFloor&15u)|terraceTurf;
+             const bool forestCell=mapCell && forest;
+             const unsigned sprouts=forestCell ? redForestSproutMask(signature) : 0u;
+             const enum RedForestProp prop=forestCell ? redForestProp(snap,left+x,top+y,signature) : RED_FOREST_NONE;

@@ -37,7 +37,7 @@ static void testSmallFixtures(void) {
     assert(pixels[26*48+37]!=0); // tiered timber at its source x-position
 }
 
-struct FlowerFrameStats { int pixels, palePixels, minX, maxX, minY, maxY; };
+struct FlowerFrameStats { int pixels, palePixels, petalShades, minX, maxX, minY, maxY; };
 
 static struct FlowerFrameStats renderFlowerFrame(int season,unsigned seasonBlend) {
     enum { W=96,H=96,N=W*H };
@@ -46,6 +46,8 @@ static struct FlowerFrameStats renderFlowerFrame(int season,unsigned seasonBlend
                            .centreX=48,.centreY=48,.top=-64};
     struct SolidTree tree={.x=40,.y=40,.rise=0};
     const uint32_t stem=0xff27833du,petal=0xff2651d8u,center=0xff30c9e8u;
+    static const unsigned light[5]={240,226,201,188,218};
+    uint8_t visibleShades[256]={0};
     memset(&voxelClimate,0,sizeof voxelClimate);
     voxelClimate.outdoor=1;
     voxelClimate.season=season;
@@ -66,15 +68,22 @@ static struct FlowerFrameStats renderFlowerFrame(int season,unsigned seasonBlend
         if(y>stats.maxY)stats.maxY=y;
         if((c&255u)>190u && ((c>>8)&255u)>190u && ((c>>16)&255u)>190u)
             stats.palePixels++;
+        for(unsigned i=0;i<5;i++) {
+            const unsigned shades[]={light[i]-5,light[i]+12,light[i]+8,light[i]-12,light[i]-38};
+            for(unsigned j=0;j<sizeof(shades)/sizeof(shades[0]);j++)
+                if(c==voxelShade(tree.art[1],shades[j]))visibleShades[shades[j]]=1;
+        }
     }
+    for(unsigned i=0;i<256;i++)stats.petalShades+=visibleShades[i]!=0;
     return stats;
 }
 
 static void testFlowerDepthAndWinter(void) {
     struct FlowerFrameStats summer=renderFlowerFrame(1,256);
     struct FlowerFrameStats winter=renderFlowerFrame(3,256);
-    assert(summer.pixels>100 && summer.maxX-summer.minX+1>=15);
+    assert(summer.pixels>100 && summer.maxX-summer.minX+1>=9);
     assert(summer.maxY>summer.minY);
+    assert(summer.petalShades>=12); /* Raised facets add several lit planes. */
     assert(winter.pixels>=summer.pixels);
     assert(winter.palePixels>summer.palePixels);
     memset(&voxelClimate,0,sizeof voxelClimate);

@@ -72,6 +72,13 @@ static void checkBloomClimate(void) {
     assert(climateFlowerFrostBlend()==96);
     voxelClimate.nativeWeather=1;
     assert(climateFlowerFrostBlend()==0);
+    voxelClimate.season=3;
+    voxelClimate.seasonBlend=256;
+    assert(climateFlowerFrostBlend()==256);
+    assert(climateBloomColor(petal)!=petal); /* Scripted weather preserves calendar seasons. */
+    voxelClimate.season=1;
+    voxelClimate.seasonBlend=256;
+    assert(climateFlowerFrostBlend()==0);
     voxelClimate.nativeWeather=0;
     voxelClimate.outdoor=0;
     assert(climateFlowerFrostBlend()==0);

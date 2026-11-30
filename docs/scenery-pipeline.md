@@ -2688,3 +2688,11 @@ Route 7 gate to exact lower ground masks. The matched 480×270 replay changed
 552 Winter pixels near the gate and covered the exposed yellow ground.
 Auto and native 2D were pixel identical. Native frames, movement, and save
 and state hashes matched. Exact signed Thor review is pending.
+
+Patch 0447 adds ground coverage for 513 Forest and 939 Route 23 cells
+with exact matching source art in English Red, Blue, and Yellow. The
+earlier disposable Yellow saves had inherited Pallet's background block.
+The corrected fixtures use the source maps' own background blocks, `0x03`
+and `0x0f`. In-map host replays retained native 2D and serialized state and
+showed the new seasonal treatment. The compiled admission check leaves
+Route 1 outside this change. Both corrected fixtures passed preflight.

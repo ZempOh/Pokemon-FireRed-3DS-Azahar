@@ -126,8 +126,12 @@ faceted petals with thicker sides across registered GBA flowers. A climate fade
 adds a restrained winter tint and growing frost caps from the local winter
 transition or a natural snow front. Scripted weather and indoor behavior remain
 under their existing owners. The climate host checks cover both season
-boundaries and snow-front blend; the solid-render check compares full-size bloom
-silhouette and frost pixels. These checks are host evidence only: require
+boundaries and snow-front blend; the solid-render check requires at least a
+7x9-pixel, 40-pixel footprint against the measured 8x11-pixel, 47-pixel unit
+fixture, at least 12 distinct petal shade levels, and additional winter frost
+pixels. The footprint floor leaves margin below the measured projection while
+still checking silhouette and volume at handheld scale. These checks are host
+evidence only: require
 matched native 2D, Auto 3D, and Winter 3D captures and a full-size motion review
 from the exact signed Thor build before marking any affected profile passed.
 The standalone solid-render test includes the climate header through the shared

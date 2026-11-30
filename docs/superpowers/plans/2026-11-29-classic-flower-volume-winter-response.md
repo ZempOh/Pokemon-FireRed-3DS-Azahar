@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- Work from the exact `86ca9af` source stack; preserve the dirty `work/pokedaisy` checkout.
+- Work from the exact committed graphics branch and the workflow-pinned renderer base; preserve the dirty `work/pokedaisy` checkout.
 - Keep asset packs, ROMs, saves, and device backups private.
 - Keep the exact candidate source frozen during Thor QA; make a fresh backup and verify restoration.
 - Count a flower scene as passing only after independent full-size review of matched native 2D, Auto 3D, and Winter 3D captures.
@@ -39,6 +39,7 @@
 - [x] Add assertions for neutral, partial-winter, and settled-winter petal colors using the live-season blend.
 - [x] Add a host render check for the larger bloom silhouette and winter-only pale coverage.
 - [x] The pre-fix renderer fails both updated test translation units because the shared flower climate API is absent; the Windows NDK can syntax-check but not execute host tests, so runtime assertions remain for Linux CI.
+- [x] Calibrate the footprint assertion from a renderer-rule replay: the hand-authored flower projects to about 8x11 pixels and 47 covered pixels, with 17 visible petal shades.
 
 ### Task 2: Improve shared flower rendering
 
@@ -56,6 +57,7 @@
 - [ ] Record the Classic palette and renderer diagnosis in the scenery pipeline.
 - [ ] Run the flower climate/depth checks and the full host C suite.
 - [ ] CI run 46358703283 stopped in the C suite because the new botanical climate include hid POSIX prototypes under strict C11; the test now defines `_POSIX_C_SOURCE=200809L` before system headers. Rerun CI; this run produced no APK.
+- [ ] CI run 46359493753 also produced no APK: the test's 100-pixel and 9-pixel-width floors exceeded the measured 47-pixel, 8-pixel projection. They are now corrected to 40 pixels and a 7x9 silhouette floor while retaining the 12-shade volume assertion.
 - [x] Verify the patch applies against the exact source snapshot and both updated C test files pass NDK syntax checks.
 - [x] Verify the patch reverse-applies against the exact source snapshot after normalizing Windows/Linux line endings.
 

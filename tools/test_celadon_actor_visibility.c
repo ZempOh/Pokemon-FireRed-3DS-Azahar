@@ -4,6 +4,16 @@
 #include "pk_scenery_native_roof_actor_profiles.h"
 #include "pk_wide_voxel.h"
 
+static void testCeladonRoofActorFace(void) {
+    const uint32_t actorCore=0xffd477bfu;
+    const uint32_t actorRim=voxelCeladonRoofActorFace(actorCore,true);
+    const uint32_t actorFace=voxelCeladonRoofActorFace(actorCore,false);
+    /* The core retains its native face color; only the outline gets dark ink. */
+    assert(actorFace==actorCore);
+    assert(actorRim==0xff28241du);
+    assert((actorRim&0xff000000u)==(actorCore&0xff000000u));
+}
+
 static void testForegroundRoofLip(void) {
     enum { SIDE=64, FIRST_ROW=12, COVERAGE_X=16, COVERAGE_Y=12 };
     uint32_t out[SIDE*SIDE], depth[SIDE*SIDE], texture[SIDE*SIDE];
@@ -32,10 +42,15 @@ static void testForegroundRoofLip(void) {
             const unsigned maskX=(unsigned)(screenX-coverage.x);
             const unsigned maskY=(unsigned)(screenY-coverage.y);
             coverage.pixels[maskY][maskX]=1;
+            const bool rim=col==0 || col==VOXEL_NATIVE_ACTOR_SPRITE_WIDTH-1 ||
+                           row==0 || row==VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT-1;
+            const uint32_t face=voxelCeladonRoofActorFace(actor,rim);
             if (voxelRoofActorPixelRestorable(&view,screenX,screenY,row))
-                voxelRestoreNativeActorPixel(&view,screenX,screenY,actor);
+                voxelRestoreNativeActorPixel(&view,screenX,screenY,face);
             const int at=screenY*SIDE+screenX;
-            assert(out[at]==(row<VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT-4 ? actor : roof));
+            const uint32_t expected=row<VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT-4
+                ? (rim ? 0xff28241du : actor) : roof;
+            assert(out[at]==expected);
             assert(depth[at]==0x123400u);
         }
     }
@@ -104,6 +119,7 @@ int main(void) {
     profile = nativeRoofActorRevealProfile(petalburg, 13, 13);
     assert(profile->foregroundOcclusionRows==0);
     assert(!nativeRoofActorRevealProfile(0,51,13));
+    testCeladonRoofActorFace();
     testForegroundRoofLip();
     return 0;
 }

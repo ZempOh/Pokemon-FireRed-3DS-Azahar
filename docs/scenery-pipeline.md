@@ -2174,12 +2174,17 @@ y=13 after the coverage-size mismatch disabled player recognition. Patch 0431
 fixes that mismatch. The exact d4b9e00 capture then showed matching route
 positions, but its pale ground ellipse (snow-colored in Winter) broke the roof.
 Patch 0432 removes that ellipse and lets the registered continuous roof cover
-the lowest four player rows at actual roof-overlap pixels, while keeping the
-upper sprite readable. The shared host check confirms the roof color and depth
-remain in front on those pixels, upper actor restoration is preserved, and
-uncovered bottom rows use normal depth. Exact signed review must verify the
-appearance at `(51,13)` and `(51,14)`, north/west/return motion, and no roof
-seam or cutout. No candidate qualifies the profile yet.
+the lowest four player rows at actual roof-overlap pixels. Its exact 12f8d4d
+review preserved the roof and route movement but still held on player
+readability: the actor's roof-tinted face could blend into the plane and read
+as roof-standing. Candidate 0433 preserves the restored native face color in
+the actor core and applies the existing dark ink only to the sprite rim. The
+rule stays profile-gated and runs only at exact roof-mask pixels; it changes no
+ground texture or roof depth. The host check covers native core color, rim
+contrast, the four hidden source rows, uncovered normal depth, and non-Celadon
+behavior. Exact signed review must verify (51,13) and (51,14), north/west/return
+motion in Auto and Winter, and no roof seam or cutout. Candidate 0433 is not
+Thor-qualified until that review passes.
 
 Add the seven Safari end shrubs to the existing matching source family.
 Check the visible west edge and both eastern shrubs in the signed fixture.

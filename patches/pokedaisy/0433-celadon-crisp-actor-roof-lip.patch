@@ -1,0 +1,37 @@
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -150,6 +150,13 @@
+     const int hiddenRows=view->actorCoverage->foregroundOcclusionRows;
+     if (hiddenRows<=0) return true;
+     return spriteRow < VOXEL_NATIVE_ACTOR_SPRITE_HEIGHT-hiddenRows;
++}
++
++/* Keep the player's core in native colors against the Celadon roof. Use a
++ * crisp dark edge only for the actor rim so the foreground lip stays distinct
++ * without tinting or replacing any roof pixels. Call only for matched profiles. */
++static uint32_t voxelCeladonRoofActorFace(uint32_t actorFace,bool rim) {
++    return rim ? 0xff28241du : actorFace;
+ }
+-
++
+ static void voxelPixel(const struct VoxelView* v, int x, int y, int worldY, uint32_t color) {
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2396,14 +2396,9 @@
+                     if (ownsPixel && voxelSurfaceCoversActor(voxel,sx,sy)) {
+                         uint32_t face=fieldActorRestoredFace(&shell,&p[i],px,py,c);
+                         if (voxel->actorCoverage->occlusionSilhouette) {
+-                            const uint32_t roof=voxel->out[sy*voxel->width+sx];
+                             const uint32_t bit=1u<<px;
+                             const bool rim=!(shell.core[py]&bit);
+-                            const unsigned amount=rim?244u:210u;
+-                            const uint32_t ink=rim?0xff28241du:face;
+-                            const uint32_t rb=(((roof&0xff00ffu)*(256u-amount)+(ink&0xff00ffu)*amount)>>8)&0xff00ffu;
+-                            const uint32_t g=(((roof&0xff00u)*(256u-amount)+(ink&0xff00u)*amount)>>8)&0xff00u;
+-                            face=(roof&0xff000000u)|rb|g;
++                            face=voxelCeladonRoofActorFace(face,rim);
+                         }
+                         voxelRestoreNativeActorPixel(voxel,sx,sy,face);
+                     }

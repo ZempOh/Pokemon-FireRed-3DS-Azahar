@@ -55,6 +55,7 @@
 - [ ] Apply the change to the exact post-`0426` snapshot and generate one ordered patch.
 - [ ] Record the Classic palette and renderer diagnosis in the scenery pipeline.
 - [ ] Run the flower climate/depth checks and the full host C suite.
+- [ ] CI run 46358703283 stopped in the C suite because the new botanical climate include hid POSIX prototypes under strict C11; the test now defines `_POSIX_C_SOURCE=200809L` before system headers. Rerun CI; this run produced no APK.
 - [x] Verify the patch applies against the exact source snapshot and both updated C test files pass NDK syntax checks.
 - [x] Verify the patch reverse-applies against the exact source snapshot after normalizing Windows/Linux line endings.
 

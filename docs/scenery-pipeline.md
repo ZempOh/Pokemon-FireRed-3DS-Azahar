@@ -130,6 +130,10 @@ boundaries and snow-front blend; the solid-render check compares full-size bloom
 silhouette and frost pixels. These checks are host evidence only: require
 matched native 2D, Auto 3D, and Winter 3D captures and a full-size motion review
 from the exact signed Thor build before marking any affected profile passed.
+The standalone solid-render test includes the climate header through the shared
+botanical renderer, so define `_POSIX_C_SOURCE=200809L` before system headers
+when compiling it with strict C11; this exposes the existing `localtime_r` and
+`clock_gettime` declarations on Linux host builds.
 
 Exact79 passed Classic settled winter and all five pacing phases, but its wide
 LetsGo Pallet showcase failed pacing (59.1 then60.3FPS; work peak26.5ms).

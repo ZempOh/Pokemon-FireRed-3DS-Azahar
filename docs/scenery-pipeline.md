@@ -2173,18 +2173,25 @@ on the roof; retain that failure. The 435de82 candidate showed only hair at
 y=13 after the coverage-size mismatch disabled player recognition. Patch 0431
 fixes that mismatch. The exact d4b9e00 capture then showed matching route
 positions, but its pale ground ellipse (snow-colored in Winter) broke the roof.
-Patch 0432 removes that ellipse and lets the registered continuous roof cover
-the lowest four player rows at actual roof-overlap pixels. Its exact 12f8d4d
-review preserved the roof and route movement but still held on player
-readability: the actor's roof-tinted face could blend into the plane and read
-as roof-standing. Candidate 0433 preserves the restored native face color in
-the actor core and applies the existing dark ink only to the sprite rim. The
-rule stays profile-gated and runs only at exact roof-mask pixels; it changes no
-ground texture or roof depth. The host check covers native core color, rim
-contrast, the four hidden source rows, uncovered normal depth, and non-Celadon
-behavior. Exact signed review must verify (51,13) and (51,14), north/west/return
-motion in Auto and Winter, and no roof seam or cutout. Candidate 0433 is not
-Thor-qualified until that review passes.
+Patch 0432 removes the broad ground ellipse and leaves the registered roof
+continuous. Candidate 0433 restores the native-color actor core and dark rim,
+and masks only the lowest four source rows under exact roof pixels. The exact
+889b771 Thor review found the upper actor readable and the roof lip continuous,
+but the lower body still met the roof plane and read as roof-standing. The
+renderer preserves roof depth beneath those pixels, so the player has no visible
+pavement contact at the sole.
+
+Candidate 0434 adds a profile-gated 13x2 strip sampled from the live ground
+texture directly beneath the sole. It writes only within the exact Celadon roof
+coverage mask and where a two-pixel roof-mask margin surrounds the sample, so
+the roof silhouette and lip remain continuous. Summer and Winter use the same
+source texture path, retaining the active pavement material. Actor face/rim
+color and depth ordering remain unchanged from 0433. The host regression checks
+the contact extent, seasonal texture samples, edge guard, roof depth, and
+non-Celadon behavior. Repeat the 889b771 north-and-return route in native 2D,
+Auto and Winter, reviewing settled positions (51,14) and (51,13). No candidate
+qualifies until Thor review confirms visible feet read as pavement while the
+roof lip remains continuous.
 
 Add the seven Safari end shrubs to the existing matching source family.
 Check the visible west edge and both eastern shrubs in the signed fixture.

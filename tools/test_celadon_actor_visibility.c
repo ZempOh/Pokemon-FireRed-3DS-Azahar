@@ -14,6 +14,66 @@ static void testCeladonRoofActorFace(void) {
     assert((actorRim&0xff000000u)==(actorCore&0xff000000u));
 }
 
+static void testCeladonPavementContact(void) {
+    enum { SIDE=96, CENTRE=48, COVERAGE_X=32, COVERAGE_Y=32 };
+    uint32_t out[SIDE*SIDE], depth[SIDE*SIDE], texture[SIDE*SIDE];
+    uint8_t rises[36]={0};
+    const uint32_t roof=0xff667744u, summer=0xffd8ae6cu, winter=0xffe5ebefu;
+    struct VoxelActorCoverage coverage={
+        .x=COVERAGE_X,.y=COVERAGE_Y,.occlusionSilhouette=true,
+        .foregroundOcclusionRows=4,.groundContact=true,
+        .groundContactHalfWidth=6,.groundContactRows=2,.groundContactForward=1
+    };
+    struct VoxelView view={
+        .out=out,.depth=depth,.texture=texture,.width=SIDE,.height=SIDE,
+        .centreX=CENTRE,.centreY=CENTRE,.left=0,.top=0,.cols=6,.rows=6,.stride=SIDE,
+        .rises=rises,.actorCoverage=&coverage
+    };
+    for (int i=0;i<SIDE*SIDE;++i) {
+        out[i]=roof;
+        depth[i]=0x123400u;
+        texture[i]=summer;
+    }
+    /* A solid roof interior surrounds the 13x2 contact strip by two pixels. */
+    for (int y=45;y<=52;++y) for (int x=40;x<=56;++x)
+        coverage.pixels[y-COVERAGE_Y][x-COVERAGE_X]=1;
+
+    assert(voxelCeladonRestoreFootContact(&view,CENTRE,CENTRE)==26);
+    for (int y=0;y<SIDE;++y) for (int x=0;x<SIDE;++x) {
+        const bool contact=x>=CENTRE-6 && x<=CENTRE+6 && y>=CENTRE && y<=CENTRE+1;
+        const int at=y*SIDE+x;
+        assert(out[at]==(contact?summer:roof));
+        assert(depth[at]==0x123400u);
+    }
+    /* The strip never touches the roof silhouette/lip or its 2px guard. */
+    assert(out[(CENTRE-3)*SIDE+(CENTRE-8)]==roof);
+    assert(out[CENTRE*SIDE+(CENTRE-8)]==roof);
+
+    /* A missing roof-mask texel at the guard suppresses adjacent ground writes. */
+    coverage.pixels[CENTRE-COVERAGE_Y][CENTRE-8-COVERAGE_X]=0;
+    for (int i=0;i<SIDE*SIDE;++i) out[i]=roof;
+    assert(voxelCeladonRestoreFootContact(&view,CENTRE,CENTRE)<26);
+    assert(out[CENTRE*SIDE+(CENTRE-6)]==roof);
+    assert(out[(CENTRE+1)*SIDE+(CENTRE-6)]==roof);
+
+    /* The same geometry samples the active winter ground texture. */
+    coverage.pixels[CENTRE-COVERAGE_Y][CENTRE-8-COVERAGE_X]=1;
+    for (int i=0;i<SIDE*SIDE;++i) { out[i]=roof; texture[i]=winter; }
+    assert(voxelCeladonRestoreFootContact(&view,CENTRE,CENTRE)==26);
+    for (int y=CENTRE;y<=CENTRE+1;++y)
+        for (int x=CENTRE-6;x<=CENTRE+6;++x)
+            assert(out[y*SIDE+x]==winter);
+
+    /* Other renderer profiles and native 2D never receive this contact strip. */
+    coverage.groundContact=false;
+    for (int i=0;i<SIDE*SIDE;++i) out[i]=roof;
+    assert(voxelCeladonRestoreFootContact(&view,CENTRE,CENTRE)==0);
+    for (int i=0;i<SIDE*SIDE;++i) assert(out[i]==roof);
+    coverage.groundContact=true;
+    coverage.occlusionSilhouette=false;
+    assert(voxelCeladonRestoreFootContact(&view,CENTRE,CENTRE)==0);
+}
+
 static void testForegroundRoofLip(void) {
     enum { SIDE=64, FIRST_ROW=12, COVERAGE_X=16, COVERAGE_Y=12 };
     uint32_t out[SIDE*SIDE], depth[SIDE*SIDE], texture[SIDE*SIDE];
@@ -66,8 +126,8 @@ static void testForegroundRoofLip(void) {
     assert(out[uncoveredY*SIDE+uncoveredX]==actor);
     assert(depth[uncoveredY*SIDE+uncoveredX] != 0);
 
-    /* Ground texture remains untouched; no pavement ellipse is copied over
-     * the roof, including in a winter palette. */
+    /* This roof-lip-only case does not mutate the source ground texture; the
+     * bounded foot-contact material has a separate seasonal regression. */
     for (int i=0;i<SIDE*SIDE;++i) assert(texture[i]==ground);
 
     /* A non-Celadon roof profile has no lip cutoff and retains prior behavior. */
@@ -116,10 +176,14 @@ int main(void) {
     assert(!nativeRoofActorRevealProfile(petalburg, 13, 20));
     profile = nativeRoofActorRevealProfile(celadon, 51, 13);
     assert(profile->foregroundOcclusionRows==4);
+    assert(profile->groundContact && profile->groundContactHalfWidth==6);
+    assert(profile->groundContactRows==2 && profile->groundContactForward==1);
     profile = nativeRoofActorRevealProfile(petalburg, 13, 13);
     assert(profile->foregroundOcclusionRows==0);
+    assert(!profile->groundContact && profile->groundContactHalfWidth==0);
     assert(!nativeRoofActorRevealProfile(0,51,13));
     testCeladonRoofActorFace();
+    testCeladonPavementContact();
     testForegroundRoofLip();
     return 0;
 }

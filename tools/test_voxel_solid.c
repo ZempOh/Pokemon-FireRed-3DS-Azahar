@@ -48,7 +48,8 @@ static struct FlowerFrameStats renderFlowerFrame(int season,unsigned seasonBlend
     struct SolidTree tree={.x=40,.y=40,.rise=0};
     const uint32_t stem=0xff27833du,petal=0xff2651d8u,center=0xff30c9e8u;
     static const unsigned light[5]={240,226,201,188,218};
-    uint8_t visibleShades[256]={0};
+    /* A fully lit facet may use valid shade value 256. */
+    uint8_t visibleShades[257]={0};
     memset(&voxelClimate,0,sizeof voxelClimate);
     voxelClimate.outdoor=1;
     voxelClimate.season=season;
@@ -78,7 +79,7 @@ static struct FlowerFrameStats renderFlowerFrame(int season,unsigned seasonBlend
                 if(c==voxelShade(tree.art[1],shades[j]))visibleShades[shades[j]]=1;
         }
     }
-    for(unsigned i=0;i<256;i++)stats.petalShades+=visibleShades[i]!=0;
+    for(unsigned i=0;i<257;i++)stats.petalShades+=visibleShades[i]!=0;
     return stats;
 }
 

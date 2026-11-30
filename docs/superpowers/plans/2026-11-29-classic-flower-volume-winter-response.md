@@ -83,3 +83,4 @@
 - [ ] Strengthen petal facets, side depth, and cap coverage in patch 0428; require a sentinel-material host assertion.
 - [ ] Rebuild, capture 2D/3D/winter with identical pans, independently review full-size captures, and restore after the test session.
 - [ ] Do not count this scoped flower family or qualify the library until the exact Thor review passes.
+- [ ] CI run 46367003065 compiled the shared code and passed climate tests, then AddressSanitizer found the host-test shade histogram was one entry short for valid shade 256; widen the test histogram and rerun.

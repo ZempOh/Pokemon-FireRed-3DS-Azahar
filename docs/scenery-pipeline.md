@@ -148,6 +148,8 @@ raised petal facets, side thickness, and frost coverage; its host solid-render
 check uses a sentinel `art[3]` color to require that winter-cap geometry samples
 the dedicated material. These changes remain unverified until host CI and a new
 exact signed Thor review pass.
+The first 0428 CI run exposed a host-test histogram boundary: the new brightest
+facet legitimately uses shade 256, so the histogram must include indices 0–256.
 
 Exact79 passed Classic settled winter and all five pacing phases, but its wide
 LetsGo Pallet showcase failed pacing (59.1 then60.3FPS; work peak26.5ms).

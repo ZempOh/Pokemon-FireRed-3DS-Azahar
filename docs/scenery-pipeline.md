@@ -2682,3 +2682,9 @@ instead of exposing the generic wall below the adjacent shore. Twelve
 matched stills and two 420-frame Surf round trips retained native video,
 saves, state, and movement. The small pale toe and remaining wet transition
 require exact signed Thor review.
+
+Patch 0446 maps six mixed terrain and column cells around the Dragon's Den
+Route 7 gate to exact lower ground masks. The matched 480×270 replay changed
+552 Winter pixels near the gate and covered the exposed yellow ground.
+Auto and native 2D were pixel identical. Native frames, movement, and save
+and state hashes matched. Exact signed Thor review is pending.

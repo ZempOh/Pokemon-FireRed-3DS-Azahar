@@ -22,6 +22,9 @@ static void testSmallFixtures(void) {
     const uint16_t* gate=scenerySecondaryLandMask(0xdd88761c,0x082d4a94,0x082d4dc4,0x199);
     assert(gate);
     for (int row=0; row<16; ++row) assert(gate[row]==(row<8 ? 0 : 0xffff));
+    const uint16_t* route7=scenerySecondaryLandMask(0xcec21496,0x087c0e10,0x087c1368,0x138);
+    assert(route7 && route7[0]==0x01ff);
+    assert(!scenerySecondaryLandMask(0xcec21496,0x087c0e10,0x087c1368,0x183));
     assert(scenerySmallFixture(scenerySmallFixtureGroup(0xdd88761c,0x082d4a94,0x082d4aac),0xea)<0);
     assert(scenerySmallFixture(scenerySmallFixtureGroup(0x4b3d4957,0x082d4a94,0x082d4aac),0x284)<0);
     uint32_t pixels[48*48]={0}, depth[48*48]={0};

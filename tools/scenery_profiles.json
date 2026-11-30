@@ -85,7 +85,22 @@
       "gaia": {"scene": "Sabulo", "verified_reef_face_runs": 14, "conditional_live_wave_cell": [31, 18]},
       "better-emerald-2": {"scene": "Route 212", "packed_sand_source_metatiles": 10, "placements": 184},
       "classic": {"scene": "Pallet west boundary", "closed_crown_placements": 9, "row_range": [2,18], "native_lower_layer_leaf_texels_per_card": 355, "authored_hidden_turf_texels_per_card": 509, "proven_winter_turf_slot": 15, "scope_metatiles": ["0x14","0x15","0x16","0x17","0x1c","0x1d","0x24","0x26","0x27"], "unproved_turf_cell": [15,1], "qualification": "Host checked, exact Thor review pending"},
-      "dragonsden": {"scene": "Celadon City", "apartment_roof_origin": [44,17], "player_checkpoints": [[51,17],[51,16],[50,17]], "acceptance": "The outline identifies the player through the roof while its texture and depth retain the normal render."},
+      "dragonsden": {
+        "scene": "Celadon City",
+        "apartment_roof_origin": [44,17],
+        "player_checkpoints": [[51,13],[51,14],[51,17],[51,16],[50,17]],
+        "roof_actor_ground_contact": {
+          "rom_crc32": "0xcec21496",
+          "runtime_patch": "patches/pokedaisy/0430-celadon-ground-contact.patch",
+          "profile": "Restore only where the registered roof mask covers the player's ground tile",
+          "ground_patch": {"source": "live projected ground texture with existing contact shadow", "radii_source_pixels": [11,5], "forward_offset": 1, "depth": "preserved"},
+          "host_check": "tools/test_celadon_actor_visibility.c",
+          "previous_exact_candidate": "d36586d1c4f97aaae874beb632e3eb4db98920f2",
+          "previous_result": "HOLD: actor read as standing on the roof; matched 2D showed pavement",
+          "status": "New exact signed Thor review pending"
+        },
+        "acceptance": "On the next exact signed build, compare native 2D and 3D at (51,13) and (51,14), review north/west/return motion and the road seam, retain the contact shadow, and verify the actor never reads as standing on the roof."
+      },
       "seaglass": {"scene": "Littleroot", "foreground_crown_origin": [16, 18], "occlusion": "Use the regular actor depth test"},
       "acceptance": "Review exact signed contacts and optional moving-water frames, preserve native 2D, and track unrelated terrain and actor overlap separately."
     },

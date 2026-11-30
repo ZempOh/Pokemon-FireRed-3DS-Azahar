@@ -61,9 +61,14 @@ Dragon's Den Celadon uses an exact native-player roof-readability profile for
 ROM `0xcec21496`, x `48..52`, y `13..18`. The north-step tile `y=13` is required:
 the matched `ad3-field` fixture starts at `(51,14)`, and moving north once left
 the player occluded when the older profile began at `y=14`. The native 2D
-before/up/return control keeps the protagonist visible. The host boundary check
-is `tools/test_celadon_actor_visibility.c`; exact signed Thor captures are still
-required after each renderer change.
+before/up/return control keeps the protagonist visible. Patch 0430 adds a
+profile-gated underfoot pavement patch sampled from the live ground texture;
+the existing contact shadow and surface depth are retained. Actor-coverage
+storage is initialized before the roof mask is recorded. The host boundary and
+ground-mask check is `tools/test_celadon_actor_visibility.c`. The d36586d Thor
+candidate remains rejected because the visible player read as standing on the
+roof; require new exact signed captures at y=13 and y=14, return motion, and an
+independent review before clearing the hold.
 
 The initial Red/FireRed pilot was separate from the sixteen-game rollout.
 The local Pallet Town proof
@@ -2157,11 +2162,14 @@ turf profile covers the fully concealed part. Compare the adjacent walk in
 native 2D, Auto and winter. Check crown separation and shadow attachment
 under midday and night lighting.
 
-The Dragon's Den Celadon apartment projects over the original walkway. Show
-a restrained player silhouette only where the matched roof blocks an opaque
-pixel visible in native 2D. Roof texture and depth stay in place. Review the
-exact, north, west, and returning poses on the Thor. Keep the case held if
-motion makes the player look like they are standing on the roof.
+The Dragon's Den Celadon apartment projects over the original walkway. The
+exact d36586d Thor capture restored the actor but made the feet read as standing
+on the roof; retain that failure. Patch 0430 restores a small, profile-gated
+ellipse of live pavement under the actor only where the registered roof mask
+covers it. The ground patch carries the existing contact shadow and keeps the
+roof depth for other actors and UI. Review matched native 2D and 3D at `(51,13)`
+and `(51,14)`, north/west/return motion, the road seam, and actor occlusion on
+the next exact signed build. This change is still pending that Thor review.
 
 Add the seven Safari end shrubs to the existing matching source family.
 Check the visible west edge and both eastern shrubs in the signed fixture.

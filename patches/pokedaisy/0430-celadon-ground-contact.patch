@@ -1,0 +1,116 @@
+diff --git a/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h b/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h
+index 3640895..6684de8 100644
+--- a/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h
++++ b/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h
+@@ -9,12 +9,14 @@ struct NativeRoofActorRevealProfile {
+     uint32_t rom;
+     int minX, maxX, minY, maxY;
+     bool occlusionSilhouette;
++    bool groundPatch;
++    int groundPatchRadiusX, groundPatchRadiusY, groundPatchForward;
+ };
+ 
+ /* Exact map-area profiles for the native player silhouettes restored above roofs. */
+ static const struct NativeRoofActorRevealProfile nativeRoofActorRevealProfiles[] = {
+-    {0xcec21496u, 48, 52, 13, 18, true},  /* Dragon's Den: Celadon, includes the north step */
+-    {0x263a1187u, 13, 14, 13, 19, false}, /* Dragon's Den: Petalburg */
++    {0xcec21496u, 48, 52, 13, 18, true, true, 11, 5, 1},  /* Celadon: reveal path and contact shadow under the actor */
++    {0x263a1187u, 13, 14, 13, 19, false, false, 0, 0, 0}, /* Dragon's Den: Petalburg */
+ };
+ 
+ static inline const struct NativeRoofActorRevealProfile* nativeRoofActorRevealProfile(
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index ac94dab..53aac96 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2255,6 +2255,8 @@ static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, in
+             int z = voxelRiseAt(voxel, p[i].x + bw / 2, foot);
+             vx = voxelX(voxel, p[i].x, foot);
+             vy = voxelY(voxel, foot, z) - bh + 1;
++            if (roofReveal && voxel->actorCoverage->groundPatch)
++                voxelRestoreActorGroundPatch(voxel,p[i].x+bw/2,foot);
+             if (roundActor) fieldActorShell(&p[i],voxel,vram,foot,z,&shell);
+ #ifdef PK_FIELD_ACTOR_HOST_WITNESS
+             if (nativePose>=0) {
+@@ -8158,6 +8160,7 @@ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+     SCENERY_FRAME_MARK(cost5);
+     SCENERY_FRAME_ADD(4,cost4,cost5);
+     struct VoxelActorCoverage actorCoverage;
++    memset(&actorCoverage,0,sizeof(actorCoverage));
+     bool revealRoof=false;
+     for (int i=0;i<buildingCount;++i) revealRoof|=buildings[i].nativeActorRoofReveal;
+     const struct NativeRoofActorRevealProfile* actorReveal=nativeRoofActorRevealProfile(solidRom,s->posX,s->posY);
+@@ -8173,9 +8176,13 @@ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+             int foot=piece->y+piece->h-1;
+             int rise=voxelRiseAt(&voxel,piece->x+piece->w/2,foot);
+             actorCoverage=(struct VoxelActorCoverage){
+-                .x=voxelX(&voxel,piece->x,foot),
+-                .y=voxelY(&voxel,foot,rise)-piece->h+1,
++                .x=voxelX(&voxel,piece->x,foot)-(VOXEL_OCCLUDED_ACTOR_WIDTH-piece->w)/2,
++                .y=voxelY(&voxel,foot,rise)-piece->h+1-(VOXEL_OCCLUDED_ACTOR_HEIGHT-piece->h)/2,
+                 .occlusionSilhouette=celadonRoof,
++                .groundPatch=actorReveal->groundPatch,
++                .groundPatchRadiusX=actorReveal->groundPatchRadiusX,
++                .groundPatchRadiusY=actorReveal->groundPatchRadiusY,
++                .groundPatchForward=actorReveal->groundPatchForward,
+             };
+             voxel.actorCoverage=&actorCoverage;
+             break;
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+index c4c8fd2..1ac5589 100644
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -60,11 +60,12 @@ static int voxelSouthBevelCut(const struct VoxelSouthBevel* bevel,int col,int x)
+     return (unsigned)edge<sizeof(cut) ? cut[edge] : 2;
+ }
+ 
+-enum { VOXEL_OCCLUDED_ACTOR_WIDTH = 16, VOXEL_OCCLUDED_ACTOR_HEIGHT = 32 };
++enum { VOXEL_OCCLUDED_ACTOR_WIDTH = 32, VOXEL_OCCLUDED_ACTOR_HEIGHT = 40 };
+ 
+ struct VoxelActorCoverage {
+     int x,y;
+-    bool drawingOccluder, occlusionSilhouette;
++    bool drawingOccluder, occlusionSilhouette, groundPatch;
++    int groundPatchRadiusX, groundPatchRadiusY, groundPatchForward;
+     uint8_t pixels[VOXEL_OCCLUDED_ACTOR_HEIGHT][VOXEL_OCCLUDED_ACTOR_WIDTH];
+ };
+ 
+@@ -137,6 +138,38 @@ static bool voxelSurfaceCoversActor(const struct VoxelView* view,int x,int y) {
+     return col<VOXEL_OCCLUDED_ACTOR_WIDTH && row<VOXEL_OCCLUDED_ACTOR_HEIGHT && coverage->pixels[row][col];
+ }
+ 
++/* Restore the live path under a profiled player when a raised roof projects
++ * into the player's ground tile. The source texture carries the contact shadow;
++ * leave depth unchanged so actors and UI keep normal ordering. */
++static bool voxelRestoreActorGroundPixel(const struct VoxelView* view,int worldX,int worldY) {
++    if (!view || !view->actorCoverage || !view->actorCoverage->groundPatch || !view->texture) return false;
++    int sourceX=worldX-view->left,sourceY=worldY-view->top;
++    if ((unsigned)sourceX >= (unsigned)view->cols*VOXEL_TILE ||
++        (unsigned)sourceY >= (unsigned)view->rows*VOXEL_TILE) return false;
++    int screenX=voxelX(view,worldX,worldY);
++    int screenY=voxelY(view,worldY,voxelRiseAt(view,worldX,worldY));
++    if (!voxelSurfaceCoversActor(view,screenX,screenY)) return false;
++    uint32_t ground=view->texture[sourceY*view->stride+sourceX];
++    if (!(ground&0xff000000u)) return false;
++    view->out[screenY*view->width+screenX]=ground;
++    return true;
++}
++
++static unsigned voxelRestoreActorGroundPatch(const struct VoxelView* view,int worldX,int foot) {
++    const struct VoxelActorCoverage* coverage=view->actorCoverage;
++    if (!coverage || !coverage->groundPatch || coverage->groundPatchRadiusX<1 ||
++        coverage->groundPatchRadiusY<1) return 0;
++    const int rx=coverage->groundPatchRadiusX,ry=coverage->groundPatchRadiusY;
++    const int rx2=rx*rx,ry2=ry*ry;
++    const int centreY=foot+coverage->groundPatchForward;
++    unsigned restored=0;
++    for (int dy=-ry;dy<=ry;++dy) for (int dx=-rx;dx<=rx;++dx) {
++        if (dx*dx*ry2+dy*dy*rx2>rx2*ry2) continue;
++        restored+=(unsigned)voxelRestoreActorGroundPixel(view,worldX+dx,centreY+dy);
++    }
++    return restored;
++}
++
+ static void voxelPixel(const struct VoxelView* v, int x, int y, int worldY, uint32_t color) {
+     if ((unsigned) x >= (unsigned) v->width || (unsigned) y >= (unsigned) v->height) return;
+     int i = y * v->width + x;

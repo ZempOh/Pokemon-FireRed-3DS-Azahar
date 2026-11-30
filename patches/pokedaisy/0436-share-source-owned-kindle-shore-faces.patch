@@ -1,0 +1,29 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8123,7 +8123,8 @@
+         scenerySafariBakedRelief(s,&voxel,cellX,cellY);
+ #endif
+ #if SCENERY_GAIA_MARINE_ROCKS
+-    if (kindleReef) sceneryKindleShoreFaces(s,&voxel,cellX,cellY,alpha);
++    if (solidGroundAligned(href,vref) && sceneryKindleShoreFaceMap(s))
++        sceneryKindleShoreFaces(s,&voxel,cellX,cellY,alpha);
+     if (nativeWaterline && solidRom==0x964763c0u) sceneryFrlgKindleFaces(s,&voxel,cellX,cellY,alpha);
+ #endif
+     if (solidGroundAligned(href,vref)) scenerySabuloWetSouthFaces(s,&voxel,cellX,cellY,alpha);
+--- a/app/src/main/cpp/pk_scenery_kindle_reef.h
++++ b/app/src/main/cpp/pk_scenery_kindle_reef.h
+@@ -31,6 +31,14 @@
+         return layout==0x08367c1cu && s->primary==0x08316a4cu && s->secondary==0x08317004u;
+     return (solidRom==0xdd88761cu || solidRom==0x5e704d77u) &&
+         layout==0x08325d70u && s->primary==0x082d4a94u && s->secondary==0x082d504cu;
++}
++
++/* The exact FireRed/Fakemon Kindle layout and source art match Radical's
++ * reviewed shore faces. Admit only that face pass, leaving each game's
++ * reef preparation and climate rules unchanged. */
++static bool sceneryKindleShoreFaceMap(const struct Snap* s) {
++    return sceneryKindleReefMap(s) ||
++        ((solidRom==0xdd88761cu || solidRom==0x5e704d77u) && sceneryKindleNativeWaterline(s));
+ }
+ 
+ /* These upper quadrants keep the normal soft reef stone and foam, with

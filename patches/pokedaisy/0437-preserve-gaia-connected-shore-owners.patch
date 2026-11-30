@@ -1,0 +1,297 @@
+--- a/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
++++ b/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
+@@ -1,19 +1,5 @@
+ /* Source-owned offshore rocks on the east connection and after native entry. */
+ #pragma once
+-
+-static bool marineAerousEastLink(const struct Conn* c,int east) {
+-    return c->degree==1 && c->dir==4 && c->group==3 && c->num==26 &&
+-        c->header==0x083508d4u && r32(c->header)==0x0888f998u &&
+-        c->primary==0x082d4a94u && c->secondary==0x082d4b24u &&
+-        c->ox==east && c->oy==MAP_OFFSET-4 && c->w==72 && c->h==54;
+-}
+-
+-static uint16_t marineAerousReefWord(const struct Snap* s,const struct Conn* c,int x,int y) {
+-    if (c && x>=0) return r16(c->data+2*(uint32_t)(y*c->w+x));
+-    int mx=(c ? c->ox : MAP_OFFSET)+x, my=(c ? c->oy : MAP_OFFSET)+y;
+-    if ((unsigned)my>=(unsigned)s->vh || (unsigned)mx>=(unsigned)s->vw) return 0;
+-    return s->vmap[my*s->vw+mx];
+-}
+ 
+ static bool marineAerousReefMatches(const struct Snap* s,int index,const struct MarineRockPlacement* p,
+                                  const uint16_t* words) {
+@@ -21,7 +7,7 @@
+     int x=p->x,y=p->y;
+     int ox=c ? c->ox : MAP_OFFSET, oy=c ? c->oy : MAP_OFFSET;
+     int width=c ? c->w : s->width, height=c ? c->h : s->height;
+-    if (!y || x+2>=width || y+2>=height) return false;
++    if (!y || x+2>width || y+2>=height || (x+2==width && !c)) return false;
+     for (int i=0;i<2;i++) {
+         const uint16_t* e=p->edge;
+         if (marineAerousReefWord(s,c,x+i,y-1)!=e[i] ||
+@@ -41,12 +27,13 @@
+ 
+ static int sceneryAerousReefSetPrepare(const struct Snap* s,const struct VoxelView* view,
+                                        int owner,int cellX,int cellY,uint32_t alpha,
+-                                       uint8_t* rises,uint32_t* texture,struct MarineRock* rocks) {
++                                       uint8_t* rises,uint32_t* texture,struct MarineRock* rocks,
++                                       const struct MarineRockPlacement* placements,size_t placementCount) {
+     const struct Conn* c=owner>=0 ? &s->conn[owner] : NULL;
+     int ox=c ? c->ox : MAP_OFFSET, oy=c ? c->oy : MAP_OFFSET;
+     int count=0;
+-    for (size_t i=0;i<sizeof(marineAerousEastPlacements)/sizeof(*marineAerousEastPlacements);i++) {
+-        const struct MarineRockPlacement* p=&marineAerousEastPlacements[i];
++    for (size_t i=0;i<placementCount;i++) {
++        const struct MarineRockPlacement* p=&placements[i];
+         const struct MarineRockShape* shape=&marineRockShapes[p->shape];
+         int col=ox+p->x-cellX,row=oy+p->y-cellY;
+         if (col<0 || row<0 || col+1>=view->cols || row+1>=view->rows ||
+@@ -63,7 +50,8 @@
+                                         uint32_t* texture,struct MarineRock* rocks) {
+     for (int i=0;i<s->nconn;i++)
+         if (marineAerousEastLink(&s->conn[i],s->width+MAP_OFFSET))
+-            return sceneryAerousReefSetPrepare(s,view,i,cellX,cellY,alpha,rises,texture,rocks);
++            return sceneryAerousReefSetPrepare(s,view,i,cellX,cellY,alpha,rises,texture,rocks,
++                marineAerousEastPlacements,sizeof(marineAerousEastPlacements)/sizeof(*marineAerousEastPlacements));
+     return 0;
+ }
+ 
+@@ -88,7 +76,11 @@
+             c->header!=0x08350650u || r32(c->header)!=0x08a8a2a4u ||
+             c->primary!=0x082d4a94u || c->secondary!=0x082d4af4u ||
+             c->w!=80 || c->h!=52 || c->ox!=MAP_OFFSET-80 || c->oy!=MAP_OFFSET+4) continue;
+-        int count=sceneryAerousReefSetPrepare(s,view,-1,cellX,cellY,alpha,rises,texture,rocks);
++        int count=sceneryAerousReefSetPrepare(s,view,-1,cellX,cellY,alpha,rises,texture,rocks,
++            marineAerousEastPlacements,sizeof(marineAerousEastPlacements)/sizeof(*marineAerousEastPlacements));
++        /* Crossing east changes the current map, not the western reef owners. */
++        count+=sceneryAerousReefSetPrepare(s,view,i,cellX,cellY,alpha,rises,texture,rocks+count,
++            marineRockPlacements,sizeof(marineRockPlacements)/sizeof(*marineRockPlacements));
+         const struct MarineRockPlacement* p=&sabuloWetRingPlacement;
+         const int col=MAP_OFFSET+p->x-cellX,row=MAP_OFFSET+p->y-cellY;
+         if (col>=0 && row>=0 && col+1<view->cols && row+1<view->rows &&
+--- a/app/src/main/cpp/pk_scenery_marine_cluster.h
++++ b/app/src/main/cpp/pk_scenery_marine_cluster.h
+@@ -37,7 +37,8 @@
+     return (p->relief[y*p->cols*8+x/2]>>((x&1)*4))&15u;
+ }
+ 
+-static uint16_t marineClusterSourceWord(const struct Snap* s,int x,int y) {
++static uint16_t marineClusterSourceWord(const struct Snap* s,const struct Conn* owner,int x,int y) {
++    if(owner) return marineAerousReefWord(s,owner,x-owner->ox,y-owner->oy);
+     if ((unsigned)x>=(unsigned)s->vw || (unsigned)y>=(unsigned)s->vh) return 0;
+     return s->vmap[y*s->vw+x];
+ }
+@@ -45,22 +46,28 @@
+ static struct MarineCluster marineClusterPrepare(const struct Snap* s,const struct VoxelView* v,
+                                                   const struct MarineClusterProfile* p,
+                                                   int cellX,int cellY,uint32_t alpha,
+-                                                  uint8_t* rises,uint32_t* texture) {
++                                                  uint8_t* rises,uint32_t* texture,const struct Conn* owner) {
+     struct MarineCluster inactive={0};
+-    int mx=MAP_OFFSET+p->x,my=MAP_OFFSET+p->y;
++    int mx=(owner?owner->ox:MAP_OFFSET)+p->x,my=(owner?owner->oy:MAP_OFFSET)+p->y;
+     int col=mx-cellX,row=my-cellY;
+     if (col>=v->cols || row>=v->rows || col+p->cols<=0 || row+p->rows<=0) return inactive;
+     for (size_t i=0;i<p->edgeCount;++i) {
+         const struct MarineClusterEdge* e=&p->edges[i];
+-        if (marineClusterSourceWord(s,mx+e->x,my+e->y)!=e->word) return inactive;
++        if (marineClusterSourceWord(s,owner,mx+e->x,my+e->y)!=e->word) return inactive;
+     }
+     // Validate the complete native rectangle before replacing any rock pixels.
+     // Nearby authored art can be a guard without belonging to this outcrop.
+     for (int dy=0;dy<p->rows;++dy) for (int dx=0;dx<p->cols;++dx) {
+         int cell=dy*p->cols+dx;
+-        if (marineClusterSourceWord(s,mx+dx,my+dy)!=p->words[cell]) return inactive;
++        if (marineClusterSourceWord(s,owner,mx+dx,my+dy)!=p->words[cell]) return inactive;
+         if (!(p->ownedCells&(1u<<cell)) || (unsigned)(col+dx)>=(unsigned)v->cols ||
+             (unsigned)(row+dy)>=(unsigned)v->rows) continue;
++        if(owner) {
++            int resolved;
++            if((p->words[cell]&1023)>=s->split ||
++               blockIn(s,mx+dx,my+dy,&resolved,false)!=(p->words[cell]&1023) ||
++               resolved!=(int)(owner-s->conn)) return inactive;
++        }
+         if (p->nativeGroundRise && voxelRise(v,col+dx,row+dy)!=p->nativeGroundRise)
+             return inactive;
+         for (int y=0;y<16;++y) for (int x=0;x<16;++x)
+@@ -101,13 +108,21 @@
+     int count=0;
+     for (size_t i=0;i<profileCount;++i) {
+         struct MarineCluster cluster=marineClusterPrepare(s,v,&profiles[i],
+-                                                          cellX,cellY,alpha,rises,texture);
++                                                          cellX,cellY,alpha,rises,texture,NULL);
+         if (cluster.profile) clusters[count++]=cluster;
+     }
+ #if SCENERY_GAIA_MARINE_ROCKS
++    const int west=sceneryGaiaConnectedOwner(s,false);
++    if(west>=0) for(size_t i=0;i<aerousMarineClusterCount;++i) {
++        const struct MarineClusterProfile* p=&marineClusterProfiles[i];
++        /* Only the existing primary-art, water-backed Aerous outcrops. */
++        if(p->nativeGroundRise) continue;
++        struct MarineCluster cluster=marineClusterPrepare(s,v,p,cellX,cellY,alpha,rises,texture,&s->conn[west]);
++        if(cluster.profile) clusters[count++]=cluster;
++    }
+     if (sabulo && scenerySabuloWallRingVisible(s,v,cellX,cellY)) {
+         struct MarineCluster wall=marineClusterPrepare(s,v,&sabuloWallFragmentProfile,
+-                                                        cellX,cellY,alpha,rises,texture);
++                                                        cellX,cellY,alpha,rises,texture,NULL);
+         if (wall.profile) clusters[count++]=wall;
+     }
+ #endif
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -174,16 +174,20 @@
+ }
+ 
+ static void scenerySabuloWetWest(const struct Snap* s,const struct VoxelView* v,
+-                                  int cellX,int cellY,uint32_t alpha) {
++                                  int cellX,int cellY,uint32_t alpha,const struct Conn* owner) {
+     for (size_t i=0;i<sizeof(sabuloWetWestFaces)/sizeof(*sabuloWetWestFaces);++i) {
+         const struct SabuloWetWestFace* p=&sabuloWetWestFaces[i];
+-        const int mx=MAP_OFFSET+p->x,my=MAP_OFFSET+p->y;
++        const int mx=(owner?owner->ox:MAP_OFFSET)+p->x,my=(owner?owner->oy:MAP_OFFSET)+p->y;
+         const int col=mx-cellX,row=my-cellY;
++        /* Foreign clipped-rock lower layers are outside this handoff cohort. */
++        if(owner && (p->nativeLower || p->top==0x071du)) continue;
+         if (col<=0 || col>=v->cols || row<0 || row>=v->rows ||
+-            mx<=0 || mx>=s->vw || my>=s->vh ||
++            (!owner && (mx<=0 || mx>=s->vw || my>=s->vh)) ||
+             voxelRise(v,col,row)!=8 || voxelRise(v,col-1,row)!=0) continue;
+-        const uint16_t* raw=s->vmap+my*s->vw+mx;
+-        if (raw[0]!=p->top || raw[-1]!=p->west ||
++        if (owner && (!sceneryGaiaOwnerCell(s,owner,mx,my,p->top) ||
++                      !sceneryGaiaOwnerCell(s,owner,mx-1,my,p->west))) continue;
++        if (marineAerousReefWord(s,owner,p->x,p->y)!=p->top ||
++            marineAerousReefWord(s,owner,p->x-1,p->y)!=p->west ||
+             !sceneryCellVisible(col,row) || !sceneryCellVisible(col-1,row)) continue;
+         const int wx=v->left+col*16,wy=v->top+row*16;
+         const uint32_t* source=v->texture+row*16*v->stride+col*16;
+@@ -287,18 +291,23 @@
+ 
+ static void scenerySabuloWetSouthFaces(const struct Snap* s,const struct VoxelView* view,
+                                       int cellX,int cellY,uint32_t alpha) {
+-    if (solidRom!=0xb9465c5au || s->group!=3 || s->num!=26 || !F.mapHeader ||
++    const int foreign=sceneryGaiaConnectedOwner(s,true);
++    const struct Conn* owner=foreign>=0 ? &s->conn[foreign] : NULL;
++    if (!owner && (solidRom!=0xb9465c5au || s->group!=3 || s->num!=26 || !F.mapHeader ||
+         r32(F.mapHeader)!=0x0888f998u || s->primary!=0x082d4a94u || s->secondary!=0x082d4b24u ||
+-        s->width!=72 || s->height!=54) return;
+-    scenerySabuloWetWest(s,view,cellX,cellY,alpha);
++        s->width!=72 || s->height!=54)) return;
++    scenerySabuloWetWest(s,view,cellX,cellY,alpha,owner);
+     for (size_t i=0;i<sizeof(sabuloWetSouthFaces)/sizeof(*sabuloWetSouthFaces);++i) {
+         const struct SabuloWetSouthFace* p=&sabuloWetSouthFaces[i];
+-        const int x=MAP_OFFSET+p->x,y=MAP_OFFSET+p->y;
++        const int x=(owner?owner->ox:MAP_OFFSET)+p->x,y=(owner?owner->oy:MAP_OFFSET)+p->y;
+         const int col=x-cellX,row=y-cellY;
++        if(owner && p->lowerOnly) continue;
+         if (col<0 || row<0 || col>=view->cols || row+1>=view->rows ||
+-            x>=s->vw || y+1>=s->vh || voxelRise(view,col,row)!=8 || voxelRise(view,col,row+1)!=0) continue;
+-        const uint16_t* native=s->vmap+y*s->vw+x;
+-        if (native[0]!=p->top || native[s->vw]!=p->front ||
++            (!owner && (x>=s->vw || y+1>=s->vh)) || voxelRise(view,col,row)!=8 || voxelRise(view,col,row+1)!=0) continue;
++        if (owner && (!sceneryGaiaOwnerCell(s,owner,x,y,p->top) ||
++                      !sceneryGaiaOwnerCell(s,owner,x,y+1,p->front))) continue;
++        if (marineAerousReefWord(s,owner,p->x,p->y)!=p->top ||
++            marineAerousReefWord(s,owner,p->x,p->y+1)!=p->front ||
+             !sceneryCellVisible(col,row) || !sceneryCellVisible(col,row+1)) continue;
+         const uint32_t* water=view->texture+(row+1)*16*view->stride+col*16;
+         int stride=view->stride;
+@@ -313,5 +322,5 @@
+         }
+         voxelContinueWetSouthFace(view,col,row,water,stride,p->wet,true);
+     }
+-    scenerySabuloReefContacts(s,view,cellX,cellY);
+-}
++    if(!owner) scenerySabuloReefContacts(s,view,cellX,cellY);
++}
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_gaia_source_owners.h
+@@ -0,0 +1,69 @@
++/* Exact reciprocal Gaia marine source owners. */
++#pragma once
++
++static bool marineAerousEastLink(const struct Conn* c,int east) {
++    return c->degree==1 && c->dir==4 && c->group==3 && c->num==26 &&
++        c->header==0x083508d4u && r32(c->header)==0x0888f998u &&
++        c->primary==0x082d4a94u && c->secondary==0x082d4b24u &&
++        c->ox==east && c->oy==MAP_OFFSET-4 && c->w==72 && c->h==54 &&
++        c->data==r32(0x0888f998u+12);
++}
++
++/* Bind a visible foreign footprint to its exact native map, never merely
++ * to a familiar metatile number in the current map's seven-cell padding. */
++static int sceneryGaiaConnectedOwner(const struct Snap* s,bool sabulo) {
++    if (solidRom!=0xb9465c5au || s->group!=3 || !F.mapHeader ||
++        s->primary!=0x082d4a94u) return -1;
++    const uint32_t layout=r32(F.mapHeader);
++    if (sabulo) {
++        if(s->num!=3 || layout!=0x08a8a2a4u || s->secondary!=0x082d4af4u ||
++           s->width!=80 || s->height!=52) return -1;
++        for(int i=0;i<s->nconn;++i)
++            if(marineAerousEastLink(&s->conn[i],MAP_OFFSET+80)) return i;
++    } else {
++        if(s->num!=26 || layout!=0x0888f998u || s->secondary!=0x082d4b24u ||
++           s->width!=72 || s->height!=54) return -1;
++        for(int i=0;i<s->nconn;++i) {
++            const struct Conn* c=&s->conn[i];
++            if(c->degree==1 && c->dir==3 && c->group==3 && c->num==3 &&
++               c->header==0x08350650u && r32(c->header)==0x08a8a2a4u &&
++               c->primary==0x082d4a94u && c->secondary==0x082d4af4u &&
++               c->w==80 && c->h==52 && c->ox==MAP_OFFSET-80 && c->oy==MAP_OFFSET+4 &&
++               c->data==r32(0x08a8a2a4u+12))
++                return i;
++        }
++    }
++    return -1;
++}
++
++static uint16_t marineAerousReefWord(const struct Snap* s,const struct Conn* c,int x,int y) {
++    if (c && (unsigned)x<(unsigned)c->w && (unsigned)y<(unsigned)c->h)
++        return r16(c->data+2*(uint32_t)(y*c->w+x));
++    int mx=(c ? c->ox : MAP_OFFSET)+x, my=(c ? c->oy : MAP_OFFSET)+y;
++    if ((unsigned)my>=(unsigned)s->vh || (unsigned)mx>=(unsigned)s->vw) return 0;
++    return s->vmap[my*s->vw+mx];
++}
++
++static bool sceneryGaiaOwnerCell(const struct Snap* s,const struct Conn* owner,
++                                  int x,int y,uint16_t word) {
++    int resolved;
++    return blockIn(s,x,y,&resolved,false)==(word&1023) && resolved==(int)(owner-s->conn);
++}
++
++/* The native VMap carries only seven cells of a neighboring map. Beyond
++ * that padding terrainRise defaults to ordinary ground (8px). These exact
++ * source-owned 0x112b cells are the opaque, empty-upper water plane at z=0. */
++static void sceneryGaiaConnectedWaterPrepare(const struct Snap* s,const struct VoxelView* v,
++                                             int cellX,int cellY,uint8_t* rises) {
++    int index=sceneryGaiaConnectedOwner(s,true);
++    if(index<0) index=sceneryGaiaConnectedOwner(s,false);
++    if(index<0) return;
++    const struct Conn* c=&s->conn[index];
++    for(int row=0;row<v->rows;++row) for(int col=0;col<v->cols;++col) {
++        const int x=cellX+col,y=cellY+row,localX=x-c->ox,localY=y-c->oy;
++        if((unsigned)localX>=(unsigned)c->w || (unsigned)localY>=(unsigned)c->h ||
++           marineAerousReefWord(s,c,localX,localY)!=0x112bu ||
++           !sceneryGaiaOwnerCell(s,c,x,y,0x112bu)) continue;
++        rises[row*v->cols+col]=0;
++    }
++}
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7707,6 +7707,7 @@
+     }
+ }
+ 
++#include "pk_scenery_gaia_source_owners.h"
+ #include "pk_scenery_marine_rocks.h"
+ #if SCENERY_GAIA_MARINE_ROCKS
+ #include "pk_scenery_kindle_reef.h"
+@@ -7796,6 +7797,7 @@
+ #if SCENERY_GAIA_MARINE_ROCKS
+     struct VoxelRaisedStrip marineCoast={0};
+     struct MarineRock marineRocks[marineRockCapacity];
++    if (solidGroundAligned(href,vref)) sceneryGaiaConnectedWaterPrepare(s,&voxel,cellX,cellY,rises);
+     int marineCount=sceneryMarineRocksPrepare(s,&voxel,cellX,cellY,alpha,rises,texture,marineRocks,&marineCoast);
+     bool kindleReef=sceneryKindleReefMap(s) && solidGroundAligned(href,vref);
+     uint8_t sharedReef=solidGroundAligned(href,vref) ? scenerySharedReefMap(s,mapType) : 0;

@@ -2546,3 +2546,36 @@ northern fixture also contains the same mapped floor material, within the same
 narrow ground band. Evidence is private under
 `safari-southwest-winter-0425/host-review-0425.json`; exact Thor review remains
 required.
+
+
+### Source-owned shore handoff: patches 0436–0437
+
+FireRed (`dd88761c`) and Fakemon (`5e704d77`) share Radical's complete Kindle
+Road map words and the 61 reviewed source tiles at map 3/45. Patch 0436 admits
+only the existing source-owned shore-face treatment for their exact layout,
+tilesets and dimensions. Reef preparation and climate policies retain their
+existing scope. Twelve paired host controls at 286×160 preserve native 2D,
+native video, save state and save data; Radical and FRLG+ controls are unchanged.
+
+Gaia (`b9465c5a`) needs the source map to remain the geometry owner across the
+reciprocal Aerous City 3/3 and Sabulo Cross 3/26 connection. Patch 0437 keeps
+the existing Aerous reef and water-backed cluster profiles active after entry,
+and applies Sabulo's proved wet-edge continuation while that map is connected.
+Every foreign footprint checks its exact reciprocal connection and visible
+source owner. The full word `0x112b` also retains its native water height zero
+beyond the seven-cell VMap copy; the generic eight-pixel fallback there created
+new walls around otherwise restored reefs. This is a scoped height correction,
+not a change to the waterbed material or a new geometry family.
+
+The final private suite covers 36 paired Gaia stills at 286×160 and 480×270,
+plus north and south native directional Surf round trips in 2D and 3D. Native
+video, state and save data remain equal. The wider viewport is required: the
+first draft passed the narrow view but exposed raised water outside the copied
+border. Preserve that rejected host draft and the separate harness diagnostic
+where an inherited 480-pixel startup zoom exceeded a 286-pixel test buffer.
+
+Exact signed Thor review is still pending. Test both crossings and the return,
+matched native/Auto/Winter views, moving surfer visibility and shoreline depth.
+The local sand-backed Sabulo pedestal and foreign clipped-rock lower-only
+contacts remain outside this fix. These host results neither qualify the whole
+shore family nor replace the exact-build publication gate.

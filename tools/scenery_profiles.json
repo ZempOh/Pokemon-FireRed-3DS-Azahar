@@ -53,6 +53,29 @@
       "controls": ["Native 2D", "Mixed bank tiles", "Original object reflections", "Existing FireRed water rules"],
       "stage": "Host-verified. Exact Thor material sampling and visual review are pending."
     },
+    "kindle_source_owned_faces": {
+      "profiles": [
+        {"game": "firered", "crc32": "dd88761c"},
+        {"game": "fakemon", "crc32": "5e704d77"}
+      ],
+      "map": [3, 45], "layout": "08325d70", "size": [24, 140],
+      "primary": "082d4a94", "secondary": "082d504c",
+      "source_match": "Complete native map words and 61 reviewed shore tiles match Radical; reuse its face-only treatment with existing word, height, dry-mask and depth guards.",
+      "host_controls": "12 paired 286x160 controls: FireRed/Fakemon Auto and Winter improve; native 2D, native video, state and save are unchanged; Radical/FRLG+ controls are unchanged.",
+      "stage": "Patch 0436 private host checks passed. Exact signed Thor acceptance pending."
+    },
+    "gaia_connected_shore_owners": {
+      "crc32": "b9465c5a", "primary": "082d4a94",
+      "owners": [
+        {"map": [3, 3], "layout": "08a8a2a4", "size": [80, 52], "secondary": "082d4af4", "east_neighbor": [3, 26], "offset": -4},
+        {"map": [3, 26], "layout": "0888f998", "size": [72, 54], "secondary": "082d4b24", "west_neighbor": [3, 3], "offset": 4}
+      ],
+      "geometry": "Preserve existing Aerous reefs and primary-art water-backed clusters after entry; continue Sabulo's proved wet edges before entry. Validate reciprocal layout, tilesets, map data, source words and visible owner.",
+      "water_plane": "Only connected full word 0x112b, with opaque native water and empty upper layer, uses source height zero beyond the seven-cell native VMap padding.",
+      "host_controls": "36 paired stills at 286x160 and 480x270, plus north/south directional Surf round trips in native 2D and 3D; native video, state and save are unchanged.",
+      "holds": ["Local sand-backed Sabulo pedestal", "Foreign clipped-rock lower-only/native-lower contacts", "Unsurveyed maps and shore variants"],
+      "stage": "Patch 0437 private host checks passed. Exact signed Thor acceptance pending; 480x270 full-size review is required."
+    },
     "shore_and_crown_successor": {
       "frlgplus": {"kindle_south_face_cells": [[4, 124], [5, 124]], "source_texture": [256, 256]},
       "letsgo": {"pallet_lab_origin": [13, 9], "receiving_metatile": "0x30d4", "receiving_cells": 7},

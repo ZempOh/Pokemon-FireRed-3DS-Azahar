@@ -139,6 +139,16 @@ botanical renderer, so define `_POSIX_C_SOURCE=200809L` before system headers
 when compiling it with strict C11; this exposes the existing `localtime_r` and
 `clock_gettime` declarations on Linux host builds.
 
+The exact signed dc8ae38 Thor review remains a visual hold for Classic: winter
+petal tint is visible, but the paired blooms still read as flat pixel clusters
+and the frost caps are not distinct at device size. Independent review also
+found that the 2D capture used a different camera pan, so compare all three
+modes with the same pan on the next candidate. Patch 0428 strengthens the
+raised petal facets, side thickness, and frost coverage; its host solid-render
+check uses a sentinel `art[3]` color to require that winter-cap geometry samples
+the dedicated material. These changes remain unverified until host CI and a new
+exact signed Thor review pass.
+
 Exact79 passed Classic settled winter and all five pacing phases, but its wide
 LetsGo Pallet showcase failed pacing (59.1 then60.3FPS; work peak26.5ms).
 Retain that failure; do not average away the dip or rerun to cherry-pick.

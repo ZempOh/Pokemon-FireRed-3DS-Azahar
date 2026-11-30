@@ -1,0 +1,54 @@
+--- a/app/src/main/cpp/pk_voxel_botanical.h
++++ b/app/src/main/cpp/pk_voxel_botanical.h
+@@ -58,17 +58,17 @@ static void flowerPetal(const struct VoxelView* v,const struct SolidTree* t,
+     // Faceted raised spine makes the petal read as a cupped volume at the
+     // handheld viewport instead of a flat four-sided color patch.
+-    solidTriangle(v,t,root,left,ridge,shade-5,0);
+-    solidTriangle(v,t,left,tip,ridge,shade+12,0);
+-    solidTriangle(v,t,tip,right,ridge,shade+8,0);
+-    solidTriangle(v,t,right,root,ridge,shade-12,0);
++    solidTriangle(v,t,root,left,ridge,shade-18,0);
++    solidTriangle(v,t,left,tip,ridge,shade+6,0);
++    solidTriangle(v,t,tip,right,ridge,shade+16,0);
++    solidTriangle(v,t,right,root,ridge,shade-30,0);
+     struct SolidVertex base=root;
+-    base.z-=width*.78f;
++    base.z-=width*1.12f;
+     for (int i=0;i<4;++i)
+-        solidTriangle(v,t,shape[i],shape[(i+1)&3],base,shade-38,0);
++        solidTriangle(v,t,shape[i],shape[(i+1)&3],base,shade-72,0);
+     if(frost) {
+         float coverage=(float)frost/256.0f;
+-        float snowLength=length*(.10f+.24f*coverage);
++        float snowLength=length*(.24f+.36f*coverage);
+         float start=length-snowLength;
+-        float spread=width*(.30f+.30f*coverage);
++        float spread=width*(.34f+.46f*coverage);
+         float inner=start+snowLength*.44f;
+         const float fu=3.5f,fv=.5f;
+@@ -91,17 +91,17 @@ static void flowerBloomScaled(const struct VoxelView* v,const struct SolidTree* t,
+-    const float height=(bloom ? 9.0f : 7.3f)*scale;
++    const float height=(bloom ? 10.0f : 8.4f)*scale;
+     const int direction=bloom ? 1 : -1;
+     const float tilt=direction*.65f*scale;
+     const unsigned frost=climateFlowerFrostBlend();
+     propBlade(v,t,x,y,z,height,tilt,0,0);
+-    flowerPetal(v,t,x,y,z+1.8f*scale,direction*.92f,.39f,3.1f*scale,.96f*scale,1.7f*scale,0,210,0);
+-    flowerPetal(v,t,x,y,z+3.1f*scale,-direction*.87f,-.5f,2.7f*scale,.88f*scale,1.5f*scale,0,235,0);
++    flowerPetal(v,t,x,y,z+2.0f*scale,direction*.92f,.39f,3.2f*scale,1.0f*scale,2.5f*scale,0,210,0);
++    flowerPetal(v,t,x,y,z+3.5f*scale,-direction*.87f,-.5f,2.9f*scale,.94f*scale,2.1f*scale,0,235,0);
+     for(int i=0;i<5;++i) {
+-        float curl=1.8f+(i==1 || i==4 ? .8f : 0);
++        float curl=2.8f+(i==1 || i==4 ? 1.0f : 0);
+         flowerPetal(v,t,x+tilt,y+.6f*scale,z+height-.5f*scale,dx[i]*direction,dy[i],
+-                    4.55f*scale,2.32f*scale,curl*scale,1,light[i],frost);
++                    4.8f*scale,2.5f*scale,curl*scale,1,light[i],frost);
+     }
+-    float cx=x+tilt,cy=y+.6f*scale,cz=z+height-.35f*scale;
+-    propMound(v,t,cx,cy,cz,1.62f*scale,1.55f*scale,0,2,0,NULL);
++    float cx=x+tilt,cy=y+.6f*scale,cz=z+height-.45f*scale;
++    propMound(v,t,cx,cy,cz,1.72f*scale,1.75f*scale,0,2,0,NULL);
+     if(frost)
+-        propMound(v,t,cx,cy,cz+1.3f*scale,.88f*scale,.34f*scale,0,3,0,NULL);
++        propMound(v,t,cx,cy,cz+1.8f*scale,1.02f*scale,.58f*scale,0,3,0,NULL);
+ }

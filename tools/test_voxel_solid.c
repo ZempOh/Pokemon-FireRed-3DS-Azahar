@@ -38,9 +38,9 @@ static void testSmallFixtures(void) {
     assert(pixels[26*48+37]!=0); // tiered timber at its source x-position
 }
 
-struct FlowerFrameStats { int pixels, palePixels, petalShades, minX, maxX, minY, maxY; };
+struct FlowerFrameStats { int pixels, palePixels, capPixels, petalShades, minX, maxX, minY, maxY; };
 
-static struct FlowerFrameStats renderFlowerFrame(int season,unsigned seasonBlend) {
+static struct FlowerFrameStats renderFlowerFrame(int season,unsigned seasonBlend,uint32_t capProbe) {
     enum { W=96,H=96,N=W*H };
     uint32_t pixels[N]={0},depth[N]={0};
     struct VoxelView view={.out=pixels,.depth=depth,.width=W,.height=H,
@@ -56,7 +56,8 @@ static struct FlowerFrameStats renderFlowerFrame(int season,unsigned seasonBlend
     tree.art[0]=stem;
     tree.art[1]=climateBloomColor(petal);
     tree.art[2]=climateBloomColor(center);
-    tree.art[3]=climateFlowerFrostMaterial(petal,climateFlowerFrostBlend());
+    tree.art[3]=capProbe ? capProbe : climateFlowerFrostMaterial(petal,climateFlowerFrostBlend());
+    /* Match the GBA ground-prop scale; sentinel art[3] isolates the snow cap. */
     flowerBloomScaled(&view,&tree,48,48,0,0,1.0f);
     struct FlowerFrameStats stats={.minX=W,.minY=H,.maxX=-1,.maxY=-1};
     for(int y=0;y<H;y++)for(int x=0;x<W;x++) {
@@ -69,8 +70,10 @@ static struct FlowerFrameStats renderFlowerFrame(int season,unsigned seasonBlend
         if(y>stats.maxY)stats.maxY=y;
         if((c&255u)>190u && ((c>>8)&255u)>190u && ((c>>16)&255u)>190u)
             stats.palePixels++;
+        if((c&255u)>110u && ((c>>8)&255u)<80u && ((c>>16)&255u)>110u)
+            stats.capPixels++;
         for(unsigned i=0;i<5;i++) {
-            const unsigned shades[]={light[i]-5,light[i]+12,light[i]+8,light[i]-12,light[i]-38};
+            const unsigned shades[]={light[i]-18,light[i]+6,light[i]+16,light[i]-30,light[i]-72};
             for(unsigned j=0;j<sizeof(shades)/sizeof(shades[0]);j++)
                 if(c==voxelShade(tree.art[1],shades[j]))visibleShades[shades[j]]=1;
         }
@@ -80,8 +83,9 @@ static struct FlowerFrameStats renderFlowerFrame(int season,unsigned seasonBlend
 }
 
 static void testFlowerDepthAndWinter(void) {
-    struct FlowerFrameStats summer=renderFlowerFrame(1,256);
-    struct FlowerFrameStats winter=renderFlowerFrame(3,256);
+    struct FlowerFrameStats summer=renderFlowerFrame(1,256,0xffd020e0u);
+    struct FlowerFrameStats winter=renderFlowerFrame(3,256,0);
+    struct FlowerFrameStats winterCaps=renderFlowerFrame(3,256,0xffd020e0u);
     /* The projection compresses the hand-authored 16px bloom to 8x11 pixels;
      * require a visible footprint with margin, then test its faceted volume. */
     assert(summer.pixels>=40 && summer.maxX-summer.minX+1>=7);
@@ -89,6 +93,8 @@ static void testFlowerDepthAndWinter(void) {
     assert(summer.petalShades>=12); /* Raised facets add several lit planes. */
     assert(winter.pixels>=summer.pixels);
     assert(winter.palePixels>summer.palePixels);
+    assert(summer.capPixels==0);
+    assert(winterCaps.capPixels>0); /* Frost geometry samples the dedicated cap ink. */
     memset(&voxelClimate,0,sizeof voxelClimate);
 }
 

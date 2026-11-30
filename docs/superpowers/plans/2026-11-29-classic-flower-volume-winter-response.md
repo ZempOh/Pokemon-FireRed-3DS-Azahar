@@ -74,3 +74,12 @@
 - [ ] Review full-size captures for volumetric petals, seasonal hue, seams, ground coverage, player/NPC visibility, and cues; retain any hold.
 - [ ] Restore and hash-verify the regular app, saves, and states; record the receipt and update the ledger/checkpoint.
 - [ ] Keep release qualification and publication false until the full-library release gate passes.
+
+### Follow-up from exact Thor review
+
+- [x] dc8ae38 completed host CI and produced signed APK SHA-256 `33175b5a65527bfc4c37bbae24f42ad729639248fb4d4036f9ae6d5fa149a3ff`.
+- [x] Exact Classic capture showed winter tint, but flowers still read flat and white caps were not visible. Independent review agreed; the 2D camera pan also differed from 3D/winter.
+- [x] Restored and hash-verified the regular app and personal data: 716 internal and 487 external files; see `all16-thor/dc8ae38edeb3-restored-original.json`.
+- [ ] Strengthen petal facets, side depth, and cap coverage in patch 0428; require a sentinel-material host assertion.
+- [ ] Rebuild, capture 2D/3D/winter with identical pans, independently review full-size captures, and restore after the test session.
+- [ ] Do not count this scoped flower family or qualify the library until the exact Thor review passes.

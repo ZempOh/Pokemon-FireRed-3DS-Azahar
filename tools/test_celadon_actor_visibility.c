@@ -98,6 +98,49 @@ static void testCeladonRoofMaskDepth(void) {
     assert(voxelRoofActorPixelRestorable(&view,PLAYER_X+8,FIRST_ROW+31,31));
 }
 
+static void testCeladonPerPixelRoofDepthFade(void) {
+    enum { SIDE=16, COVERAGE_X=4, COVERAGE_Y=4, PX=7, PY=7 };
+    uint32_t out[SIDE*SIDE], depth[SIDE*SIDE], texture[SIDE*SIDE];
+    uint8_t rises[1]={0};
+    const uint32_t roof=0xff667744u, actor=0xffddbb99u, ground=0xffd8ae6cu;
+    struct VoxelActorCoverage coverage={
+        .x=COVERAGE_X,.y=COVERAGE_Y,.occlusionSilhouette=true,
+        .roofMaskDepthOcclusion=true
+    };
+    struct VoxelView view={
+        .out=out,.depth=depth,.texture=texture,.width=SIDE,.height=SIDE,
+        .centreX=8,.centreY=8,.left=0,.top=0,.cols=1,.rows=1,.stride=SIDE,
+        .rises=rises,.actorCoverage=&coverage
+    };
+    for(int i=0;i<SIDE*SIDE;++i){out[i]=roof;depth[i]=0;texture[i]=ground;}
+    const int at=PY*SIDE+PX;
+    coverage.pixels[PY-COVERAGE_Y][PX-COVERAGE_X]=1;
+    depth[at]=10u*512u; /* the registered roof is one world step in front */
+
+    assert(voxelRevealOccludedActorPixel(&view,PX,PY,9u*512u+511u,actor));
+    assert(out[at]!=roof && out[at]!=actor); /* edge is depth-composited */
+    assert(depth[at]==10u*512u); /* the roof still occludes objects behind it */
+
+    /* The same source pixel should reveal more of the actor as it approaches
+     * the roof plane, without turning the narrow roof lip fully transparent. */
+    const uint32_t shallowGap=out[at];
+    out[at]=roof;
+    assert(voxelRevealOccludedActorPixel(&view,PX,PY,10u*512u-64u,actor));
+    const uint32_t nearRoofGap=out[at];
+    assert(nearRoofGap!=roof && nearRoofGap!=actor);
+    assert(nearRoofGap!=shallowGap);
+    assert(depth[at]==10u*512u);
+
+    out[at]=roof;
+    depth[at]=10u*512u;
+    assert(!voxelRevealOccludedActorPixel(&view,PX,PY,11u*512u,actor));
+    assert(out[at]==roof && depth[at]==10u*512u); /* never fade a roof behind the actor */
+
+    coverage.pixels[PY-COVERAGE_Y][PX-COVERAGE_X]=0;
+    assert(!voxelRevealOccludedActorPixel(&view,PX,PY,9u*512u+511u,actor));
+    assert(out[at]==roof && depth[at]==10u*512u); /* exact mask remains mandatory */
+}
+
 static void testForegroundRoofLip(void) {
     enum { SIDE=64, FIRST_ROW=12, COVERAGE_X=16, COVERAGE_Y=12 };
     uint32_t out[SIDE*SIDE], depth[SIDE*SIDE], texture[SIDE*SIDE];
@@ -207,6 +250,7 @@ int main(void) {
     assert(!nativeRoofActorRevealProfile(0,51,13));
     testCeladonRoofActorFace();
     testCeladonRoofMaskDepth();
+    testCeladonPerPixelRoofDepthFade();
     testForegroundRoofLip();
     return 0;
 }

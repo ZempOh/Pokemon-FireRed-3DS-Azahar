@@ -2579,3 +2579,24 @@ matched native/Auto/Winter views, moving surfer visibility and shoreline depth.
 The local sand-backed Sabulo pedestal and foreign clipped-rock lower-only
 contacts remain outside this fix. These host results neither qualify the whole
 shore family nor replace the exact-build publication gate.
+
+
+### Celadon actor and roof depth: patch 0438
+
+The exact 7e8b2e6 signed Thor route exposed an actor visibility defect in
+Dragon's Den: at `(51,14)` the roof hid the player's torso and at `(51,13)`
+only the head remained visible. The prior roof-mask rule correctly preserved
+the roof depth, but rejecting every covered actor pixel made the player vanish
+abruptly as the route crossed the roof edge. Patches 0435 through 0437 remain
+recorded as exact-build holds and are not release evidence.
+
+Patch 0438 uses the exact registered roof mask and compares each native actor
+pixel's projected depth with the existing roof depth. When the roof is in
+front, it blends that actor pixel against the current roof color by a bounded
+weight based on the depth gap, without changing roof depth or writing ground.
+When the actor is in front, the roof is uncovered, or the profile is not
+Celadon, the established depth behavior remains in effect. The regression
+fixture checks both depth ordering cases, mask exclusion, preserved roof
+depth, and a changing blend across depth gaps. Host and exact Thor acceptance
+are pending; the exact route must include native 2D, Auto, Winter, the full
+north/south walk, return, west step, and a non-Celadon control.

@@ -117,8 +117,8 @@
           "runtime_patch": "patches/pokedaisy/0435-celadon-roof-mask-depth-occlusion.patch",
           "supersedes_patch": "patches/pokedaisy/0434-celadon-foot-pavement-contact.patch",
           "size_guard_patch": "patches/pokedaisy/0431-separate-player-sprite-and-coverage-sizes.patch",
-          "profile": "Use the exact Celadon roof pixel mask as the foreground depth owner; never restore player pixels through covered roof pixels and never repaint ground into the roof. Uncovered player pixels keep ordinary depth.",
-          "foreground_roof_occlusion": {"method": "Exact per-pixel roof mask depth", "covered_player_pixels": "Roof remains in front", "uncovered_player_pixels": "Normal world depth", "ground_texture_writes": false, "roof_depth_preserved": true, "roof_lip_continuity": "Unmodified", "non_profile_behavior": "Unchanged"},
+          "profile": "Use the exact Celadon roof pixel mask as the foreground depth owner. Under covered pixels, blend the native actor against the existing roof according to the measured roof-to-actor depth gap, and preserve roof depth. Uncovered player pixels keep ordinary world depth.",
+          "foreground_roof_occlusion": {"method": "Exact per-pixel roof mask and depth-gap blend", "covered_player_pixels": "Depth-weighted actor visibility through the roof surface while retaining roof depth", "uncovered_player_pixels": "Normal world depth", "ground_texture_writes": false, "roof_depth_preserved": true, "roof_lip_continuity": "Unmodified", "non_profile_behavior": "Unchanged"},
           "host_check": "tools/test_celadon_actor_visibility.c",
           "previous_exact_candidate": "d36586d1c4f97aaae874beb632e3eb4db98920f2",
           "previous_result": "HOLD: actor read as standing on the roof; matched 2D showed pavement",
@@ -128,10 +128,10 @@
             {"commit": "889b771222d4f442f9e648a649b5e47a276a774b", "result": "HOLD: upper player readable and roof lip continuous, but lower body/feet read as standing on the roof plane rather than pavement"},
             {"commit": "3bf0ed3789ec7ac1b08faab8288585bbc5a9a429", "result": "HOLD: the 13x2 live-ground strip appeared as a road-colored line on the roof; y14 actor still read as roof-standing and y13 lower sprite was partly masked"}
           ],
-          "status": "0435 Clang host regression PASS; exact signed Thor review required",
+          "status": "0435 exact signed Thor HOLD: torso disappears at y14; 0438 depth-gap actor blend added with host regression pending and exact signed Thor review required",
           "rejected_ground_patches": ["patches/pokedaisy/0430-celadon-ground-contact.patch", "patches/pokedaisy/0434-celadon-foot-pavement-contact.patch"]
         },
-        "acceptance": "Repeat the exact walk in native 2D, Auto, and Winter through (51,17), (51,16), (51,15), (51,14), (51,13), and return; include the west step to (50,17). At (51,14), keep the roof in front wherever its exact mask covers the body while enough upper silhouette remains readable; at (51,13), only the few roof-covered lower rows may be masked. Keep roof pixels and depth unchanged, preserve continuous movement and the native 2D comparison, and confirm non-Celadon profiles are unchanged."
+        "acceptance": "Repeat the exact walk in native 2D, Auto, and Winter through (51,17), (51,16), (51,15), (51,14), (51,13), and return; include the west step to (50,17). At (51,14), depth-fade only the exact mask-covered actor pixels so the torso remains legible behind the roof; at (51,13), avoid an abrupt visibility pop. Keep roof pixels and depth unchanged, preserve continuous movement and the native 2D comparison, and confirm non-Celadon profiles are unchanged."
       },
       "seaglass": {"scene": "Littleroot", "foreground_crown_origin": [16, 18], "occlusion": "Use the regular actor depth test"},
       "acceptance": "Review exact signed contacts and optional moving-water frames, preserve native 2D, and track unrelated terrain and actor overlap separately."

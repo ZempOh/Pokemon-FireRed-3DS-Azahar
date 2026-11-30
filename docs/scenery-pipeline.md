@@ -61,19 +61,19 @@ Dragon's Den Celadon uses an exact native-player roof-readability profile for
 ROM `0xcec21496`, x `48..52`, y `13..18`. The north-step tile `y=13` is required:
 the matched `ad3-field` fixture starts at `(51,14)`, and moving north once left
 the player occluded when the older profile began at `y=14`. The native 2D
-before/up/return control keeps the protagonist visible. Three exact candidates
-remain held: d36586d restored the player but made the feet read as standing on
-the roof; 435de82 showed only hair because the 32x40 coverage bitmap had also
-been used to recognize the 16x32 OAM sprite; d4b9e00 fixed sprite recognition
-and route movement but its pavement ellipse broke the roof in Auto and Winter.
-Patch 0431 keeps sprite and coverage dimensions separate. Patch 0432 removes
-the ground-color patch and keeps the registered roof's lowest four native
-player rows in front wherever that exact roof mask covers the actor. The rest
-of the upper silhouette remains readable; ground pixels and roof depth are not
-overwritten. `tools/test_celadon_actor_visibility.c` exercises the shared
-covered-pixel decision, roof/depth retention, and non-Celadon behavior. New
-exact signed captures at y=13 and y=14, return motion, full-size review, and an
-independent verdict are still required before clearing the hold.
+before/up/return control keeps the protagonist moving through the narrow path.
+The exact 3bf0ed3 route reached every north/return tile, but y=14 still made the
+actor read as standing on the apartment roof and y=13 masked part of the lower
+sprite. Patch 0431 keeps sprite and coverage dimensions separate. Patch 0432
+removed the broad ground ellipse; 0433 retained the native actor core with a
+dark rim. Patch 0434's narrow live-ground strip also failed visual review
+because it read as a road-colored stripe on the roof. Candidate 0435 instead
+uses the exact roof coverage mask as the foreground depth rule and does not
+write ground colors. `tools/test_celadon_actor_visibility.c` exercises the
+shared production decision at the distinct y=14 and y=13 roof intersections,
+normal-depth pixels outside the roof mask, roof/depth retention, and unchanged
+non-Celadon behavior. Exact signed Auto/Winter route captures, native 2D
+controls, full-size review, and an independent verdict are still required.
 
 The initial Red/FireRed pilot was separate from the sixteen-game rollout.
 The local Pallet Town proof
@@ -2181,17 +2181,24 @@ but the lower body still met the roof plane and read as roof-standing. The
 renderer preserves roof depth beneath those pixels, so the player has no visible
 pavement contact at the sole.
 
-Candidate 0434 adds a profile-gated 13x2 strip sampled from the live ground
-texture directly beneath the sole. It writes only within the exact Celadon roof
-coverage mask and where a two-pixel roof-mask margin surrounds the sample, so
-the roof silhouette and lip remain continuous. Summer and Winter use the same
-source texture path, retaining the active pavement material. Actor face/rim
-color and depth ordering remain unchanged from 0433. The host regression checks
-the contact extent, seasonal texture samples, edge guard, roof depth, and
-non-Celadon behavior. Repeat the 889b771 north-and-return route in native 2D,
-Auto and Winter, reviewing settled positions (51,14) and (51,13). No candidate
-qualifies until Thor review confirms visible feet read as pavement while the
-roof lip remains continuous.
+The exact 3bf0ed3 Thor review rejected 0434: its 13x2 live-ground strip appears
+as a pavement-colored line on the roof, and the actor still reads as roof-
+standing at (51,14); the lower sprite remains partly masked at (51,13). The
+runtime cause is the fixed four-row cutoff: it restores the top 28 sprite rows
+over every covered roof pixel, even where the roof mask begins around the
+actor's torso. The roof mask already records the true projected edge, so the
+restoration must follow that mask instead of a global source-row cutoff.
+
+Candidate 0435 removes 0434's ground-texture writes and makes the exact Celadon
+roof mask authoritative for covered player pixels. Those pixels remain at roof
+depth; pixels outside the mask retain ordinary actor depth. This should expose
+the upper silhouette above the roof at (51,14) while leaving only the few
+mask-covered foot rows occluded at (51,13). The Clang host regression passes
+with warnings treated as errors and checks these two different mask contours,
+roof pixels and depth, normal uncovered drawing, the existing non-Celadon row
+rule, and no source-ground mutation. Exact signed Thor review remains required;
+include the full north-and-return path through y=13 and y=14, plus the west
+step to (50,17), in Auto and Winter against native 2D.
 
 Add the seven Safari end shrubs to the existing matching source family.
 Check the visible west edge and both eastern shrubs in the signed fixture.

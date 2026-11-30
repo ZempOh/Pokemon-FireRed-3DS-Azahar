@@ -1,0 +1,94 @@
+diff --git a/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h b/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h
+index fae0a0b..e27964d 100644
+--- a/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h
++++ b/app/src/main/cpp/pk_scenery_native_roof_actor_profiles.h
+@@ -12,4 +12,3 @@ struct NativeRoofActorRevealProfile {
+     int foregroundOcclusionRows;
+-    bool groundContact;
+-    int groundContactHalfWidth, groundContactRows, groundContactForward;
++    bool roofMaskDepthOcclusion;
+ };
+@@ -18,4 +17,4 @@ struct NativeRoofActorRevealProfile {
+ static const struct NativeRoofActorRevealProfile nativeRoofActorRevealProfiles[] = {
+-    {0xcec21496u, 48, 52, 13, 18, true, 4, true, 6, 2, 1}, /* Celadon: keep the lip and expose a narrow pavement contact */
+-    {0x263a1187u, 13, 14, 13, 19, false, 0, false, 0, 0, 0}, /* Dragon's Den: Petalburg */
++    {0xcec21496u, 48, 52, 13, 18, true, 0, true}, /* Celadon: trust exact roof pixels for actor occlusion */
++    {0x263a1187u, 13, 14, 13, 19, false, 0, false}, /* Dragon's Den: Petalburg */
+ };
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index d227d9a..e0864dc 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2257,4 +2257,2 @@ static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, in
+             vy = voxelY(voxel, foot, z) - bh + 1;
+-            if (roofReveal && voxel->actorCoverage->groundContact)
+-                voxelCeladonRestoreFootContact(voxel,p[i].x+bw/2,foot);
+             if (roundActor) fieldActorShell(&p[i],voxel,vram,foot,z,&shell);
+@@ -8177,6 +8175,3 @@ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+                 .foregroundOcclusionRows=actorReveal->foregroundOcclusionRows,
+-                .groundContact=actorReveal->groundContact,
+-                .groundContactHalfWidth=actorReveal->groundContactHalfWidth,
+-                .groundContactRows=actorReveal->groundContactRows,
+-                .groundContactForward=actorReveal->groundContactForward,
++                .roofMaskDepthOcclusion=actorReveal->roofMaskDepthOcclusion,
+             };
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+index aec3bf6..ac291bc 100644
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -72,4 +72,3 @@ struct VoxelActorCoverage {
+     int foregroundOcclusionRows;
+-    bool groundContact;
+-    int groundContactHalfWidth, groundContactRows, groundContactForward;
++    bool roofMaskDepthOcclusion;
+     uint8_t pixels[VOXEL_OCCLUDED_ACTOR_HEIGHT][VOXEL_OCCLUDED_ACTOR_WIDTH];
+@@ -147,6 +146,9 @@ static bool voxelSurfaceCoversActor(const struct VoxelView* view,int x,int y) {
+-/* Keep the registered roof in front of only the lowest sprite rows. The mask
+- * is roof pixels actually written by the exact matched building; other actor
+- * pixels keep the native visibility restoration and ordinary depth. */
++/* Mask-covered pixels are the real roof surface for this exact actor profile.
++ * Celadon leaves them untouched; uncovered pixels keep ordinary actor depth.
++ * Other profiles retain their registered source-row restoration. */
+ static bool voxelRoofActorPixelRestorable(const struct VoxelView* view,int x,int y,int spriteRow) {
+     if (!voxelSurfaceCoversActor(view,x,y)) return false;
++    /* A registered roof is the actual foreground surface. Do not restore the
++     * native actor over any covered pixel; uncovered pixels use normal depth. */
++    if (view->actorCoverage->roofMaskDepthOcclusion) return false;
+     const int hiddenRows=view->actorCoverage->foregroundOcclusionRows;
+@@ -164,36 +166,1 @@ static uint32_t voxelCeladonRoofActorFace(uint32_t actorFace,bool rim) {
+-/* Reveal a shoe-width strip of the live path beneath the four roof-occluded
+- * sprite rows. Require a two-pixel roof-mask margin so the roof lip stays whole. */
+-static bool voxelCeladonRoofInterior(const struct VoxelView* view,int x,int y) {
+-    for (int dy=-2;dy<=2;++dy) for (int dx=-2;dx<=2;++dx)
+-        if (!voxelSurfaceCoversActor(view,x+dx,y+dy)) return false;
+-    return true;
+-}
+-
+-static bool voxelCeladonRestoreGroundContactPixel(const struct VoxelView* view,int worldX,int worldY) {
+-    if (!view || !view->actorCoverage || !view->actorCoverage->groundContact ||
+-        !view->actorCoverage->occlusionSilhouette || !view->texture) return false;
+-    const int sourceX=worldX-view->left,sourceY=worldY-view->top;
+-    if ((unsigned)sourceX >= (unsigned)view->cols*VOXEL_TILE ||
+-        (unsigned)sourceY >= (unsigned)view->rows*VOXEL_TILE) return false;
+-    const int screenX=voxelX(view,worldX,worldY);
+-    const int screenY=voxelY(view,worldY,voxelRiseAt(view,worldX,worldY));
+-    if (!voxelCeladonRoofInterior(view,screenX,screenY)) return false;
+-    const uint32_t ground=view->texture[sourceY*view->stride+sourceX];
+-    if (!(ground&0xff000000u)) return false;
+-    view->out[screenY*view->width+screenX]=ground;
+-    return true;
+-}
+-
+-static unsigned voxelCeladonRestoreFootContact(const struct VoxelView* view,int worldX,int foot) {
+-    const struct VoxelActorCoverage* coverage=view ? view->actorCoverage : NULL;
+-    if (!coverage || !coverage->groundContact || !coverage->occlusionSilhouette ||
+-        coverage->groundContactHalfWidth<0 || coverage->groundContactRows<1) return 0;
+-    unsigned restored=0;
+-    for (int row=0;row<coverage->groundContactRows;++row)
+-        for (int dx=-coverage->groundContactHalfWidth;dx<=coverage->groundContactHalfWidth;++dx)
+-            restored+=(unsigned)voxelCeladonRestoreGroundContactPixel(
+-                view,worldX+dx,foot+coverage->groundContactForward+row);
+-    return restored;
+-}
+-
+ static void voxelPixel(const struct VoxelView* v, int x, int y, int worldY, uint32_t color) {

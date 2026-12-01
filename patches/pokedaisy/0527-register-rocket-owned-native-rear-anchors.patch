@@ -1,0 +1,60 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5601,6 +5601,7 @@
+ #include "pk_battle_frlgplus_back_poses.h"
+ #include "pk_battle_firered_national_overrides.h"
+ #include "pk_battle_stock_national_coverage.h"
++#include "pk_battle_rocket_rear_pose_overrides.h"
+ #include "pk_battle_modern_rear_poses.h"
+ 
+ static uint32_t battleBackPalette(const struct BattleBackProfile* profile, unsigned species,
+@@ -5629,10 +5630,14 @@
+     // FRLG+ retains Bulbasaur's own extra native animation row.
+     const bool frlg=profile->crc==0x964763c0u;
+     const bool frlgBulbasaur=frlg && species==profile->species;
+-    const bool rocketNational=profile->crc==0xf2d16ebdu &&
++    const bool rocket=profile->crc==0xf2d16ebdu;
++    const bool rocketNational=rocket &&
+         species<sizeof(battleRocketNationalCoverage) && battleRocketNationalCoverage[species];
+     const bool fireRedNational=(profile->crc==0xdd88761cu || rocketNational) && species>151;
+-    if (fireRedNational && species<sizeof(battleFireRedNationalOverrides)/sizeof(*battleFireRedNationalOverrides) &&
++    if (rocket && species<sizeof(battleRocketRearPoseOverrides)/sizeof(*battleRocketRearPoseOverrides) &&
++        battleRocketRearPoseOverrides[species].art) {
++        pose=battleRocketRearPoseOverrides[species];
++    } else if (fireRedNational && species<sizeof(battleFireRedNationalOverrides)/sizeof(*battleFireRedNationalOverrides) &&
+         battleFireRedNationalOverrides[species].art) {
+         pose=battleFireRedNationalOverrides[species];
+     } else if (profile->crc==0x263a1187u && species<sizeof(battleModernRearPoses)/sizeof(*battleModernRearPoses) &&
+diff --git a/app/src/main/cpp/pk_battle_rocket_rear_pose_overrides.h b/app/src/main/cpp/pk_battle_rocket_rear_pose_overrides.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_battle_rocket_rear_pose_overrides.h
+@@ -0,0 +1,27 @@
++#pragma once
++
++/* Exact native rear art, palette and validated height anchors. */
++static const struct BattleBackPose battleRocketRearPoseOverrides[] = {
++    [157] = {0xd07ba5bau, 0xe9e28961u, 52, 53},
++    [208] = {0xdaf56b0cu, 0xf095fa54u, 48, 49},
++    [209] = {0x81b95f1eu, 0x57ad512bu, 58, 59},
++    [210] = {0xbc59d7c6u, 0x34d955a5u, 53, 54},
++    [233] = {0xb43fc8c6u, 0xf9341524u, 58, 59},
++    [234] = {0xebc8e47eu, 0x25ef9382u, 51, 52},
++    [237] = {0x9501acd5u, 0x316c2467u, 53, 54},
++    [248] = {0x4c24f0ceu, 0xd006477cu, 48, 49},
++    [249] = {0x439258e6u, 0xf0b25f33u, 49, 50},
++    [282] = {0xefac5b53u, 0x97933a8au, 48, 49},
++    [287] = {0x0c94bad3u, 0xec2eea50u, 52, 53},
++    [312] = {0x390ed5d4u, 0x6fce5833u, 48, 49},
++    [314] = {0xda18b149u, 0x44565d24u, 70, 71},
++    [329] = {0x6df91f7eu, 0x615f92f0u, 50, 51},
++    [343] = {0xf1d24b11u, 0x9386ae84u, 54, 55},
++    [369] = {0x5d0b7bc5u, 0xc0f9bd54u, 55, 56},
++    [397] = {0xfd26a75au, 0xb4ae9fdau, 54, 55},
++    [400] = {0xfa7377adu, 0xd165af51u, 68, 69},
++    [401] = {0x5b188dd6u, 0x1d86680eu, 58, 59},
++    [402] = {0x4fface82u, 0x3dac74f7u, 62, 63},
++    [404] = {0xe0a9b8a2u, 0x3e2a3be0u, 67, 68},
++    [405] = {0x3c86d5feu, 0x4c6f9a1fu, 55, 56},
++};

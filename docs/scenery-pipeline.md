@@ -3121,3 +3121,19 @@ ownership. Patch 0523 adds 26 exact Rocket and Radical Red flower profiles
 with shared closed petal geometry, original palette slots and native turf.
 Use a matched walk through the blooms to verify actor visibility and
 unchanged native movement.
+
+Patch 0525 identifies native Fuchsia turf by its authored source masks.
+Winter coverage follows grass through the night palette and preserves
+fences, roofs and enclosure trim. Patch 0526 covers exact raised-to-wet
+Unbound pond edges and keeps their native rail, water level, and pickups.
+Patch 0528 restores the three Route 17 grass rims using their original
+terrain masks and grounded blade positions.
+
+Patch 0527 observes twenty-two Rocket Edition rear idle variants at both
+native vertical anchors. The Rocket-specific rows preserve the original
+art and palette. Repeat both anchors in a native battle fixture.
+
+The graphics branch reuses pinned Gradle dependencies and cacheable build
+tasks across candidates. Compare the first warm run to retained CI step
+timings. Continue signing every tested APK and verify its exact source,
+checksum, and signer before installing on the Thor.

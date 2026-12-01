@@ -1,0 +1,85 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -52,6 +52,7 @@
+ #include "pk_scenery_ocean_routes.h"
+ #include "pk_scenery_ground_patterns.h"
+ #include "pk_scenery_dry_snow_masks.h"
++#include "pk_scenery_fuchsia_winter_floor.h"
+ #include "pk_scenery_lazarus_sand_snow.h"
+ #include "pk_scenery_winter_paving.h"
+ #include "pk_scenery_classic_pallet_canopy.h"
+@@ -6905,6 +6906,23 @@
+     return NULL;
+ }
+ 
++static bool sceneryFuchsiaTurf(const struct Snap* s) {
++    return (solidRom==0xfba55dd8u || solidRom==0x5e704d77u) &&
++        s->group==3 && s->num==7 && s->primary==0x082d4a94u && s->secondary==0x082d4b54u &&
++        s->width==48 && s->height==40 && F.mapHeader && r32(F.mapHeader)==0x082e373cu;
++}
++
++static const uint16_t* sceneryFuchsiaTurfMask(const struct Snap* s,int x,int y) {
++    if ((unsigned)(x-MAP_OFFSET)>=(unsigned)s->width ||
++        (unsigned)(y-MAP_OFFSET)>=(unsigned)s->height) return NULL;
++    const uint16_t word=s->vmap[y*s->vw+x];
++    for (size_t i=0;i<sizeof(sceneryFuchsiaTurfCells)/sizeof(*sceneryFuchsiaTurfCells);++i) {
++        const struct SceneryDrySnowCell* cell=&sceneryFuchsiaTurfCells[i];
++        if (cell->word==word) return sceneryFuchsiaTurfRows[cell->mask];
++    }
++    return NULL;
++}
++
+ static bool sceneryLazarusSandSnow(const struct Snap* s) {
+     if (solidRom!=0x558ae42fu || s->group!=0 || s->primary!=0x08e3e21cu ||
+         s->width!=80 || !F.mapHeader) return false;
+@@ -8254,6 +8272,7 @@
+             solidGroundAligned(href,vref) && sceneryLazarusSandSnow(s);
+         const bool packedSnow=outdoor && !nativeWeather && solidGroundAligned(href,vref) &&
+             (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition));
++        const bool fuchsiaTurf=packedSnow && sceneryFuchsiaTurf(s);
+         const struct SceneryPavingMap* paving=packedSnow ? sceneryPavingMap(s) : NULL;
+         // Both source tilesets use palette 5, indices 11 and 12, for dry sand.
+         const uint32_t sandLight=lazarusSandSnow ? color(P[91],alpha) : 0;
+@@ -8303,6 +8322,7 @@
+             if (conn<0) {
+                 if (kindleDrySnow) drySnow=sceneryKindleDrySnowMask(s,cellX+col,cellY+row);
+                 else if (lazarusSandSnow) drySnow=sceneryLazarusSandSnowMask(s,cellX+col,cellY+row);
++                else if (fuchsiaTurf) drySnow=sceneryFuchsiaTurfMask(s,cellX+col,cellY+row);
+ #if SCENERY_SAFARI_CANOPY
+                 else if (safariWinterSoil) drySnow=scenerySafariWinterSoil(id);
+ #endif
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_fuchsia_winter_floor.h
+@@ -0,0 +1,32 @@
++// Exact source-owned Fuchsia City ground from native indexed turf donors.
++#pragma once
++static const uint16_t sceneryFuchsiaTurfRows[][16] = {
++    {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff},
++    {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x0003,0x0001,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000},
++    {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000},
++    {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xc000,0x8000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000},
++    {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x0001,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000},
++    {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x8000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000},
++};
++static const struct SceneryDrySnowCell sceneryFuchsiaTurfCells[] = {
++    {0x30bd,0},
++    {0x30be,0},
++    {0x30bf,0},
++    {0x30c3,0},
++    {0x30c4,0},
++    {0x30c5,0},
++    {0x30c6,0},
++    {0x30c7,0},
++    {0x30cb,0},
++    {0x30cc,0},
++    {0x30cd,0},
++    {0x30ce,0},
++    {0x30cf,0},
++    {0x3290,1},
++    {0x3291,2},
++    {0x3292,3},
++    {0x3298,1},
++    {0x32b4,4},
++    {0x32b5,2},
++    {0x32b6,5},
++};

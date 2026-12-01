@@ -1,0 +1,264 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7123,2 +7123,3 @@
+ #include "pk_wide_redwood.h"
++#include "pk_scenery_unbound_pond_banks.h"
+ 
+@@ -8131,2 +8132,14 @@
+                                faceCells ? &terrainFaces : NULL };
++    uint8_t pondSouth[sizeof(rises)],pondWest[sizeof(rises)];
++    struct VoxelNativeBank pond={.south=pondSouth,.west=pondWest,.art=redwoodPondBankArt,
++        .offsetX=cellX*16-left,.offsetY=cellY*16-top};
++    if (sceneryRedwoodCrownLayout(s) && solidGroundAligned(href,vref) &&
++        sceneryRedwoodPondBanks(s,&voxel,cellX,cellY,pondSouth,pondWest)) {
++        pond.ink[0]=color(P[177],alpha);
++        pond.ink[1]=color(P[180],alpha);
++        pond.ink[2]=color(P[181],alpha);
++        pond.ink[3]=color(P[186],alpha);
++        pond.ink[4]=color(P[190],alpha);
++        voxel.nativeBank=&pond;
++    }
+     SCENERY_FRAME_MARK(cost0);
+@@ -8296,2 +8309,6 @@
+             const uint16_t* pavingRows=paving && conn<0 ? sceneryPavingMask(paving,id) : NULL;
++            const unsigned cell=row*cols+col;
++            const bool pondFloor=voxel.nativeBank && conn<0 &&
++                ((row>0 && pondSouth[cell-cols]) || (col+1<cols && pondWest[cell+1]));
++            const uint16_t* pondWet=pondFloor ? redwoodPondWetPixels(id) : NULL;
+             const uint16_t* drySnow=NULL;
+@@ -8417,2 +8434,6 @@
+                         texture[at]=climateMix(texture[at],voxelShade(texture[at],sample&255u),classicWinterWeight);
++                }
++                if (pondWet && (pondWet[y]&(1u<<x)) && !holeBuf[sy][sx]) {
++                    for (unsigned ink=0;ink<sizeof(pond.ink)/sizeof(*pond.ink);++ink)
++                        if (native==pond.ink[ink]) { texture[at]=native; break; }
+                 }
+diff --git a/app/src/main/cpp/pk_wide_voxel.h b/app/src/main/cpp/pk_wide_voxel.h
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -72,6 +72,13 @@
+     int foregroundOcclusionRows;
+     bool roofMaskDepthOcclusion;
+     uint8_t pixels[VOXEL_OCCLUDED_ACTOR_HEIGHT][VOXEL_OCCLUDED_ACTOR_WIDTH];
++};
++
++struct VoxelNativeBank {
++    const uint8_t *south,*west;
++    const uint8_t (*art)[8][16];
++    uint32_t ink[5];
++    int offsetX,offsetY;
+ };
+ 
+ struct VoxelView {
+@@ -88,6 +95,7 @@
+     const struct VoxelTableCloth* tableCloth;
+     const struct VoxelSouthBevel* southBevel;
+     struct VoxelActorCoverage* actorCoverage;
++    const struct VoxelNativeBank* nativeBank;
+ };
+ 
+ static int voxelFloor(int n, int d) {
+@@ -374,6 +382,16 @@
+     }
+ }
+ 
++static uint32_t voxelNativeBankColor(const struct VoxelNativeBank* bank,unsigned profile,
++        int across,int layer,int height,unsigned light) {
++    const unsigned ink=bank->art[profile-1][layer*7/(height-1)][across&15];
++    unsigned shade=light-36u*(unsigned)layer/(unsigned)height;
++#if VOXEL_LEDGE_TEXTURE_SIZE
++    shade=voxelLedgeFaceShade(voxelLedgeTexture(),across,layer+1,shade);
++#endif
++    return voxelShade(bank->ink[ink],shade);
++}
++
+ static void voxelTerrainSurfaces(const struct VoxelView* v, const uint32_t* floor,
+                                  const struct VoxelGroundMaterial* ground,
+                                  const struct VoxelBridgeSpan* bridge,
+@@ -429,6 +447,8 @@
+ #if VOXEL_LEDGE_TEXTURE_SIZE
+             const uint8_t face = faceAtlas ? v->terrainFaces->cells[row * v->cols + col] : 0;
+ #endif
++            const struct VoxelNativeBank* bank=v->nativeBank;
++            const int bankCell=row*v->cols+col;
+             // West wall, seen along the slanted grid lines.
+             if (rise > left) {
+                 int xStart = voxelX(v, x0, y0), xEnd = voxelX(v, x0, y1 - 1);
+@@ -450,7 +470,13 @@
+                         continue;
+                     }
+ #endif
+-                    for (int y = top; y <= bottom; y++) voxelPixel(v, x, y, worldY, color);
++                    if (bank && bank->west[bankCell] && bottom>top) {
++                        for (int y=top;y<=bottom;++y)
++                            voxelPixel(v,x,y,worldY,voxelNativeBankColor(bank,bank->west[bankCell],
++                                worldY+bank->offsetY,y-top,bottom-top+1,218));
++                    } else {
++                        for (int y=top;y<=bottom;++y) voxelPixel(v,x,y,worldY,color);
++                    }
+                 }
+             }
+             // South wall, continuing the color of the live texture's front edge.
+@@ -460,6 +486,11 @@
+                 (!v->hiddenSouthFaces || !v->hiddenSouthFaces[row*v->cols+col])) {
+                 int x = voxelX(v, x0, y1), top = voxelY(v, y1, rise);
+                 const uint32_t* src = v->texture + (row * VOXEL_TILE + VOXEL_TILE - 1) * v->stride + col * VOXEL_TILE;
++                if (bank && bank->south[bankCell]) {
++                    const int height=rise-front;
++                    for (int layer=0;layer<height;++layer) for (int i=0;i<width;++i)
++                        voxelPixel(v,x+i,top+layer,y1,voxelNativeBankColor(bank,bank->south[bankCell],x0+i+bank->offsetX,layer,height,240));
++                } else
+ #if VOXEL_LEDGE_TEXTURE_SIZE
+                 if (face & (VOXEL_FACE_SOUTH_TURF|VOXEL_FACE_SOUTH_ROCK)) {
+                     const int height=rise-front, across=v->terrainFaces->offsetX+x0;
+diff --git a/app/src/main/cpp/pk_scenery_unbound_pond_banks.h b/app/src/main/cpp/pk_scenery_unbound_pond_banks.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_unbound_pond_banks.h
+@@ -0,0 +1,145 @@
++// Authored forest pond banks, grouped by exact native shore and height ownership.
++#pragma once
++static const uint8_t redwoodPondBankArt[][8][16]={
++    {
++        {1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1},
++        {1,1,0,0,1,1,1,1,1,1,1,1,0,2,0,1},
++        {1,1,1,0,0,0,1,1,1,0,1,1,0,2,2,0},
++        {1,1,1,0,2,2,0,0,0,0,0,0,0,2,2,0},
++        {1,1,1,1,0,2,0,0,0,0,0,0,0,2,2,0},
++        {1,1,1,0,0,2,0,0,0,0,0,0,2,2,2,0},
++        {1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,0},
++        {1,1,0,2,2,2,2,2,2,2,2,2,2,2,2,0},
++    },
++    {
++        {1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1},
++        {1,1,1,1,1,1,1,1,1,1,1,1,0,2,0,1},
++        {1,1,0,1,1,1,1,1,1,0,1,1,0,2,2,0},
++        {0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,0},
++        {0,0,2,2,2,0,0,0,0,0,0,0,0,2,2,0},
++        {0,0,2,2,2,0,0,0,0,0,0,0,2,2,2,0},
++        {0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,0},
++        {2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0},
++    },
++    {
++        {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1},
++        {1,1,1,1,1,1,1,1,1,1,1,1,0,0,1,1},
++        {0,1,0,1,1,1,0,1,1,1,0,0,0,1,1,1},
++        {0,0,0,0,0,0,0,0,0,0,2,2,0,1,1,1},
++        {0,0,2,2,2,0,0,0,0,0,2,0,1,1,1,1},
++        {0,0,2,2,2,0,0,0,0,0,2,0,0,1,1,1},
++        {0,0,2,2,2,2,2,2,2,2,2,0,0,0,1,1},
++        {2,2,2,2,2,2,2,2,2,2,2,2,2,0,1,1},
++    },
++    {
++        {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1},
++        {1,1,0,0,1,0,0,1,1,1,1,1,1,1,1,1},
++        {1,1,1,0,0,0,0,2,2,1,1,1,0,1,1,1},
++        {1,1,1,1,0,0,0,2,2,1,1,2,0,2,1,1},
++        {1,1,1,1,0,0,0,2,2,1,0,2,0,2,0,0},
++        {1,1,1,1,0,0,2,2,2,0,0,0,0,0,0,0},
++        {1,0,1,0,2,2,2,2,2,0,0,0,0,2,2,2},
++        {1,1,1,0,0,0,0,0,2,2,2,2,2,2,2,2},
++    },
++    {
++        {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1},
++        {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1},
++        {1,1,1,1,1,1,1,1,1,1,1,1,0,1,1,1},
++        {1,0,0,1,1,1,1,1,1,1,1,2,0,2,1,1},
++        {0,0,0,0,0,1,1,1,1,1,0,2,0,2,0,0},
++        {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
++        {0,2,0,0,0,0,0,0,0,0,0,0,0,2,2,2},
++        {2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2},
++    },
++    {
++        {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1},
++        {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1},
++        {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1},
++        {1,0,0,1,1,1,1,1,1,1,1,2,0,1,1,1},
++        {0,0,0,0,0,1,1,1,1,1,0,2,0,0,1,1},
++        {0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,1},
++        {0,2,0,0,0,0,0,0,0,0,0,0,0,2,1,1},
++        {2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,1},
++    },
++};
++
++static uint8_t redwoodPondSouth(uint16_t word) {
++    switch (word) {
++    case 0x12b0: return 1;
++    case 0x12b1: return 2;
++    case 0x12b2: return 3;
++    case 0x1318: return 1;
++    case 0x131a: return 3;
++    default: return 0;
++    }
++}
++
++static uint8_t redwoodPondWest(uint16_t word) {
++    switch (word) {
++    case 0x12b2: return 4;
++    case 0x12ba: return 5;
++    case 0x12c2: return 6;
++    case 0x12d4: return 5;
++    case 0x131a: return 4;
++    case 0x131e: return 5;
++    case 0x1322: return 5;
++    case 0x1326: return 5;
++    default: return 0;
++    }
++}
++
++// Exact native wet soil and water inks, below an owned pond face.
++static const uint16_t redwoodPondWet2b0[16]={0xf80c,0xfa1e,0xffff,0xffff,0xffff,0xffff,0xfffe,0xfffc,0xfffc,0xfffc,0xfffe,0xffff,0xffff,0xffff,0xffff,0xffff};
++static const uint16_t redwoodPondWet2b1[16]={0xf80f,0xfa1f,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff};
++static const uint16_t redwoodPondWet2b2[16]={0x300e,0x785f,0xffff,0xffff,0xffff,0xffff,0x7fff,0x3fff,0x3fff,0x3fff,0x7fff,0xffff,0xffff,0xffff,0xffff,0xffff};
++static const uint16_t redwoodPondWet2ba[16]={0xffff,0xffff,0xffff,0x7fff,0x7fff,0x3fff,0x3fff,0x3fff,0x3fff,0x3fff,0x7fff,0xffff,0xffff,0xffff,0xffff,0xffff};
++static const uint16_t redwoodPondWet2c2[16]={0xffff,0xffff,0xffff,0x7fff,0x7fff,0x3fff,0x3fff,0x3fff,0x3fff,0x3fff,0x7fff,0xffff,0xffff,0xffff,0x7fff,0x3fff};
++static const uint16_t redwoodPondWet2d4[16]={0xffff,0xffff,0xffff,0x7fff,0x7fff,0x3fff,0x3fff,0x3fff,0x3fff,0x3fff,0x7fff,0xffff,0xffff,0xffff,0xffff,0xffff};
++static const uint16_t redwoodPondWet318[16]={0xf80c,0xfa1e,0xffff,0xffff,0xffff,0xffff,0xfffe,0xfffc,0xfffc,0xfffc,0xfffe,0xffff,0xffff,0xffff,0xffff,0xffff};
++static const uint16_t redwoodPondWet31a[16]={0x300e,0x785f,0xffff,0xffff,0xffff,0xffff,0x7fff,0x3fff,0x3fff,0x3fff,0x7fff,0xffff,0xffff,0xffff,0xffff,0xffff};
++static const uint16_t redwoodPondWet31e[16]={0xffff,0xffff,0xffff,0x7fff,0x7fff,0x3fff,0x3fff,0x3fff,0x3fff,0x3fff,0x7fff,0xffff,0xffff,0xffff,0xffff,0xffff};
++static const uint16_t redwoodPondWet322[16]={0xffff,0xffff,0xffff,0x7fff,0x7fff,0x3fff,0x3fff,0x3fff,0x3fff,0x3fff,0x7fff,0xffff,0xffff,0xffff,0xffff,0xffff};
++static const uint16_t redwoodPondWet326[16]={0xffff,0xffff,0xffff,0x7fff,0x7fff,0x3fff,0x3fff,0x3fff,0x3fff,0x3fff,0x7fff,0xffff,0xffff,0xffff,0xffff,0xffff};
++
++static const uint16_t* redwoodPondWetPixels(int tile) {
++    switch (tile) {
++    case 0x2b0: return redwoodPondWet2b0;
++    case 0x2b1: return redwoodPondWet2b1;
++    case 0x2b2: return redwoodPondWet2b2;
++    case 0x2ba: return redwoodPondWet2ba;
++    case 0x2c2: return redwoodPondWet2c2;
++    case 0x2d4: return redwoodPondWet2d4;
++    case 0x318: return redwoodPondWet318;
++    case 0x31a: return redwoodPondWet31a;
++    case 0x31e: return redwoodPondWet31e;
++    case 0x322: return redwoodPondWet322;
++    case 0x326: return redwoodPondWet326;
++    default: return NULL;
++    }
++}
++
++static bool sceneryRedwoodPondBanks(const struct Snap* s,const struct VoxelView* v,
++        int cellX,int cellY,uint8_t* south,uint8_t* west) {
++    if (!sceneryRedwoodCrownLayout(s)) return false;
++    memset(south,0,(size_t)v->cols*v->rows);
++    memset(west,0,(size_t)v->cols*v->rows);
++    unsigned count=0;
++    for (int row=0;row<v->rows;++row) for (int col=0;col<v->cols;++col) {
++        const int x=cellX+col,y=cellY+row;
++        if (x<=MAP_OFFSET || y<MAP_OFFSET || x>=MAP_OFFSET+s->width ||
++            y+1>=MAP_OFFSET+s->height || (unsigned)x>=(unsigned)s->vw ||
++            (unsigned)(y+1)>=(unsigned)s->vh || voxelRise(v,col,row)!=8) continue;
++        const int at=y*s->vw+x;
++        const int index=row*v->cols+col;
++        if (row+1<v->rows && voxelRise(v,col,row+1)==0)
++            south[index]=redwoodPondSouth(s->vmap[at+s->vw]);
++        if (col>0 && voxelRise(v,col-1,row)==0)
++            west[index]=redwoodPondWest(s->vmap[at-1]);
++        count+=(south[index]!=0)+(west[index]!=0);
++    }
++#ifdef PK_REDWOOD_HOST_WITNESS
++    static unsigned samples;
++    if (samples++==16) fprintf(stderr,"REDWOOD_POND_BANKS map=%u/%u faces=%u\n",s->group,s->num,count);
++#endif
++    return count!=0;
++}

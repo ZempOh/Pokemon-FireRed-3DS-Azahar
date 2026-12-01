@@ -1,0 +1,95 @@
+diff --git a/app/src/main/cpp/pk_scenery_route17_grass_rims.h b/app/src/main/cpp/pk_scenery_route17_grass_rims.h
+--- a/app/src/main/cpp/pk_scenery_route17_grass_rims.h
++++ b/app/src/main/cpp/pk_scenery_route17_grass_rims.h
+@@ -7,13 +7,13 @@
+ };
+ 
+ static const struct Route17GrassRim route17GrassRims[] = {
+-    {48,15,0x51eeu,{0x1ee,{
++    {48,15,0x51eeu,{.id=0x1ee,.roots=0xfffu,.rows={
+             0x11e0,0x3ff0,0x7ffe,0xfffe,0xfffe,0xfffe,0xffff,0xffff,
+             0xffff,0xffff,0xffff,0xffff,0xfffe,0xfffe,0xfffe,0xbefc}}},
+-    {58,9,0x31efu,{0x1ef,{
++    {58,9,0x31efu,{.id=0x1ef,.roots=0xfffu,.rows={
+             0x08b0,0x3ff8,0x7ffe,0xffff,0xffff,0xffff,0xffff,0xffff,
+             0xffff,0xffff,0x7fff,0xffff,0xffff,0xffff,0xffff,0xff7c}}},
+-    {49,16,0x51ffu,{0x1ff,{
++    {49,16,0x51ffu,{.id=0x1ff,.roots=0xfffu,.rows={
+             0x7ffc,0x7ffc,0x7ffe,0xfffe,0xfffe,0xfffe,0xffff,0xffff,
+             0xffff,0xffff,0x7fff,0xffff,0xfffe,0xfffe,0xfffe,0xfffc}}},
+ };
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -13,7 +13,7 @@
+ #include "pk_voxel_board_material.h"
+ #include "pk_scenery_grass_patches.h"
+ #include "pk_scenery_native_grass_edges.h"
+-enum { SCENERY_DENSE_GRASS_BED=0x1000, SOLID_LAYERED_SHRUB };
++enum { SCENERY_DENSE_GRASS_BED=0x1000, SOLID_LAYERED_SHRUB, SCENERY_ROUTE17_GRASS_RIM };
+ struct SolidProp {
+     struct SolidTree surface;
+     int kind,plantProfile,fixtureProfile;
+@@ -538,16 +538,19 @@
+         return;
+     }
+     if(p->kind==4) { propMound(v,t,x,y,z,6.2f,12,0,-1,0,NULL); return; }
+-    if(p->kind==SCENERY_DENSE_GRASS_BED) {
+-        unsigned seed=(uint32_t)t->x*251u^(uint32_t)t->y*719u;
++    if (p->kind==SCENERY_DENSE_GRASS_BED || p->kind==SCENERY_ROUTE17_GRASS_RIM) {
++        const bool fixedRim=p->kind==SCENERY_ROUTE17_GRASS_RIM;
++        unsigned seed=fixedRim ? 1907u : (uint32_t)t->x*251u^(uint32_t)t->y*719u;
+         for (int i=0;i<12;++i) {
+             seed=seed*1664525u+1013904223u;
+             if (!(p->grassRoots&(1u<<i))) continue;
+             float shift=(float)((seed>>18)&7u)*.26f-.90f;
+-            float px=x+(i%4-1.5f)*3.8f+shift;
+-            float py=y+(i/4-1)*4.2f-shift*.5f;
+-            float height=10.f+(float)((seed>>26)&7u)*.51f;
+-            propBlade(v,t,px,py,z,height,shift*1.8f,solidGrassInkX[i%3],SOLID_GRASS_INK_Y);
++            // The three native rims own these lattice roots at both elevations.
++            // A fixed lean keeps their shape stable while the camera scrolls.
++            float px=fixedRim ? x+(i%4-1.5f)*4.f : x+(i%4-1.5f)*3.8f+shift;
++            float py=fixedRim ? y+(i/4-1)*4.f : y+(i/4-1)*4.2f-shift*.5f;
++            float height=(fixedRim ? 11.5f : 10.f)+(float)((seed>>26)&7u)*.51f;
++            propBlade(v,t,px,py,z,height,shift*(fixedRim ? 1.1f : 1.8f),solidGrassInkX[i%3],SOLID_GRASS_INK_Y);
+         }
+         return;
+     }
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6512,8 +6512,9 @@
+         }
+         const struct SceneryGrassPatch* grassPatch=grassLevels && conn<0 && count<cap
+             ? sceneryGrassPatch(grassPatches,id) : NULL;
+-        if (!grassPatch && route17GrassRims && grassLevels && conn<0 && count<cap)
+-            grassPatch=sceneryRoute17GrassRim(s,cellX+col,cellY+row);
++        const struct SceneryGrassPatch* route17Rim=!grassPatch && route17GrassRims && grassLevels && conn<0 && count<cap
++            ? sceneryRoute17GrassRim(s,cellX+col,cellY+row) : NULL;
++        if (!grassPatch) grassPatch=route17Rim;
+         if (grassPatch) {
+             const int mapX=cellX+col-MAP_OFFSET, mapY=cellY+row-MAP_OFFSET;
+             const int vx=cellX+col, vy=cellY+row;
+@@ -6527,7 +6528,8 @@
+                     grassGround[i]=nativeGrassClimate ? grassMaterial[i] : climateGround(grassMaterial[i],2);
+             }
+             struct SolidProp* p=&props[count++];
+-            p->kind=grassPatches->denseBlades ? SCENERY_DENSE_GRASS_BED : 1;
++            p->kind=route17Rim ? SCENERY_ROUTE17_GRASS_RIM :
++                (grassPatches->denseBlades ? SCENERY_DENSE_GRASS_BED : 1);
+             p->grassRoots=grassPatch->roots;
+             struct SolidTree* t=&p->surface;
+             t->x=v->left+col*16;
+@@ -6536,7 +6538,10 @@
+             for (unsigned i=0;i<sizeof(solidGrassInkX)/sizeof(solidGrassInkX[0]);++i) {
+                 const int x=solidGrassInkX[i];
+                 const uint32_t ink=solidMaterialPixel(s,id,x,SOLID_GRASS_INK_Y/3,alpha);
+-                t->art[SOLID_GRASS_INK_Y*32+x]=nativeGrassClimate ? ink : climateLeafColor(ink);
++                // Keep native leaf contrast at the base of the frosted rim.
++                static const uint8_t route17SnowExposure[]={146,196,225};
++                t->art[SOLID_GRASS_INK_Y*32+x]=route17Rim ? climateCanopyColor(ink,route17SnowExposure[i]) :
++                    (nativeGrassClimate ? ink : climateLeafColor(ink));
+             }
+             for (int y=0;y<16;++y) {
+                 uint32_t* dst=texture+(row*16+y)*v->stride+col*16;

@@ -1,0 +1,37 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6180,6 +6180,12 @@
+     return solidMaterialPixel(context->snapshot,id,x,y,context->alpha);
+ }
+ 
++static bool sceneryLazarusWoodsNativeWeather(const struct Snap* s) {
++    return solidRom==0x558ae42fu && s->group==0 && s->num==99 &&
++        s->primary==0x08e3e21cu && s->secondary==0x08e3e95cu &&
++        s->width==34 && s->height==38 && F.mapHeader &&
++        r32(F.mapHeader)==0x08f92568u && r8(F.mapHeader+0x16)==3;
++}
+ #if VOXEL_STUMP_TEXTURE_SIZE
+ static uint32_t sceneryStumpLayout(const struct Snap* s) {
+     if (!F.mapHeader) return 0;
+@@ -6451,7 +6457,8 @@
+                 int overlay=scenerySmallFixtureOverlayLayer(index);
+                 for (int y=0; y<16; ++y) for (int x=0; x<16; ++x)
+                     texture[(row*16+y)*v->stride+col*16+x]=
+-                        climateGround(solidPlantGroundPixel(s,id,x,y,alpha,1u<<overlay),2);
++                        climateGround(solidPlantGroundPixel(s,id,x,y,alpha,1u<<overlay),
++                            sceneryLazarusWoodsNativeWeather(s) ? CLIMATE_GROUND_NATIVE_SNOW : 2);
+                 continue;
+             }
+         }
+@@ -8533,6 +8540,11 @@
+                     (texture[at]==redwoodPuddleSoil[0] || texture[at]==redwoodPuddleSoil[1] ||
+                      texture[at]==redwoodPuddleSoil[2]))) && !holeBuf[sy][sx];
+                 int climateMaterial = (groundPixel || redwoodTurf || dryPixel || rtcGround || rtcShadow || classicGround || fenceGround) ? 2 : path;
++                // Wanderer's Woods has native scripted weather (header weather 3).
++                // Keep source ground colors instead of laying calendar snow on
++                // its stone path and log; native effects and foliage remain live.
++                if (nativeWeather && sceneryLazarusWoodsNativeWeather(s))
++                    climateMaterial=CLIMATE_GROUND_NATIVE_SNOW;
+                 if (pavingRows && (pavingRows[y]&(1u<<x)) && !holeBuf[sy][sx])
+                     climateMaterial=paving->winterMaterial;
+ #if SCENERY_SAFARI_CANOPY

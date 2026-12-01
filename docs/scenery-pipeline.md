@@ -3225,6 +3225,16 @@ The original depth, collision, boulders, and puzzle markers keep their
 footprints. Compare the front and side rock fixtures in Auto and Winter
 and retain the native 2D control.
 
+Lazarus Wanderer's Woods (0/99) has authored weather type 3. Patch 0550
+keeps the native ground palette for that exact layout in the 3D terrain
+pass and in the small-fixture floor pass. Both paths previously applied
+calendar snow independently, leaving a bright paving rectangle and a
+smaller white tile behind the log. The map, dimensions, tilesets, layout,
+and weather byte are checked together. The private matched host fixture at
+(24,14) shows pixel-identical native 2D and continuous stone path in Winter;
+the exact signed Thor visual check remains open. Do not generalize this
+suppression to ordinary outdoor maps or to scripted foliage effects.
+
 ## Asset verification sampling
 
 The English-library asset gate uses a fixed-seed sample instead of reviewing

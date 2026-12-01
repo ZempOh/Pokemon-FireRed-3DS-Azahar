@@ -6,6 +6,17 @@
     "english_gen1_profiles": ["red-en", "blue-en", "yellow-en"],
     "total_profiles": 19
   },
+  "lazarus_woods_native_weather_ground": {
+    "patch": 550,
+    "game": "lazarus",
+    "map": [0, 99],
+    "layout": "0x08f92568",
+    "tilesets": ["0x08e3e21c", "0x08e3e95c"],
+    "dimensions": [34, 38],
+    "native_weather": 3,
+    "fixture": [24, 14],
+    "acceptance": "Native 2D remains identical. The projected stone path and small-fixture floor keep their authored gray material in Winter; native scripted weather and the log and stump silhouettes remain readable. Exact signed Thor review is still required."
+  },
   "terrain_and_small_prop_rollout": {
     "dashboard_asset_batch": {
       "stage": "Exact signed 5f55524 passed three targeted Sabulo shore repairs, all three native Surf views, four static grass views, seven live grass pairs, and nine Gen 1 sign checks. The far ocean edge and a native Unbound trainer interruption remain open. The next bank, boulder, grass and shoreline changes passed scoped host checks.",

@@ -1,0 +1,12 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index a01310d..db4c0b5 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7615,6 +7615,7 @@ static void sceneryIgnisSandTerraces(const struct Snap* s,const struct VoxelView
+         uint8_t x,y;
+         uint16_t upper,lower;
+     } faces[]={
++        {23,44,0x516bu,0x04afu},
+         {24,43,0x516bu,0x04afu},
+         {26,43,0x516bu,0x0480u},
+         {27,43,0x516bu,0x0482u},

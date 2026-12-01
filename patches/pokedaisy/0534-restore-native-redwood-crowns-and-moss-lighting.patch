@@ -1,0 +1,227 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2033,6 +2033,8 @@
+ #define PW_REPORT() (void)0
+ #endif
+ static void drawPartner(int x0, int y0, int x1, int y1, uint32_t* dst, int stride, uint32_t alpha);
++
++static bool sceneryRedwoodNativeMossCue(const struct Snap* s,const struct Piece* piece,const uint8_t* vram);
+ 
+ static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, int x1, int y1, uint32_t* dst, int stride,
+                         uint32_t alpha, const struct VoxelView* voxel);
+@@ -2330,6 +2332,7 @@
+         const bool shadeRestoredFace=p[i].flyerDepth && nativePose>=0 &&
+                                      nativeFieldActors[p[i].nativeActor-1].shadeRestoredFace;
+         const bool roofReveal=roundActor && voxel->actorCoverage && nativeRoofReadablePlayer(&p[i]);
++        const bool redwoodMossCue=voxel && sceneryRedwoodNativeMossCue(s,&p[i],vram);
+         struct FieldActorShell shell;
+         int vx = 0, vy = 0;
+         if (voxel && p[i].world) {
+@@ -2512,6 +2515,9 @@
+                     }
+                     else if (solidActor || volumetricGrass) voxelActorPixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     else voxelSpritePixel(voxel, vx + xx, vy + yy, foot, i, c);
++                    if (redwoodMossCue && onFrame(nativeX,Y) &&
++                        (c&0xffffffu)==(realFrame[Y*PK_WIDE_W+nativeX]&0xffffffu))
++                        voxelRestoreNativeActorPixel(voxel,sx,sy,c);
+                     if (ownsPixel && voxelSurfaceCoversActor(voxel,sx,sy)) {
+                         uint32_t face=fieldActorRestoredFace(&shell,&p[i],px,py,c);
+                         if (voxel->actorCoverage->occlusionSilhouette) {
+@@ -8324,9 +8330,10 @@
+                 ? 256u-voxelClimate.seasonTransition : voxelClimate.seasonTransition;
+             winterLeafOpacity=calendar*voxelClimate.seasonBlend/256u;
+         }
+-        const bool redwoodWinterTurf=(voxelClimate.season==3 ||
+-            (voxelClimate.season==0 && voxelClimate.seasonTransition)) &&
+-            sceneryRedwoodCrownLayout(s) && solidGroundAligned(href,vref);
++        const bool redwoodAlignedSoil=sceneryRedwoodCrownLayout(s) && solidGroundAligned(href,vref);
++        const bool redwoodMixedMoss=redwoodAlignedSoil && redwoodMossLayout(s);
++        const bool redwoodWinterTurf=redwoodAlignedSoil && (voxelClimate.season==3 ||
++            (voxelClimate.season==0 && voxelClimate.seasonTransition));
+         const unsigned redwoodGrassFrost=redwoodWinterTurf ? climateFlowerFrostBlend() : 0;
+         uint32_t redwoodPuddleSoil[3]={0};
+         if (redwoodWinterTurf) {
+@@ -8361,6 +8368,8 @@
+                 ? sceneryRedwoodTerrainMask(id,redwoodPuddleTurf,sizeof(redwoodPuddleTurf)/sizeof(*redwoodPuddleTurf)) : NULL;
+             const struct RedwoodCrownTerrainMask* redwoodPad=redwoodOwned && id>=0x284 && id<=0x34e
+                 ? sceneryRedwoodTerrainMask(id,redwoodGrassPadCover,sizeof(redwoodGrassPadCover)/sizeof(*redwoodGrassPadCover)) : NULL;
++            const struct RedwoodCrownTerrainMask* mossCover=redwoodMixedMoss && conn<0
++                ? redwoodMossCover(s,cellX+col,cellY+row,id) : NULL;
+             if (redwoodOwned && id==0x280) path=2;
+             int capRows=sceneryLandCapRows(solidRom,primary,id);
+             const uint16_t* landMask=path==2?0:scenerySecondaryLandMask(solidRom,primary,secondary,id);
+@@ -8482,8 +8491,10 @@
+                 const bool classicGrassPixel=classicGrass && (classicGrass[y]&(1u<<x)) &&
+                     !holeBuf[sy][sx] && texture[at]==((classicRoute21GrassLightRows[y]&(1u<<x))
+                         ? classicGrassLight : classicTurfInk);
+-                if (classicGrassPixel || (radicalLeaves && (radicalLeaves[y]&(1u<<x)) && !holeBuf[sy][sx])) {
+-                    texture[at]=climateSourceFoliage(texture[at],climateMaterial);
++                const bool mossPixel=mossCover && (mossCover->terrain[y]&(1u<<x)) && !holeBuf[sy][sx];
++                if (mossPixel || classicGrassPixel ||
++                    (radicalLeaves && (radicalLeaves[y]&(1u<<x)) && !holeBuf[sy][sx])) {
++                    texture[at]=climateSourceFoliage(texture[at],mossPixel ? 2 : climateMaterial);
+                 } else {
+                     texture[at] = leafMask && (leafMask[y]&(1u<<x)) && !holeBuf[sy][sx]
+                         ? climateKnownWinterLeaf(texture[at],climateMaterial)
+--- a/app/src/main/cpp/pk_wide_redwood.h
++++ b/app/src/main/cpp/pk_wide_redwood.h
+@@ -27,9 +27,76 @@
+     return false;
+ }
+ 
++static const uint16_t redwoodMossPatterns[][2][4]={
++    {{0x3284,0x3285,0x3340,0x073f},{0x3294,0x3344,0x3342,0x0747}},
++    {{0x0748,0x334a,0x3285,0x3286},{0x0749,0x334c,0x334e,0x3296}},
++};
++
++static bool redwoodMossLayout(const struct Snap* s) {
++    return (s->group==1 && s->num==98) || (s->group==3 && s->num==33);
++}
++
++static int redwoodMossPatternAt(const struct Snap* s,int x,int y) {
++    if (x<MAP_OFFSET || y<MAP_OFFSET || x+3>=MAP_OFFSET+s->width ||
++        y+1>=MAP_OFFSET+s->height || x+3>=s->vw || y+1>=s->vh) return -1;
++    const uint16_t* current=s->vmap+y*s->vw+x;
++    const unsigned mirrored=*current==redwoodMossPatterns[1][0][0];
++    const uint16_t (*pattern)[4]=redwoodMossPatterns[mirrored];
++    if (*current!=pattern[0][0] || memcmp(current,pattern[0],sizeof(pattern[0])) ||
++        memcmp(current+s->vw,pattern[1],sizeof(pattern[1]))) return -1;
++    return (int)mirrored;
++}
++
++/* Admit moss by its heading and complete source context. A native clock
++ * palette can lose the green hue used to classify generic terrain. */
++static const struct RedwoodCrownTerrainMask* redwoodMossCover(const struct Snap* s,int x,int y,unsigned id) {
++    if (id<0x284 || id>0x34e) return NULL;
++    const struct RedwoodCrownTerrainMask* cover=sceneryRedwoodTerrainMask(id,
++        redwoodGrassPadCover,sizeof(redwoodGrassPadCover)/sizeof(*redwoodGrassPadCover));
++    if (!cover || x<MAP_OFFSET || y<MAP_OFFSET || x>=s->vw || y>=s->vh) return NULL;
++    const uint16_t word=s->vmap[y*s->vw+x];
++    for (int mirror=0;mirror<2;++mirror) for (int dy=0;dy<2;++dy)
++        for (int dx=mirror;dx<mirror+3;++dx)
++            if (word==redwoodMossPatterns[mirror][dy][dx] && redwoodMossPatternAt(s,x-dx,y-dy)==mirror)
++                return cover;
++    return NULL;
++}
++
++/* The four mixed cells retain identical native upper graphics to these
++ * donors and change only the underlying moss. Share full crowns only when
++ * the exact complete hybrid patch still owns the cell. */
++static unsigned redwoodMixedCrownDonor(const struct Snap* s,int x,int y,uint16_t word) {
++    switch (word) {
++        case 0x073f: return redwoodMossLayout(s) && redwoodMossPatternAt(s,x-3,y)==0 ? 0x291 : 0;
++        case 0x0747: return redwoodMossLayout(s) && redwoodMossPatternAt(s,x-3,y-1)==0 ? 0x282 : 0;
++        case 0x0748: return redwoodMossLayout(s) && redwoodMossPatternAt(s,x,y)==1 ? 0x292 : 0;
++        case 0x0749: return redwoodMossLayout(s) && redwoodMossPatternAt(s,x,y-1)==1 ? 0x283 : 0;
++        default: return 0;
++    }
++}
++
++/* Preserve the verified native direction cue where a hybrid crown reaches
++ * over the otherwise visible east/west moss approach. */
++static bool sceneryRedwoodNativeMossCue(const struct Snap* s,const struct Piece* piece,const uint8_t* vram) {
++    if (solidRom!=0x4b3d4957u || !redwoodMossLayout(s) || !F.mapHeader ||
++        r32(F.mapHeader)!=0x082f0804u || s->primary!=0x082d4a94u || s->secondary!=0x082d5004u ||
++        !piece->world || piece->w!=16 || piece->h!=16 || piece->prio!=1 || piece->mode ||
++        (piece->rot&1) || (unsigned)piece->tile>1020u) return false;
++    const int x=s->posX+MAP_OFFSET, y=s->posY+MAP_OFFSET;
++    const bool east=redwoodMossPatternAt(s,x-2,y)==0 || redwoodMossPatternAt(s,x-2,y-1)==0;
++    const bool west=redwoodMossPatternAt(s,x-1,y)==1 || redwoodMossPatternAt(s,x-1,y-1)==1;
++    if (!east && !west) return false;
++    const uint8_t* ink=vram+0x10000+piece->tile*32;
++    uint32_t fingerprint=2166136261u;
++    for (int i=0;i<128;++i) fingerprint=(fingerprint^ink[i])*16777619u;
++    return (east && fingerprint==0xec2559f5u) || (west && fingerprint==0x279e88b9u);
++}
++
+ static int redwoodCrownPair(const struct Snap* s,int x,int y) {
+     const uint16_t* p=s->vmap+y*s->vw+x;
+-    return (p[0]&1023)<<10 | (p[1]&1023);
++    const unsigned left=redwoodMixedCrownDonor(s,x,y,p[0]);
++    const unsigned right=redwoodMixedCrownDonor(s,x+1,y,p[1]);
++    return (int)((left ? left : p[0]&1023u)<<10 | (right ? right : p[1]&1023u));
+ }
+ 
+ static int redwoodCrownVariant(const struct Snap* s,int x,int y,int* height) {
+@@ -161,25 +228,33 @@
+         const uint32_t ink=solidMaterialPixel(s,0x280,x,y,alpha);
+         turf[y][x]=voxelClimate.seasonBlend ? climateGround(ink,2) : ink;
+     }
+-    unsigned packedCells=0;
++    unsigned packedCells=0, hybridCells=0;
+     for (int row=0;row<v->rows;++row) for (int col=0;col<v->cols;++col) {
+         const unsigned claim=claims[row*v->cols+col];
+         if (!claim) continue;
+         const int mapX=cellX+col,mapY=cellY+row;
+         const bool border=(claim&REDWOOD_BORDER)!=0;
+-        int tile=border ? redwoodForestTile(s,mapX,mapY) : s->vmap[mapY*s->vw+mapX]&1023;
++        const uint16_t raw=border ? 0 : s->vmap[mapY*s->vw+mapX];
++        const unsigned original=raw&1023u;
++        const unsigned mixed=border ? 0 : redwoodMixedCrownDonor(s,mapX,mapY,raw);
++        int tile=border ? redwoodForestTile(s,mapX,mapY) : (int)(mixed ? mixed : original);
+         // Vivill's alternate body has identical two-plane art, with a separate
+         // native layer attribute. Recognize it only in the audited border.
+         if (border && tile==0x28b) tile=0x292;
+         const uint16_t* remove=redwoodCrownMask(tile,claim);
+         if (!remove) continue;
+         packedCells+=(claim&(REDWOOD_CAP|REDWOOD_FOOT))==(REDWOOD_CAP|REDWOOD_FOOT);
++        hybridCells+=mixed!=0;
+         for (int y=0;y<16;++y) {
+             const int sy=row*16+y;
+             uint32_t* dest=texture+sy*v->stride+col*16;
+             for (unsigned owned=remove[y];owned;owned&=owned-1) {
+                 const unsigned x=(unsigned)__builtin_ctz(owned);
+-                if (!holeBuf[sy][col*16+x]) dest[x]=turf[y][x];
++                if (holeBuf[sy][col*16+x]) continue;
++                if (mixed) {
++                    const uint32_t ink=solidPlantGroundPixel(s,(int)original,x,y,alpha,0);
++                    dest[x]=voxelClimate.seasonBlend ? climateGround(ink,2) : ink;
++                } else dest[x]=turf[y][x];
+             }
+         }
+     }
+@@ -188,11 +263,13 @@
+     if (samples++==16) {
+         fprintf(stderr,"REDWOOD_TOPOLOGY map=%u/%u visible=%u shared_cells=%u\n",
+                 s->group,s->num,crowns->count,packedCells);
++        fprintf(stderr,"REDWOOD_HYBRID_CROWN map=%u/%u owned=%u\n",s->group,s->num,hybridCells);
+         fprintf(stderr,"REDWOOD_BORDER map=%u/%u authored=%u bw=%d bh=%d border=%08x\n",
+                 s->group,s->num,borderCrownCount,s->bw,s->bh,s->border);
+     }
+ #else
+     (void)packedCells;
++    (void)hybridCells;
+     (void)borderCrownCount;
+ #endif
+ }
+@@ -281,25 +358,16 @@
+  * a shallow organic relief. Native movement and the baked crown stay intact. */
+ static void sceneryRedwoodMossRelief(const struct Snap* s,const struct VoxelView* v,
+         int cellX,int cellY,const uint32_t* texture) {
+-    if (!((s->group==1 && s->num==98) || (s->group==3 && s->num==33))) return;
+-    static const uint16_t patterns[][2][4]={
+-        {{0x3284,0x3285,0x3340,0x073f},{0x3294,0x3344,0x3342,0x0747}},
+-        {{0x0748,0x334a,0x3285,0x3286},{0x0749,0x334c,0x334e,0x3296}},
+-    };
++    if (!redwoodMossLayout(s)) return;
+     unsigned matched=0, raised=0;
+     for (int row=-1;row<v->rows;++row) for (int col=-3;col<v->cols;++col) {
+-        const int x=cellX+col,y=cellY+row;
+-        if (!redwoodCellInside(s,x,y) || !redwoodCellInside(s,x+3,y+1) ||
+-            (unsigned)(x+3)>=(unsigned)s->vw || (unsigned)(y+1)>=(unsigned)s->vh) continue;
+-        const uint16_t* current=s->vmap+y*s->vw+x;
+-        const unsigned mirrored=*current==patterns[1][0][0];
+-        if (*current!=patterns[mirrored][0][0] ||
+-            memcmp(current,patterns[mirrored][0],sizeof(patterns[0][0])) ||
+-            memcmp(current+s->vw,patterns[mirrored][1],sizeof(patterns[0][1]))) continue;
++        const int variant=redwoodMossPatternAt(s,cellX+col,cellY+row);
++        if (variant<0) continue;
++        const unsigned mirrored=(unsigned)variant;
+         ++matched;
+         const struct RedwoodCrownTerrainMask* cover[2][3];
+         for (int dy=0;dy<2;++dy) for (int dx=0;dx<3;++dx) {
+-            const unsigned id=patterns[mirrored][dy][dx+mirrored]&1023u;
++            const unsigned id=redwoodMossPatterns[mirrored][dy][dx+mirrored]&1023u;
+             cover[dy][dx]=sceneryRedwoodTerrainMask(id,
+                 redwoodGrassPadCover,sizeof(redwoodGrassPadCover)/sizeof(*redwoodGrassPadCover));
+         }

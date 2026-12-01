@@ -1,0 +1,91 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1034,13 +1034,21 @@
+ 
+ /* The board's face uses the original field artwork. Only its backing
+  * and support use new geometry. */
+-static void redLiveSign(const struct VoxelView* view, int x, int y, uint32_t alpha) {
++static bool redStandSign(int map, int x, int y, uint32_t signature, bool route23, bool cavern) {
++    if (route23 && signature==0x1a190a09u) return x==3 && y==33;
++    if (!cavern || signature!=0x1f1e0f0eu) return false;
++    if (map==0x3b) return x==15 && y==23;
++    if (map==0x52) return x==11 && y==29;
++    return map==0xa2 && ((x==23 && y==1) || (x==9 && y==15));
++}
++
++static void redLiveSign(const struct VoxelView* view, const uint32_t* sourceArt, int x, int y, uint32_t alpha) {
+     int front=y+10;
+     voxelPropBox(view,x+7,y+7,3,3,0,8,alpha|RED_COLOR(107,82,60));
+     voxelPropBox(view,x+1,y+7,14,3,5,9,alpha|RED_COLOR(177,147,104));
+     int sx=voxelX(view,x+1,front), sy=voxelY(view,front,14);
+     for (int row=0; row<9; ++row) {
+-        const uint32_t* glyph=view->texture+(y+row+3-view->top)*view->stride+x+1-view->left;
++        const uint32_t* glyph=sourceArt+(y+row+3-view->top)*view->stride+x+1-view->left;
+         for (int col=0; col<14; ++col)
+             voxelPixel(view,sx+col,sy+row,front,redTint(glyph[col],&redStyles[RED_SIGN]));
+     }
+@@ -1825,6 +1833,10 @@
+         gbB->memory.io[GB_REG_BGP]==0xe4);
+     const bool cavern=snap->tileset==17 && snap->blockset==0x6d0c0u && cavernLit &&
+         (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
++    const bool cavernBoards=cavern && (map==0x3b || map==0x52 || map==0xa2);
++    uint32_t standGround[64];
++    if (route23Wall || cavernBoards)
++        redLiveTile(standGround,route23Wall ? 0x2c : map==0xa2 ? 0x05 : 0x20,alpha);
+     const uint8_t* cavernRelief=cavern ? voxelGroundTexture() : NULL;
+     const uint32_t cavernFloorTone=cavern ? redCavernFloorTone(alpha) : 0;
+     uint32_t cavernStone[VOXEL_TILE*VOXEL_TILE];
+@@ -1939,8 +1951,9 @@
+             const bool forestCell=mapCell && forest;
+             const unsigned sprouts=forestCell ? redForestSproutMask(signature) : 0u;
+             const bool safariSign=mapCell && safariBoards && signature==0x32312221u;
++            const bool standSign=mapCell && redStandSign(map,left+x-6,top+y-6,signature,route23Wall,cavernBoards);
+             const enum RedForestProp prop=forestCell ? redForestProp(snap,left+x,top+y,signature) :
+-                safariSign ? RED_FOREST_SIGN : RED_FOREST_NONE;
++                (safariSign || standSign) ? RED_FOREST_SIGN : RED_FOREST_NONE;
+             forestSprouts[y*cols+x]=(uint8_t)sprouts;
+             forestProps[y*cols+x]=(uint8_t)prop;
+             // The sparse, walkable sprout owns only the southwest tile.
+@@ -1990,7 +2003,7 @@
+             }
+             const struct RedMaterialStyle* style = &redStyles[material];
+             // These branches supply real floor or its reconstructed underlay.
+-            groundCells[y*cols+x] = cavern ? signature==0x20202020u :
++            groundCells[y*cols+x] = cavern ? signature==0x20202020u || (standSign && map!=0xa2) :
+                 material==RED_FIELD || material==RED_FLOWER || material==RED_PIPE || style->rise;
+             for (int dy = 0; dy < VOXEL_TILE; ++dy) {
+                 int at = (y*VOXEL_TILE+dy)*w + x*VOXEL_TILE;
+@@ -2010,6 +2023,14 @@
+                     else if (furnitureBg>=0) {
+                         int tile=furnitureBg==2 ? (dy/8)*2+dx/8 : furnitureBg;
+                         floor[at+dx]=furnitureUnderlay[tile][(dy&7)*8+(dx&7)];
++                    }
++                    else if (standSign) {
++                        const uint32_t ink=standGround[(dy&7)*8+(dx&7)];
++                        if (route23Wall) floor[at+dx]=climateGroundCached(exposedFloorColors,
++                            redTint(ink,&redStyles[RED_FIELD]),2);
++                        else if (map==0xa2) floor[at+dx]=redCavernFloorTexel(ink,cavernFloorTone,cavernRelief,
++                            view.left+x*16+dx,view.top+y*16+dy);
++                        else floor[at+dx]=ink;
+                     }
+                     else if (propFloor & (1u << ((dy/8)*2+dx/8)))
+                         floor[at+dx]=forestGround[(dy&7)*8+(dx&7)];
+@@ -2130,7 +2151,7 @@
+                 redRoute23Crown(&view,&plateauShrub,x+8,y+4,alpha|RED_COLOR(104,79,54));
+             else if (detail!=RED_DETAIL_NONE && detail!=RED_ROUTE23_CROWN)
+                 redLedgeRiser(&view,floor,x,y,detail);
+-            if (material==RED_SIGN) redLiveSign(&view,x,y,alpha);
++            if (material==RED_SIGN) redLiveSign(&view,art,x,y,alpha);
+             if (material==RED_CUT_TREE) redCutTree(&view,x,y,alpha);
+             if (material==RED_TREE) redTree(&view,x+8,y+8,alpha);
+             if (material==RED_ROUND_TREE) redRoundTree(&view,x+8,y+8,alpha);
+@@ -2154,7 +2175,7 @@
+                 redPipe(&view,x,y,gbVoxelSignature(snap,left+col,top+row),alpha|RED_COLOR(172,163,145));
+             const enum RedForestProp prop=(enum RedForestProp)forestProps[row*cols+col];
+             if (prop==RED_FOREST_STUMP) redForestStump(&view,x+8,y+9,alpha);
+-            if (prop==RED_FOREST_SIGN) redLiveSign(&view,x,y,alpha);
++            if (prop==RED_FOREST_SIGN) redLiveSign(&view,art,x,y,alpha);
+             if (prop==RED_FOREST_TUFT) redForestTuft(&view,x+4,y+12,alpha);
+             int treeX=x, treeY=y;
+             if (redForestTreeOrigin(prop,col,row,&treeX,&treeY))

@@ -3157,3 +3157,14 @@ Patch 0532 adds low moss relief to the two opposed native Redwood pad
 layouts. Each placement needs the exact six moss cells and their original
 coverage masks. Review both orientations in Auto and Winter. The adjoining
 lower-elevation crown fragments have separate source ownership.
+
+Patch 0533 raises the verified Route 23 and cave stand signs using their
+native glyphs. Route 23's reconstructed ground and the cave-specific
+underlays keep their original ownership. Check Rock Tunnel with and
+without native Flash, and retain separate cases for wall-mounted signs.
+
+Patch 0534 lifts the exact Redwood hybrid crown fragments beside the
+paired moss layouts. Sample the authored upper moss ink before seasonal
+tinting so the native late palette does not leave blue gaps. The two
+native directional sprites have separate source fingerprints. Check
+both cues and actor visibility after walking onto the moss in 2D and 3D.

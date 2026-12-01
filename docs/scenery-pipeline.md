@@ -3206,3 +3206,12 @@ Patch 0542 lets Blue and Yellow use the native unlit Rock Tunnel board
 mask already reviewed in Red. The map and cave tileset must match.
 Check each cartridge in native 2D, Auto, and Winter. Retain a lit control
 and verify that the board opens and closes the same native dialogue.
+
+Patch 0543 mounts the native plaques and posters on Celadon Mart's shared
+rear wall. Device review should match the 1F and 3F poses in Red, Blue, and
+Yellow. The roof plaques and Game Corner posters use separate supports.
+
+Patch 0544 samples native sand through five known Ignis Valley risers.
+The original depth, collision, boulders, and puzzle markers keep their
+footprints. Compare the front and side rock fixtures in Auto and Winter
+and retain the native 2D control.

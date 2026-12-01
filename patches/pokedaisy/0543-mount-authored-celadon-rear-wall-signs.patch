@@ -1,0 +1,111 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -871,10 +871,58 @@
+ 
+ enum RedTerrainDetail { RED_DETAIL_NONE, RED_DETAIL_DOOR, RED_LEDGE_SOUTH, RED_LEDGE_WEST, RED_LEDGE_EAST,
+                         RED_STAIR_UP, RED_STAIR_DOWN, RED_CAVE_MOUTH, RED_PLATEAU_BOULDER,
+-                        RED_ROUTE23_CROWN, RED_ROUTE23_PEDESTAL };
++                        RED_ROUTE23_CROWN, RED_ROUTE23_PEDESTAL,
++    RED_MART_WALL_PLAQUE, RED_MART_WALL_POSTER
++};
+ 
+ /* Only native Overworld jump signatures with a matching approach get relief.
+  * The standing tile is the bottom-left quadrant of the source cell. */
++/* Five authored department-store walls share this backing and aisle.
++ * The roof plaque and Game Corner posters use other support tiles. */
++static bool redCeladonMartSignRoom(const struct GbSnap* snap, int map) {
++    return redStockEnglish() && snap->tileset==18 &&
++        (map==122 || map==123 || map==124 || map==125 || map==136);
++}
++
++static enum RedTerrainDetail redCeladonMartSign(const struct GbSnap* snap, int map,
++                                               int cx, int cy, uint32_t signature) {
++    const int x=cx-6;
++    const bool plaque=x==14 && signature==0x21212f2eu;
++    const bool poster=map==124 && (x==4 || x==6 || x==10) && signature==0x59584948u;
++    if ((!plaque && !poster) ||
++        gbVoxelSignature(snap,cx,cy-1)!=0x01010101u ||
++        gbVoxelSignature(snap,cx,cy+1)!=0x20202020u ||
++        gbVoxelSignature(snap,cx-1,cy)!=0x21210101u ||
++        gbVoxelSignature(snap,cx+1,cy)!=0x21210101u) return RED_DETAIL_NONE;
++    return plaque ? RED_MART_WALL_PLAQUE : RED_MART_WALL_POSTER;
++}
++
++static bool redCeladonWallSign(enum RedTerrainDetail detail) {
++    return detail==RED_MART_WALL_PLAQUE || detail==RED_MART_WALL_POSTER;
++}
++
++static void redCeladonWallSignDraw(const struct VoxelView* view, const uint32_t* art,
++                                  int x, int y, int height, const uint32_t wall[2][64]) {
++    const int front=y+10, pictureDepth=front+1, top=13;
++    if (pictureDepth<view->top || pictureDepth>=view->top+view->rows*VOXEL_TILE) return;
++    redBox(view,x,front-3,16,3,0,top,wall[0][0]);
++    const int wallX=voxelX(view,x,front);
++    for (int row=0; row<top; ++row) {
++        const int z=top-1-row, sy=voxelY(view,front,z);
++        for (int dx=0; dx<16; ++dx)
++            voxelPixel(view,wallX+dx,sy,front,wall[row/8][(row&7)*8+(dx&7)]);
++    }
++    const uint32_t* first=art+(y-view->top)*view->stride+x-view->left;
++    redBox(view,x,front-1,16,2,top-height+1,height,voxelShade(first[0],211u));
++    const int sx=voxelX(view,x,pictureDepth);
++    for (int row=0; row<height; ++row) {
++        const int sy=voxelY(view,pictureDepth,top-row);
++        const uint32_t* source=first+row*view->stride;
++        for (int dx=0; dx<16; ++dx)
++            voxelPixel(view,sx+dx,sy,pictureDepth,source[dx]);
++    }
++}
++
+ static enum RedTerrainDetail redTerrainDetail(const struct GbSnap* snap, uint32_t signature,
+                                               int map, int cx, int cy) {
+     if (signature==0x1c1b0c0bu) {
+@@ -1921,9 +1969,17 @@
+         redLiveTile(furnitureUnderlay[0],0,alpha);
+         redLiveTile(furnitureUnderlay[1],1,alpha);
+     }
++    const bool celadonMartSigns=redCeladonMartSignRoom(snap,map);
++    uint32_t celadonSignWall[2][64];
++    if (celadonMartSigns) {
++        redLiveTile(celadonSignWall[0],0x01,alpha);
++        redLiveTile(celadonSignWall[1],0x21,alpha);
++    }
+     for (int y = 0; y < rows; ++y) {
++        const bool celadonMartWallRow=celadonMartSigns && top+y==7;
+         for (int x = 0; x < cols; ++x) {
+-            uint32_t signature=classicTiles || cavern || unlitTunnelBoard || commercialFloor || extraGrass!=RED_GRASS_NONE ?
++            uint32_t signature=classicTiles || cavern || unlitTunnelBoard || commercialFloor ||
++                celadonMartWallRow || extraGrass!=RED_GRASS_NONE ?
+                 gbVoxelSignature(snap,left+x,top+y) : 0;
+             if (cavern) {
+                 // Source rock mass and freestanding divider. Keep native
+@@ -2001,6 +2057,8 @@
+                 detail=classicTiles ? redTerrainDetail(snap,signature,map,left+x,top+y)
+                     : redHomeStair(snap,map,left+x,top+y);
+             }
++            if (mapCell && celadonMartWallRow)
++                detail=redCeladonMartSign(snap,map,left+x,top+y,signature);
+             if (mapCell && route23Wall && signature==0x1d222b2au)
+                 detail=RED_PLATEAU_BOULDER;
+             if (pedestalRise) detail=raisedPedestal ? RED_ROUTE23_PEDESTAL : RED_ROUTE23_CROWN;
+@@ -2035,7 +2093,10 @@
+                 int at = (y*VOXEL_TILE+dy)*w + x*VOXEL_TILE;
+                 for (int dx = 0; dx < VOXEL_TILE; ++dx) {
+                     uint32_t color = art[at+dx];
+-                    if (stockSlab) {
++                    if (redCeladonWallSign(detail)) {
++                        floor[at+dx]=celadonSignWall[dy/8][(dy&7)*8+(dx&7)];
++                    }
++                    else if (stockSlab) {
+                         floor[at+dx]=redStockFloorTexel(stockFloorRelief,slab,slabInlay,
+                             (left+x)*16+dx,(top+y)*16+dy,dx,dy,stockFloorInlay[dy*16+dx]!=0);
+                     }
+@@ -2175,6 +2236,8 @@
+                 redStairTreads(&view,x,y,detail==RED_STAIR_UP);
+             else if (detail==RED_ROUTE23_PEDESTAL)
+                 redRoute23Crown(&view,&plateauShrub,x+8,y+4,alpha|RED_COLOR(104,79,54));
++            else if (redCeladonWallSign(detail))
++                redCeladonWallSignDraw(&view,art,x,y,detail==RED_MART_WALL_PLAQUE ? 8 : 13,celadonSignWall);
+             else if (detail!=RED_DETAIL_NONE && detail!=RED_ROUTE23_CROWN)
+                 redLedgeRiser(&view,floor,x,y,detail);
+             if (material==RED_SIGN) redLiveSign(&view,art,x,y,alpha);

@@ -1,0 +1,69 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index 7edab52..a01310d 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7603,6 +7603,56 @@ static void sceneryTerraceSideFace(const struct Snap* s,const struct VoxelView*
+     }
+ }
+ 
++/* Ignis Valley's authored sand rows have flat-colored last scanlines.
++ * Use their real sand texture below the crest of each verified rise. */
++static void sceneryIgnisSandTerraces(const struct Snap* s,const struct VoxelView* view,
++                                     int cellX,int cellY) {
++    if (solidRom!=0xb9465c5au || s->group!=3 || s->num!=40 ||
++        !F.mapHeader || r32(F.mapHeader)!=0x08a0dd88u ||
++        s->primary!=0x082d4a94u || s->secondary!=0x082d4dc4u ||
++        s->width!=114 || s->height!=64) return;
++    static const struct {
++        uint8_t x,y;
++        uint16_t upper,lower;
++    } faces[]={
++        {24,43,0x516bu,0x04afu},
++        {26,43,0x516bu,0x0480u},
++        {27,43,0x516bu,0x0482u},
++        {28,49,0x5329u,0x0480u},
++        {29,48,0x5329u,0x0480u},
++    };
++    const int stride=view->stride;
++    for (size_t i=0;i<sizeof(faces)/sizeof(*faces);++i) {
++        const int mx=MAP_OFFSET+faces[i].x,my=MAP_OFFSET+faces[i].y;
++        const int col=mx-cellX,row=my-cellY;
++        if (col<0 || col>=view->cols || row<0 || row+1>=view->rows ||
++            mx>=s->vw || my+1>=s->vh || !sceneryCellVisible(col,row) ||
++            !sceneryCellVisible(col,row+1) || voxelRise(view,col,row)!=16 ||
++            voxelRise(view,col,row+1)!=8) continue;
++        const uint16_t* cell=s->vmap+my*s->vw+mx;
++        if (cell[0]!=faces[i].upper || cell[s->vw]!=faces[i].lower) continue;
++
++        const int footY=view->top+16*(row+1);
++        const int x0=voxelX(view,view->left+16*col,footY);
++        const int y0=voxelY(view,footY,16);
++        const unsigned depth=(unsigned)(footY-view->top+1)*512u;
++        const uint32_t* sand=view->texture+16*row*stride+16*col;
++        for (int dy=0;dy<8;++dy) {
++            const int y=y0+dy;
++            if ((unsigned)y>=(unsigned)view->height) continue;
++            for (int u=0;u<16;++u) {
++                const int x=x0+u;
++                if ((unsigned)x>=(unsigned)view->width) continue;
++                const int at=y*view->width+x;
++                if (view->depth[at]!=depth ||
++                    view->out[at]!=voxelShade(sand[15*stride+u],192)) continue;
++                const uint32_t texel=sand[(8+dy)*stride+u];
++                view->out[at]=voxelShade(texel,230u-5u*(unsigned)dy);
++            }
++        }
++    }
++}
++
+ static void sceneryRoute12Terrace(const struct Snap* s,const struct VoxelView* view,
+                                   int cellX,int cellY,uint32_t alpha) {
+     if (solidRom!=0x63478921u || s->group!=3 || s->num!=38 ||
+@@ -8664,6 +8714,7 @@ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+     for (int i=0;i<marineClusterCount;++i) sceneryMarineClusterDraw(s,&voxel,&marineClusters[i],alpha);
+ #endif
+     sceneryRoute12Terrace(s,&voxel,cellX,cellY,alpha);
++    sceneryIgnisSandTerraces(s,&voxel,cellX,cellY);
+     if (span) voxelBridgeDraw(&voxel,span);
+     if (layered) layeredBridgeDraw(&voxel,&layeredRender,cx,cy);
+     if (solidGroundAligned(href,vref)) sceneryOdysseyTreads(s,&voxel,cellX,cellY);

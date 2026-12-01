@@ -1,0 +1,62 @@
+diff --git a/app/src/main/cpp/pk_scenery_grass_effects.h b/app/src/main/cpp/pk_scenery_grass_effects.h
+--- a/app/src/main/cpp/pk_scenery_grass_effects.h
++++ b/app/src/main/cpp/pk_scenery_grass_effects.h
+@@ -1,6 +1,6 @@
+ // Generated reviewed live foliage effects; exact ROM/template/image identity.
+ #pragma once
+-enum { SCENERY_GRASS_CARD = 1, SCENERY_GRASS_CONTACT_BLADES };
++enum { SCENERY_GRASS_CARD = 1, SCENERY_GRASS_CONTACT_BLADES, SCENERY_GRASS_LONG_COVER };
+ struct SceneryGrassEffect { uint32_t rom,template,images; uint8_t projection; };
+ static const struct SceneryGrassEffect sceneryGrassEffects[] = {
+     {0x14465a33,0x085d566c,0x085d5628,SCENERY_GRASS_CARD},
+@@ -20,7 +20,7 @@
+     {0x263a1187,0x08814e54,0x08814e34,SCENERY_GRASS_CARD},
+     {0x2be557a3,0x0850caa0,0x0850ca5c,SCENERY_GRASS_CARD},
+     {0x2be557a3,0x0850ccf0,0x0850ccb8,SCENERY_GRASS_CARD},
+-    {0x2be557a3,0x0850cf94,0x0850cf50,SCENERY_GRASS_CARD},
++    {0x2be557a3,0x0850cf94,0x0850cf50,SCENERY_GRASS_LONG_COVER},
+     {0x2be557a3,0x0850cffc,0x0850cfac,SCENERY_GRASS_CARD},
+     {0x2be557a3,0x0850d4e0,0x0850d4c0,SCENERY_GRASS_CARD},
+     {0x4b3d4957,0x083a5420,0x083a53dc,SCENERY_GRASS_CONTACT_BLADES},
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2206,6 +2206,20 @@
+     }
+ }
+ 
++// Keep the live long-grass depth on the full native cover. Tint only its
++// blade inks, leaving the underlying terrain visible between strokes.
++static void voxelLongGrassCover(const struct VoxelView* v,int x,int y,int foot,int order,
++                                int col,int row,unsigned ink,uint32_t native,uint32_t seasonal) {
++    if ((unsigned)x>=(unsigned)v->width || (unsigned)y>=(unsigned)v->height) return;
++    const uint32_t under=v->out[y*v->width+x];
++    const unsigned leafWeight[5]={0,190,151,79,122};
++    const unsigned edge=(col==0 || col==15 || row==15) ? 3 : (col==1 || col==14 || row==14) ? 6 : 8;
++    unsigned weight=ink<=4 ? leafWeight[ink]*edge/8 : 0;
++    const bool frost=voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition);
++    uint32_t leaf=climateMix(native,seasonal,frost?176:220);
++    if (ink==1 || ink==2) leaf=voxelShade(leaf,((col&1) ? 221 : 250));
++    voxelSpritePixel(v,x,y,foot,order,climateMix(under,leaf,weight));
++}
+ static void fieldActorPixel(const struct VoxelView* view,const struct FieldActorShell* shell,
+                              int x,int y,int foot,int order,int px,int py,uint32_t color) {
+     static const unsigned shade[3]={216,173,142};
+@@ -2268,6 +2282,8 @@
+         bool solidActor = p[i].actor && !p[i].vegetation && p[i].mode == 0 && !(p[i].rot & 1);
+         // The renderer already validates the native template and frame table.
+         const bool volumetricGrass=p[i].vegetation && p[i].mode==0 && !(p[i].rot&1);
++        const bool longGrassCover=voxel && volumetricGrass && p[i].world &&
++            p[i].vegetation==SCENERY_GRASS_LONG_COVER && sw==16 && sh==16;
+         const bool contactBlades=voxel && volumetricGrass &&
+             p[i].vegetation==SCENERY_GRASS_CONTACT_BLADES && sw==16 && sh==16;
+         const bool mayRound=voxel && p[i].world && solidActor;
+@@ -2425,6 +2441,8 @@
+                     const bool ownsPixel=roofReveal &&
+                         onFrame(nativeX,Y) && (c&0xffffffu)==(realFrame[Y*PK_WIDE_W+nativeX]&0xffffffu);
+                     if (roundActor) fieldActorPixel(voxel,&shell,vx+xx,vy+yy,foot,i,px,py,c);
++                    else if (longGrassCover)
++                        voxelLongGrassCover(voxel,sx,sy,foot,i,px,py,ci,color(ink,alpha),c);
+                     else if (solidActor || volumetricGrass) voxelActorPixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     else voxelSpritePixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     if (ownsPixel && voxelSurfaceCoversActor(voxel,sx,sy)) {

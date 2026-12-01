@@ -1,0 +1,112 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -18,7 +18,7 @@
+ 
+ // Reviewed Pallet material cells for the exact US/EU Red cartridge.
+ // Units are 16 source pixels; the live map has a three-block border.
+-enum RedMaterial { RED_FIELD, RED_TREE, RED_ROOF, RED_WALL, RED_FLOWER, RED_POST, RED_WATER, RED_NATIVE, RED_SIGN, RED_PIPE, RED_GRASS, RED_ROUND_TREE, RED_CUT_TREE };
++enum RedMaterial { RED_FIELD, RED_TREE, RED_ROOF, RED_WALL, RED_FLOWER, RED_POST, RED_WATER, RED_NATIVE, RED_SIGN, RED_PIPE, RED_GRASS, RED_ROUND_TREE, RED_CUT_TREE, RED_PLATEAU_BORDER_SHRUB };
+ static enum RedMaterial redMaterialAt(int cx, int cy) {
+     if ((unsigned)cx >= 20 || (unsigned)cy >= 18) return RED_FIELD;
+     if ((cy == 1 && cx != 9) || (cy == 0 && (cx == 3 || cx == 8 || cx == 10 || cx == 17)) ||
+@@ -49,6 +49,7 @@
+     [RED_PIPE]   = {5, 167, 156, 135},
+     [RED_GRASS]  = {7, 91, 155, 101},
+     [RED_CUT_TREE] = {12, 117, 164, 106},
++    [RED_PLATEAU_BORDER_SHRUB] = {0, 0, 0, 0},
+ 
+ };
+ 
+@@ -1166,6 +1167,53 @@
+     for (int y=0;y<3;++y) for (int x=0;x<6;++x)
+         if (gbBlock(snap,7+x,22+y)!=blocks[y][x]) return false;
+     return true;
++}
++
++/* Route 23's authored background is four identical crown imprints.
++ * Its west and east borders have no connected layouts. The same crown
++ * appears on actual in-map stone supports, which this rule leaves alone.
++ * Continue the backdrop past corners only outside true map connections. */
++/* A different tileset stops the wider renderer from extending a neighbor,
++ * but the cartridge still copies that connection's strip into native RAM. */
++static bool redRoute23BorderJoins(const struct GbSnap* snap,struct GbConn join[2]) {
++    static const uint8_t maps[2]={0x09,0x21};
++    if (gbRam(gbCfg[GB_CONNECTIONS])!=0x0cu) return false;
++    for (int side=0;side<2;++side) {
++        join[side]=snap->conn[side];
++        if (join[side].on) continue;
++        const uint32_t connection=gbCfg[GB_CONNECTIONS]+1+11u*side;
++        const unsigned map=gbRam(connection);
++        if (map!=maps[side]) return false;
++        const uint8_t* bank=gbRom(gbCfg[GB_MAP_HEADER_BANKS]+map,1);
++        const uint8_t* pointer=gbRom(gbCfg[GB_MAP_HEADER_PTRS]+2*map,2);
++        if (!bank || !pointer) return false;
++        const uint8_t* header=gbRom(gbLinear(bank[0],pointer[0]|pointer[1]<<8),5);
++        if (!header) return false;
++        gbConnect(&join[side],snap,bank[0],header[3]|header[4]<<8,header[2],header[1],
++                  gbRam16(connection+1),gbRam16(connection+3));
++        if (!join[side].on) return false;
++    }
++    return true;
++}
++
++static bool redRoute23BorderShrub(const struct GbSnap* snap,const struct GbConn join[2],
++                                  int x,int y,uint32_t art) {
++    if ((unsigned)(x-6)<(unsigned)(snap->w*2) || art!=0x18170807u) return false;
++    const int bx=voxelFloor(x,2),by=voxelFloor(y,2);
++    if (y<6 || y>=6+snap->h*2) {
++        const struct GbConn* adjoining=&join[y<6?0:1];
++        if (adjoining->on && (unsigned)(bx-adjoining->offX)<(unsigned)adjoining->w &&
++            (unsigned)(by-adjoining->offY)<(unsigned)adjoining->h) return false;
++    }
++    return gbBlock(snap,bx,by)==0x0f;
++}
++
++static void redRoute23BorderShrubDraw(const struct VoxelView* view,const struct SolidTree* leaf,
++                                      int x,int y,uint32_t root) {
++    const int sx=voxelX(view,x,y),sy=voxelY(view,y,0);
++    if (sx<-10 || sx>=view->width+10 || sy<-8 || sy>=view->height+21) return;
++    voxelPropBox(view,x-2,y-2,4,4,0,5,root);
++    propMound(view,leaf,x,y,3.f,7.3f,11.3f,0,0,0,NULL);
+ }
+ 
+ /* Each bank band has a left and right cap and at least one middle block.
+@@ -1552,6 +1600,11 @@
+                 redTint(forestGround[i],&redStyles[RED_FIELD]),2);
+     }
+     const bool route23Wall=redRoute23CheckpointWall(snap,map,exposedFloor);
++    struct GbConn route23Joins[2];
++    const bool route23Border=route23Wall && snap->bgBlock==0x0f && redRoute23BorderJoins(snap,route23Joins);
++    struct SolidTree borderLeaves;
++    if (route23Border)
++        borderLeaves.art[0]=climateCanopyColor(alpha|RED_COLOR(100,150,104),192u);
+     uint8_t route23Bands[10*72];
+     if (route23Wall) redRoute23BandRises(snap,route23Bands);
+     uint32_t plateauRockFloor[64];
+@@ -1658,6 +1711,8 @@
+             // The sparse, walkable sprout owns only the southwest tile.
+             const unsigned propFloor=prop==RED_FOREST_NONE ? 0u : prop==RED_FOREST_TUFT ? 4u : 15u;
+             enum RedMaterial material=gbVoxelMaterial(signature,left+x,top+y,classicTiles,pallet,mapCell,flower);
++            if (route23Border && !mapCell && redRoute23BorderShrub(snap,route23Joins,left+x,top+y,signature))
++                material=RED_PLATEAU_BORDER_SHRUB;
+             for (int i=0; i<houseCount; ++i) {
+                 const struct GbVoxelHouse* h=&houses[i];
+                 if (left+x>=h->x && left+x<h->x+h->width &&
+@@ -1708,7 +1763,7 @@
+                     }
+                     else if (propFloor & (1u << ((dy/8)*2+dx/8)))
+                         floor[at+dx]=forestGround[(dy&7)*8+(dx&7)];
+-                    else if (detail==RED_PLATEAU_BOULDER)
++                    else if (material==RED_PLATEAU_BORDER_SHRUB || detail==RED_PLATEAU_BOULDER)
+                         floor[at+dx]=plateauRockFloor[(dy&7)*8+(dx&7)];
+                     else if (wallCap || northAbutment || bankRise) {
+                         const unsigned shift=((dy/8)*2+dx/8)*8;
+@@ -1818,6 +1873,8 @@
+             if (material==RED_CUT_TREE) redCutTree(&view,x,y,alpha);
+             if (material==RED_TREE) redTree(&view,x+8,y+8,alpha);
+             if (material==RED_ROUND_TREE) redRoundTree(&view,x+8,y+8,alpha);
++            if (material==RED_PLATEAU_BORDER_SHRUB)
++                redRoute23BorderShrubDraw(&view,&borderLeaves,x+8,y+8,alpha|RED_COLOR(103,77,53));
+             if (material==RED_POST) {
+                 uint32_t wood=alpha|RED_COLOR(165,126,85);
+                 // Join only horizontally contiguous, recognized fence cells.

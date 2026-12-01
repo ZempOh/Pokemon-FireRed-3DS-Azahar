@@ -1,0 +1,92 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6997,6 +6997,70 @@
+     return count;
+ }
+ 
++/* One Redwood crown pilot at source x16/y13: the packed cap matches the exposed
++ * cap mask byte-for-byte. Its preceding foot and ambiguous boundary stay native. */
++static bool sceneryRedwoodCrownPilot(const struct Snap* s,const struct VoxelView* v,
++        int cellX,int cellY,uint32_t* texture,uint32_t alpha,struct SolidTree* tree) {
++    if (solidRom!=0x4b3d4957u || s->group!=1 || s->num!=98 || !F.mapHeader ||
++        r32(F.mapHeader)!=0x082f0804u || s->primary!=0x082d4a94u ||
++        s->secondary!=0x082d5004u || s->width!=60 || s->height!=60) return false;
++    const int mx=MAP_OFFSET+16,my=MAP_OFFSET+13,col=mx-cellX,row=my-cellY;
++    if (col<0 || row<0 || col+1>=v->cols || row+2>=v->rows ||
++        mx+1>=s->vw || my+2>=s->vh) return false;
++    static const uint16_t native[3][2]={{0x0682,0x0683},{0x0691,0x0692},{0x0699,0x069a}};
++    static const uint16_t capBodyFoot[6][16]={
++        {0x0000,0x7c00,0xff00,0xff80,0xff80,0xffc0,0xffe0,0xfff0,0xfff8,0xfff8,0xfffc,0xfffc,0xfffc,0xfffe,0xffff,0xffff},
++        {0x0000,0x0000,0x0039,0x007f,0x007f,0x00ff,0x03ff,0x07ff,0x0fff,0x1fff,0x3fff,0x3fff,0x3fff,0x7fff,0xffff,0xffff},
++        {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xfffe,0xfffc,0xfffc,0xfffe,0xffff,0xffff},
++        {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x7fff,0x3fff,0x3fff,0x3fff,0x7fff,0x7fff},
++        {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xfffe,0xfffe,0xfffc,0xfffc,0xfff8,0xfff0,0xff80,0xf800,0xc000},
++        {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x7fff,0x3fff,0x3fff,0x1fff,0x0fff,0x03ff,0x007f,0x000f}
++    };
++    int height=voxelRise(v,col,row+2);
++    for (int dy=0;dy<3;++dy) for (int dx=0;dx<2;++dx) {
++        if (s->vmap[(my+dy)*s->vw+mx+dx]!=native[dy][dx] ||
++            voxelRise(v,col+dx,row+dy)!=height) return false;
++    }
++    tree->x=v->left+col*16;
++    tree->y=v->top+row*16;
++    tree->rise=height;
++    for (int py=0;py<48;++py) {
++        const uint16_t* left=capBodyFoot[py/16*2];
++        const uint16_t* right=capBodyFoot[py/16*2+1];
++        const uint32_t mask=left[py%16] | (uint32_t)right[py%16]<<16;
++
++        uint32_t* art=tree->art+py*32;
++        if (!mask) {
++            if (py) memcpy(art,art-32,32*sizeof(*art));
++            else memset(art,0,32*sizeof(*art));
++            continue;
++        }
++        const unsigned topSnow=py<12 ? 218u : py<20 ? 164u : 95u;
++        for (int px=0;px<32;++px) {
++            uint32_t bit=1u<<px, before=mask & (bit-1u), after=mask & ~(bit-1u);
++            int a=before ? 31-__builtin_clz(before) : -32;
++            int b=after ? __builtin_ctz(after) : 64;
++            int sample=px-a <= b-px ? a : b;
++            const int tile=native[py/16][sample/16]&1023;
++            const uint32_t source=solidMaterialPixel(s,tile,sample%16,py%16,alpha);
++            art[px]=py<32 ? climateCanopyColor(source,topSnow) : source;
++        }
++    }
++    uint32_t ground[16][16];
++    for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++        const uint32_t ink=solidMaterialPixel(s,0x280,x,y,alpha);
++        ground[y][x]=voxelClimate.seasonBlend ? climateGround(ink,2) : ink;
++    }
++    for (int py=0;py<48;++py) for (int px=0;px<32;++px) {
++        const uint16_t mask=capBodyFoot[py/16*2+px/16][py%16];
++        const int sy=row*16+py,sx=col*16+px;
++        if ((mask&(1u<<(px%16))) && !holeBuf[sy][sx]) {
++            texture[sy*v->stride+sx]=ground[py%16][px%16];
++        }
++    }
++    return true;
++}
++
+ static bool sceneryAshCanalView(const struct Snap* s) {
+     return solidRom==0x63478921u && s->group==3 && s->num==38 &&
+         F.mapHeader && r32(F.mapHeader)==0x082f5598u &&
+@@ -8297,6 +8361,9 @@
+     static struct SolidTree classicCrowns[9];
+     const unsigned classicCrownCount=sceneryClassicPalletCrownMap(s) && solidGroundAligned(href,vref)
+         ? sceneryClassicCrownPrepare(s,&voxel,cellX,cellY,texture,alpha,classicCrowns) : 0;
++    static struct SolidTree redwoodCrown;
++    const bool redwoodCrownReady=solidGroundAligned(href,vref) &&
++        sceneryRedwoodCrownPilot(s,&voxel,cellX,cellY,texture,alpha,&redwoodCrown);
+     static struct SolidTree trees[256];
+     int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity);
+ #if SCENERY_SAFARI_CANOPY
+@@ -8474,6 +8541,8 @@
+         sceneryVictoryCrownDraw(&voxel,&victoryCrowns[i]);
+     for (unsigned i=0;i<classicCrownCount;++i)
+         solidTreeLitDraw(&voxel,&classicCrowns[i],.84f,30,true,classicWinterWeight);
++    if (redwoodCrownReady)
++        solidTreeLitDraw(&voxel,&redwoodCrown,.90f,14,false,climateFlowerFrostBlend());
+     for (int i=0;i<rocketForestCount;++i)
+         sceneryRocketForestDraw(&voxel,&rocketForestArt,&rocketForestCrowns[i]);
+     if (coastalHedge.count) sceneryCoastalHedgeDraw(&voxel,&coastalHedge);

@@ -1,0 +1,68 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1402,10 +1402,10 @@
+     voxelPropBox(v,wx,wy,width,3,5,2,cap);
+ }
+ 
+-static bool gbSurfaceWaterTile(const struct GbSnap* snap, int tx, int ty, bool includeOverworld) {
+-    /* The atlas follows tile 0x14 in the live native Overworld tileset.
++static bool gbSurfaceWaterTile(const struct GbSnap* snap, int tx, int ty, bool nativeLayout) {
++    /* Tile 0x14 is native water in the verified tilesets.
+      * Other quadrants in a mixed bank, boardwalk, or reef keep their art. */
+-    bool within=includeOverworld
++    bool within=nativeLayout
+         ? (unsigned)(tx-12)<(unsigned)snap->w*4 && (unsigned)(ty-12)<(unsigned)snap->h*4
+         : tx>=20 && tx<28 && ty>=40 && ty<48;
+     return within && gbTile(snap,tx,ty)==0x14;
+@@ -1413,26 +1413,26 @@
+ 
+ static void gbSurfaceWater(const struct GbSnap* snap, const struct VoxelView* view,
+                            const uint32_t* art, uint32_t* floor, int width, int height,
+-                           bool includeOverworld) {
++                           bool nativeLayout) {
+ #if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
+-    const uint8_t* waterbed=includeOverworld ? voxelWaterbedTexture() : NULL;
++    const uint8_t* waterbed=nativeLayout ? voxelWaterbedTexture() : NULL;
+     unsigned samples=0;
+ #endif
+     for (int top=0;top<height;top+=8) for(int left=0;left<width;left+=8) {
+         int tx=(view->left+left)/8, ty=(view->top+top)/8;
+-        if (!gbSurfaceWaterTile(snap,tx,ty,includeOverworld)) continue;
++        if (!gbSurfaceWaterTile(snap,tx,ty,nativeLayout)) continue;
+         int east=1,west=1,north=1,south=1;
+-        while(east<4 && gbSurfaceWaterTile(snap,tx+east,ty,includeOverworld)) ++east;
+-        while(west<4 && gbSurfaceWaterTile(snap,tx-west,ty,includeOverworld)) ++west;
+-        while(north<4 && gbSurfaceWaterTile(snap,tx,ty-north,includeOverworld)) ++north;
+-        while(south<4 && gbSurfaceWaterTile(snap,tx,ty+south,includeOverworld)) ++south;
++        while(east<4 && gbSurfaceWaterTile(snap,tx+east,ty,nativeLayout)) ++east;
++        while(west<4 && gbSurfaceWaterTile(snap,tx-west,ty,nativeLayout)) ++west;
++        while(north<4 && gbSurfaceWaterTile(snap,tx,ty-north,nativeLayout)) ++north;
++        while(south<4 && gbSurfaceWaterTile(snap,tx,ty+south,nativeLayout)) ++south;
+         for(int y=0;y<8;++y) for(int x=0;x<8;++x) {
+             int bank=(north-1)*8+y;
+             int edge=waterNearer(waterNearer(west*8-8+x,east*8-1-x),
+                                  waterNearer(bank,south*8-1-y));
+             int at=(top+y)*width+left+x, mirror=top+y-2*bank-1;
+             uint32_t reflected=(unsigned)mirror<(unsigned)height ? art[mirror*width+left+x] : 0x00aaaaaau;
+-            uint32_t water=includeOverworld ? redTint(art[at],&redStyles[RED_WATER]) : floor[at];
++            uint32_t water=nativeLayout ? redTint(art[at],&redStyles[RED_WATER]) : floor[at];
+             floor[at]=waterSurfacePixel(water,reflected,tx*8+x,ty*8+y,edge,bank);
+ #if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
+             if (waterbed && edge>=3 && edge<16) {
+@@ -1747,12 +1747,13 @@
+         }
+     }
+     const struct VoxelGroundMaterial groundMaterial = {groundCells, 0, 0};
+-    bool includeOverworld=false;
++    bool useNativeWater=false;
+ #if SCENERY_GEN1_OVERWORLD_WATER
+-    includeOverworld=!pallet && snap->tileset==0 && classicTiles && !gbWinPart && !gbR->d.sgbRenderMode &&
++    const bool classicOverworld=snap->tileset==0 && classicTiles &&
+         (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
++    useNativeWater=!pallet && !gbWinPart && !gbR->d.sgbRenderMode && (classicOverworld || route23Wall);
+ #endif
+-    if (pallet || includeOverworld) gbSurfaceWater(snap,&view,art,floor,w,h,includeOverworld);
++    if (pallet || useNativeWater) gbSurfaceWater(snap,&view,art,floor,w,h,useNativeWater);
+     const struct Gen1Boardwalk* boardwalks[GB_ROUTE12_SPAN_COUNT];
+     const unsigned boardwalkCount=classicTiles ? redRoute12Boardwalks(snap,boardwalks) : 0;
+     const bool boardwalkVolume=boardwalkCount && redBoardwalkVolumeKnown();

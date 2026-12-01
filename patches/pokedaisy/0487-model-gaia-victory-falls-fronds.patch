@@ -1,0 +1,106 @@
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_native_grass_edges.h
+@@ -0,0 +1,16 @@
++#pragma once
++
++enum { SCENERY_GROUND_GRASS_EDGE = 18 };
++
++/* These five upper masonry shapes all cover the back of the lower grass card.
++ * One corner keeps the right half open. The source word includes elevation. */
++static unsigned sceneryVictoryGrassEdge(uint16_t word) {
++    switch (word) {
++    case 0x3340u: case 0x3341u: case 0x3349u: case 0x334au:
++        return 1;
++    case 0x3378u:
++        return 2;
++    default:
++        return 0;
++    }
++}
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -12,11 +12,12 @@
+ #include "pk_scenery_celadon_fence_stack.h"
+ #include "pk_voxel_board_material.h"
+ #include "pk_scenery_grass_patches.h"
++#include "pk_scenery_native_grass_edges.h"
+ struct SolidProp {
+     struct SolidTree surface;
+     int kind,plantProfile,fixtureProfile;
+     unsigned fenceStackHalf;
+-    bool sculptedUrn;
++    bool sculptedUrn,grassEdgeRight;
+     uint8_t grassWedge;
+     uint32_t rockRom;
+ #if VOXEL_STEEL_TEXTURE_SIZE
+@@ -306,6 +307,17 @@
+     }
+     const struct SolidTree* t=&p->surface;
+     float x=t->x+8,y=t->y+9,z=t->rise;
++    if (p->kind==SCENERY_GROUND_GRASS_EDGE) {
++        propBlade(v,t,t->x+3,t->y+5,z,5.3f,-1.0f,0,0);
++        propBlade(v,t,t->x+6,t->y+5,z,5.9f,.7f,1,0);
++        propBlade(v,t,t->x+10,t->y+5,z,5.5f,-.7f,2,0);
++        propBlade(v,t,t->x+13,t->y+5,z,6.4f,1.1f,0,0);
++        if (p->grassEdgeRight) {
++            propBlade(v,t,t->x+10,t->y+10,z,6.3f,-.8f,1,0);
++            propBlade(v,t,t->x+13,t->y+12,z,6.8f,.7f,2,0);
++        }
++        return;
++    }
+     if (p->kind==SCENERY_GROUND_GRASS_WEDGE) {
+         const struct SceneryGrassWedge *wedge=&sceneryGrassWedges[p->grassWedge];
+         const float rootX=t->x+wedge->anchorX, rootY=t->y+wedge->anchorY;
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6182,6 +6182,8 @@
+ 
+ #include "pk_scenery_viridian_timber_paling.h"
+ 
++static bool sceneryCellVisible(int col,int row);
++
+ static int solidPropsPrepare(const struct Snap* s,struct VoxelView* v,int cx,int cy,
+                              uint32_t* texture,struct SolidProp* props,int cap,uint32_t alpha) {
+     int letsgo=solidRom==0x25c3d89f && s->primary==0x082d4a94;
+@@ -6215,6 +6217,9 @@
+     const unsigned grassLevels=grassPatches && F.mapHeader
+         ? sceneryGrassPatchElevation(grassPatches,r32(F.mapHeader)) : 0;
+     const bool nativeGrassClimate=grassPatches && grassPatches->nativeClimate;
++    const bool victoryGrassEdge=solidRom==0xb9465c5au && s->group==3 && s->num==43 && F.mapHeader &&
++        r32(F.mapHeader)==0x089665c4u && s->primary==0x082d4a94u && s->secondary==0x082d4fd4u &&
++        s->width==56 && s->height==120;
+     const uint32_t* grassMaterial=NULL;
+     uint32_t grassGround[16*16];
+     int count=0,cellX=(cx+v->left)/16,cellY=(cy+v->top)/16;
+@@ -6348,6 +6353,31 @@
+                         solidPlantGroundPixel(s,extension,x,y,alpha,clearLayers);
+             }
+             continue;
++        }
++        if (victoryGrassEdge && conn<0 && count<cap) {
++            const int mx=cellX+col,my=cellY+row;
++            const unsigned kind=(unsigned)(mx-MAP_OFFSET)<(unsigned)s->width &&
++                (unsigned)(my-MAP_OFFSET)<(unsigned)s->height
++                ? sceneryVictoryGrassEdge(s->vmap[my*s->vw+mx]) : 0u;
++            if (kind && sceneryCellVisible(col,row)) {
++                struct SolidProp* prop=&props[count++];
++                prop->kind=SCENERY_GROUND_GRASS_EDGE;
++                prop->grassEdgeRight=kind==2;
++                struct SolidTree* t=&prop->surface;
++                t->x=v->left+col*16;t->y=v->top+row*16;
++                t->rise=voxelRise(v,col,row);
++                const uint32_t* blades=sceneryMaterialTile(&materials,0x2fe,solidCachedMaterialSample,&materialContext);
++                for (unsigned i=0;i<3;++i)
++                    t->art[i]=blades[(SOLID_GRASS_INK_Y/3)*16+solidGrassInkX[i]];
++                const uint32_t* turf=sceneryMaterialTile(&materials,0x2ef,solidCachedMaterialSample,&materialContext);
++                // Erase only the exposed native frond card. Never replace masonry.
++                for (int y=0;y<16;++y) {
++                    const int first=y<8?0:prop->grassEdgeRight?8:16;
++                    uint32_t* dst=texture+(row*16+y)*v->stride+col*16;
++                    for (int x=first;x<16;++x) dst[x]=turf[y*16+x];
++                }
++                continue;
++            }
+         }
+         const struct SceneryGrassPatch* grassPatch=grassLevels && conn<0 && count<cap
+             ? sceneryGrassPatch(grassPatches,id) : NULL;

@@ -1,0 +1,130 @@
+--- a/app/src/main/cpp/pk_gen1_battle_back.h
++++ b/app/src/main/cpp/pk_gen1_battle_back.h
+@@ -3,35 +3,29 @@
+ /* The signed-address battle window places the player above the dialogue box.
+  * Same rear art can be shared across hardware palettes and cartridge layouts. */
+ enum { GEN1_BACK_X=8, GEN1_BACK_Y=40, GEN1_BACK_SIZE=56, GEN1_BACK_FIRST_TILE=0x31 };
+-enum Gen1BackArtId { GEN1_BACK_SQUIRTLE, GEN1_BACK_PIKACHU };
+-
+-static const struct {
+-    uint32_t fingerprint;
+-    uint8_t species;
+-} gen1BattleBackArt[] = {
+-    [GEN1_BACK_SQUIRTLE]={0xbb337c4du,0xb1},
+-    [GEN1_BACK_PIKACHU]={0x710bc78du,0x54}
+-};
++#include "pk_gen1_battle_back_batch.h"
+ 
+ struct Gen1BattleBackProfile {
+     uint32_t crc;
+     uint16_t player;
+-    uint8_t art, attribute;
++    uint8_t attribute;
+ };
+ static const struct Gen1BattleBackProfile gen1BattleBackProfiles[] = {
+-    {0x9f7fdd53u,0xd014,GEN1_BACK_SQUIRTLE,0},
+-    {0xd6da8a1au,0xd014,GEN1_BACK_PIKACHU,0},
+-    {0x7d527d62u,0xd013,GEN1_BACK_PIKACHU,2}
++    {0x9f7fdd53u,0xd014,0},
++    {0xd6da8a1au,0xd014,0},
++    {0x7d527d62u,0xd013,2}
+ };
+ 
+ static const struct Gen1BattleBackProfile* gbGen1BattleBack;
+ static bool gbGen1BackArmed, gbGen1BackInvalid;
+ static uint32_t gbGen1BackFrame;
++static uint8_t gbGen1BackSpecies;
+ static uint8_t gbGen1BackInk[GEN1_BACK_SIZE][GEN1_BACK_SIZE];
+ 
+ static void gbGen1BackConfigure(uint32_t crc) {
+     gbGen1BattleBack=NULL;
+     gbGen1BackArmed=false;
++    gbGen1BackSpecies=0;
+     gbGen1BackInvalid=true;
+     for (size_t i=0;i<sizeof(gen1BattleBackProfiles)/sizeof(*gen1BattleBackProfiles);++i)
+         if (gen1BattleBackProfiles[i].crc==crc) {
+@@ -80,10 +74,12 @@
+ }
+ 
+ static void gbGen1BackArm(bool active) {
+-    bool next=active && gbGen1BattleBack && gbGen1BattleBatchLayout &&
+-        pk_wide_battle_detail_requested() &&
+-        gbRam(gbGen1BattleBack->player)==gen1BattleBackArt[gbGen1BattleBack->art].species;
+-    if (next!=gbGen1BackArmed) gbGen1BackInvalid=true;
++    const bool detail=active && gbGen1BattleBack && gbGen1BattleBatchLayout &&
++        pk_wide_battle_detail_requested();
++    const unsigned species=detail ? gbRam(gbGen1BattleBack->player) : 0;
++    const bool next=species<GEN1_BATTLE_SPECIES_LIMIT && gen1BattleBackArt[species]!=0;
++    if (next!=gbGen1BackArmed || species!=gbGen1BackSpecies) gbGen1BackInvalid=true;
++    gbGen1BackSpecies=(uint8_t)species;
+     gbGen1BackArmed=next;
+ }
+ 
+@@ -91,7 +87,8 @@
+     if (!gbGen1BackArmed || gbGen1BackInvalid || gbGen1BackFrame+1!=gbB->video.frameCounter) return;
+     if (gbR->sgbBorders || gbR->d.sgbRenderMode) return;
+     const struct Gen1BattleOwnership* layout=gbGen1BattleBatchLayout;
+-    if (gbRam(layout->battle)!=1 || gbRam(layout->menu)!=14 ||
++    if (gbRam(gbGen1BattleBack->player)!=gbGen1BackSpecies ||
++        gbRam(layout->battle)!=1 || gbRam(layout->menu)!=14 ||
+         gbRam(layout->menu+1)!=layout->menuX || gbRam(layout->menu+2)!=0) return;
+ 
+     uint32_t fingerprint=2166136261u, palette[4]={0};
+@@ -106,7 +103,7 @@
+         palette[ink]=color;
+         seen|=1u<<ink;
+     }
+-    if (fingerprint!=gen1BattleBackArt[gbGen1BattleBack->art].fingerprint ||
++    if (fingerprint!=gen1BattleBackArt[gbGen1BackSpecies] ||
+         seen!=15 || palette[0]==palette[1] || palette[0]==palette[2] || palette[0]==palette[3]) return;
+ 
+     static struct BattleVolumeDetail detail;
+diff --git a/app/src/main/cpp/pk_gen1_battle_back_batch.h b/app/src/main/cpp/pk_gen1_battle_back_batch.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_gen1_battle_back_batch.h
+@@ -0,0 +1,44 @@
++#pragma once
++#include <stdint.h>
++
++/* Native rear art shared by the three English cartridge layouts. */
++static const uint32_t gen1BattleBackArt[GEN1_BATTLE_SPECIES_LIMIT] = {
++    [0x01]=0xeea8ad9du, [0x02]=0xcb113f55u, [0x03]=0x9e1e0a7du, [0x04]=0x9de42775u,
++    [0x05]=0xfe94f2adu, [0x06]=0x8cc05565u, [0x07]=0xaac74e75u, [0x08]=0x1ce6c3cdu,
++    [0x09]=0x80123165u, [0x0a]=0xd167bdadu, [0x0b]=0x93357e35u, [0x0c]=0x604c12adu,
++    [0x0d]=0x8cc0f045u, [0x0e]=0x2e2d984du, [0x0f]=0xc4735e5du, [0x10]=0xa974fa85u,
++    [0x11]=0x66ce867du, [0x12]=0x2e7159c5u, [0x13]=0xe579cd3du, [0x14]=0xb298e765u,
++    [0x15]=0xf4f6c235u, [0x16]=0x03b31a95u, [0x17]=0x395a0b75u, [0x18]=0x750ce16du,
++    [0x19]=0xf90d9715u, [0x1a]=0x70881fe5u, [0x1b]=0xa3e205b5u, [0x1c]=0x2f9ed3d5u,
++    [0x1d]=0xb4f3148du, [0x1e]=0x160c3fcdu, [0x21]=0x2b89af8du, [0x22]=0x2c604bc5u,
++    [0x23]=0xab3ae10du, [0x24]=0x55fd364du, [0x25]=0xdad81b85u, [0x26]=0x0cb7234du,
++    [0x27]=0xde3a586du, [0x28]=0x467bf035u, [0x29]=0x04dfd26du, [0x2a]=0x3503fb8du,
++    [0x2b]=0x2c2f8155u, [0x2c]=0xe285e1a5u, [0x2d]=0x1fa2ad4du, [0x2e]=0xde6b2eadu,
++    [0x2f]=0x8200850du, [0x30]=0xf741ea5du, [0x31]=0x98c4f12du, [0x33]=0x833f3145u,
++    [0x35]=0x809b536du, [0x36]=0xac2e1715u, [0x37]=0x5d979945u, [0x39]=0x6f0ae6c5u,
++    [0x3a]=0x9864a905u, [0x3b]=0x9be89c8du, [0x3c]=0x86fa42edu, [0x40]=0xefb26125u,
++    [0x41]=0xa8ad9e45u, [0x42]=0x03be49bdu, [0x46]=0x48db5585u, [0x47]=0x00be77edu,
++    [0x48]=0x820f885du, [0x49]=0xe643cb4du, [0x4a]=0x85c9ecedu, [0x4b]=0xf0b5a27du,
++    [0x4c]=0xb2f70825u, [0x4d]=0xe9a6112du, [0x4e]=0xf8575015u, [0x52]=0x926b5905u,
++    [0x53]=0xcd8e24fdu, [0x54]=0x710bc78du, [0x55]=0x3695bdcdu, [0x58]=0x317f452du,
++    [0x59]=0x592b568du, [0x5a]=0x0d189ecdu, [0x5b]=0xacc16285u, [0x5c]=0xfa8bb72du,
++    [0x5d]=0xc6997065u, [0x60]=0x831c068du, [0x61]=0xb1b11725u, [0x62]=0x791dfb65u,
++    [0x63]=0xd92d56c5u, [0x64]=0xa1af141du, [0x65]=0x2151f33du, [0x66]=0xa7eff9c5u,
++    [0x67]=0xf01edc85u, [0x68]=0xccb22445u, [0x69]=0x83f91455u, [0x6a]=0xe4971385u,
++    [0x6b]=0xc2949eedu, [0x6c]=0xa01fa975u, [0x6d]=0xb5647515u, [0x6e]=0x740c958du,
++    [0x6f]=0xe9fdba05u, [0x70]=0xc6b6196du, [0x71]=0xee73197du, [0x72]=0x80f47bedu,
++    [0x74]=0x7c90339du, [0x75]=0xb4b29d15u, [0x76]=0xc2e11695u, [0x77]=0x0d21eb75u,
++    [0x78]=0xd45f94ddu, [0x7b]=0xa2713475u, [0x7c]=0x7c3eb22du, [0x7d]=0x2f0a4e4du,
++    [0x7e]=0xf87aa215u, [0x80]=0x321e5c45u, [0x81]=0x91a0adedu, [0x82]=0x6b1b7055u,
++    [0x83]=0xf3fe6dedu, [0x84]=0xb4d248fdu, [0x85]=0x80a80325u, [0x88]=0x0a4df0a5u,
++    [0x8a]=0x716e0da5u, [0x8b]=0xf14d43b5u, [0x8d]=0xcd2e6395u, [0x8e]=0x1af18265u,
++    [0x8f]=0x9c311e8du, [0x90]=0x9e2e3955u, [0x91]=0x08a07015u, [0x93]=0x027f78ddu,
++    [0x94]=0xc1857dedu, [0x95]=0x4b524bd5u, [0x96]=0x9b84e155u, [0x97]=0x5eb6d585u,
++    [0x98]=0x65947cadu, [0x99]=0x90bd1445u, [0x9a]=0x7f407e5du, [0x9b]=0x5227b93du,
++    [0x9d]=0xc47d1b4du, [0x9e]=0x74faea65u, [0xa3]=0x070f74cdu, [0xa4]=0x8762782du,
++    [0xa5]=0xd75f7c95u, [0xa6]=0x181294a5u, [0xa7]=0x556c5a8du, [0xa8]=0xb303c955u,
++    [0xa9]=0x6e992dedu, [0xaa]=0x65b177a5u, [0xab]=0xb437a185u, [0xad]=0xa9bb2e95u,
++    [0xb0]=0xf24b03fdu, [0xb1]=0xbb337c4du, [0xb2]=0xc7b2f0edu, [0xb3]=0x6d7f77fdu,
++    [0xb4]=0x6ff40cbdu, [0xb9]=0xc2501ff5u, [0xba]=0x1b169dc5u, [0xbb]=0x649383edu,
++    [0xbc]=0x8d94b9b5u, [0xbd]=0x65cd907du, [0xbe]=0x85c82d5du,
++};

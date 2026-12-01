@@ -2991,3 +2991,30 @@ Windmist Summit and Edamist Heights layouts. The 28 admitted source
 types keep their authored greens and snowfall cues. Native behavior,
 saves and 2D stay intact. Nearby temperate terrain still changes with
 the season, and the shared rock alias uses its original path.
+
+Patches 0485 and 0486 extend the three English Route 23 views using
+native camera-margin ownership and the existing detailed waterbed for
+exact source water tile 0x14. Check opposite banks and the dry north
+control. Authored shrubs and neighboring native maps retain ownership.
+
+Patches 0487 and 0488 add root-owned Victory Falls fronds and five
+textured crowns. The eight connected groups remain outside this scope.
+Use the near and far grass fixtures to check the actor, native collision,
+and masonry continuity in both seasons.
+
+Patch 0489 gives Better Emerald 2's native long grass effect thickness
+while keeping the existing coverage and lifecycle. Its live motion
+fixture uses Route 219, map 0/35, and the verified entry and return.
+Patch 0490 reuses the layered grass mesh on exact upper foliage and
+lower soil in three Unbound forests. Patch 0493 adds a textured Redwood
+crown at native (16,13) while preserving the adjoining packed root.
+
+Patch 0491 shares one validated rear lookup across Red, Blue and Yellow.
+All 453 native player-species rear poses have matching per-species
+fingerprints across the three layouts. The native palette and the live
+lead checks precede drawing. The matched renderer tests verify rear
+detail, unchanged native 2D, untouched HUD and equal emulated state.
+
+Patch 0492 normalizes three walkable cells of the native Unbound Route
+17 west grass shelf. Compare the original stair, item, western trim
+and both walkable heights. Peripheral foliage is a separate scope.

@@ -468,7 +468,7 @@ def generate_grass_wedges(registry, output):
 
 def generate_grass_effects(profiles,output):
     lines=['// Generated reviewed live foliage effects; exact ROM/template/image identity.', '#pragma once',
-           'enum { SCENERY_GRASS_CARD = 1, SCENERY_GRASS_CONTACT_BLADES };',
+           'enum { SCENERY_GRASS_CARD = 1, SCENERY_GRASS_CONTACT_BLADES, SCENERY_GRASS_LONG_COVER };',
            'struct SceneryGrassEffect { uint32_t rom,template,images; uint8_t projection; };',
            'static const struct SceneryGrassEffect sceneryGrassEffects[] = {']
     seen=set()
@@ -480,7 +480,11 @@ def generate_grass_effects(profiles,output):
         seen.add(key)
         if not p['climate_foliage']:
             assert p['exclusion'];continue
-        projection={'card':'SCENERY_GRASS_CARD','contact_blades':'SCENERY_GRASS_CONTACT_BLADES'}[p.get('projection','card')]
+        projection_name=p.get('projection','card')
+        if projection_name=='long_cover':
+            assert p['index']==15 and all(frame['bytes']==128 for frame in p['frames'])
+        projection={'card':'SCENERY_GRASS_CARD','contact_blades':'SCENERY_GRASS_CONTACT_BLADES',
+                    'long_cover':'SCENERY_GRASS_LONG_COVER'}[projection_name]
         lines.append('    {0x%08x,0x%08x,0x%08x,%s},'%(*[int(value,16) for value in key],projection))
     lines[5:] = sorted(lines[5:])
     lines+=['};','static int sceneryGrassEffect(uint32_t rom,uint32_t template,uint32_t images) {',

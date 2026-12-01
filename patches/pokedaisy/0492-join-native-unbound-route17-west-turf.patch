@@ -1,0 +1,45 @@
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_route17_grass_shelf.h
+@@ -0,0 +1,24 @@
++#pragma once
++
++/* The west grass lane changes native movement elevation on identical turf.
++ * Its oak-colored vertical strip is an extrusion artifact, with no authored cliff. */
++static void sceneryRoute17GrassShelfPrepare(const struct Snap* s,const struct VoxelView* view,
++                                             int cellX,int cellY,uint8_t* rises) {
++    if (solidRom!=0x4b3d4957u || s->group!=3 || s->num!=10 || !F.mapHeader ||
++        r32(F.mapHeader)!=0x0831e8d4u || s->width!=118 || s->height!=33 ||
++        s->primary!=0x082d4a94u || s->secondary!=0x082d4b9cu) return;
++    const int x=48+MAP_OFFSET,y=8+MAP_OFFSET;
++    const int row=y-cellY;
++    if ((unsigned)row>=(unsigned)view->rows || x+3>=s->vw || y+1>=s->vh) return;
++    const uint16_t* cells=s->vmap+y*s->vw+x;
++    const uint16_t* north=cells-s->vw;
++    const uint16_t* south=cells+s->vw;
++    if (cells[-1]!=0x0697u || cells[3]!=0x0008u) return;
++    static const uint16_t cliff[]={0x32e7u,0x06d6u,0x06adu};
++    for (int i=0;i<3;++i)
++        if (cells[i]!=0x6008u || south[i]!=0x0008u || north[i]!=cliff[i]) return;
++    for (int i=0;i<3;++i) {
++        const int col=x+i-cellX;
++        if ((unsigned)col<(unsigned)view->cols) rises[row*view->cols+col]=8;
++    }
++}
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7894,6 +7894,7 @@
+ #include "pk_scenery_marine_cluster.h"
+ #include "pk_scenery_sabulo_wet_faces.h"
+ #include "pk_scenery_five_isle_water.h"
++#include "pk_scenery_route17_grass_shelf.h"
+ #include "pk_scenery_gaia_cold_trees.h"
+ #include "pk_scenery_sabulo_cave_feet.h"
+ 
+@@ -7975,6 +7976,7 @@
+         sceneryWaterDraw(s,&voxel,cellX,cellY,texture,waterMap->waterMetatile);
+     const bool fiveIsleWater=solidGroundAligned(href,vref) && sceneryFiveIsleWaterMap(s);
+     if (fiveIsleWater) sceneryFiveIsleOceanPrepare(s,&voxel,cellX,cellY,rises);
++    if (solidGroundAligned(href,vref)) sceneryRoute17GrassShelfPrepare(s,&voxel,cellX,cellY,rises);
+     const struct VoxelRaisedStrip* coast=NULL;
+ #if SCENERY_GAIA_MARINE_ROCKS
+     struct VoxelRaisedStrip marineCoast={0};

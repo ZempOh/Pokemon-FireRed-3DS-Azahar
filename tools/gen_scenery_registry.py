@@ -102,13 +102,17 @@ def generate_ground_props(profiles,output):
         assert p['kind'] in (1,3,4,13)
         if p['kind']==1:assert p.get('behavior')==2,'Encounter grass needs reviewed own-ROM tall-grass semantics'
         floor=p.get('source_floor')
+        ground_surface=p.get('ground_surface')
         clear=climate=0
         if floor:
-            assert 'ground' not in p and secondary and floor['clear_layer'] in (1,2)
+            assert not ground_surface and 'ground' not in p and secondary and floor['clear_layer'] in (1,2)
             clear=floor['clear_layer']
             climate={'path':1,'turf':2}[floor['surface']]
         else:
-            assert 0<=p['ground']<512
+            if ground_surface:
+                assert secondary and p['kind']==1
+                climate={'path':1,'turf':2}[ground_surface]
+            assert 0<=p['ground']<(1024 if ground_surface else 512)
         assert 0<=p['id']<(1024 if secondary else 512) and len(p['ink'])==6 and all(0<=n<16 for n in p['ink'])
         palette_inks=p.get('palette_inks',[0,0,0])
         if 'palette_inks' in p:
@@ -116,7 +120,8 @@ def generate_ground_props(profiles,output):
             assert all(0<n<256 and n%16 for n in palette_inks), 'Palette inks need opaque BG colors'
         collision = p.get('native_collision')
         if collision is not None:
-            assert collision in (0, 1, 2, 3) and p['kind']==4 and secondary and floor
+            assert collision in (0, 1, 2, 3) and secondary
+            assert (p['kind']==4 and floor) or (p['kind']==1 and ground_surface)
         prior.add(secondary)
         lines.append('    {0x%s,%s,%#x,%d,%d,%d,{%s},{%s},%d,%d,%d},'%(
             p['rom_crc32'],p['primary'],secondary,p['id'],p.get('ground',0),p['kind'],

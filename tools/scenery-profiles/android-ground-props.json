@@ -3683,5 +3683,22 @@
       9
     ],
     "reviewed": true
+  },
+  {
+    "game": "unbound",
+    "rom_crc32": "4b3d4957",
+    "rom_sha256": "7aa25bbf568f7cfcf6ee1cf2e9e6ff637350b3d0705c2375cabb6baa7d9739f7",
+    "primary": "0x082d4a94",
+    "secondary": "0x82d5004",
+    "id": 10,
+    "kind": 1,
+    "behavior": 2,
+    "ground": 640,
+    "ground_surface": "turf",
+    "native_collision": 0,
+    "source_sha256": "c70d08cb284805b04527522484eb889c996b5cdee693ed0c6ccbfdff49db8ffb",
+    "ink": [0, 0, 0, 0, 0, 0],
+    "reviewed": true,
+    "review_note": "Native tall grass center in the forest tileset pair. The adjoining authored grass stamps share lower floor 0x280. Verified together in Redwood and Vivill with their exact native collisions."
   }
 ]

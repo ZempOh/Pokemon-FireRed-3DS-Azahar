@@ -1,0 +1,22 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6689,7 +6689,8 @@
+             continue;
+         }
+         // Replace the original flat drawing with its matching ground material.
+-        int groundClimate=sceneryLand(solidRom,s->primary,ground)?2:1;
++        int groundClimate=groundProp && groundProp->floorClimate ? groundProp->floorClimate :
++            sceneryLand(solidRom,s->primary,ground) ? 2 : 1;
+         const uint32_t* groundMaterial=sceneryMaterialTile(&materials,ground,solidCachedMaterialSample,&materialContext);
+         for(int y=0;y<16;y++) {
+             uint32_t* dst=texture+(row*16+y)*v->stride+col*16;
+--- a/app/src/main/cpp/pk_scenery_ground_props.h
++++ b/app/src/main/cpp/pk_scenery_ground_props.h
+@@ -152,6 +152,7 @@
+     {0xf2d16ebd,0x82d4a94,0x82d4b84,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
+     {0xf2d16ebd,0x82d4a94,0x82d4b9c,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
+     {0xf2d16ebd,0x82d4a94,0x82d5064,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
++    {0x4b3d4957,0x082d4a94,0x082d5004,10,640,1,{0,0,0,0,0,0},{0,0,0},0,2,1},
+ };
+ static const struct SceneryGroundProp *sceneryGroundProp(uint32_t rom,uint32_t primary,uint32_t secondary,int id) {
+     for(unsigned i=0;i<sizeof(sceneryGroundProps)/sizeof(sceneryGroundProps[0]);i++) {

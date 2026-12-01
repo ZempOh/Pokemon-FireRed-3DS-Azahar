@@ -1,0 +1,98 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1054,6 +1054,23 @@
+     }
+ }
+ 
++/* The native unlit palette exposes only the edge and markings of this board.
++ * Retain those source texels as a single face instead of foreshortening the
++ * faint markings across the level floor. Darkness supplies all colors. */
++static void redUnlitCaveSign(const struct VoxelView* view,const uint32_t* sourceArt,
++                            const uint32_t ground[64],int x,int y) {
++    const int front=y+10;
++    const int sx=voxelX(view,x,front),sy=voxelY(view,front,16);
++    for (int row=0;row<16;++row) {
++        const uint32_t* source=sourceArt+(y+row-view->top)*view->stride+x-view->left;
++        for (int col=0;col<16;++col) {
++            const uint32_t ink=source[col];
++            if (ink!=ground[(row&7)*8+(col&7)])
++                voxelPixel(view,sx+col,sy+row,front,ink);
++        }
++    }
++}
++
+ static void redCutTree(const struct VoxelView* view, int x, int y, uint32_t alpha) {
+     uint32_t bark=alpha|RED_COLOR(117,91,61);
+     uint32_t leaves=climateLeafColor(alpha|RED_COLOR(95,147,89));
+@@ -1208,7 +1225,7 @@
+ enum RedForestProp {
+     RED_FOREST_NONE, RED_FOREST_STUMP,
+     RED_FOREST_TREE_NW, RED_FOREST_TREE_NE, RED_FOREST_TREE_SW, RED_FOREST_TREE_SE,
+-    RED_FOREST_SIGN, RED_FOREST_TUFT
++    RED_FOREST_SIGN, RED_FOREST_TUFT, RED_UNLIT_CAVE_SIGN
+ };
+ 
+ static enum RedForestProp redForestProp(const struct GbSnap* snap, int x, int y, uint32_t signature) {
+@@ -1835,7 +1852,9 @@
+         (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
+     const bool cavernBoards=cavern && (map==0x3b || map==0x52 || map==0xa2);
+     uint32_t standGround[64];
+-    if (route23Wall || cavernBoards)
++    const bool unlitTunnelBoard=map==0x52 && !cavernLit && snap->tileset==17 &&
++        snap->blockset==0x6d0c0u && gbGen1BattleCrc==0x9f7fdd53u;
++    if (route23Wall || cavernBoards || unlitTunnelBoard)
+         redLiveTile(standGround,route23Wall ? 0x2c : map==0xa2 ? 0x05 : 0x20,alpha);
+     const uint8_t* cavernRelief=cavern ? voxelGroundTexture() : NULL;
+     const uint32_t cavernFloorTone=cavern ? redCavernFloorTone(alpha) : 0;
+@@ -1904,7 +1923,7 @@
+     }
+     for (int y = 0; y < rows; ++y) {
+         for (int x = 0; x < cols; ++x) {
+-            uint32_t signature=classicTiles || cavern || commercialFloor || extraGrass!=RED_GRASS_NONE ?
++            uint32_t signature=classicTiles || cavern || unlitTunnelBoard || commercialFloor || extraGrass!=RED_GRASS_NONE ?
+                 gbVoxelSignature(snap,left+x,top+y) : 0;
+             if (cavern) {
+                 // Source rock mass and freestanding divider. Keep native
+@@ -1912,7 +1931,13 @@
+                 // The last south warp on Rock Tunnel 1F uses divider art.
+                 // Keep the authored cell flat within the six-cell map collar.
+                 const bool protectedWarp=map==0x52 && left+x==6+15 && top+y==6+35;
+-                const int rise=protectedWarp ? 0 : signature==0x10101010u ? 10 : signature==0x1d1c0d0cu ? 5 : 0;
++                // The connected south perimeter borders the last walkable
++                // ledge. Keep a low above-floor lip across the authored run.
++                const bool seafoamSouthLip=map==0xa2 && gbGen1BattleCrc==0x9f7fdd53u &&
++                    snap->w==15 && snap->h==9 && top+y==6+17 && (unsigned)(left+x-6-7)<12u &&
++                    signature==0x10101010u && gbVoxelSignature(snap,left+x,top+y-1)==0x05050505u;
++                const int rise=protectedWarp ? 0 : seafoamSouthLip ? 3 : signature==0x10101010u ? 10 :
++                    signature==0x1d1c0d0cu ? 5 : 0;
+                 cavernRises[y*cols+x]=(uint8_t)rise;
+                 cavernFaces[y*cols+x]=rise ? VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_WEST_ROCK : 0;
+             }
+@@ -1952,8 +1977,9 @@
+             const unsigned sprouts=forestCell ? redForestSproutMask(signature) : 0u;
+             const bool safariSign=mapCell && safariBoards && signature==0x32312221u;
+             const bool standSign=mapCell && redStandSign(map,left+x-6,top+y-6,signature,route23Wall,cavernBoards);
++            const bool unlitSign=mapCell && unlitTunnelBoard && redStandSign(map,nativeX,nativeY,signature,false,true);
+             const enum RedForestProp prop=forestCell ? redForestProp(snap,left+x,top+y,signature) :
+-                (safariSign || standSign) ? RED_FOREST_SIGN : RED_FOREST_NONE;
++                unlitSign ? RED_UNLIT_CAVE_SIGN : (safariSign || standSign) ? RED_FOREST_SIGN : RED_FOREST_NONE;
+             forestSprouts[y*cols+x]=(uint8_t)sprouts;
+             forestProps[y*cols+x]=(uint8_t)prop;
+             // The sparse, walkable sprout owns only the southwest tile.
+@@ -2024,7 +2050,7 @@
+                         int tile=furnitureBg==2 ? (dy/8)*2+dx/8 : furnitureBg;
+                         floor[at+dx]=furnitureUnderlay[tile][(dy&7)*8+(dx&7)];
+                     }
+-                    else if (standSign) {
++                    else if (standSign || unlitSign) {
+                         const uint32_t ink=standGround[(dy&7)*8+(dx&7)];
+                         if (route23Wall) floor[at+dx]=climateGroundCached(exposedFloorColors,
+                             redTint(ink,&redStyles[RED_FIELD]),2);
+@@ -2176,6 +2202,7 @@
+             const enum RedForestProp prop=(enum RedForestProp)forestProps[row*cols+col];
+             if (prop==RED_FOREST_STUMP) redForestStump(&view,x+8,y+9,alpha);
+             if (prop==RED_FOREST_SIGN) redLiveSign(&view,art,x,y,alpha);
++            if (prop==RED_UNLIT_CAVE_SIGN) redUnlitCaveSign(&view,art,standGround,x,y);
+             if (prop==RED_FOREST_TUFT) redForestTuft(&view,x+4,y+12,alpha);
+             int treeX=x, treeY=y;
+             if (redForestTreeOrigin(prop,col,row,&treeX,&treeY))

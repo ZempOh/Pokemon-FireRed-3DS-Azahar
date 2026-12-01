@@ -3168,3 +3168,17 @@ paired moss layouts. Sample the authored upper moss ink before seasonal
 tinting so the native late palette does not leave blue gaps. The two
 native directional sprites have separate source fingerprints. Check
 both cues and actor visibility after walking onto the moss in 2D and 3D.
+
+Patch 0535 preserves the native dark Rock Tunnel sign markings and lowers
+the source-owned Seafoam rock lip at the final walkable row. Inspect the
+sign in unlit Rock Tunnel and check the complete player silhouette above
+the continuous stone edge in Seafoam.
+
+Patch 0536 preserves five exact Gaia Sabulo surf-edge contacts from the
+native connected shoreline. Match both cameras and retain the animated
+foam and the native Surf round trip.
+
+Patch 0537 admits Unbound's native tall-grass center in the exact forest
+tileset pair. The surrounding grass stamps share native floor `0x280`.
+The replacement floor uses its recorded climate class in both Auto and
+Winter. Check Redwood and Vivill together and retain a nonforest control.

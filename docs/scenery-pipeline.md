@@ -2943,3 +2943,51 @@ Patch 0478 binds FireRed and Fakemon grass wedges to their verified ROM
 identities and their adjacent same-elevation donor 0x11. FireRed already used
 that donor at runtime, and Fakemon now uses it too. The edited profile data
 regenerates the shipped header exactly.
+
+## Compact banks, layered grass, and winter foliage details
+
+Exact signed 1394a0f independently passed the checked Route 23 wings,
+Pallet lab fencing, four Gaia grass scenes, Modern Emerald short-grass
+motion, matched Seaglass pickup controls and the settled Celadon roof
+views. Celadon pulse stills only show endpoints. Keep a continuous
+recording for within-step motion. The Five Isle north and east joins and
+south reef curtain passed. A separate west seam near another reef crest
+kept the full release on hold.
+
+Patch 0479 models the exact two-cap Route 23 bank courses. The complete
+crown, shoulder and base must all match source before raising the bank.
+All 22 courses and 176 nonwalkable cells per English cartridge share
+their native collision. Four authenticated fixture sets cover the
+different camera and shoreline contexts. The older central perspective
+stays available as a comparison.
+
+Patch 0480 connects the upper Route 23 stone columns with their existing
+bank height. The old exclusion matched 24 nonwalkable cells in each
+English cartridge. Their source material is retained with the same
+shared stone and seasonal turf treatment. A material-only comparison
+kept a visible projected join. Review the existing (10,44) fixture and
+compare the upper stone and adjacent path in native 2D and both 3D modes.
+
+Patch 0481 addresses three source-owned lower-slot foliage-edge strokes
+in Safari West. Only the nine proven lower-layer bits at each
+corresponding row enter the shared Winter palette rule. Native 2D,
+Autumn colors, raised bark, and the separate lower dark fleck all stay
+with their existing source. Other flat canopy shapes remain open.
+
+Patch 0482 registers three Unbound grass variants with a complete native
+lower layer and behavior 2. The shared grass generator models the upper
+layer and leaves the original grass and dirt tile beneath. All 30
+placements across the two related routes have exact source evidence.
+Matched Route 17 host replays verify the original movement and remove the
+dark foreground speckles that survived the separate live blade change.
+
+Patch 0483 continues Five Isle Meadow’s open water up to four reviewed
+reef west edges. Preserve the crest mask and the native wave donor at
+the foot of each model. The two farther southern matches and the
+other northern reef silhouettes need their own view.
+
+Patch 0484 preserves the native snowy-tree palette in the exact
+Windmist Summit and Edamist Heights layouts. The 28 admitted source
+types keep their authored greens and snowfall cues. Native behavior,
+saves and 2D stay intact. Nearby temperate terrain still changes with
+the season, and the shared rock alias uses its original path.

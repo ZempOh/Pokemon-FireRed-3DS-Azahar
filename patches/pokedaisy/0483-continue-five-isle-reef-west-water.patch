@@ -1,0 +1,83 @@
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -341,6 +341,35 @@
+             if (view->depth[at]!=key || view->out[at]!=voxelShade(bottom[u],192)) continue;
+             view->out[at]=live[(u+shift)&15];
+             if (dropDepth) view->depth[at]=(uint32_t)(phase-view->top+1)*512u;
++        }
++    }
++}
++
++
++/* Replace a verified water-only west wall with the receiving live plane.
++ * Depth is reverted only where the default wall still owns the pixel. */
++static void voxelContinueWetWestFace(const struct VoxelView* v,int col,int row,
++                                      const uint32_t* water,int stride) {
++    const int wx=v->left+col*16,wy=v->top+row*16;
++    const int start=voxelX(v,wx,wy),end=voxelX(v,wx,wy+15);
++    const uint32_t* edge=v->texture+(row*16)*v->stride+col*16;
++    for (int x=start;x<=end;++x) {
++        if ((unsigned)x>=(unsigned)v->width) continue;
++        const int first=v->centreY+4*(x-(v->width/2+wx-v->centreX));
++        const int worldY=first+3<wy+15 ? first+3 : wy+15;
++        const int top=voxelY(v,first>wy?first:wy,8),bottom=voxelY(v,worldY,0);
++        const uint32_t face=voxelShade(edge[(worldY-wy)*v->stride],155);
++        const uint32_t key=(uint32_t)(worldY-v->top+1)*512u;
++        for (int y=top;y<=bottom;++y) {
++            if ((unsigned)y>=(unsigned)v->height) continue;
++            const int pixel=y*v->width+x;
++            if (v->depth[pixel]!=key || v->out[pixel]!=face) continue;
++            const int phase=voxelWorldY(v,y,0);
++            const int u=x-voxelX(v,wx,phase);
++            const int waveRow=(phase-wy)&15;
++            v->out[pixel]=(u<0 || phase>=wy+16)
++                ? edge[(phase-wy)*v->stride+u] : water[waveRow*stride+(u&15)];
++            v->depth[pixel]=(uint32_t)(phase-v->top+1)*512u;
+         }
+     }
+ }
+--- a/app/src/main/cpp/pk_scenery_five_isle_water.h
++++ b/app/src/main/cpp/pk_scenery_five_isle_water.h
+@@ -41,3 +41,28 @@
+         voxelContinueWetSouthFace(v,col,row,sea,v->stride,0xffffu,true);
+     }
+ }
++
++// Both left reef tiles have unbroken water beneath the inner rock silhouette.
++// The western donor is open water or has no bank ink along this contact.
++static void sceneryFiveIsleReefWest(const struct Snap* s,const struct VoxelView* v,
++                                   int cellX,int cellY,uint32_t alpha) {
++    static const struct { uint8_t x,y; uint16_t reef,west; } contacts[] = {
++        {4, 0, 0x612u, 0x11d9u},
++        {15, 1, 0x612u, 0x11d9u},
++        {22, 9, 0x612u, 0x112au},
++        {22, 10, 0x61au, 0x112au},
++    };
++    for (unsigned i=0;i<sizeof(contacts)/sizeof(*contacts);++i) {
++        const int mx=MAP_OFFSET+contacts[i].x,my=MAP_OFFSET+contacts[i].y;
++        const int col=mx-cellX,row=my-cellY;
++        if (col<=0 || col>=v->cols || row<0 || row+1>=v->rows || mx>=s->vw || my>=s->vh ||
++            voxelRise(v,col,row)!=8 || voxelRise(v,col-1,row)!=0 ||
++            !sceneryCellVisible(col,row) || !sceneryCellVisible(col-1,row)) continue;
++        const uint16_t* words=s->vmap+my*s->vw+mx;
++        if (words[0]!=contacts[i].reef || words[-1]!=contacts[i].west) continue;
++        uint32_t water[16*16];
++        for (int y=0;y<16;++y) for (int x=0;x<16;++x)
++            water[y*16+x]=solidPlantGroundPixel(s,contacts[i].reef&1023,x,y,alpha,1);
++        voxelContinueWetWestFace(v,col,row,water,16);
++    }
++}
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8319,7 +8319,10 @@
+     if (nativeWaterline && solidRom==0x964763c0u) sceneryFrlgKindleFaces(s,&voxel,cellX,cellY,alpha);
+ #endif
+     if (solidGroundAligned(href,vref)) scenerySabuloWetSouthFaces(s,&voxel,cellX,cellY,alpha);
+-    if (fiveIsleWater) sceneryFiveIsleReefRim(s,&voxel,cellX,cellY);
++    if (fiveIsleWater) {
++        sceneryFiveIsleReefRim(s,&voxel,cellX,cellY);
++        sceneryFiveIsleReefWest(s,&voxel,cellX,cellY,alpha);
++    }
+ #if VOXEL_DRY_CLIFF_TEXTURE_SIZE && VOXEL_LEDGE_TEXTURE_SIZE == 256
+     if (solidGroundAligned(href,vref)) sceneryDryCliffFaces(s,&voxel,cellX,cellY,mapType,alpha);
+     if (solidGroundAligned(href,vref)) scenerySabuloCaveFeet(s,&voxel,cellX,cellY,alpha);

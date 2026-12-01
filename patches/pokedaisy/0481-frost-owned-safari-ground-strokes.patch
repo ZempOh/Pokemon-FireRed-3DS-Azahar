@@ -1,0 +1,72 @@
+--- a/app/src/main/cpp/pk_scenery_safari_canopy.h
++++ b/app/src/main/cpp/pk_scenery_safari_canopy.h
+@@ -68,6 +68,17 @@
+     for (unsigned i=0; i<sizeof(soil)/sizeof(*soil); ++i)
+         if (soil[i].tile==tile) return soil[i].rows;
+     return NULL;
++}
++
++/* Only the visible lower-plane contact ink from the three recurring
++ * 0x0723 crown edges. The leafy upper plane starts below these rows. */
++static const uint16_t* scenerySafariEastRootSeam(int tile,int x,int y) {
++    if (tile!=0x323 || x!=45 || (unsigned)(y-25)>4u || !(y&1)) return NULL;
++    static const uint16_t edge[16]={
++        0x0008,0x0008,0x0010,0x0008,0x0018,0x0008,0x0004,0x0004,
++        0,0,0,0,0,0,0,0,
++    };
++    return edge;
+ }
+ 
+ /* Reuse the central junction ground on the three other exact Safari cartridges.
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8042,12 +8042,13 @@
+             *voxelClimate.seasonBlend/256u : 0;
+     if (voxelClimate.seasonBlend) {
+         struct ClimateGroundEntry groundColors[CLIMATE_GROUND_CACHE_SLOTS]={0};
+-        uint32_t safariCentralSeamInk=0;
++        uint32_t safariRootSeamInk=0;
+         unsigned safariShadowWeight=0;
+         uint32_t safariShadowInk=0;
+ #if SCENERY_SAFARI_CANOPY
+-        const bool safariCentralSeam=safariWinterSoil && outdoor && !nativeWeather && solidRom!=0x5e704d77u;
+-        if (safariCentralSeam) safariCentralSeamInk=color(P[180],alpha);
++        const bool safariRootSeam=safariWinterSoil && outdoor && !nativeWeather;
++        const bool safariCentralSeam=safariRootSeam && solidRom!=0x5e704d77u;
++        if (safariRootSeam) safariRootSeamInk=color(P[180],alpha);
+         if (safariWinterSoil && solidRom==0x5e704d77u) {
+             safariShadowWeight=(voxelClimate.season==3 ? 256u-voxelClimate.seasonTransition :
+                 voxelClimate.seasonTransition)*voxelClimate.seasonBlend/256u;
+@@ -8108,7 +8109,7 @@
+                 else if (safariWinterSoil) drySnow=scenerySafariWinterSoil(id);
+ #endif
+             }
+-            const uint16_t* safariCentralSeamRows=NULL;
++            const uint16_t* safariRootSeamRows=NULL;
+             const uint16_t* safariRtcInk=NULL;
+             const uint16_t* safariRtcShadow=NULL;
+             const uint16_t* safariFenceGround=NULL;
+@@ -8121,8 +8122,12 @@
+                 else if (solidRom==0x5e704d77u)
+                     safariWest=scenerySafariWestGround(id,cellX+col-MAP_OFFSET,mapY-8);
+             }
+-            if (safariCentralSeam && conn<0)
+-                safariCentralSeamRows=scenerySafariCentralRootSeam(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
++            if (safariRootSeam && conn<0) {
++                const int mapX=cellX+col-MAP_OFFSET,mapY=cellY+row-MAP_OFFSET;
++                safariRootSeamRows=scenerySafariEastRootSeam(id,mapX,mapY);
++                if (!safariRootSeamRows && safariCentralSeam)
++                    safariRootSeamRows=scenerySafariCentralRootSeam(id,mapX,mapY);
++            }
+             if (safariWinterSoil && solidRom==0x5e704d77u && conn<0)
+                 safariRtcInk=scenerySafariFakemonWinterInk(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
+             if (safariWinterSoil && solidRom==0x5e704d77u && conn<0)
+@@ -8176,7 +8181,7 @@
+                     (!lazarusSandSnow || (!holeBuf[sy][sx] &&
+                      (texture[at]==sandLight || texture[at]==sandDark)));
+                 const bool rtcGround=((safariRtcInk && (safariRtcInk[y]&(1u<<x))) ||
+-                    (safariCentralSeamRows && (safariCentralSeamRows[y]&(1u<<x)) && texture[at]==safariCentralSeamInk)) &&
++                    (safariRootSeamRows && (safariRootSeamRows[y]&(1u<<x)) && texture[at]==safariRootSeamInk)) &&
+                     !holeBuf[sy][sx];
+                 const bool fenceGround=safariFenceGround && (safariFenceGround[y]&(1u<<x)) &&
+                     !holeBuf[sy][sx] && texture[at]==color(P[31],alpha);

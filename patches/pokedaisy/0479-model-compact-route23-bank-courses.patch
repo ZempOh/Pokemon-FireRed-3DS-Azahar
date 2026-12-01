@@ -1,0 +1,47 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1193,6 +1193,36 @@
+     memset(bands+10*(y+1)+left,10,width);
+ }
+ 
++enum RedPlateauCompact { RED_PLATEAU_NONE, RED_PLATEAU_CROWN, RED_PLATEAU_SHOULDER, RED_PLATEAU_BASE };
++
++static enum RedPlateauCompact redPlateauCompactRow(const struct GbSnap* snap,int x,int y) {
++    if ((unsigned)y>=72u) return RED_PLATEAU_NONE;
++    const int a=gbBlock(snap,x+3,y+3);
++    if (a==0x35 && gbBlock(snap,x+4,y+3)==0x36) return RED_PLATEAU_CROWN;
++    if (a==0x18 && gbBlock(snap,x+4,y+3)==0x1b) return RED_PLATEAU_SHOULDER;
++    if (a==0x2c && gbBlock(snap,x+4,y+3)==0x2b) return RED_PLATEAU_BASE;
++    return RED_PLATEAU_NONE;
++}
++
++/* A narrow terrace can place the two caps directly beside each other.
++ * A matching vertical course distinguishes the full stone run from a join,
++ * a passage cap or two unrelated tiles beside each other. */
++static void redRoute23CompactRises(const struct GbSnap* snap,uint8_t* bands) {
++    for (int y=0;y<72;++y) for (int x=0;x<9;++x) {
++        if (bands[y*10+x] || bands[y*10+x+1]) continue;
++        const enum RedPlateauCompact band=redPlateauCompactRow(snap,x,y);
++        if (band==RED_PLATEAU_NONE) continue;
++        const enum RedPlateauCompact north=redPlateauCompactRow(snap,x,y-1);
++        const enum RedPlateauCompact south=redPlateauCompactRow(snap,x,y+1);
++        bool continuous;
++        if (band==RED_PLATEAU_BASE) continuous=north==RED_PLATEAU_CROWN || north==RED_PLATEAU_SHOULDER;
++        else if (band==RED_PLATEAU_SHOULDER)
++            continuous=north==RED_PLATEAU_CROWN || south==RED_PLATEAU_CROWN || south==RED_PLATEAU_BASE;
++        else continuous=north==RED_PLATEAU_CROWN || north==RED_PLATEAU_SHOULDER || south!=RED_PLATEAU_NONE;
++        if (continuous) memset(bands+y*10+x,band==RED_PLATEAU_BASE ? 10 : 15,2);
++    }
++}
++
+ static void redRoute23BandRises(const struct GbSnap* snap,uint8_t* bands) {
+     const uint8_t crown[3]={0x35,0x17,0x36};
+     const uint8_t shoulder[3]={0x18,0x1a,0x1b};
+@@ -1222,6 +1252,7 @@
+             x=end-1;
+         }
+     }
++    redRoute23CompactRises(snap,bands);
+ }
+ 
+ static enum RedMaterial gbVoxelMaterial(uint32_t signature, int cx, int cy,

@@ -1,0 +1,12 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1596,8 +1596,7 @@
+             // Native west stone join immediately behind the owned wall.
+             const bool northAbutment=route23Wall && wallX==0 && wallY==-1 && signature==0x29282625u;
+             const int nativeX=left+x-6,nativeY=top+y-6;
+-            const bool reviewedBack=(unsigned)wallX<6u && (unsigned)(wallY+4)<4u;
+-            const int bankRise=route23Wall && !reviewedBack && (unsigned)nativeX<20u && (unsigned)nativeY<144u
++            const int bankRise=route23Wall && (unsigned)nativeX<20u && (unsigned)nativeY<144u
+                 ? route23Bands[(nativeY/2)*10+nativeX/2] : 0;
+             if (route23Wall) {
+                 const int rise=wallCap ? (wallY<4 ? 15 : 10) : bankRise;

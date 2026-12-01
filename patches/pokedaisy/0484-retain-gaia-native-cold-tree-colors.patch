@@ -1,0 +1,62 @@
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_gaia_cold_trees.h
+@@ -0,0 +1,30 @@
++#pragma once
++
++/* These exact Gaia tilesets contain year-round native snow trees. Keep the
++ * cold canopy's green hems out of the generic seasonal terrain hue pass. */
++static int sceneryGaiaColdTreeMap(const struct Snap* s) {
++    if (solidRom!=0xb9465c5au || s->group!=3 || !F.mapHeader) return 0;
++    const uint32_t layout=r32(F.mapHeader);
++    if (s->num==24 && layout==0x08963120u && s->width==60 && s->height==98 &&
++        s->primary==0x082d4fbcu && s->secondary==0x082d4b0cu) return 1;
++    if (s->num==41 && layout==0x0897532cu && s->width==96 && s->height==48 &&
++        s->primary==0x082d4dacu && s->secondary==0x082d4b9cu) return 2;
++    return 0;
++}
++
++static bool sceneryGaiaColdTreeTile(int profile,int id) {
++    switch (id) {
++    case 0x14: case 0x15: case 0x16: case 0x17:
++    case 0x1c: case 0x1d: case 0x1e: case 0x1f:
++    case 0x23: case 0x24: case 0x25: case 0x26:
++    case 0x27: case 0x3f:
++        return true;
++    case 0x22: case 0x36: case 0x37: case 0x3c:
++    case 0x3d: case 0xfa: case 0xfb: case 0x2d8:
++    case 0x2d9: case 0x2da: case 0x2db: case 0x2e3:
++    case 0x2e8: case 0x2eb:
++        return profile==1;
++    default:
++        return false;
++    }
++}
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7894,6 +7894,7 @@
+ #include "pk_scenery_marine_cluster.h"
+ #include "pk_scenery_sabulo_wet_faces.h"
+ #include "pk_scenery_five_isle_water.h"
++#include "pk_scenery_gaia_cold_trees.h"
+ #include "pk_scenery_sabulo_cave_feet.h"
+ 
+ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+@@ -8055,6 +8056,7 @@
+         }
+ #endif
+         const bool ashCanal=sceneryAshCanalView(s);
++        const int gaiaColdTrees=sceneryGaiaColdTreeMap(s);
+         const uint32_t classicTurfInk=classicWinterWeight ? color(P[15],alpha) : 0;
+         const uint32_t classicGrassLight=classicWinterWeight ? color(P[12],alpha) : 0;
+         uint32_t classicLeafInk[4];
+@@ -8081,6 +8083,10 @@
+         for(int row=0;row<rows;row++)for(int col=0;col<cols;col++) {
+             int conn,id=blockIn(s,cellX+col,cellY+row,&conn,false);
+             if (ashCanal && sceneryAshCanalWater(s,cellX+col,cellY+row,conn,id)) continue;
++            if (gaiaColdTrees && conn<0 &&
++                (unsigned)(cellX+col-MAP_OFFSET)<(unsigned)s->width &&
++                (unsigned)(cellY+row-MAP_OFFSET)<(unsigned)s->height &&
++                sceneryGaiaColdTreeTile(gaiaColdTrees,id)) continue;
+             /* Primary basic ground cells only: secondary IDs can be furniture,
+              * walls or roofs in another tileset. Blue water stays unchanged. */
+             uint32_t primary=conn>=0?s->conn[conn].primary:s->primary;

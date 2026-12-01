@@ -1,0 +1,60 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1020,6 +1020,30 @@
+         int pixel=gbTilePixel(base,(attr&0x20) ? 7-x : x,(attr&0x40) ? 7-y : y);
+         pixels[y*8+x]=gbBgColor(attr,pixel,alpha,true);
+     }
++}
++
++/* Keep the native grain and palette while giving the exact walkable
++ * Cavern chip a broader, directional relief in world coordinates. */
++static uint32_t redCavernFloorTone(uint32_t alpha) {
++    uint32_t ink[64];
++    redLiveTile(ink,0x05,alpha);
++    unsigned r=0,g=0,b=0;
++    for (int i=0;i<64;++i) {
++        r+=ink[i]&255u;
++        g+=(ink[i]>>8)&255u;
++        b+=(ink[i]>>16)&255u;
++    }
++    return alpha|RED_COLOR(r/64u,g/64u,b/64u);
++}
++
++static uint32_t redCavernFloorTexel(uint32_t ink,uint32_t tone,const uint8_t* height,int x,int y) {
++    const int u=2*x+voxelFloor(y,4),v=2*y;
++    const int ridge=height[voxelGroundTexel(v)*VOXEL_GROUND_TEXTURE_SIZE+voxelGroundTexel(u)];
++    const int opposite=height[voxelGroundTexel(v+10)*VOXEL_GROUND_TEXTURE_SIZE+voxelGroundTexel(u+8)];
++    int light=231+6*(ridge-opposite)+2*(ridge-246);
++    if (light<174) light=174;
++    if (light>256) light=256;
++    return voxelShade(climateMix(ink,tone,62),(unsigned)light);
+ }
+ 
+ static void redCutTreeFloor(uint32_t floor[64], uint32_t alpha) {
+@@ -1621,6 +1645,8 @@
+         gbB->memory.io[GB_REG_BGP]==0xe4);
+     const bool cavern=snap->tileset==17 && snap->blockset==0x6d0c0u && cavernLit &&
+         (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
++    const uint8_t* cavernRelief=cavern ? voxelGroundTexture() : NULL;
++    const uint32_t cavernFloorTone=cavern ? redCavernFloorTone(alpha) : 0;
+     uint32_t cavernStone[VOXEL_TILE*VOXEL_TILE];
+     struct VoxelTerrainFaces cavernMaterials={cavernFaces,cavernStone,0,0};
+     if (cavern) {
+@@ -1692,6 +1718,7 @@
+                 (unsigned)(top+y-6)<(unsigned)snap->h*2;
+             unsigned grass=mapCell ? redExtraGrassMask(extraGrass,signature) : 0;
+             extraGrassMasks[y*cols+x]=(uint8_t)grass;
++            const bool cavernPebbles=cavern && mapCell && signature==0x05050505u;
+             const unsigned ownedFloor=mapCell && exposedFloor != RED_GRASS_NONE
+                 ? redExposedFloorMasks(exposedFloor,signature) : 0;
+             const unsigned packedTrail=ownedFloor>>4;
+@@ -1784,6 +1811,9 @@
+                             floor[at+dx]=climateGroundCached(exposedFloorColors,base,path?1:2);
+                         }
+                     }
++                    else if (cavernPebbles)
++                        floor[at+dx]=redCavernFloorTexel(color,cavernFloorTone,cavernRelief,
++                            view.left+x*16+dx,view.top+y*16+dy);
+                     else if (material == RED_NATIVE) floor[at+dx]=color;
+                     else if (material==RED_CUT_TREE) floor[at+dx]=cutTreeFloor[(dy&7)*8+(dx&7)];
+                     else if (material == RED_FLOWER) {

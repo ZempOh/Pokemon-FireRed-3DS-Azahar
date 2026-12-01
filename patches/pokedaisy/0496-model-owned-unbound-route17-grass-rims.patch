@@ -1,0 +1,64 @@
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_route17_grass_rims.h
+@@ -0,0 +1,34 @@
++#pragma once
++
++struct Route17GrassRim {
++    uint8_t x,y;
++    uint16_t word;
++    struct SceneryGrassPatch grass;
++};
++
++static const struct Route17GrassRim route17GrassRims[] = {
++    {48,15,0x51eeu,{0x1ee,{
++            0x11e0,0x3ff0,0x7ffe,0xfffe,0xfffe,0xfffe,0xffff,0xffff,
++            0xffff,0xffff,0xffff,0xffff,0xfffe,0xfffe,0xfffe,0xbefc}}},
++    {58,9,0x31efu,{0x1ef,{
++            0x08b0,0x3ff8,0x7ffe,0xffff,0xffff,0xffff,0xffff,0xffff,
++            0xffff,0xffff,0x7fff,0xffff,0xffff,0xffff,0xffff,0xff7c}}},
++    {49,16,0x51ffu,{0x1ff,{
++            0x7ffc,0x7ffc,0x7ffe,0xfffe,0xfffe,0xfffe,0xffff,0xffff,
++            0xffff,0xffff,0x7fff,0xffff,0xfffe,0xfffe,0xfffe,0xfffc}}},
++};
++
++static bool sceneryRoute17RimMap(const struct Snap* s) {
++    return solidRom==0x4b3d4957u && s->group==3 && s->num==10 && F.mapHeader &&
++        r32(F.mapHeader)==0x0831e8d4u && s->width==118 && s->height==33 &&
++        s->primary==0x082d4a94u && s->secondary==0x082d4b9cu;
++}
++
++static const struct SceneryGrassPatch* sceneryRoute17GrassRim(const struct Snap* s,int x,int y) {
++    for (unsigned i=0;i<sizeof(route17GrassRims)/sizeof(*route17GrassRims);++i) {
++        const struct Route17GrassRim* p=&route17GrassRims[i];
++        if (x!=p->x+MAP_OFFSET || y!=p->y+MAP_OFFSET || x>=s->vw || y>=s->vh) continue;
++        if (s->vmap[y*s->vw+x]==p->word) return &p->grass;
++    }
++    return NULL;
++}
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6199,6 +6199,7 @@
+ }
+ 
+ #include "pk_scenery_viridian_timber_paling.h"
++#include "pk_scenery_route17_grass_rims.h"
+ 
+ static bool sceneryCellVisible(int col,int row);
+ 
+@@ -6235,6 +6236,7 @@
+     const unsigned grassLevels=grassPatches && F.mapHeader
+         ? sceneryGrassPatchElevation(grassPatches,r32(F.mapHeader)) : 0;
+     const bool nativeGrassClimate=grassPatches && grassPatches->nativeClimate;
++    const bool route17GrassRims=sceneryRoute17RimMap(s);
+     const bool victoryGrassEdge=solidRom==0xb9465c5au && s->group==3 && s->num==43 && F.mapHeader &&
+         r32(F.mapHeader)==0x089665c4u && s->primary==0x082d4a94u && s->secondary==0x082d4fd4u &&
+         s->width==56 && s->height==120;
+@@ -6399,6 +6401,8 @@
+         }
+         const struct SceneryGrassPatch* grassPatch=grassLevels && conn<0 && count<cap
+             ? sceneryGrassPatch(grassPatches,id) : NULL;
++        if (!grassPatch && route17GrassRims && grassLevels && conn<0 && count<cap)
++            grassPatch=sceneryRoute17GrassRim(s,cellX+col,cellY+row);
+         if (grassPatch) {
+             const int mapX=cellX+col-MAP_OFFSET, mapY=cellY+row-MAP_OFFSET;
+             const int vx=cellX+col, vy=cellY+row;

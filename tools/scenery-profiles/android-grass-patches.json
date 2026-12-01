@@ -431,5 +431,44 @@
         "elevation_mask": 8
       }
     ]
+  },
+  {
+    "game": "better-emerald-2",
+    "rom_crc32": "2be557a3",
+    "rom_sha256": "8025d00d96a801387fe7c234475c9662b6bcf771ffaa55a29502c919238b039b",
+    "primary": "0x083df704",
+    "ground": 1,
+    "floor_contexts": [
+      {
+        "layout": "0x08404924",
+        "elevation_mask": 8
+      }
+    ],
+    "tiles": [
+      {
+        "id": 21,
+        "rows": [
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535,
+          65535
+        ],
+        "native_turf_pixels": 0,
+        "composite_sha256": "033cfe7c6f3483cafc718dab232b49e9a654d67250882116f048488a4d7be545"
+      }
+    ],
+    "dense_blades": true
   }
 ]

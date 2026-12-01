@@ -127,6 +127,9 @@ int main(void) {
         assert(!climateGrassEffect(profiles[i],0x03007d6c,0x083a53dc));
     }
     assert(!climateGrassEffect(0,0x083a5420,0x083a53dc));
+    assert(climateGrassEffect(0xdd88761c,0x083a5420,0x083a53dc)==SCENERY_GRASS_STANDING_BLADES);
+    assert(climateGrassEffect(0xdd88761c,0x083a5698,0x083a5660)==SCENERY_GRASS_CARD);
+    assert(climateGrassEffect(0x25c3d89f,0x083a5420,0x083a53dc)==SCENERY_GRASS_CARD);
     uint32_t tealLeaf=0xff606800u;
     voxelClimate.season=3;voxelClimate.seasonBlend=256;
     /* Exact77: Classic day-colored ground passed, then native night colors

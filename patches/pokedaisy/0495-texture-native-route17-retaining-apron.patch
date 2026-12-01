@@ -1,0 +1,22 @@
+--- a/app/src/main/cpp/pk_scenery_turf_south_faces.h
++++ b/app/src/main/cpp/pk_scenery_turf_south_faces.h
+@@ -32,6 +32,10 @@
+     {30,39,39,0x4008,{0x00d4,0x00d4,0x00d4},VOXEL_FACE_SOUTH_TURF,0,0},
+ };
+ 
++static const struct SceneryTerrainFaceRun sceneryRoute17ApronRock[] = {
++    {15,48,48,0x51ee,{0x0008,0x0008,0x0008},VOXEL_FACE_SOUTH_ROCK,0,0},
++};
++
+ static const struct SceneryTerrainFaceRun sceneryAshCanalRock[] = {
+     {-1,19,27,0x03ff,{0x1120,0x1123,0x1123},VOXEL_FACE_SOUTH_ROCK,0x071,0},
+     {-1,28,28,0x0479,{0x1123,0x1123,0x1123},VOXEL_FACE_SOUTH_ROCK,0x079,0x08307840},
+@@ -47,6 +51,8 @@
+      sceneryFeriemanPondTurf,sizeof(sceneryFeriemanPondTurf)/sizeof(*sceneryFeriemanPondTurf),0},
+     {0x4b3d4957,0x08779994,0x082d4a94,0x082d4af4,55,47,3,71,
+      sceneryDrescoTurf,sizeof(sceneryDrescoTurf)/sizeof(*sceneryDrescoTurf),0},
++    {0x4b3d4957,0x0831e8d4,0x082d4a94,0x082d4b9c,118,33,3,10,
++     sceneryRoute17ApronRock,sizeof(sceneryRoute17ApronRock)/sizeof(*sceneryRoute17ApronRock),0x2a1},
+     {0x63478921,0x082f5598,0x082d4a94,0x082d4b6c,120,20,3,38,
+      sceneryAshCanalRock,sizeof(sceneryAshCanalRock)/sizeof(*sceneryAshCanalRock),0x079},
+ };

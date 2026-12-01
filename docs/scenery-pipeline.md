@@ -3018,3 +3018,34 @@ detail, unchanged native 2D, untouched HUD and equal emulated state.
 Patch 0492 normalizes three walkable cells of the native Unbound Route
 17 west grass shelf. Compare the original stair, item, western trim
 and both walkable heights. Peripheral foliage is a separate scope.
+
+Patches 0494 and 0501 give the seven exact Route 23 shrubs solid
+course extensions and light Rock Tunnel's native walkable 05 stone
+stipple with directional relief. The original cave darkness, authored
+path and unaffected native surfaces remain the controls.
+
+Patches 0495–0497 use the real Route 17 stone transition, preserve
+native turf beneath three partial grass cards, and resolve separate
+coastal and overlap tree silhouettes. The previous false shelf fix and
+both movement directions are regression cases. Patch 0498 shapes the
+FireRed standing grass effect using its original owner. The separate
+native landing scatter retains all of its sampled pixels.
+
+Patches 0499–0500 add exact native rear battle-art and palette rows for
+234 additional FRLG+ and 379 additional Modern Emerald species. Only
+host-rendered rows that preserve control frames, HUD and game state
+enter these tables. Unown forms and unsupported palettes keep native
+display. Representative Thor cases each passed more than 1,280 idle
+native art samples through their authentic source scripts.
+
+Patch 0502 models the thick original Route 219 grass beds on 325
+source-owned elevation-3 cells, retaining the scripted rain and the
+native player cover. Patch 0504 raises the adjoining woods and
+authored camera border. Review both in the same Winter and Auto scene.
+Mixed grass foot cells and higher-rise canopy tips need separate tests.
+
+Patch 0503 shares native crown ownership across Redwood, Vivill and
+Grim. It resolves the joint between paired native trees and caches the
+raster with depth intact. The cached Redwood host renderer matches all
+942 moving frames from direct geometry. The remaining native mixed
+slopes and clip groups require separate source ownership evidence.

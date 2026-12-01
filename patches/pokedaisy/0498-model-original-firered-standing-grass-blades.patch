@@ -1,0 +1,69 @@
+diff --git a/app/src/main/cpp/pk_scenery_grass_effects.h b/app/src/main/cpp/pk_scenery_grass_effects.h
+--- a/app/src/main/cpp/pk_scenery_grass_effects.h
++++ b/app/src/main/cpp/pk_scenery_grass_effects.h
+@@ -1,6 +1,6 @@
+ // Generated reviewed live foliage effects; exact ROM/template/image identity.
+ #pragma once
+-enum { SCENERY_GRASS_CARD = 1, SCENERY_GRASS_CONTACT_BLADES, SCENERY_GRASS_LONG_COVER };
++enum { SCENERY_GRASS_CARD = 1, SCENERY_GRASS_CONTACT_BLADES, SCENERY_GRASS_LONG_COVER, SCENERY_GRASS_STANDING_BLADES };
+ struct SceneryGrassEffect { uint32_t rom,template,images; uint8_t projection; };
+ static const struct SceneryGrassEffect sceneryGrassEffects[] = {
+     {0x14465a33,0x085d566c,0x085d5628,SCENERY_GRASS_CARD},
+@@ -61,7 +61,7 @@
+     {0xcec21496,0x08ba5d78,0x08ba5d34,SCENERY_GRASS_CARD},
+     {0xcec21496,0x08ba5de0,0x08ba5d90,SCENERY_GRASS_CARD},
+     {0xcec21496,0x08ba62c4,0x08ba62a4,SCENERY_GRASS_CARD},
+-    {0xdd88761c,0x083a5420,0x083a53dc,SCENERY_GRASS_CARD},
++    {0xdd88761c,0x083a5420,0x083a53dc,SCENERY_GRASS_STANDING_BLADES},
+     {0xdd88761c,0x083a5698,0x083a5660,SCENERY_GRASS_CARD},
+     {0xdd88761c,0x083a593c,0x083a58f8,SCENERY_GRASS_CARD},
+     {0xdd88761c,0x083a59a4,0x083a5954,SCENERY_GRASS_CARD},
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2286,6 +2286,8 @@
+             p[i].vegetation==SCENERY_GRASS_LONG_COVER && sw==16 && sh==16;
+         const bool contactBlades=voxel && volumetricGrass &&
+             p[i].vegetation==SCENERY_GRASS_CONTACT_BLADES && sw==16 && sh==16;
++        const bool fireRedGrass=voxel && p[i].world && volumetricGrass &&
++            p[i].vegetation==SCENERY_GRASS_STANDING_BLADES && sw==16 && sh==16;
+         const bool mayRound=voxel && p[i].world && solidActor;
+         const int nativePose=mayRound ? nativeFieldActorPose(&p[i],vram,oam) : -1;
+         const bool roundActor=mayRound && (p[i].roundedFollower || nativePose>=0);
+@@ -2420,6 +2422,9 @@
+                 static const uint8_t bladeTop[16]={16,16,10,8,11,16,10,7,10,12,16,9,7,11,13,16};
+                 static const uint8_t bladeBase[16]={0,0,13,14,13,0,13,14,14,13,0,14,13,14,13,0};
+                 if (contactBlades && (py<bladeTop[px] || py>bladeBase[px])) continue;
++                static const uint8_t standingTips[16]={3,3,2,0,1,2,3,1,0,1,2,3,1,0,2,3};
++                const bool standingLeaf=fireRedGrass && py>=10 && (ci==3 || ci==4 || ci==14);
++                if (standingLeaf && py<10+standingTips[px]) continue;
+                 if (p[i].copy && onFrame(p[i].x + xx, Y)) continue;   // the real frame has its own
+                 int wl = windowLayers(p[i].x + xx, Y);
+                 if (!(wl & 0x10)) continue;
+@@ -2431,6 +2436,12 @@
+                 if (contactBlades) {
+                     c=climateLeafColor(c);
+                     c=voxelShade(c, (unsigned)(230-(py-bladeTop[px])*5));
++                } else if (standingLeaf) {
++                    /* Native standing frames share a 6px blade base. The live
++                     * source ink remains on its original front and priority. */
++                    const unsigned snowExposure=py<13 ? 227u : 207u;
++                    c=climateCanopyColor(c,snowExposure);
++                    c=voxelShade(c,(ci==4 ? 248u : 229u)-(unsigned)(py-10)*3u);
+                 } else if(voxel && p[i].world && (p[i].vegetation || frostBerry)) c=climateLeafColor(c);
+                 c = p[i].mode == 1 ? blend(c, OBJ_BELOW(J, X), OBJ_LAYER(J, X)) : wl & 0x20 ? brightness(c, 4) : c;
+                 if (!voxel) {
+@@ -2443,6 +2454,13 @@
+                     if (roundActor) fieldActorPixel(voxel,&shell,vx+xx,vy+yy,foot,i,px,py,c);
+                     else if (longGrassCover)
+                         voxelLongGrassCover(voxel,sx,sy,foot,i,px,py,ci,color(ink,alpha),c);
++                    else if (standingLeaf) {
++                        const int lift=py<=12 && standingTips[px]<=1 ? 2-standingTips[px] : 0;
++                        if (lift)
++                            voxelActorPixel(voxel,sx,sy-lift,foot,i,c);
++                        else
++                            voxelSpritePixel(voxel,sx,sy,foot,i,c);
++                    }
+                     else if (solidActor || volumetricGrass) voxelActorPixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     else voxelSpritePixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     if (ownsPixel && voxelSurfaceCoversActor(voxel,sx,sy)) {

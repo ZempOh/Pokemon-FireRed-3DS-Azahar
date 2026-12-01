@@ -1,0 +1,166 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7332,6 +7332,7 @@
+ #include "pk_scenery_victory_crowns.h"
+ #include "pk_scenery_safari_canopy.h"
+ #include "pk_scenery_rocket_forest_crowns.h"
++#include "pk_scenery_better_forest.h"
+ #include "pk_scenery_safari_baked.h"
+ #include "pk_scenery_safari_regular_volume.h"
+ #include "pk_scenery_coastal_hedge.h"
+@@ -8340,6 +8341,10 @@
+     struct RocketForestCrown rocketForestCrowns[ROCKET_FOREST_CROWNS];
+     const int rocketForestCount=sceneryRocketForestMap(s) && solidGroundAligned(href,vref)
+         ? sceneryRocketForestPrepare(s,&voxel,cellX,cellY,alpha,texture,&rocketForestArt,rocketForestCrowns) : 0;
++    static struct BetterForestArt betterForestArt;
++    uint8_t betterForestCells[sizeof(rises)];
++    const bool betterForestReady=sceneryBetterForestMap(s) && solidGroundAligned(href,vref) &&
++        sceneryBetterForestPrepare(s,&voxel,cellX,cellY,alpha,texture,betterForestCells,&betterForestArt);
+     struct CoastalHedgeDraw coastalHedge;
+     coastalHedge.count=0;
+     if (sceneryCoastalHedgeMap(s) && solidGroundAligned(href,vref))
+@@ -8530,6 +8535,7 @@
+     sceneryRedwoodCrownsDraw(s,&voxel,&redwoodCrowns,alpha);
+     for (int i=0;i<rocketForestCount;++i)
+         sceneryRocketForestDraw(&voxel,&rocketForestArt,&rocketForestCrowns[i]);
++    if (betterForestReady) sceneryBetterForestDraw(&voxel,betterForestCells,&betterForestArt);
+     if (coastalHedge.count) sceneryCoastalHedgeDraw(&voxel,&coastalHedge);
+ #if SCENERY_SAFARI_CANOPY
+     for (int i=0;i<safariCrownCount;++i)
+diff --git a/app/src/main/cpp/pk_scenery_better_forest.h b/app/src/main/cpp/pk_scenery_better_forest.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_better_forest.h
+@@ -0,0 +1,132 @@
++#pragma once
++
++/* Original Route 219 art has two mirrored foliage cards and two root cards.
++ * The upper leaf pixels and baked root pixels have separate floor donors. */
++struct BetterForestArt {
++    uint32_t turf[6][16][16], canopy[6][16][16], shade[6][16][16];
++};
++
++static const uint16_t betterForestIds[]={0x0c6,0x0c7,0x00e,0x00f,0x016,0x017};
++static const uint16_t betterForestOwnedRows[][16]={
++    {0xffff, 0xffff, 0xffff, 0x7ffe, 0x7ffe, 0xffff, 0xffff, 0xffff, 0xffff, 0x7ffe, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff},
++    {0xffff, 0xffff, 0xffff, 0x7ffe, 0x7ffe, 0xffff, 0xffff, 0xffff, 0xffff, 0x7ffe, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff},
++    {0x0000, 0x0e70, 0x0ff0, 0x3ffc, 0x7ffe, 0x7ffe, 0x3ffc, 0x7ffe, 0x7ffe, 0x7ffe, 0xffff, 0xffff, 0x7ffe, 0xffff, 0xffff, 0x7ffe},
++    {0x0000, 0x0e70, 0x0ff0, 0x3ffc, 0x7ffe, 0x7ffe, 0x3ffc, 0x7ffe, 0x7ffe, 0x7ffe, 0xffff, 0xffff, 0x7ffe, 0xffff, 0xffff, 0x7ffe},
++    {0xffff, 0xffff, 0x7ffe, 0x7ffe, 0xffff, 0x7ffe, 0xfffe, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0x7ffe, 0x3ffc, 0x0ff0},
++    {0xffff, 0xffff, 0x7ffe, 0x7ffe, 0xffff, 0x7ffe, 0xfffe, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0x7ffe, 0x3ffc, 0x0ff0},
++};
++static const uint16_t betterForestTrunkRows[][16]={
++    {0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0660, 0x0660, 0x1ff8, 0x0ff0, 0x07e0, 0x0180, 0x0000, 0x0000},
++    {0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0660, 0x0660, 0x1ff8, 0x0ff0, 0x07e0, 0x0180, 0x0000, 0x0000},
++};
++
++static bool sceneryBetterForestMap(const struct Snap* s) {
++    return solidRom==0x2be557a3u && s->group==0 && s->num==35 && s->width==40 && s->height==100 &&
++        s->primary==0x083df704u && s->secondary==0x083df7c4u && F.mapHeader &&
++        r32(F.mapHeader)==0x08404924u;
++}
++
++static uint8_t betterForestMaterial(uint16_t word) {
++    switch (word) {
++    case 0x04c6: return 1;
++    case 0x04c7: return 2;
++    case 0x300e: case 0x040e: return 3;
++    case 0x300f: case 0x040f: return 4;
++    case 0x0416: return 5;
++    case 0x0417: return 6;
++    default: return 0;
++    }
++}
++
++static bool betterForestOwned(unsigned part,int x,int y) {
++    return betterForestOwnedRows[part-1][y]&(1u<<x);
++}
++
++static bool betterForestTrunk(unsigned part,int x,int y) {
++    return part>=5u && (betterForestTrunkRows[part-5][y]&(1u<<x));
++}
++
++static bool sceneryBetterForestPrepare(const struct Snap* s,const struct VoxelView* v,
++    int cellX,int cellY,uint32_t alpha,uint32_t* texture,uint8_t* cells,struct BetterForestArt* art) {
++    memset(cells,0,(size_t)v->cols*v->rows);
++    uint8_t sampled=0;
++    for (int row=0;row<v->rows;++row) for (int col=0;col<v->cols;++col) {
++        const int mx=cellX+col,my=cellY+row;
++        if (voxelRise(v,col,row)!=8) continue;
++        const bool inside=(unsigned)(mx-MAP_OFFSET)<(unsigned)s->width &&
++            (unsigned)(my-MAP_OFFSET)<(unsigned)s->height;
++        unsigned part=0;
++        if (inside && mx<s->vw && my<s->vh) {
++            part=betterForestMaterial(s->vmap[my*s->vw+mx]);
++        } else if (!inside && s->border==0x084029dcu &&
++                   r32(s->border)==0x00c700c6u && r32(s->border+4)==0x00c600c7u) {
++            /* Own the route's original alternating treetop border, seen past the eastern map
++             * edge. The live draw can instead resolve a connection or a copied map tile. */
++            int conn;
++            const int id=blockIn(s,mx,my,&conn,false);
++            const bool inVmap=(unsigned)mx<(unsigned)s->vw && (unsigned)my<(unsigned)s->vh;
++            if (conn<0 && (!inVmap || s->vmap[my*s->vw+mx]==C[PK_WIDE_METATILE_MASK]) &&
++                (id==0x0c6 || id==0x0c7)) part=(unsigned)(id-0x0c6+1);
++        }
++        if (!part || !sceneryCellVisible(col,row)) continue;
++        cells[row*v->cols+col]=(uint8_t)part;
++        const int id=betterForestIds[part-1];
++        if (!(sampled&(1u<<part))) {
++            for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++                if (!betterForestOwned(part,x,y)) continue;
++                const uint32_t source=solidMaterialPixel(s,id,x,y,alpha);
++                const uint32_t floor=part>=5u ? solidMaterialPixel(s,0x001,x,y,alpha) :
++                    solidPlantGroundPixel(s,id,x,y,alpha,1);
++                const bool trunk=betterForestTrunk(part,x,y);
++                const unsigned exposure=92u+(unsigned)(15-y)*5u;
++                art->turf[part-1][y][x]=climateGround(floor,2);
++                art->canopy[part-1][y][x]=trunk ? source : climateCanopyColor(source,exposure);
++                art->shade[part-1][y][x]=voxelShade(trunk ? source : climateCanopyColor(source,38),202u);
++            }
++            sampled|=(uint8_t)(1u<<part);
++        }
++        for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++            if (betterForestOwned(part,x,y))
++                texture[(row*16+y)*v->stride+col*16+x]=art->turf[part-1][y][x];
++        }
++    }
++    return sampled!=0;
++}
++
++static int betterForestCrownHeight(const struct VoxelView* v,const uint8_t* cells,int x,int y) {
++    if ((unsigned)x>=(unsigned)(v->cols*16) || (unsigned)y>=(unsigned)(v->rows*16)) return 0;
++    const unsigned part=cells[(y/16)*v->cols+x/16];
++    x&=15;
++    y&=15;
++    if (!part || !betterForestOwned(part,x,y)) return 0;
++    if (betterForestTrunk(part,x,y)) return 6;
++    const int cross=x<8 ? x:15-x;
++    const int depth=y<8 ? y:15-y;
++    if (part>=5u) return 6+(15-y)/2+cross/3;
++    if (part>=3u) return 3+depth+cross/2+y/3;
++    return 10+cross/2+depth/2;
++}
++
++static void sceneryBetterForestDraw(const struct VoxelView* v,const uint8_t* cells,
++                                   const struct BetterForestArt* art) {
++    for (int row=0;row<v->rows;++row) for (int col=0;col<v->cols;++col) {
++        const unsigned part=cells[row*v->cols+col];
++        if (!part) continue;
++        const int x0=col*16,y0=row*16;
++        for (int y=0;y<16;++y) {
++            const int wy=v->top+y0+y;
++            const int base=voxelY(v,wy,8),sx=voxelX(v,v->left+x0,wy);
++            if (base<0 || base-16>=v->height || sx>=v->width || sx+16<=0) continue;
++            for (int x=0;x<16;++x) {
++                const int z=betterForestCrownHeight(v,cells,x0+x,y0+y);
++                if (!z) continue;
++                const int west=betterForestCrownHeight(v,cells,x0+x-1,y0+y);
++                const int south=betterForestCrownHeight(v,cells,x0+x,y0+y+1);
++                const int contact=west<south ? west:south;
++                for (int h=contact;h<z;++h)
++                    voxelPixel(v,sx+x,base-h,wy,art->shade[part-1][y][x]);
++                voxelPixel(v,sx+x,base-z,wy,art->canopy[part-1][y][x]);
++            }
++        }
++    }
++}

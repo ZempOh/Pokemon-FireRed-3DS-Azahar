@@ -139,7 +139,7 @@ def generate_grass_patches(profiles, output):
         'struct SceneryGrassPatchProfile {',
         '    uint32_t rom, primary;',
         '    uint16_t ground, tileFirst, tileCount, layoutFirst, layoutCount;',
-        '    uint8_t nativeClimate;',
+        '    uint8_t nativeClimate, denseBlades;',
         '};',
         'static const struct SceneryGrassPatch sceneryGrassPatches[] = {',
     ]
@@ -155,8 +155,10 @@ def generate_grass_patches(profiles, output):
         assert ids and ids == sorted(set(ids)) and all(0 <= tile < 1024 for tile in ids)
         assert 0 <= floor < 1024 and layouts
         native_climate = profile.get('native_climate', False)
-        assert isinstance(native_climate, bool)
-        owners.append((crc, primary, floor, tile_index, len(tiles), layout_index, len(layouts), int(native_climate)))
+        dense_blades = profile.get('dense_blades', False)
+        assert isinstance(native_climate, bool) and isinstance(dense_blades, bool)
+        owners.append((crc, primary, floor, tile_index, len(tiles), layout_index, len(layouts),
+                       int(native_climate), int(dense_blades)))
         tile_index += len(tiles)
         layout_index += len(layouts)
         assert tile_index <= 0xffff and layout_index <= 0xffff
@@ -180,8 +182,8 @@ def generate_grass_patches(profiles, output):
     lines.extend(['};', 'static const struct SceneryGrassPatchLevel sceneryGrassPatchLevels[] = {'])
     lines.extend(f'    {{0x{layout:08x},0x{levels:04x}}},' for layout, levels in floor_contexts)
     lines.extend(['};', 'static const struct SceneryGrassPatchProfile sceneryGrassPatchProfiles[] = {'])
-    for crc, primary, floor, tile_first, tile_count, layout_first, layout_count, native_climate in owners:
-        lines.append(f'    {{0x{crc:08x},0x{primary:08x},{floor},{tile_first},{tile_count},{layout_first},{layout_count},{native_climate}}},')
+    for crc, primary, floor, tile_first, tile_count, layout_first, layout_count, native_climate, dense_blades in owners:
+        lines.append(f'    {{0x{crc:08x},0x{primary:08x},{floor},{tile_first},{tile_count},{layout_first},{layout_count},{native_climate},{dense_blades}}},')
     lines.extend([
         '};',
         'static const struct SceneryGrassPatchProfile* sceneryGrassPatchProfile(uint32_t rom,uint32_t primary) {',
@@ -468,7 +470,7 @@ def generate_grass_wedges(registry, output):
 
 def generate_grass_effects(profiles,output):
     lines=['// Generated reviewed live foliage effects; exact ROM/template/image identity.', '#pragma once',
-           'enum { SCENERY_GRASS_CARD = 1, SCENERY_GRASS_CONTACT_BLADES, SCENERY_GRASS_LONG_COVER };',
+           'enum { SCENERY_GRASS_CARD = 1, SCENERY_GRASS_CONTACT_BLADES, SCENERY_GRASS_LONG_COVER, SCENERY_GRASS_STANDING_BLADES };',
            'struct SceneryGrassEffect { uint32_t rom,template,images; uint8_t projection; };',
            'static const struct SceneryGrassEffect sceneryGrassEffects[] = {']
     seen=set()
@@ -483,8 +485,11 @@ def generate_grass_effects(profiles,output):
         projection_name=p.get('projection','card')
         if projection_name=='long_cover':
             assert p['index']==15 and all(frame['bytes']==128 for frame in p['frames'])
+        if projection_name=='standing_blades':
+            assert p['index']==4 and all(frame['bytes']==128 for frame in p['frames'])
         projection={'card':'SCENERY_GRASS_CARD','contact_blades':'SCENERY_GRASS_CONTACT_BLADES',
-                    'long_cover':'SCENERY_GRASS_LONG_COVER'}[projection_name]
+                    'long_cover':'SCENERY_GRASS_LONG_COVER',
+                    'standing_blades':'SCENERY_GRASS_STANDING_BLADES'}[projection_name]
         lines.append('    {0x%08x,0x%08x,0x%08x,%s},'%(*[int(value,16) for value in key],projection))
     lines[5:] = sorted(lines[5:])
     lines+=['};','static int sceneryGrassEffect(uint32_t rom,uint32_t template,uint32_t images) {',

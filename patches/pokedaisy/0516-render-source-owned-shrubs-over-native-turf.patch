@@ -1,0 +1,394 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2328,7 +2328,7 @@
+         }
+         if(voxel && p[i].world && (p[i].solidKind==7 || p[i].solidKind==8 || p[i].solidKind==9 || p[i].solidKind==12) &&
+            !(p[i].rot&1) && p[i].mode==0 && sw>=16 && sh>=16) {
+-            struct SolidProp prop={.kind=p[i].solidKind,.rockRom=p[i].rockMaterial?solidRom:0};
++            struct SolidProp prop={.kind=p[i].solidKind,.materialRom=p[i].rockMaterial?solidRom:0};
+             struct SolidTree* t=&prop.surface;
+             t->x=p[i].x+bw/2-8; t->y=foot-9;
+             t->rise=voxelRiseAt(voxel,p[i].x+bw/2,foot);
+@@ -6263,6 +6263,16 @@
+ 
+ static bool sceneryCellVisible(int col,int row);
+ 
++/* The verified lower layer already owns its turf. Require the native
++ * collision class so a walkable copy of the same art stays unchanged. */
++static bool sceneryGroundPropOwnsNativeTile(const struct Snap* s,int x,int y,
++                                           const struct SceneryGroundProp* prop) {
++    if (x<MAP_OFFSET || y<MAP_OFFSET || x>=MAP_OFFSET+s->width ||
++        y>=MAP_OFFSET+s->height || x>=s->vw || y>=s->vh) return false;
++    uint16_t raw=s->vmap[y*s->vw+x];
++    return ((raw>>10)&3u)+1u==prop->nativeCollision;
++}
++
+ static int solidPropsPrepare(const struct Snap* s,struct VoxelView* v,int cx,int cy,
+                              uint32_t* texture,struct SolidProp* props,int cap,uint32_t alpha) {
+     int letsgo=solidRom==0x25c3d89f && s->primary==0x082d4a94;
+@@ -6390,6 +6400,9 @@
+         const struct SceneryGroundProp *groundProp=profiled?sceneryGroundProp(solidRom,s->primary,s->secondary,id):NULL;
+         if (groundProp && groundProp->secondary && conn>=0 && s->conn[conn].secondary!=s->secondary)
+             groundProp=NULL;
++        if (groundProp && groundProp->nativeCollision &&
++            (conn>=0 || !sceneryGroundPropOwnsNativeTile(s,cellX+col,cellY+row,groundProp)))
++            groundProp=NULL;
+         if(indoor) {
+             if(conn>=0||row+1>=v->rows||count==cap)continue;
+             int belowConn,below=blockIn(s,cellX+col,cellY+row+1,&belowConn,false);
+@@ -6577,6 +6590,7 @@
+         }
+         if(!kind||count==cap)continue;
+         struct SolidProp* p=&props[count++];p->kind=kind;
++        if (kind==4 && groundProp && groundProp->nativeCollision) p->kind=SOLID_LAYERED_SHRUB;
+         struct SolidTree* t=&p->surface;
+         t->x=v->left+col*16;t->y=v->top+row*16;t->rise=voxelRise(v,col,row);
+         const uint32_t* plantMaterial=(groundProp&&(kind==1||kind==4))
+@@ -6585,6 +6599,14 @@
+             t->art[y*32+x]=plantMaterial
+                 ?climateLeafColor(plantMaterial[(y/3)*16+(x&15)])
+                 :texture[(row*16+(y/3))*v->stride+col*16+(x&15)];
++        if (p->kind==SOLID_LAYERED_SHRUB) {
++            for (int ink=0;ink<3;++ink) {
++                uint32_t source=solidMaterialPixel(s,id,groundProp->ink[ink*2],groundProp->ink[ink*2+1],alpha);
++                t->art[ink]=climateLeafColor(source);
++            }
++            t->art[3]=climateFlowerFrostMaterial(t->art[2],climateFlowerFrostBlend());
++            p->materialRom=solidRom;
++        }
+         if(groundProp&&kind==13)for(int ink=0;ink<3;ink++) {
+             // An animated source tile can swap petal pixels for foliage at
+             // the reviewed coordinates. Stable slots still use the live palette.
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -13,7 +13,7 @@
+ #include "pk_voxel_board_material.h"
+ #include "pk_scenery_grass_patches.h"
+ #include "pk_scenery_native_grass_edges.h"
+-enum { SCENERY_DENSE_GRASS_BED=0x1000 };
++enum { SCENERY_DENSE_GRASS_BED=0x1000, SOLID_LAYERED_SHRUB };
+ struct SolidProp {
+     struct SolidTree surface;
+     int kind,plantProfile,fixtureProfile;
+@@ -21,7 +21,7 @@
+     bool sculptedUrn,grassEdgeRight;
+     uint8_t grassWedge;
+     uint16_t grassRoots;
+-    uint32_t rockRom;
++    uint32_t materialRom;
+ #if VOXEL_STEEL_TEXTURE_SIZE
+     uint32_t fenceCrc,fenceLayout;
+ #endif
+@@ -294,7 +294,59 @@
+ static const uint8_t solidGrassInkX[]={5,8,11};
+ enum { SOLID_GRASS_INK_Y=36 };
+ 
++static void solidLayeredShrubDraw(const struct VoxelView* view,const struct SolidProp* prop) {
++    static const float dx[8]={1,.7071f,0,-.7071f,-1,-.7071f,0,.7071f};
++    static const float dy[8]={0,.7071f,1,.7071f,0,-.7071f,-1,-.7071f};
++    static const float radius[4]={3.6f,6.15f,4.0f,0};
++    static const float height[4]={0,3.9f,8.7f,12.7f};
++    static const unsigned light[8]={193,177,188,213,242,254,224,207};
++    const struct SolidTree* leaf=&prop->surface;
++    const int x=leaf->x+8,y=leaf->y+9,z=leaf->rise;
++    for (int v=-2;v<=2;++v) for (int u=-5;u<=5;++u) {
++        if (u*u+6*v*v>27) continue;
++        const int sx=voxelX(view,x+u,y+v),sy=voxelY(view,y+v,z);
++        if ((unsigned)sx>=(unsigned)view->width || (unsigned)sy>=(unsigned)view->height) continue;
++        voxelPixel(view,sx,sy,y+v,voxelShade(view->out[sy*view->width+sx],222u+(unsigned)(u*u)));
++    }
++    const uint8_t* atlas=NULL;
++#if VOXEL_PLANT_ATLAS_SIZE
++    atlas=voxelPlanterAtlas(true);
++#endif
++    struct SolidVertex rings[4][8];
++    for (int ring=0;ring<4;++ring) for (int edge=0;edge<8;++edge) {
++        const float lobe=ring==2 ? (edge&1 ? .94f : 1.17f) : 1.f;
++        const float offset=ring==2 ? (edge&1 ? -1.3f : 1.1f) : 0;
++        const float ink=(float)ring+.5f;
++        rings[ring][edge]=(struct SolidVertex){x+dx[edge]*radius[ring]*lobe-.25f*ring,
++            y+dy[edge]*radius[ring]*lobe*.84f,z+height[ring]+offset,ink,.5f};
++    }
++    unsigned sampled=0;
++    for (int ring=0;ring<3;++ring) for (int edge=0;edge<8;++edge) {
++        const int next=(edge+1)&7;
++        const unsigned shade=ring==0 ? light[edge]-18u : light[edge];
++        const struct SolidVertex a=rings[ring][edge],b=rings[ring][next];
++        const struct SolidVertex c=rings[ring+1][next],d=rings[ring+1][edge];
++        sampled+=solidTriangleAtlas(view,leaf,a,b,c,shade,0,atlas,VOXEL_PLANT_ATLAS_SIZE,0);
++        if (ring<2) sampled+=solidTriangleAtlas(view,leaf,a,c,d,shade,0,atlas,VOXEL_PLANT_ATLAS_SIZE,0);
++    }
++#ifdef __ANDROID__
++    static uint32_t loggedCrc;
++    if (sampled && loggedCrc!=prop->materialRom) {
++        loggedCrc=prop->materialRom;
++        __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "voxel shrub atlas crc=%08x source=%dx%d target=%dx%d samples=%u",prop->materialRom,
++            VOXEL_PLANT_ATLAS_SIZE,VOXEL_PLANT_ATLAS_SIZE,view->width,view->height,sampled);
++    }
++#else
++    (void)sampled;
++#endif
++}
++
+ static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
++    if (p->kind==SOLID_LAYERED_SHRUB) {
++        solidLayeredShrubDraw(v,p);
++        return;
++    }
+     if (p->kind==SOLID_STACKED_FENCE) {
+         solidStackedFenceDraw(v,p);
+         return;
+@@ -461,7 +513,7 @@
+     if(p->kind==3 || p->kind==7 || p->kind==8) {
+         const uint8_t* relief=NULL;
+ #if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS
+-        if (p->rockRom) relief=voxelLedgeTexture();
++        if (p->materialRom) relief=voxelLedgeTexture();
+ #endif
+         unsigned sampled=propMound(v,t,x,y,z,p->kind==8?6.2f:7.2f,
+             p->kind==7?13.0f:p->kind==8?8.5f:10.5f,1,-1,0,relief);
+@@ -470,14 +522,14 @@
+             static uint32_t previous[2];
+             static unsigned draws[2];
+             unsigned kind=(unsigned)p->kind-7u;
+-            if (previous[kind]!=p->rockRom) {
+-                previous[kind]=p->rockRom;
++            if (previous[kind]!=p->materialRom) {
++                previous[kind]=p->materialRom;
+                 draws[kind]=0;
+             }
+             if (!(draws[kind]++ & 255u))
+                 __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
+                     "voxel rock atlas crc=%08x kind=%u source=%ux%u target=%dx%d samples=%u",
+-                    p->rockRom,(unsigned)p->kind,(unsigned)VOXEL_LEDGE_TEXTURE_SIZE,
++                    p->materialRom,(unsigned)p->kind,(unsigned)VOXEL_LEDGE_TEXTURE_SIZE,
+                     (unsigned)VOXEL_LEDGE_TEXTURE_SIZE,v->width,v->height,sampled);
+         }
+ #else
+--- a/app/src/main/cpp/pk_scenery_ground_props.h
++++ b/app/src/main/cpp/pk_scenery_ground_props.h
+@@ -1,98 +1,131 @@
+ // Generated reviewed field props; no ROM artwork.
+ #pragma once
+-struct SceneryGroundProp { uint32_t rom,primary,secondary; uint16_t id,ground; uint8_t kind,ink[6],paletteInk[3],clearLayer,floorClimate; };
++struct SceneryGroundProp { uint32_t rom,primary,secondary; uint16_t id,ground; uint8_t kind,ink[6],paletteInk[3],clearLayer,floorClimate,nativeCollision; };
+ static const struct SceneryGroundProp sceneryGroundProps[] = {
+-    {0x25c3d89f,0x082d4a94,0x82d4aac,662,0,13,{6,11,1,9,3,11},{37,43,33},1,2},
+-    {0x2be557a3,0x083df704,0x0,4,1,13,{5,2,7,2,7,3},{35,41,43},0,0},
+-    {0x2be557a3,0x083df704,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x2be557a3,0x083df704,0x0,224,1,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x2be557a3,0x083df704,0x0,226,289,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x263a1187,0x08bb3ac8,0x0,4,1,13,{5,2,7,2,7,2},{35,41,41},0,0},
+-    {0x263a1187,0x08bb3ac8,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x263a1187,0x08bb3ac8,0x0,224,1,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x263a1187,0x08bb3ac8,0x0,226,289,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x558ae42f,0x08e3e21c,0x0,4,1,13,{10,1,4,0,4,1},{35,43,42},0,0},
+-    {0x558ae42f,0x08e3e21c,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x14465a33,0x08a2e6ac,0x0,4,1,13,{2,3,3,2,3,2},{35,44,44},0,0},
+-    {0x14465a33,0x08a2e6ac,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xcec21496,0x087c0700,0x0,4,1,13,{5,2,7,2,7,3},{35,41,43},0,0},
+-    {0xcec21496,0x087c0700,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xcec21496,0x087c0700,0x0,224,1,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xcec21496,0x087c0700,0x0,226,289,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x63478921,0x082d4a94,0x0,4,1,13,{4,8,5,1,4,4},{4,11,9},0,0},
+-    {0x63478921,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x63478921,0x082d4a94,0x0,5,1,4,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x63478921,0x082d4a94,0x0,159,1,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xb9465c5a,0x082d4a94,0x0,4,1,13,{5,2,7,2,7,2},{3,9,9},0,0},
+-    {0xb9465c5a,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xb9465c5a,0x082d4a94,0x0,5,1,4,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xb9465c5a,0x082d4a94,0x0,159,1,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x6c5ee1b2,0x082d4a94,0x0,4,1,13,{4,8,5,1,4,4},{4,11,9},0,0},
+-    {0x6c5ee1b2,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x6c5ee1b2,0x082d4a94,0x0,5,1,4,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x6c5ee1b2,0x082d4a94,0x0,159,1,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x25c3d89f,0x082d4a94,0x0,13,8,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xfba55dd8,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x4b3d4957,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x5e704d77,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xf2d16ebd,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xcec21496,0x087c0e10,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x4b3d4957,0x082d4a94,0x0,18,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x558ae42f,0x08e3e21c,0x0,61,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xe4deb9be,0x84ad600,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0},
+-    {0xe4deb9be,0x84ad600,0x0,5,17,4,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x964763c0,0x8316a4c,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0},
+-    {0x964763c0,0x8316a4c,0x0,5,17,4,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xdd88761c,0x82d4a94,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0},
+-    {0xdd88761c,0x82d4a94,0x0,5,17,4,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x4b3d4957,0x08725ab4,0x0,36,0,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x4b3d4957,0x08725ab4,0x0,83,89,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xdd88761c,0x82d4a94,0x0,13,17,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x964763c0,0x8316a4c,0x0,13,17,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xb9465c5a,0x082d4a94,0x82d4aac,640,8,13,{5,2,7,2,7,3},{163,169,171},0,0},
+-    {0x4b3d4957,0x082d4a94,0x0,4,1,13,{8,5,4,2,4,4},{40,42,33},0,0},
+-    {0x5e704d77,0x082d4a94,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0},
+-    {0xcec21496,0x087c0e10,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0},
+-    {0xcec21496,0x087c14a0,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0},
+-    {0xe4deb9be,0x084ad600,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0xcec21496,0x087c0e10,0x87c1368,850,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x14465a33,0x08a2e6ac,0x0,454,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x14465a33,0x08a2e6ac,0x0,455,1,1,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x4b3d4957,0x82d4a94,0x82d4b9c,760,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d4b9c,761,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d4b9c,762,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,680,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,682,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,684,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,686,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,760,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,761,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,762,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,763,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,764,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,765,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,768,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,769,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,770,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,771,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,776,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,777,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,778,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,780,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,784,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,786,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,788,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,790,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,808,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,810,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,812,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,814,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,816,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,818,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,824,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x82d4a94,0x82d5004,826,0,1,{5,7,8,7,11,7},{0,0,0},2,2},
+-    {0x4b3d4957,0x8725ab4,0x82d4ac4,346,89,3,{0,0,0,0,0,0},{0,0,0},0,0},
+-    {0x4b3d4957,0x8725ab4,0x82d4aac,685,0,3,{0,0,0,0,0,0},{0,0,0},0,0},
++    {0x25c3d89f,0x082d4a94,0x82d4aac,662,0,13,{6,11,1,9,3,11},{37,43,33},1,2,0},
++    {0x2be557a3,0x083df704,0x0,4,1,13,{5,2,7,2,7,3},{35,41,43},0,0,0},
++    {0x2be557a3,0x083df704,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x2be557a3,0x083df704,0x0,224,1,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x2be557a3,0x083df704,0x0,226,289,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x263a1187,0x08bb3ac8,0x0,4,1,13,{5,2,7,2,7,2},{35,41,41},0,0,0},
++    {0x263a1187,0x08bb3ac8,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x263a1187,0x08bb3ac8,0x0,224,1,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x263a1187,0x08bb3ac8,0x0,226,289,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x558ae42f,0x08e3e21c,0x0,4,1,13,{10,1,4,0,4,1},{35,43,42},0,0,0},
++    {0x558ae42f,0x08e3e21c,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x14465a33,0x08a2e6ac,0x0,4,1,13,{2,3,3,2,3,2},{35,44,44},0,0,0},
++    {0x14465a33,0x08a2e6ac,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xcec21496,0x087c0700,0x0,4,1,13,{5,2,7,2,7,3},{35,41,43},0,0,0},
++    {0xcec21496,0x087c0700,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xcec21496,0x087c0700,0x0,224,1,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xcec21496,0x087c0700,0x0,226,289,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x63478921,0x082d4a94,0x0,4,1,13,{4,8,5,1,4,4},{4,11,9},0,0,0},
++    {0x63478921,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x63478921,0x082d4a94,0x0,5,1,4,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x63478921,0x082d4a94,0x0,159,1,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xb9465c5a,0x082d4a94,0x0,4,1,13,{5,2,7,2,7,2},{3,9,9},0,0,0},
++    {0xb9465c5a,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xb9465c5a,0x082d4a94,0x0,5,1,4,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xb9465c5a,0x082d4a94,0x0,159,1,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x6c5ee1b2,0x082d4a94,0x0,4,1,13,{4,8,5,1,4,4},{4,11,9},0,0,0},
++    {0x6c5ee1b2,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x6c5ee1b2,0x082d4a94,0x0,5,1,4,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x6c5ee1b2,0x082d4a94,0x0,159,1,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x25c3d89f,0x082d4a94,0x0,13,8,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xfba55dd8,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x4b3d4957,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x5e704d77,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xf2d16ebd,0x082d4a94,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xcec21496,0x087c0e10,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x4b3d4957,0x082d4a94,0x0,18,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x558ae42f,0x08e3e21c,0x0,61,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xe4deb9be,0x84ad600,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
++    {0xe4deb9be,0x84ad600,0x0,5,17,4,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x964763c0,0x8316a4c,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
++    {0x964763c0,0x8316a4c,0x0,5,17,4,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xdd88761c,0x82d4a94,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
++    {0xdd88761c,0x82d4a94,0x0,5,17,4,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x4b3d4957,0x08725ab4,0x0,36,0,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x4b3d4957,0x08725ab4,0x0,83,89,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xdd88761c,0x82d4a94,0x0,13,17,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x964763c0,0x8316a4c,0x0,13,17,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xb9465c5a,0x082d4a94,0x82d4aac,640,8,13,{5,2,7,2,7,3},{163,169,171},0,0,0},
++    {0x4b3d4957,0x082d4a94,0x0,4,1,13,{8,5,4,2,4,4},{40,42,33},0,0,0},
++    {0x5e704d77,0x082d4a94,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
++    {0xcec21496,0x087c0e10,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
++    {0xcec21496,0x087c14a0,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
++    {0xe4deb9be,0x084ad600,0x0,13,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xcec21496,0x087c0e10,0x87c1368,850,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x14465a33,0x08a2e6ac,0x0,454,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x14465a33,0x08a2e6ac,0x0,455,1,1,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x4b3d4957,0x82d4a94,0x82d4b9c,760,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d4b9c,761,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d4b9c,762,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,680,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,682,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,684,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,686,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,760,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,761,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,762,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,763,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,764,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,765,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,768,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,769,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,770,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,771,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,776,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,777,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,778,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,780,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,784,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,786,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,788,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,790,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,808,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,810,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,812,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,814,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,816,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,818,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,824,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x82d4a94,0x82d5004,826,0,1,{5,7,8,7,11,7},{0,0,0},2,2,0},
++    {0x4b3d4957,0x8725ab4,0x82d4ac4,346,89,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0x4b3d4957,0x8725ab4,0x82d4aac,685,0,3,{0,0,0,0,0,0},{0,0,0},0,0,0},
++    {0xcec21496,0x87c0e10,0x87c1380,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c0fd8,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c10b0,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xfba55dd8,0x82d4a94,0x82d4b54,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xf2d16ebd,0x82d4a94,0x82d4b54,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0x5e704d77,0x82d4a94,0x82d4b54,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0x5e704d77,0x82d4a94,0x82d4af4,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xfba55dd8,0x82d4a94,0x82d4af4,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xf2d16ebd,0x82d4a94,0x82d4af4,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c11e8,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c0e28,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c1428,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c1368,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c1278,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c0e40,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0x5e704d77,0x82d4a94,0x82d4b3c,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xfba55dd8,0x82d4a94,0x82d4b3c,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xf2d16ebd,0x82d4a94,0x82d4b3c,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c1320,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c0f60,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xfba55dd8,0x82d4a94,0x82d4b0c,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c1290,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c0ea0,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0x5e704d77,0x82d4a94,0x82d4b0c,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xfba55dd8,0x82d4a94,0x82d5004,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xf2d16ebd,0x82d4a94,0x82d4b0c,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c13b0,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0x5e704d77,0x82d4a94,0x82d507c,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xfba55dd8,0x82d4a94,0x82d507c,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xf2d16ebd,0x82d4a94,0x82d507c,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c1260,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0x5e704d77,0x82d4a94,0x82d4aac,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
++    {0xcec21496,0x87c0e10,0x87c07a8,5,0,4,{3,8,5,9,8,6},{0,0,0},2,2,2},
+ };
+ static const struct SceneryGroundProp *sceneryGroundProp(uint32_t rom,uint32_t primary,uint32_t secondary,int id) {
+     for(unsigned i=0;i<sizeof(sceneryGroundProps)/sizeof(sceneryGroundProps[0]);i++) {

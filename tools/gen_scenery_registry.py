@@ -91,7 +91,7 @@ def generate_engines(profiles,output):
 
 def generate_ground_props(profiles,output):
     lines=['// Generated reviewed field props; no ROM artwork.','#pragma once',
-           'struct SceneryGroundProp { uint32_t rom,primary,secondary; uint16_t id,ground; uint8_t kind,ink[6],paletteInk[3],clearLayer,floorClimate; };',
+           'struct SceneryGroundProp { uint32_t rom,primary,secondary; uint16_t id,ground; uint8_t kind,ink[6],paletteInk[3],clearLayer,floorClimate,nativeCollision; };',
            'static const struct SceneryGroundProp sceneryGroundProps[] = {']
     seen={}
     for p in profiles:
@@ -114,8 +114,14 @@ def generate_ground_props(profiles,output):
         if 'palette_inks' in p:
             assert p['kind']==13 and len(palette_inks)==3, 'Fixed palette inks are only for reviewed flowers'
             assert all(0<n<256 and n%16 for n in palette_inks), 'Palette inks need opaque BG colors'
+        collision = p.get('native_collision')
+        if collision is not None:
+            assert collision in (0, 1, 2, 3) and p['kind']==4 and secondary and floor
         prior.add(secondary)
-        lines.append('    {0x%s,%s,%#x,%d,%d,%d,{%s},{%s},%d,%d},'%(p['rom_crc32'],p['primary'],secondary,p['id'],p.get('ground',0),p['kind'],','.join(map(str,p['ink'])),','.join(map(str,palette_inks)),clear,climate))
+        lines.append('    {0x%s,%s,%#x,%d,%d,%d,{%s},{%s},%d,%d,%d},'%(
+            p['rom_crc32'],p['primary'],secondary,p['id'],p.get('ground',0),p['kind'],
+            ','.join(map(str,p['ink'])),','.join(map(str,palette_inks)),clear,climate,
+            0 if collision is None else collision + 1))
     lines+=['};','static const struct SceneryGroundProp *sceneryGroundProp(uint32_t rom,uint32_t primary,uint32_t secondary,int id) {',
             '    for(unsigned i=0;i<sizeof(sceneryGroundProps)/sizeof(sceneryGroundProps[0]);i++) {',
             '        const struct SceneryGroundProp *p=&sceneryGroundProps[i];',

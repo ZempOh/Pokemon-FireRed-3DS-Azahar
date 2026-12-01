@@ -1,0 +1,128 @@
+diff --git a/app/src/main/cpp/pk_wide_redwood.h b/app/src/main/cpp/pk_wide_redwood.h
+--- a/app/src/main/cpp/pk_wide_redwood.h
++++ b/app/src/main/cpp/pk_wide_redwood.h
+@@ -6,7 +6,7 @@
+ };
+ 
+ enum {
+-    REDWOOD_CAP=1, REDWOOD_BODY=2, REDWOOD_FOOT=4,
++    REDWOOD_CAP=1, REDWOOD_BODY=2, REDWOOD_FOOT=4, REDWOOD_BORDER=8,
+     REDWOOD_MAX_CROWNS=576
+ };
+ 
+@@ -47,6 +47,47 @@
+     return body==REDWOOD_BODY_ALTERNATE;
+ }
+ 
++static bool redwoodBorderPattern(const struct Snap* s) {
++    if (s->nconn || s->bw!=2 || s->bh!=2 || !s->border) return false;
++    unsigned right=s->group==1 && s->num==99 ? 0x28b : 0x292;
++    return r16(s->border)==0x288 && r16(s->border+2)==right &&
++           r16(s->border+4)==0x282 && r16(s->border+6)==0x283;
++}
++
++static bool redwoodCellInside(const struct Snap* s,int x,int y) {
++    return (unsigned)(x-MAP_OFFSET)<(unsigned)s->width &&
++           (unsigned)(y-MAP_OFFSET)<(unsigned)s->height;
++}
++
++static int redwoodForestTile(const struct Snap* s,int x,int y) {
++    const bool inside=redwoodCellInside(s,x,y);
++    const unsigned mask=(unsigned)C[PK_WIDE_METATILE_MASK];
++    unsigned loaded=mask;
++    if ((unsigned)x<(unsigned)s->vw && (unsigned)y<(unsigned)s->vh)
++        loaded=s->vmap[y*s->vw+x];
++    if (inside) return loaded&mask;
++    // With no connected maps, both native and wide rendering resolve this
++    // border except where a loaded view has a distinct authored cell.
++    const int source=borderAt(s,s->border,2,2,x,y,MAP_OFFSET,MAP_OFFSET);
++    return loaded==mask || (loaded&mask)==(unsigned)source ? source : -1;
++}
++
++static int redwoodBorderCrown(const struct Snap* s,int x,int y,int* height) {
++    if (redwoodCellInside(s,x,y-1) && redwoodCellInside(s,x+1,y+1)) return -1;
++    const int left=redwoodForestTile(s,x,y);
++    if (left!=0x288 && left!=0x291) return -1;
++    const int right=redwoodForestTile(s,x+1,y);
++    if (right!=0x292 && (right!=0x28b || redwoodCellInside(s,x+1,y))) return -1;
++    const int cl=redwoodForestTile(s,x,y-1), cr=redwoodForestTile(s,x+1,y-1);
++    const int fl=redwoodForestTile(s,x,y+1), fr=redwoodForestTile(s,x+1,y+1);
++    if (!((cl==0x282 && cr==0x283) || (cl==0x289 && cr==0x28a)) ||
++        !((fl==0x282 && fr==0x283) || (fl==0x299 && fr==0x29a))) return -1;
++    *height=terrainRise(s,x,y+1);
++    for (int py=-1;py<=1;++py) for (int px=0;px<2;++px)
++        if (terrainRise(s,x+px,y+py)!=*height) return -1;
++    return left==0x291;
++}
++
+ static void redwoodCrownClaim(const struct VoxelView* v,uint8_t* claims,int col,int row,unsigned kind) {
+     if ((unsigned)col<(unsigned)v->cols && (unsigned)row<(unsigned)v->rows)
+         claims[row*v->cols+col] |= kind;
+@@ -69,20 +110,30 @@
+     enum { GRID=VOXEL_SOURCE_MAX/VOXEL_TILE };
+     uint8_t claims[GRID*GRID]={0};
+     if (v->cols>GRID || v->rows>GRID) return;
++    const bool borderPattern=redwoodBorderPattern(s);
++    unsigned borderCrownCount=0;
+     // Inspect one neighboring source cell to conserve adjoining shared roots
+     // when the camera crosses an edge. Projection bounds include crown rise.
+     for (int row=-1;row<=v->rows;++row) for (int col=-1;col<=v->cols;++col) {
+         int baseRise=0;
+-        const int variant=redwoodCrownVariant(s,cellX+col,cellY+row,&baseRise);
++        const int mapX=cellX+col,mapY=cellY+row;
++        int variant=redwoodCrownVariant(s,mapX,mapY,&baseRise);
++        bool borderCrown=false;
++        if (variant<0 && borderPattern) {
++            variant=redwoodBorderCrown(s,mapX,mapY,&baseRise);
++            borderCrown=variant>=0;
++        }
+         if (variant<0 || crowns->count==REDWOOD_MAX_CROWNS) continue;
+         const int x=v->left+col*16, y=v->top+(row-1)*16;
+         const int sx=voxelX(v,x+16,y+42), sy=voxelY(v,y+42,baseRise);
+         if (sx<-32 || sx>=v->width+32 || sy<-24 || sy>=v->height+52) continue;
+         crowns->placements[crowns->count++]=(struct RedwoodCrown){x,y,baseRise,variant};
+-        for (int dx=0;dx<2;++dx) {
+-            redwoodCrownClaim(v,claims,col+dx,row-1,REDWOOD_CAP);
+-            redwoodCrownClaim(v,claims,col+dx,row,REDWOOD_BODY);
+-            redwoodCrownClaim(v,claims,col+dx,row+1,REDWOOD_FOOT);
++        static const uint8_t roles[]={REDWOOD_CAP,REDWOOD_BODY,REDWOOD_FOOT};
++        borderCrownCount+=borderCrown;
++        for (int dy=-1;dy<=1;++dy) for (int dx=0;dx<2;++dx) {
++            const unsigned border=borderCrown && !redwoodCellInside(s,mapX+dx,mapY+dy)
++                ? REDWOOD_BORDER : 0;
++            redwoodCrownClaim(v,claims,col+dx,row+dy,roles[dy+1]|border);
+         }
+     }
+     if (!crowns->count) return;
+@@ -95,7 +146,12 @@
+     for (int row=0;row<v->rows;++row) for (int col=0;col<v->cols;++col) {
+         const unsigned claim=claims[row*v->cols+col];
+         if (!claim) continue;
+-        const unsigned tile=s->vmap[(cellY+row)*s->vw+cellX+col]&1023;
++        const int mapX=cellX+col,mapY=cellY+row;
++        const bool border=(claim&REDWOOD_BORDER)!=0;
++        int tile=border ? redwoodForestTile(s,mapX,mapY) : s->vmap[mapY*s->vw+mapX]&1023;
++        // Vivill's alternate body has identical two-plane art, with a separate
++        // native layer attribute. Recognize it only in the audited border.
++        if (border && tile==0x28b) tile=0x292;
+         const uint16_t* remove=redwoodCrownMask(tile,claim);
+         if (!remove) continue;
+         packedCells+=(claim&(REDWOOD_CAP|REDWOOD_FOOT))==(REDWOOD_CAP|REDWOOD_FOOT);
+@@ -110,10 +166,15 @@
+     }
+ #ifdef PK_REDWOOD_HOST_WITNESS
+     static unsigned samples;
+-    if (samples++==16) fprintf(stderr,"REDWOOD_TOPOLOGY map=%u/%u visible=%u shared_cells=%u\n",
+-                              s->group,s->num,crowns->count,packedCells);
++    if (samples++==16) {
++        fprintf(stderr,"REDWOOD_TOPOLOGY map=%u/%u visible=%u shared_cells=%u\n",
++                s->group,s->num,crowns->count,packedCells);
++        fprintf(stderr,"REDWOOD_BORDER map=%u/%u authored=%u bw=%d bh=%d border=%08x\n",
++                s->group,s->num,borderCrownCount,s->bw,s->bh,s->border);
++    }
+ #else
+     (void)packedCells;
++    (void)borderCrownCount;
+ #endif
+ }
+ 

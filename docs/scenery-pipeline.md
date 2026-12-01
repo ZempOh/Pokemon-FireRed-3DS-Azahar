@@ -3076,3 +3076,27 @@ Patch 0509 admits 234 additional exact non-Kanto FireRed rear poses.
 The 221 identical observed variants reuse the FRLG+ table. The other
 13 keep their own anchors or source appearance. Observe a native
 FireRed alternate pose in addition to the unchanged original cohort.
+
+Patch 0512 adds a low stone-to-water transition on the three native
+Route 23 island strips. The east entry retains its original Surf cue.
+Patches 0513 and 0518 cover source-owned Unbound border crowns and
+remove leftover upper-layer texels when the adjoining tree has been
+raised. Review Redwood, Vivill and Grim separately at their native
+heights and retain the original ground layer around their bases.
+
+Patches 0514 and 0515 extend the verified Gaia Victory Falls crowns
+along the river and its dry trail end. Patch 0517 retains the original
+rust-colored grass around standing and moving actors in Winter. Use the
+same native 2D and Winter positions when checking actor legibility.
+
+Patch 0516 verifies the baked turf beneath 33 small-shrub profiles in
+Dragon's Den, Radical Red, Rocket Edition and Fakemon FireRed. Preserve
+that turf and draw the textured foliage above it. The original collision
+class guards the authored shrub cells. Use matched Auto and Winter stills
+to check the ground and shadow around whole rows of shrubs.
+
+The Android workflow packages the signed Thor test APK as an encrypted
+artifact with its source revision and SHA-256. Keep the decryption key
+on the QA workstation. Verify the package and its signer against the
+device backup before installing. Publish the qualifying APK through the
+strict exact-build release gate.

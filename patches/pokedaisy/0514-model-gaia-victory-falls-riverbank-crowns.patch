@@ -1,0 +1,110 @@
+diff --git a/app/src/main/cpp/pk_scenery_victory_stacks.h b/app/src/main/cpp/pk_scenery_victory_stacks.h
+--- a/app/src/main/cpp/pk_scenery_victory_stacks.h
++++ b/app/src/main/cpp/pk_scenery_victory_stacks.h
+@@ -1,7 +1,12 @@
+ #pragma once
+ 
+-enum { VICTORY_STACK_MODELS=25, VICTORY_STACK_MAX_CHAIN=5 };
+-struct VictoryStackProfile { uint8_t x,y,count; uint16_t shared[2],body[2],end[2],trailer[2]; };
++enum { VICTORY_STACK_RIVERBANK_MODELS=20, VICTORY_STACK_MODELS=25+VICTORY_STACK_RIVERBANK_MODELS,
++       VICTORY_STACK_MAX_CHAIN=5 };
++struct VictoryStackProfile {
++    uint8_t x,y,count;
++    uint16_t shared[2],body[2],end[2],trailer[2];
++    bool riverbank;
++};
+ static const uint16_t victoryStackHeadInk[][16]={
+     {0x0000, 0x0000, 0x0000, 0x8000, 0xe000, 0xfc00, 0xff00, 0xff00,
+      0xff80, 0xff80, 0xffc0, 0xffe0, 0xffe0, 0xffe0, 0xfff0, 0xfff0},
+@@ -33,17 +38,26 @@
+     {42,105,2,{0x719,0x71a},{0x709,0x70a},{0x711,0x712},{0x47c,0x47c}},
+     {44,105,2,{0x719,0x71a},{0x709,0x70a},{0x711,0x712},{0x47c,0x47c}},
+     {46,105,2,{0x719,0x71c},{0x709,0x70c},{0x711,0x714},{0x47c,0x47c}},
++    {28,6,5,{0x71b,0x71a},{0x70b,0x70a},{0x713,0x712},{0x11a6,0x11a6},true},
++    {30,6,5,{0x719,0x71a},{0x709,0x70a},{0x711,0x712},{0x11a6,0x11a6},true},
++    {32,6,5,{0x719,0x71a},{0x709,0x70a},{0x711,0x712},{0x11a6,0x11a6},true},
++    {34,6,5,{0x719,0x71a},{0x709,0x70a},{0x711,0x712},{0x11a6,0x11a6},true},
+ };
+ 
+ static bool victoryStackMatch(const struct Snap* s,const struct VictoryStackProfile* group) {
+     const int x=group->x+MAP_OFFSET,y=group->y+MAP_OFFSET,last=y+group->count*2+1;
+     if (x+1>=s->vw || last>=s->vh) return false;
++    if (group->riverbank) {
++        const uint16_t* preceding=s->vmap+(y-1)*s->vw+x;
++        if (preceding[0]!=0x070b || preceding[1]!=0x070c) return false;
++    }
+     for (int i=0;i<=group->count;++i) {
+         const uint16_t* front=s->vmap+(y+i*2)*s->vw+x;
+         const uint16_t* mid=front+s->vw;
+         for (unsigned side=0;side<2;++side) {
+-            unsigned want=i==0 ? 0x330du+side : i==group->count ? group->end[side] : group->shared[side];
+-            unsigned below=i==0 ? 0x070bu+side : i==group->count ? group->trailer[side] : group->body[side];
++            const bool hasGrassHead=i==0 && !group->riverbank;
++            unsigned want=hasGrassHead ? 0x330du+side : i==group->count ? group->end[side] : group->shared[side];
++            unsigned below=hasGrassHead ? 0x070bu+side : i==group->count ? group->trailer[side] : group->body[side];
+             if (front[side]!=want || mid[side]!=below) return false;
+         }
+     }
+@@ -55,6 +69,13 @@
+     for (int y=0;y<3;++y) for (int x=0;x<2;++x)
+         if (voxelRise(v,col+x,row+y)!=8 || !sceneryCellVisible(col+x,row+y)) return false;
+     return true;
++}
++
++static bool victoryRiverbankStackInView(const struct VoxelView* v,int col,int row) {
++    const int x=v->left+col*16,y=v->top+row*16;
++    // Include the overhang above the river and every terrain row affected by floor restoration.
++    return voxelX(v,x+32,y+54)>0 && voxelX(v,x,y)<v->width &&
++        voxelY(v,y+54,8)>=0 && voxelY(v,y,41)<v->height;
+ }
+ 
+ static void victoryStackCrown(const struct Snap* s,struct SolidTree* t,uint32_t alpha,
+@@ -98,7 +119,7 @@
+ 
+ static int sceneryVictoryStacksPrepare(const struct Snap* s,const struct VoxelView* v,int cellX,int cellY,
+     uint32_t alpha,uint32_t* texture,struct SolidTree* crowns,bool* grass) {
+-    int count=0;
++    int count=0,riverbankCount=0;
+     uint32_t soil[256],crownInk[40*32];
+     for (unsigned n=0;n<sizeof(victoryStackProfiles)/sizeof(*victoryStackProfiles);++n) {
+         const struct VictoryStackProfile* group=&victoryStackProfiles[n];
+@@ -108,6 +129,11 @@
+         bool modeled[VICTORY_STACK_MAX_CHAIN]={0};
+         for (int i=0;i<group->count;++i) {
+             if (!victoryStackVisible(v,col,row+2*i) || count>=VICTORY_STACK_MODELS) continue;
++            if (group->riverbank) {
++                if (riverbankCount>=VICTORY_STACK_RIVERBANK_MODELS ||
++                    !victoryRiverbankStackInView(v,col,row+2*i)) continue;
++                ++riverbankCount;
++            }
+             if (!count) {
+                 for (int y=0;y<16;++y) for (int x=0;x<16;++x)
+                     soil[y*16+x]=solidMaterialPixel(s,0x2ef,x,y,alpha);
+@@ -125,12 +151,13 @@
+                 for (unsigned side=0;side<2;++side) sharedTail[side]=group->shared[side]-8u;
+                 tail=sharedTail;
+             }
++            const bool hasGrassHead=i==0 && !group->riverbank;
+             modeled[i]=true;
+-            grass[count]=i==0;
++            grass[count]=hasGrassHead;
+             victoryStackCrown(s,&crowns[count++],alpha,crownInk,tail,
+-                v->left+col*16,v->top+(row+2*i)*16,i==0);
++                v->left+col*16,v->top+(row+2*i)*16,hasGrassHead);
+             for (int side=0;side<2;++side) {
+-                const int tile=i==0 ? 0x30b+side : group->body[side]&1023;
++                const int tile=hasGrassHead ? 0x30b+side : group->body[side]&1023;
+                 victoryStackRestoreBody(s,v,col+side,row+2*i+1,tile,alpha,texture,soil);
+             }
+         }
+@@ -139,7 +166,9 @@
+             const bool back=i>0 && modeled[i-1],front=i<group->count && modeled[i];
+             if (!back && !front) continue;
+             for (int side=0;side<2;++side) {
+-                const int tile=i==0 ? 0x30d+side : (i==group->count ? group->end[side] : group->shared[side])&1023;
++                const bool hasGrassHead=i==0 && !group->riverbank;
++                const int tile=hasGrassHead ? 0x30d+side :
++                    (i==group->count ? group->end[side] : group->shared[side])&1023;
+                 victoryStackRestoreRow(s,v,col+side,row+2*i,tile,side,back,front,alpha,texture,soil);
+             }
+         }

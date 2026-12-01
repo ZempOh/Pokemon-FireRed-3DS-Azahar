@@ -115,13 +115,33 @@ jobs:
       - name: Verify cartridge pacing
         working-directory: pokedaisy
         run: ./gradlew :app:testDevUnitTest --tests com.pokedaisy.app.VoxelFrameClockTest --tests com.pokedaisy.app.VsyncAudioPacingTest --tests com.pokedaisy.app.NativeAudioQueueTest --tests com.pokedaisy.app.WideCameraTest --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pokedaisy-voxel-preview
-          path: pokedaisy/app/build/outputs/apk/dev/*.apk
-          if-no-files-found: error
-          retention-days: 7
       - name: Verify Classic partner and egg display
         working-directory: pokedaisy
         run: ./gradlew :shared:testDebugUnitTest --tests com.pokedaisy.app.companion.data.PokeClassicPartyTest --tests com.pokedaisy.app.companion.data.RomFilesTest --stacktrace
+      - name: Encrypt signed APK for Thor QA
+        env:
+          THOR_QA_RECIPIENT: age14muyjej9yg47mawzhe5kkkafu5e95a7x0esjacknmrp75rujuqtqk2rkej
+        shell: bash
+        run: |
+          tool="$RUNNER_TEMP/age-v1.3.2-linux-amd64.tar.gz"
+          curl --fail --location --retry 3 \
+            https://github.com/FiloSottile/age/releases/download/v1.3.2/age-v1.3.2-linux-amd64.tar.gz \
+            --output "$tool"
+          printf '%s  %s\n' 'cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10' "$tool" \
+            | sha256sum --check
+          tar -xzf "$tool" -C "$RUNNER_TEMP" age/age
+          set -- pokedaisy/app/build/outputs/apk/dev/*.apk
+          [[ "$#" -eq 1 && -f "$1" ]]
+          out="$RUNNER_TEMP/pokedaisy-thor-qa"
+          mkdir -p "$out"
+          "$RUNNER_TEMP/age/age" --encrypt -r "$THOR_QA_RECIPIENT" -o "$out/app-dev.apk.age" "$1"
+          sha256sum "$1" | cut -d ' ' -f 1 > "$out/app-dev.apk.sha256"
+          printf '%s\n' "$GITHUB_SHA" > "$out/source-commit.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pokedaisy-voxel-qa-sealed
+          path: ${{ runner.temp }}/pokedaisy-thor-qa/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
 

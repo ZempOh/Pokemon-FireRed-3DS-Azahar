@@ -1,0 +1,48 @@
+diff --git a/app/src/main/cpp/pk_scenery_redwood_crowns.h b/app/src/main/cpp/pk_scenery_redwood_crowns.h
+--- a/app/src/main/cpp/pk_scenery_redwood_crowns.h
++++ b/app/src/main/cpp/pk_scenery_redwood_crowns.h
+@@ -126,6 +126,8 @@
+ static const uint16_t redwoodPackedCap283[16]={0x0000,0x0000,0x0039,0x007f,0x007f,0x00ff,0x03ff,0x07ff,0x0fff,0x1fff,0x3fff,0x3fff,0x3fff,0x7fff,0xffff,0xffff};
+ static const uint16_t redwoodPackedFoot283[16]={0xffff,0xffff,0xffc6,0xff80,0xff80,0xff00,0xfc00,0xf800,0x7000,0x2000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000};
+ static const struct RedwoodCrownMask redwoodCrownMasks[]={
++    {0x290,{0x8000,0xc000,0xc000,0xc000,0xc000,0xc000,0xc000,0x8000,0x8000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000},NULL,NULL},
++    {0x293,{0x0001,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0001,0x0001,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000},NULL,NULL},
+     {0x282,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xfffe,0xfffe,0xfffc,0xfffc,0xfffc,0xfffc,0xfffe,0xffff,0xffff},redwoodPackedCap282,redwoodPackedFoot282},
+     {0x283,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x7fff,0x7fff,0x3fff,0x3fff,0x7fff,0xffff,0xffff},redwoodPackedCap283,redwoodPackedFoot283},
+     {0x288,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xfffe,0xfffc,0xfffc,0xfffe,0xffff,0xffff},NULL,NULL},
+diff --git a/app/src/main/cpp/pk_wide_redwood.h b/app/src/main/cpp/pk_wide_redwood.h
+--- a/app/src/main/cpp/pk_wide_redwood.h
++++ b/app/src/main/cpp/pk_wide_redwood.h
+@@ -62,6 +62,23 @@
+         return claim&REDWOOD_CAP ? mask->cap : mask->foot;
+     }
+     return NULL;
++}
++
++static void redwoodCrownClaimSides(const struct Snap* s,const struct VoxelView* v,
++        int cellX,int cellY,const struct RedwoodCrown* crown,uint8_t* claims) {
++    const int col=(crown->x-v->left)/16, row=(crown->y-v->top)/16+1;
++    const int x=cellX+col, y=cellY+row;
++    if (x<MAP_OFFSET || x+1>=MAP_OFFSET+s->width || y<MAP_OFFSET ||
++        y>=MAP_OFFSET+s->height || (unsigned)y>=(unsigned)s->vh) return;
++    // Each authored side sliver is the adjoining body silhouette over native
++    // 0x280 turf. Claim it only after raising that body at the same height.
++    const int west=x-1,east=x+2;
++    if (west>=MAP_OFFSET && (unsigned)west<(unsigned)s->vw &&
++        (s->vmap[y*s->vw+west]&1023)==0x290 && terrainRise(s,west,y)==crown->rise)
++        redwoodCrownClaim(v,claims,col-1,row,REDWOOD_BODY);
++    if (east<MAP_OFFSET+s->width && (unsigned)east<(unsigned)s->vw &&
++        (s->vmap[y*s->vw+east]&1023)==0x293 && terrainRise(s,east,y)==crown->rise)
++        redwoodCrownClaim(v,claims,col+2,row,REDWOOD_BODY);
+ }
+ 
+ static void sceneryRedwoodCrownsPrepare(const struct Snap* s,const struct VoxelView* v,
+@@ -86,6 +103,8 @@
+         }
+     }
+     if (!crowns->count) return;
++    for (unsigned i=0;i<crowns->count;++i)
++        redwoodCrownClaimSides(s,v,cellX,cellY,&crowns->placements[i],claims);
+     uint32_t turf[16][16];
+     for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
+         const uint32_t ink=solidMaterialPixel(s,0x280,x,y,alpha);

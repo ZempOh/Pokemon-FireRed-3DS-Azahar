@@ -1,0 +1,89 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1555,15 +1555,72 @@
+     return within && gbTile(snap,tx,ty)==0x14;
+ }
+ 
++/* Route 23's four walkable island cells sit at water level. The west,
++ * east and south mixed tiles are native shore, including the east Surf cue.
++ * Bind the connected shape and keep the dry platform and all actors intact. */
++static bool redRoute23IslandSource(const struct GbSnap* snap) {
++    return gbBlock(snap,7,48)==0x41 && gbBlock(snap,7,47)==0x04 &&
++           gbBlock(snap,6,48)==0x14 && gbBlock(snap,8,48)==0x15 &&
++           gbBlock(snap,7,49)==0x12 && gbBlock(snap,6,49)==0x38 &&
++           gbBlock(snap,8,49)==0x37;
++}
++
++static int redRoute23IslandShore(const struct GbSnap* snap,int tx,int ty) {
++    if ((unsigned)(ty-192)<5u) {
++        if (tx==27 && gbTile(snap,tx,ty)==0x1f) return -1;
++        if (tx==32 && gbTile(snap,tx,ty)==0x32) return 1;
++    }
++    if (ty==196 && (unsigned)(tx-28)<4u && gbTile(snap,tx,ty)==0x33) return 2;
++    return 0;
++}
++
++static uint32_t redRoute23ShoreRelief(uint32_t source,uint32_t wave,int wx,int wy,int edge,int side,
++                                     const uint8_t* waterbed) {
++    const uint32_t alpha=source&0xff000000u;
++    const uint32_t damp=climateMix(alpha|RED_COLOR(102,107,88),
++                                  alpha|RED_COLOR(154,145,111),42u);
++    const unsigned grain=((unsigned)wx*17u^(unsigned)wy*29u)&15u;
++    const unsigned ink=((source&255u)+((source>>8)&255u)+((source>>16)&255u))/24u;
++    const int shore=edge+(int)((grain>>2)&1u);
++    uint32_t wet=waterSurfacePixel(wave,damp,wx,wy,edge<6 ? edge+3 : 9-edge,edge);
++#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
++    if (waterbed) wet=voxelWaterbedPixel(waterbed,wet,wx,wy,edge<6 ? edge+3 : 9-edge);
++#else
++    (void)waterbed;
++#endif
++    if (shore>=5) return wet;
++    const unsigned facing=side==-1 ? 11u : side==1 ? 6u : 0u;
++    const unsigned bevel=(shore==0 ? 253u : shore==1 ? 222u : shore==2 ? 188u : 153u)-facing;
++    const uint32_t stone=voxelShade(damp,bevel+(grain+ink)/4u);
++    return climateMix(stone,wet,shore<2 ? (unsigned)shore*38u : (unsigned)(shore-1)*59u);
++}
++
+ static void gbSurfaceWater(const struct GbSnap* snap, const struct VoxelView* view,
+                            const uint32_t* art, uint32_t* floor, int width, int height,
+-                           bool nativeLayout) {
++                           bool nativeLayout,bool islandRim) {
++    const uint8_t* waterbed=NULL;
+ #if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
+-    const uint8_t* waterbed=nativeLayout ? voxelWaterbedTexture() : NULL;
++    if (nativeLayout) waterbed=voxelWaterbedTexture();
+     unsigned samples=0;
+ #endif
++    uint32_t shoreWave[64];
++    if (islandRim) {
++        redLiveTile(shoreWave,0x14,art[0]&0xff000000u);
++        for (int i=0;i<64;++i) shoreWave[i]=redTint(shoreWave[i],&redStyles[RED_WATER]);
++    }
+     for (int top=0;top<height;top+=8) for(int left=0;left<width;left+=8) {
+         int tx=(view->left+left)/8, ty=(view->top+top)/8;
++        const int shore=islandRim ? redRoute23IslandShore(snap,tx,ty) : 0;
++        if (shore) {
++            for (int y=0;y<8;++y) for (int x=0;x<8;++x) {
++                int edge=shore==-1 ? 7-x : shore==1 ? x : y;
++                if (ty==196 && shore!=2 && edge<y) edge=y;
++                const int at=(top+y)*width+left+x;
++                const uint32_t wave=shoreWave[y*8+x];
++                floor[at]=redRoute23ShoreRelief(art[at],wave,tx*8+x,ty*8+y,edge,shore,waterbed);
++            }
++            continue;
++        }
+         if (!gbSurfaceWaterTile(snap,tx,ty,nativeLayout)) continue;
+         int east=1,west=1,north=1,south=1;
+         while(east<4 && gbSurfaceWaterTile(snap,tx+east,ty,nativeLayout)) ++east;
+@@ -1918,7 +1975,10 @@
+         (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
+     useNativeWater=!pallet && !gbWinPart && !gbR->d.sgbRenderMode && (classicOverworld || route23Wall);
+ #endif
+-    if (pallet || useNativeWater) gbSurfaceWater(snap,&view,art,floor,w,h,useNativeWater);
++    const bool islandRim=useNativeWater && route23Wall &&
++        view.left<33*8 && view.left+w>27*8 && view.top<197*8 && view.top+h>192*8 &&
++        redRoute23IslandSource(snap);
++    if (pallet || useNativeWater) gbSurfaceWater(snap,&view,art,floor,w,h,useNativeWater,islandRim);
+     const struct Gen1Boardwalk* boardwalks[GB_ROUTE12_SPAN_COUNT];
+     const unsigned boardwalkCount=classicTiles ? redRoute12Boardwalks(snap,boardwalks) : 0;
+     const bool boardwalkVolume=boardwalkCount && redBoardwalkVolumeKnown();

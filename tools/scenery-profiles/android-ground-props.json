@@ -2241,5 +2241,797 @@
     ],
     "source_sha256": "224a489c044017777aeacb2b7bb2a6d3417fac2de144eeaed95541f909e1f7a4",
     "reviewed": true
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c1380",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c0fd8",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c10b0",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4b54",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "rocket",
+    "rom_crc32": "f2d16ebd",
+    "rom_sha256": "e6f232d0df265323c995e6025fe0ebcc532dfaf7634548a13ee9fb5673152442",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4b54",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "fakemon",
+    "rom_crc32": "5e704d77",
+    "rom_sha256": "05572f4dfbb96a1161a284292971d50c37e521d340bcecf48b574cca3dd8b4c6",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4b54",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "fakemon",
+    "rom_crc32": "5e704d77",
+    "rom_sha256": "05572f4dfbb96a1161a284292971d50c37e521d340bcecf48b574cca3dd8b4c6",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4af4",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4af4",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "rocket",
+    "rom_crc32": "f2d16ebd",
+    "rom_sha256": "e6f232d0df265323c995e6025fe0ebcc532dfaf7634548a13ee9fb5673152442",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4af4",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c11e8",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c0e28",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c1428",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c1368",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c1278",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c0e40",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "fakemon",
+    "rom_crc32": "5e704d77",
+    "rom_sha256": "05572f4dfbb96a1161a284292971d50c37e521d340bcecf48b574cca3dd8b4c6",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4b3c",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4b3c",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "rocket",
+    "rom_crc32": "f2d16ebd",
+    "rom_sha256": "e6f232d0df265323c995e6025fe0ebcc532dfaf7634548a13ee9fb5673152442",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4b3c",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c1320",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c0f60",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4b0c",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c1290",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c0ea0",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "fakemon",
+    "rom_crc32": "5e704d77",
+    "rom_sha256": "05572f4dfbb96a1161a284292971d50c37e521d340bcecf48b574cca3dd8b4c6",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4b0c",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d5004",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "rocket",
+    "rom_crc32": "f2d16ebd",
+    "rom_sha256": "e6f232d0df265323c995e6025fe0ebcc532dfaf7634548a13ee9fb5673152442",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4b0c",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c13b0",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "fakemon",
+    "rom_crc32": "5e704d77",
+    "rom_sha256": "05572f4dfbb96a1161a284292971d50c37e521d340bcecf48b574cca3dd8b4c6",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d507c",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d507c",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "rocket",
+    "rom_crc32": "f2d16ebd",
+    "rom_sha256": "e6f232d0df265323c995e6025fe0ebcc532dfaf7634548a13ee9fb5673152442",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d507c",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c1260",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "fakemon",
+    "rom_crc32": "5e704d77",
+    "rom_sha256": "05572f4dfbb96a1161a284292971d50c37e521d340bcecf48b574cca3dd8b4c6",
+    "primary": "0x82d4a94",
+    "secondary": "0x82d4aac",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
+  },
+  {
+    "game": "dragonsden",
+    "rom_crc32": "cec21496",
+    "rom_sha256": "6ca88c3ecd54c78bf8a8cbb80f2b9ab049d66d4b070e97849cf4073ee8d2f15c",
+    "primary": "0x87c0e10",
+    "secondary": "0x87c07a8",
+    "id": 5,
+    "kind": 4,
+    "ink": [
+      3,
+      8,
+      5,
+      9,
+      8,
+      6
+    ],
+    "source_sha256": "f875198be745cf24c8999f5d8c1acf706ae23ce1a1526da64b3dec9c73f91c31",
+    "reviewed": true,
+    "native_collision": 1,
+    "source_floor": {
+      "clear_layer": 2,
+      "surface": "turf"
+    }
   }
 ]

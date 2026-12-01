@@ -3137,3 +3137,23 @@ The graphics branch reuses pinned Gradle dependencies and cacheable build
 tasks across candidates. Compare the first warm run to retained CI step
 timings. Continue signing every tested APK and verify its exact source,
 checksum, and signer before installing on the Thor.
+
+Patch 0529 gates Rocket Edition's 28 normal Unown rear forms on the live
+personality, exact art, and normal palette. Verify both native idle heights
+with the same battle process. The scrambled native descriptor 408 and other
+battle poses remain separate cases.
+
+Patch 0530 lifts the 14 native Safari signboards per English Gen 1 cartridge.
+The three mapped placement patterns share the Forest board art and keep the
+surrounding Safari ground, original glyphs, and dialogue. Match the native
+Rest House exits and include at least one interaction replay during QA.
+
+Patch 0531 makes Fuchsia's six exact lawn aliases sample the existing HD
+ground atlas in Winter. A mixed fence tile changes only its visible native
+turf underlay. The roof, rail, and doorway colours stay with their native
+owners. Match the Auto and 2D controls at both reviewed Fuchsia positions.
+
+Patch 0532 adds low moss relief to the two opposed native Redwood pad
+layouts. Each placement needs the exact six moss cells and their original
+coverage masks. Review both orientations in Auto and Winter. The adjoining
+lower-elevation crown fragments have separate source ownership.

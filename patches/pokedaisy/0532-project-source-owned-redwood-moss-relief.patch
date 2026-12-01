@@ -1,0 +1,112 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7151,6 +7151,9 @@
+ }
+ 
+ #include "pk_scenery_redwood_crowns.h"
++static const struct RedwoodCrownTerrainMask* sceneryRedwoodTerrainMask(unsigned tile,
++        const struct RedwoodCrownTerrainMask* masks,unsigned count);
++
+ #include "pk_wide_redwood.h"
+ #include "pk_scenery_unbound_pond_banks.h"
+ 
+@@ -8519,7 +8522,8 @@
+     const unsigned classicCrownCount=sceneryClassicPalletCrownMap(s) && solidGroundAligned(href,vref)
+         ? sceneryClassicCrownPrepare(s,&voxel,cellX,cellY,texture,alpha,classicCrowns) : 0;
+     struct RedwoodCrowns redwoodCrowns={.count=0};
+-    if (sceneryRedwoodCrownLayout(s) && solidGroundAligned(href,vref))
++    const bool redwoodAligned=sceneryRedwoodCrownLayout(s) && solidGroundAligned(href,vref);
++    if (redwoodAligned)
+         sceneryRedwoodCrownsPrepare(s,&voxel,cellX,cellY,texture,alpha,&redwoodCrowns);
+     static struct SolidTree trees[256];
+     int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity);
+@@ -8600,6 +8604,7 @@
+         const struct VoxelGroundMaterial groundMaterial = {groundCells,cx,cy};
+         voxelTerrainSurfaces(&voxel,texture,&groundMaterial,span,coast);
+     } else voxelTerrainSurfaces(&voxel,texture,NULL,span,coast);
++    if (redwoodAligned) sceneryRedwoodMossRelief(s,&voxel,cellX,cellY,texture);
+     if (outdoor && !nativeWeather && solidGroundAligned(href,vref))
+         sceneryClassicBorderCachedShell(s,&voxel,cellX,cellY,alpha);
+ #if SCENERY_SAFARI_BAKED_RELIEF && SCENERY_SAFARI_CANOPY
+--- a/app/src/main/cpp/pk_wide_redwood.h
++++ b/app/src/main/cpp/pk_wide_redwood.h
+@@ -275,6 +275,79 @@
+     }
+ }
+ 
++
++/* The two mirrored native moss pads have six elevated turf cells and a
++ * separate, lower crown column. Match the complete live words before adding
++ * a shallow organic relief. Native movement and the baked crown stay intact. */
++static void sceneryRedwoodMossRelief(const struct Snap* s,const struct VoxelView* v,
++        int cellX,int cellY,const uint32_t* texture) {
++    if (!((s->group==1 && s->num==98) || (s->group==3 && s->num==33))) return;
++    static const uint16_t patterns[][2][4]={
++        {{0x3284,0x3285,0x3340,0x073f},{0x3294,0x3344,0x3342,0x0747}},
++        {{0x0748,0x334a,0x3285,0x3286},{0x0749,0x334c,0x334e,0x3296}},
++    };
++    unsigned matched=0, raised=0;
++    for (int row=-1;row<v->rows;++row) for (int col=-3;col<v->cols;++col) {
++        const int x=cellX+col,y=cellY+row;
++        if (!redwoodCellInside(s,x,y) || !redwoodCellInside(s,x+3,y+1) ||
++            (unsigned)(x+3)>=(unsigned)s->vw || (unsigned)(y+1)>=(unsigned)s->vh) continue;
++        const uint16_t* current=s->vmap+y*s->vw+x;
++        const unsigned mirrored=*current==patterns[1][0][0];
++        if (*current!=patterns[mirrored][0][0] ||
++            memcmp(current,patterns[mirrored][0],sizeof(patterns[0][0])) ||
++            memcmp(current+s->vw,patterns[mirrored][1],sizeof(patterns[0][1]))) continue;
++        ++matched;
++        const struct RedwoodCrownTerrainMask* cover[2][3];
++        for (int dy=0;dy<2;++dy) for (int dx=0;dx<3;++dx) {
++            const unsigned id=patterns[mirrored][dy][dx+mirrored]&1023u;
++            cover[dy][dx]=sceneryRedwoodTerrainMask(id,
++                redwoodGrassPadCover,sizeof(redwoodGrassPadCover)/sizeof(*redwoodGrassPadCover));
++        }
++        for (int dy=0;dy<2;++dy) for (int dx=0;dx<3;++dx) {
++            const int tileCol=col+dx+(int)mirrored,tileRow=row+dy;
++            if ((unsigned)tileCol>=(unsigned)v->cols || (unsigned)tileRow>=(unsigned)v->rows) continue;
++            const struct RedwoodCrownTerrainMask* segment=cover[dy][dx];
++            if (!segment) continue;
++            const int rise=voxelRise(v,tileCol,tileRow);
++            for (int py=0;py<16;++py) {
++                const int sy=tileRow*16+py, worldY=v->top+sy;
++                const int crossY=(dy*16+py)*2-31;
++                const int drawY=voxelY(v,worldY,rise);
++                const struct RedwoodCrownTerrainMask* front=py<15 ? segment : dy==0 ? cover[1][dx] : NULL;
++                const unsigned frontMask=front ? front->terrain[(py+1)&15] : 0;
++                for (unsigned owned=segment->terrain[py];owned;owned&=owned-1) {
++                    const int px=(int)__builtin_ctz(owned),sx=tileCol*16+px;
++                    if (holeBuf[sy][sx]) continue;
++                    const int alongX=(dx*16+px)*2-47;
++                    const int facingX=mirrored ? -alongX : alongX;
++                    const int offsetX=facingX-3;
++                    const int height=6-offsetX*offsetX/380-crossY*crossY/150;
++                    if (height<=0) continue;
++                    const int drawX=voxelX(v,v->left+sx,worldY);
++                    const uint32_t ink=texture[sy*v->stride+sx];
++                    const unsigned light=(unsigned)(257-alongX/4-crossY/3);
++                    const uint32_t cap=voxelShade(ink,light);
++                    const uint32_t edge=frontMask&(1u<<px) ? cap : voxelShade(cap,217u);
++                    /* Fill the projected column. Shade the exposed boundary
++                     * only so connected interior texels form one soft cap. */
++                    for (int layer=1;layer<height;++layer)
++                        voxelPixel(v,drawX,drawY-layer,worldY,edge);
++                    voxelPixel(v,drawX,drawY-height,worldY,cap);
++                    ++raised;
++                }
++            }
++        }
++    }
++#ifdef PK_REDWOOD_HOST_WITNESS
++    static unsigned samples;
++    if (samples++==16)
++        fprintf(stderr,"REDWOOD_MOSS map=%u/%u pads=%u lifted_texels=%u\n",s->group,s->num,matched,raised);
++#else
++    (void)matched;
++    (void)raised;
++#endif
++}
++
+ static void sceneryRedwoodCrownsDraw(const struct Snap* s,const struct VoxelView* v,
+                                      const struct RedwoodCrowns* crowns,uint32_t alpha) {
+     if (!crowns->count) return;

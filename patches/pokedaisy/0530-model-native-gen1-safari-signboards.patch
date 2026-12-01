@@ -1,0 +1,31 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1787,13 +1787,15 @@
+     bool cutTreeFloorReady=false;
+     int map=gbRam(gbCfg[GB_YCOORD]-3);
+     const enum RedExtraGrass exposedFloor=redExposedFloorMap(extraGrass,map);
++    // Safari uses the same authored boards and ground as the Forest, on its own maps.
++    const bool safariBoards=extraGrass==RED_GRASS_FOREST && (unsigned)(map-0xd9)<4u && snap->bgBlock==0x00;
+     static struct ClimateGroundEntry exposedFloorColors[CLIMATE_GROUND_CACHE_SLOTS];
+     if (exposedFloor != RED_GRASS_NONE) memset(exposedFloorColors,0,sizeof(exposedFloorColors));
+     const struct RedMaterialStyle trailStyle={0,184,167,131};
+     const bool forest=exposedFloor==RED_GRASS_FOREST && snap->bgBlock==0x03;
+     uint32_t forestGround[64];
++    if (forest || safariBoards) redLiveTile(forestGround,0x30,alpha);
+     if (forest) {
+-        redLiveTile(forestGround,0x30,alpha);
+         for (int i=0; i<64; ++i)
+             forestGround[i]=climateGroundCached(exposedFloorColors,
+                 redTint(forestGround[i],&redStyles[RED_FIELD]),2);
+@@ -1936,7 +1938,9 @@
+             const unsigned exposedTurf=(ownedFloor&15u)|terraceTurf;
+             const bool forestCell=mapCell && forest;
+             const unsigned sprouts=forestCell ? redForestSproutMask(signature) : 0u;
+-            const enum RedForestProp prop=forestCell ? redForestProp(snap,left+x,top+y,signature) : RED_FOREST_NONE;
++            const bool safariSign=mapCell && safariBoards && signature==0x32312221u;
++            const enum RedForestProp prop=forestCell ? redForestProp(snap,left+x,top+y,signature) :
++                safariSign ? RED_FOREST_SIGN : RED_FOREST_NONE;
+             forestSprouts[y*cols+x]=(uint8_t)sprouts;
+             forestProps[y*cols+x]=(uint8_t)prop;
+             // The sparse, walkable sprout owns only the southwest tile.

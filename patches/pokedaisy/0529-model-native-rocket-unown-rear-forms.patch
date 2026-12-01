@@ -1,0 +1,65 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5603,6 +5603,7 @@
+ #include "pk_battle_firered_national_overrides.h"
+ #include "pk_battle_stock_national_coverage.h"
+ #include "pk_battle_rocket_rear_pose_overrides.h"
++#include "pk_battle_rocket_unown_rear_poses.h"
+ #include "pk_battle_modern_rear_poses.h"
+ 
+ static uint32_t battleBackPalette(const struct BattleBackProfile* profile, unsigned species,
+@@ -5635,7 +5636,14 @@
+     const bool rocketNational=rocket &&
+         species<sizeof(battleRocketNationalCoverage) && battleRocketNationalCoverage[species];
+     const bool fireRedNational=(profile->crc==0xdd88761cu || rocketNational) && species>151;
+-    if (rocket && species<sizeof(battleRocketRearPoseOverrides)/sizeof(*battleRocketRearPoseOverrides) &&
++    if (rocket && species==201) {
++        const uint32_t pid=r32(profile->player+0x48);
++        const unsigned form=(((pid>>18)&0xc0u)|((pid>>12)&0x30u)|((pid>>6)&0xcu)|(pid&3u))%28u;
++        const unsigned slot=form+1; // The generated registry reserves slot zero.
++        if (slot>=sizeof(battleRocketUnownRearPoses)/sizeof(*battleRocketUnownRearPoses)) return;
++        pose=battleRocketUnownRearPoses[slot];
++        if (!pose.art) return;
++    } else if (rocket && species<sizeof(battleRocketRearPoseOverrides)/sizeof(*battleRocketRearPoseOverrides) &&
+         battleRocketRearPoseOverrides[species].art) {
+         pose=battleRocketRearPoseOverrides[species];
+     } else if (fireRedNational && species<sizeof(battleFireRedNationalOverrides)/sizeof(*battleFireRedNationalOverrides) &&
+diff --git a/app/src/main/cpp/pk_battle_rocket_unown_rear_poses.h b/app/src/main/cpp/pk_battle_rocket_unown_rear_poses.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_battle_rocket_unown_rear_poses.h
+@@ -0,0 +1,33 @@
++#pragma once
++
++/* Exact native rear art, palette and validated height anchors. */
++static const struct BattleBackPose battleRocketUnownRearPoses[] = {
++    [1] = {0x06d62f61u, 0xfed14366u, 56, 57},
++    [2] = {0x577544d8u, 0xfed14366u, 57, 58},
++    [3] = {0x5b46e4dbu, 0xfed14366u, 54, 55},
++    [4] = {0x047658b1u, 0xfed14366u, 56, 57},
++    [5] = {0xaa6f8887u, 0xfed14366u, 58, 59},
++    [6] = {0xaf79a66cu, 0xfed14366u, 58, 59},
++    [7] = {0xe151b1f1u, 0xfed14366u, 53, 54},
++    [8] = {0x5bdbc005u, 0xfed14366u, 56, 57},
++    [9] = {0x90cc3e3cu, 0xfed14366u, 55, 56},
++    [10] = {0x56ba1542u, 0xfed14366u, 57, 58},
++    [11] = {0xaac93ca9u, 0xfed14366u, 55, 56},
++    [12] = {0x69534ad7u, 0xfed14366u, 58, 59},
++    [13] = {0x40ccec4cu, 0xfed14366u, 61, 62},
++    [14] = {0xc30c2b32u, 0xfed14366u, 61, 62},
++    [15] = {0x69b37ddcu, 0xfed14366u, 56, 57},
++    [16] = {0x0e30f90bu, 0xfed14366u, 58, 59},
++    [17] = {0x6011ec81u, 0xfed14366u, 63, 64},
++    [18] = {0xe3809a35u, 0xfed14366u, 60, 61},
++    [19] = {0x44b26fd1u, 0xfed14366u, 52, 53},
++    [20] = {0xebe6b920u, 0xfed14366u, 61, 62},
++    [21] = {0x806c9de9u, 0xfed14366u, 61, 62},
++    [22] = {0x2cb293ecu, 0xfed14366u, 59, 60},
++    [23] = {0x8c20c76fu, 0xfed14366u, 61, 62},
++    [24] = {0xb6700d08u, 0xfed14366u, 63, 64},
++    [25] = {0xb2a8c1a8u, 0xfed14366u, 58, 59},
++    [26] = {0xca7bf7aau, 0xfed14366u, 58, 59},
++    [27] = {0x75c067fcu, 0xfed14366u, 54, 55},
++    [28] = {0x4ef2ea93u, 0xfed14366u, 54, 55},
++};

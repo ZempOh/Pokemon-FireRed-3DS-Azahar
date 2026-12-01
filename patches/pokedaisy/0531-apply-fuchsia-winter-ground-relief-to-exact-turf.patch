@@ -1,0 +1,75 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6872,11 +6872,11 @@
+ #include "pk_scenery_indoor_walls.h"
+ 
+ static bool solidGroundMaterial(const struct Snap* s, const uint32_t* mask,
+-                                 int x, int y, int col, int row) {
++                                 int x, int y, int col, int row, bool exactFloor) {
+     if ((unsigned)(x - MAP_OFFSET) >= (unsigned)s->width ||
+         (unsigned)(y - MAP_OFFSET) >= (unsigned)s->height) return false;
+     int conn, id = blockIn(s,x,y,&conn,false);
+-    if (conn >= 0 || !sceneryGroundSurfaceContains(mask,id)) return false;
++    if (conn >= 0 || (!exactFloor && !sceneryGroundSurfaceContains(mask,id))) return false;
+     for (int dy = 0; dy < VOXEL_TILE; ++dy)
+         if (memchr(holeBuf[row * VOXEL_TILE + dy] + col * VOXEL_TILE, 1, VOXEL_TILE))
+             return false;
+@@ -8270,6 +8270,9 @@
+     const unsigned classicWinterWeight=(classicPalletWinter || classicRoute21Winter)
+         ? (voxelClimate.season==3 ? 256u-voxelClimate.seasonTransition : voxelClimate.seasonTransition)
+             *voxelClimate.seasonBlend/256u : 0;
++    const bool fuchsiaTurf=outdoor && !nativeWeather && solidGroundAligned(href,vref) &&
++        voxelClimate.seasonBlend && (voxelClimate.season==3 ||
++        (voxelClimate.season==0 && voxelClimate.seasonTransition)) && sceneryFuchsiaTurf(s);
+     if (voxelClimate.seasonBlend) {
+         struct ClimateGroundEntry groundColors[CLIMATE_GROUND_CACHE_SLOTS]={0};
+         uint32_t safariRootSeamInk=0;
+@@ -8299,7 +8302,6 @@
+             solidGroundAligned(href,vref) && sceneryLazarusSandSnow(s);
+         const bool packedSnow=outdoor && !nativeWeather && solidGroundAligned(href,vref) &&
+             (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition));
+-        const bool fuchsiaTurf=packedSnow && sceneryFuchsiaTurf(s);
+         const struct SceneryPavingMap* paving=packedSnow ? sceneryPavingMap(s) : NULL;
+         // Both source tilesets use palette 5, indices 11 and 12, for dry sand.
+         const uint32_t sandLight=lazarusSandSnow ? color(P[91],alpha) : 0;
+@@ -8439,6 +8441,7 @@
+                 int groundPixel=y<capRows || (landMask && (landMask[y]&(1u<<x)));
+                 // The live layer may show water where a static edge metatile shows sand.
+                 const bool dryPixel=drySnow && (drySnow[y]&(1u<<x)) &&
++                    (!fuchsiaTurf || !holeBuf[sy][sx]) &&
+                     (!lazarusSandSnow || (!holeBuf[sy][sx] &&
+                      (texture[at]==sandLight || texture[at]==sandDark)));
+                 const bool rtcGround=((safariRtcInk && (safariRtcInk[y]&(1u<<x))) ||
+@@ -8589,9 +8592,15 @@
+ #endif
+     if (groundMask && aligned) {
+         uint8_t groundCells[sizeof(rises)];
+-        for (int row=0; row<rows; ++row)
+-            for (int col=0; col<cols; ++col)
+-                groundCells[row*cols+col] = solidGroundMaterial(s,groundMask,cellX+col,cellY+row,col,row);
++        for (int row=0; row<rows; ++row) {
++            for (int col=0; col<cols; ++col) {
++                // A wholly owned native turf cell can receive the existing HD ground relief.
++                const bool fuchsiaFloor=fuchsiaTurf &&
++                    sceneryFuchsiaTurfMask(s,cellX+col,cellY+row)==sceneryFuchsiaTurfRows[0];
++                groundCells[row*cols+col] = solidGroundMaterial(s,groundMask,cellX+col,cellY+row,
++                    col,row,fuchsiaFloor);
++            }
++        }
+         for (int k=0;k<benchCount;++k) for (int row=0;row<2;++row) for (int col=0;col<2;++col)
+             groundCells[(benches[k].row+row)*cols+benches[k].col+col]=1;
+         for (int k=0;k<drescoBenchCount;++k) for (int row=0;row<2;++row)
+--- a/app/src/main/cpp/pk_scenery_fuchsia_winter_floor.h
++++ b/app/src/main/cpp/pk_scenery_fuchsia_winter_floor.h
+@@ -7,8 +7,11 @@
+     {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xc000,0x8000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000},
+     {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x0001,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000},
+     {0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x8000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000},
++    {0xffff,0xffff,0xc3ff,0x81ff,0x81ff,0x81ff,0x00ff,0x00ff,0x00ff,0x00ff,0x81ff,0x81ff,0x81ff,0xc3ff,0xc3ff,0xc3ff},
+ };
+ static const struct SceneryDrySnowCell sceneryFuchsiaTurfCells[] = {
++    // The exact 0x3008 lower art where the native fence above is transparent.
++    {0x04ee,6},
+     {0x30bd,0},
+     {0x30be,0},
+     {0x30bf,0},

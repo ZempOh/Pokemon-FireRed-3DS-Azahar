@@ -1,0 +1,71 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -872,7 +872,7 @@
+ enum RedTerrainDetail { RED_DETAIL_NONE, RED_DETAIL_DOOR, RED_LEDGE_SOUTH, RED_LEDGE_WEST, RED_LEDGE_EAST,
+                         RED_STAIR_UP, RED_STAIR_DOWN, RED_CAVE_MOUTH, RED_PLATEAU_BOULDER,
+                         RED_ROUTE23_CROWN, RED_ROUTE23_PEDESTAL,
+-    RED_MART_WALL_PLAQUE, RED_MART_WALL_POSTER
++    RED_MART_WALL_PLAQUE, RED_MART_WALL_POSTER, RED_MUSEUM_EXHIBIT_PLAQUE
+ };
+ 
+ /* Only native Overworld jump signatures with a matching approach get relief.
+@@ -895,6 +895,32 @@
+         gbVoxelSignature(snap,cx-1,cy)!=0x21210101u ||
+         gbVoxelSignature(snap,cx+1,cy)!=0x21210101u) return RED_DETAIL_NONE;
+     return plaque ? RED_MART_WALL_PLAQUE : RED_MART_WALL_POSTER;
++}
++
++/* Museum 2F has two distinct exhibit plaques. Their bottom halves are
++ * display furniture, so lift only the native eight-pixel placard face. */
++static bool redMuseumPlaque(const struct GbSnap* snap, int map, int cx, int cy,
++                            uint32_t signature) {
++    if (!redStockEnglish() || map!=53 || snap->tileset!=10) return false;
++    const int x=cx-6, y=cy-6;
++    if (!((x==11 && y==2 && signature==0x33325958u) ||
++          (x==2 && y==5 && signature==0x33323f53u))) return false;
++    return gbVoxelSignature(snap,cx,cy+1)==0x11010111u;
++}
++
++static void redMuseumPlaqueDraw(const struct VoxelView* view, const uint32_t* art,
++                                int x, int y) {
++    const int front=y+9, face=front+1, top=9;
++    if (face<view->top || face>=view->top+view->rows*VOXEL_TILE) return;
++    const uint32_t* first=art+(y-view->top)*view->stride+x-view->left;
++    redBox(view,x,front-2,16,2,top-8,8,voxelShade(first[0],188u));
++    const int sx=voxelX(view,x,face);
++    for (int row=0; row<8; ++row) {
++        const int sy=voxelY(view,face,top-row);
++        const uint32_t* source=first+row*view->stride;
++        for (int dx=0; dx<16; ++dx)
++            voxelPixel(view,sx+dx,sy,face,source[dx]);
++    }
+ }
+ 
+ static bool redCeladonWallSign(enum RedTerrainDetail detail) {
+@@ -1979,7 +2005,7 @@
+         const bool celadonMartWallRow=celadonMartSigns && top+y==7;
+         for (int x = 0; x < cols; ++x) {
+             uint32_t signature=classicTiles || cavern || unlitTunnelBoard || commercialFloor ||
+-                celadonMartWallRow || extraGrass!=RED_GRASS_NONE ?
++                celadonMartWallRow || (map==53 && snap->tileset==10) || extraGrass!=RED_GRASS_NONE ?
+                 gbVoxelSignature(snap,left+x,top+y) : 0;
+             if (cavern) {
+                 // Source rock mass and freestanding divider. Keep native
+@@ -2059,6 +2085,8 @@
+             }
+             if (mapCell && celadonMartWallRow)
+                 detail=redCeladonMartSign(snap,map,left+x,top+y,signature);
++            if (mapCell && redMuseumPlaque(snap,map,left+x,top+y,signature))
++                detail=RED_MUSEUM_EXHIBIT_PLAQUE;
+             if (mapCell && route23Wall && signature==0x1d222b2au)
+                 detail=RED_PLATEAU_BOULDER;
+             if (pedestalRise) detail=raisedPedestal ? RED_ROUTE23_PEDESTAL : RED_ROUTE23_CROWN;
+@@ -2238,6 +2266,8 @@
+                 redRoute23Crown(&view,&plateauShrub,x+8,y+4,alpha|RED_COLOR(104,79,54));
+             else if (redCeladonWallSign(detail))
+                 redCeladonWallSignDraw(&view,art,x,y,detail==RED_MART_WALL_PLAQUE ? 8 : 13,celadonSignWall);
++            else if (detail==RED_MUSEUM_EXHIBIT_PLAQUE)
++                redMuseumPlaqueDraw(&view,art,x,y);
+             else if (detail!=RED_DETAIL_NONE && detail!=RED_ROUTE23_CROWN)
+                 redLedgeRiser(&view,floor,x,y,detail);
+             if (material==RED_SIGN) redLiveSign(&view,art,x,y,alpha);

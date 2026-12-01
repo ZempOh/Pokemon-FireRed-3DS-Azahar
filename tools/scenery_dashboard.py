@@ -30,6 +30,7 @@ QUEUE_CHECK = {
 }
 sys.path.insert(0, str(COMPLETION / "all16-thor"))
 import hd_library_release_gate as gate
+from asset_sampling import load_policy, selected_pairs
 
 from private_storage import relocated_path
 
@@ -182,6 +183,9 @@ class Progress:
         ledger, checkpoint = read(ledger_path), read(checkpoint_path)
         platform_profiles = ledger["profiles"]
         families = ledger["required_asset_families"]
+        policy_path = self.qa / "asset_sampling_policy.json"
+        policy = load_policy(policy_path)
+        selected = selected_pairs(ledger, policy)
         check_names = ledger["required_release_checks"]
         live = checkpoint["android_live"]
         candidate = live.get("candidate") or {}
@@ -241,7 +245,7 @@ class Progress:
                         status=result["status"], build=candidate_build,
                         note=result.get("reason") or "Verified exact APK evidence.",
                         evidence_at=latest_evidence(
-                            str(self.qa / ref["path"]) for ref in result["artifacts"].values()
+                            str(self.qa / ref["path"]) for ref in result.get("artifacts", {}).values()
                         ),
                     )
             checks = self.check_rows(profile, receipt, candidate, check_names, activity.get(key, {}))
@@ -278,6 +282,17 @@ class Progress:
         counts = ledger["counts"]
         assets = Counter(row["status"] for profile in profiles for row in profile["assets"])
         applicable = sum(assets.values()) - assets["not_applicable"]
+        selected_open = sum(
+            (profile["id"], row["name"]) in selected and row["status"] == "open"
+            for profile in profiles for row in profile["assets"]
+        )
+        sampling = {
+            "selected_total": len(selected),
+            "total_profile_asset_pairs": len(platform_profiles) * len(families),
+            "selected_open": selected_open,
+            "inferred": assets["inferred"],
+            "policy_sha256": hashlib.sha256(policy_path.read_bytes()).hexdigest(),
+        }
         metrics = [
             {"label": label, "value": value, "total": total, "note": note}
             for label, value, total, note in (
@@ -289,6 +304,8 @@ class Progress:
                 ("Verified asset checks", assets["passed"], applicable, "Applicable profile and family checks"),
                 ("Documented absences", assets["not_applicable"], sum(assets.values()), "Profile and family checks"),
                 ("Unresolved asset checks", applicable - assets["passed"], applicable, "Applicable profile and family checks"),
+                ("Sampled asset checks open", selected_open, len(selected), "Deterministic QA sample; inferred variants shown separately"),
+                ("Inferred asset checks", assets["inferred"], len(platform_profiles) * len(families), "Unsampled variants, never individually verified"),
             )
         ]
         ci = live.get("ci") or {}
@@ -318,6 +335,7 @@ class Progress:
         return {
             "updated_at": now.isoformat(), "sources_updated_at": timestamp(source_epoch),
             "warnings": warnings, "metrics": metrics, "profiles": profiles,
+            "asset_sampling": sampling,
             "work": {
                 "active": live.get("next"), "active_batch": live.get("active_batch"),
                 "ci": ci_status or "Current CI status unavailable",

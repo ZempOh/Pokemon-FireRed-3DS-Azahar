@@ -1,0 +1,50 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5551,6 +5551,7 @@
+ #include "pk_battle_back_family.h"
+ #include "pk_battle_firered_back_poses.h"
+ #include "pk_battle_frlgplus_back_poses.h"
++#include "pk_battle_firered_national_overrides.h"
+ #include "pk_battle_modern_rear_poses.h"
+ 
+ static uint32_t battleBackPalette(const struct BattleBackProfile* profile, unsigned species,
+@@ -5579,10 +5580,14 @@
+     // FRLG+ retains Bulbasaur's own extra native animation row.
+     const bool frlg=profile->crc==0x964763c0u;
+     const bool frlgBulbasaur=frlg && species==profile->species;
+-    if (profile->crc==0x263a1187u && species<sizeof(battleModernRearPoses)/sizeof(*battleModernRearPoses) &&
++    const bool fireRedNational=profile->crc==0xdd88761cu && species>151;
++    if (fireRedNational && species<sizeof(battleFireRedNationalOverrides)/sizeof(*battleFireRedNationalOverrides) &&
++        battleFireRedNationalOverrides[species].art) {
++        pose=battleFireRedNationalOverrides[species];
++    } else if (profile->crc==0x263a1187u && species<sizeof(battleModernRearPoses)/sizeof(*battleModernRearPoses) &&
+         battleModernRearPoses[species].art) {
+         pose=battleModernRearPoses[species];
+-    } else if (frlg && species<sizeof(battleFrlgPlusBackPoses)/sizeof(*battleFrlgPlusBackPoses) &&
++    } else if ((frlg || fireRedNational) && species<sizeof(battleFrlgPlusBackPoses)/sizeof(*battleFrlgPlusBackPoses) &&
+         battleFrlgPlusBackPoses[species].art) {
+         pose=battleFrlgPlusBackPoses[species];
+     } else if (profile->stockKanto && !frlgBulbasaur && species>0 &&
+diff --git a/app/src/main/cpp/pk_battle_firered_national_overrides.h b/app/src/main/cpp/pk_battle_firered_national_overrides.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_battle_firered_national_overrides.h
+@@ -0,0 +1,18 @@
++#pragma once
++
++/* FireRed non-Kanto poses that differ from the verified common table. */
++static const struct BattleBackPose battleFireRedNationalOverrides[] = {
++    [157] = {0xd07ba5bau, 0xe9e28961u, 52, 52},
++    [208] = {0xdaf56b0cu, 0xf095fa54u, 48, 48},
++    [233] = {0xb43fc8c6u, 0xf9341524u, 58, 58},
++    [249] = {0x439258e6u, 0xf0b25f33u, 49, 49},
++    [282] = {0xefac5b53u, 0x97933a8au, 48, 48},
++    [314] = {0xda18b149u, 0x44565d24u, 70, 70},
++    [329] = {0x6df91f7eu, 0x615f92f0u, 50, 50},
++    [343] = {0xf1d24b11u, 0x9386ae84u, 54, 54},
++    [369] = {0x5d0b7bc5u, 0xc0f9bd54u, 55, 55},
++    [400] = {0xfa7377adu, 0xd165af51u, 68, 68},
++    [401] = {0x5b188dd6u, 0x1d86680eu, 58, 58},
++    [402] = {0x4fface82u, 0x3dac74f7u, 62, 62},
++    [410] = {0xb83e74d3u, 0xe624ce1cu, 55, 56},
++};

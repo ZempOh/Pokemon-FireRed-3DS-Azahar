@@ -134,7 +134,7 @@ def generate_grass_patches(profiles, output):
     lines = [
         '// Generated grass and native turf ownership; no ROM artwork.',
         '#pragma once',
-        'struct SceneryGrassPatch { uint16_t id, rows[16]; };',
+        'struct SceneryGrassPatch { uint16_t id, roots, rows[16]; };',
         'struct SceneryGrassPatchLevel { uint32_t layout; uint16_t levels; };',
         'struct SceneryGrassPatchProfile {',
         '    uint32_t rom, primary;',
@@ -167,12 +167,21 @@ def generate_grass_patches(profiles, output):
             assert len(rows) == 16 and all(0 <= row <= 0xffff for row in rows)
             assert 0 <= tile['native_turf_pixels'] < 256
             assert 256 - sum(row.bit_count() for row in rows) == tile['native_turf_pixels']
-            for dy in (6, 9, 12):
-                for dx in (4, 8, 11):
-                    assert all(rows[y] & (1 << x) for y in range(dy-2, dy+3) for x in range(dx-1, dx+3))
+            roots = 0
+            if dense_blades:
+                for index in range(12):
+                    y, x = 4 + index // 4 * 4, 2 + index % 4 * 4
+                    if all(rows[py] & (1 << px) for py in range(y - 1, y + 2)
+                           for px in range(x - 1, x + 2)):
+                        roots |= 1 << index
+                assert roots
+            else:
+                for dy in (6, 9, 12):
+                    for dx in (4, 8, 11):
+                        assert all(rows[y] & (1 << x) for y in range(dy-2, dy+3) for x in range(dx-1, dx+3))
             top = ','.join(f'0x{row:04x}' for row in rows[:8])
             bottom = ','.join(f'0x{row:04x}' for row in rows[8:])
-            lines.extend([f"    {{0x{tile['id']:03x},{{{top},", '            ' + bottom + '}},'])
+            lines.extend([f"    {{0x{tile['id']:03x},0x{roots:03x},{{{top},", '            ' + bottom + '}},'])
         addresses = [int(context['layout'], 16) for context in layouts]
         assert addresses == sorted(set(addresses))
         for context, address in zip(layouts, addresses):

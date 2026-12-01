@@ -1,0 +1,31 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -1530,6 +1530,18 @@
+ #define WEATHER_TAG_FIRST 0x1201
+ #define WEATHER_TAG_LAST 0x1206
+ #define WEATHER_REPEAT 256
++
++/* Better Emerald 2 can launch native rain from map scripts on a clear header.
++ * The rain sprites stay allocated through invisible steps and compositor gaps. */
++static bool betterNativeRainRunning(const struct Snap* s) {
++    if (solidRom!=0x2be557a3u) return false;
++    for (int i=0;i<C[PK_WIDE_MAX_SPRITES];++i) {
++        const uint8_t* sprite=s->sprites+0x44*i;
++        if ((le16(sprite+0x3e)&1u) && le32(sprite+0x14)==0x0854fc2cu &&
++            le32(sprite+0x1c)==0x080acb85u) return true;
++    }
++    return false;
++}
+ 
+ static const uint8_t OBJ_DIMS[3][4][2] = {
+     { { 8, 8 }, { 16, 16 }, { 32, 32 }, { 64, 64 } },
+@@ -8102,7 +8114,7 @@
+         if (!pieces[shown][i].world) nativeWeather = 1;
+     bool outdoor = sceneryOutdoor(solidRom,s->group,s->num,(int)mapType);
+     bool oceanRoute = mapType == 6 && sceneryOceanRoute(solidRom,s->group,s->num);
+-    climateUpdate(outdoor || oceanRoute, nativeWeather);
++    climateUpdate(outdoor || oceanRoute, nativeWeather || betterNativeRainRunning(s));
+     SCENERY_FRAME_MARK(cost1);
+     SCENERY_FRAME_ADD(0,cost0,cost1);
+     static struct SolidBuilding buildings[SOLID_BUILDING_CAP];

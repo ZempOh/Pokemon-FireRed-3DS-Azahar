@@ -3049,3 +3049,30 @@ Grim. It resolves the joint between paired native trees and caches the
 raster with depth intact. The cached Redwood host renderer matches all
 942 moving frames from direct geometry. The remaining native mixed
 slopes and clip groups require separate source ownership evidence.
+
+Patch 0505 reveals the obscured native player ink where the exact
+Route 23 stone bank covers the front of a near-lip pose. It retains
+terrain depth and shows the full native look after retreat.
+
+Patch 0506 applies one Winter color policy to the same native terrain
+ink beside and beneath authored crowns in Redwood, Vivill, and Grim.
+Preserve the unmodeled foliage and other tiled materials. Patch 0510
+adds two exact snow-stone families found in Frozen Forest and Blizzard
+City, using the original authored collision and ground material.
+
+Patch 0507 builds the original Better grass foot only where backed
+by a source foliage root. The native turf between and below the
+selected blades retains its original paint. Patch 0511 blocks added
+particles when Better's authentic rain owner remains active offscreen.
+Compare native rainy Route 219 and clear Route 212 at the same time,
+keeping calendar transitions and original rain independent of the gate.
+
+Patch 0508 models all 25 Victory Falls conifers in the eight verified
+stacks. The exact shared row clears only where its active neighboring
+canopies own the painted texels. North and south approaches cover
+distinct contact geometry. Headless and waterfront stacks stay separate.
+
+Patch 0509 admits 234 additional exact non-Kanto FireRed rear poses.
+The 221 identical observed variants reuse the FRLG+ table. The other
+13 keep their own anchors or source appearance. Observe a native
+FireRed alternate pose in addition to the unchanged original cohort.

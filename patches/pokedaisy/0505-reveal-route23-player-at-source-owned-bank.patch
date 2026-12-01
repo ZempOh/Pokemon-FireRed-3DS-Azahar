@@ -1,0 +1,81 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -199,8 +199,49 @@
+     }
+ }
+ 
++static uint32_t gbVoxelSignature(const struct GbSnap* s,int cx,int cy);
++
++/* The stock player owns the first four reserved 8x8 OAM tiles. Verify
++ * its current live pose before using those pixels through a terrain lip. */
++static bool redRoute23PlayerPose(const struct GbSnap* snap) {
++    if (snap->battle || snap->text || gbWinPart || (gbLcdc&6)!=2 ||
++        gbNativeObjCount<4 || snap->spr1[0]!=1 || snap->spr1[2]>=0xa0) return false;
++    const struct GbObj* p=gbObjs;
++    const int tile=p->tile&0x7f;
++    const bool mirror=(p->attr&0x20)!=0;
++    const int x=p->x-(mirror?8:0),y=p->y;
++    if (tile>8 || (tile&3) || abs(x-snap->spr1[6])>2 || abs(y-snap->spr1[4])>2) return false;
++    for (int i=0;i<4;++i) {
++        const int quad=(i&1)^(int)mirror;
++        if (p[i].x!=x+8*quad || p[i].y!=y+8*(i/2) || p[i].tile!=p->tile+i ||
++            ((p[i].attr^p->attr)&0x20) || (p[i].attr&0xc0)) return false;
++    }
++    return true;
++}
++
++/* Leave the depth and terrain in place. A near-bank cutaway reveals
++ * only actual player ink through the verified raised stone top. */
++static void redRoute23PlayerThroughShoulder(const struct GbSnap* snap,const struct VoxelView* view,
++                                           int x,int y,int playerFoot,uint32_t color) {
++    if ((unsigned)x>=(unsigned)view->width || (unsigned)y>=(unsigned)view->height) return;
++    const int at=y*view->width+x;
++    const uint32_t depth=view->depth[at];
++    if ((depth&511u)!=0) return;
++    const int wy=view->top+(int)(depth/512u)-1;
++    const int gap=wy-playerFoot;
++    if (gap<0 || gap>=24 || voxelY(view,wy,0)-y!=15) return;
++    const int wx=x-voxelX(view,0,wy);
++    const int cx=voxelFloor(wx,16),cy=voxelFloor(wy,16);
++    if ((unsigned)(cx-6)>=20u || (unsigned)(cy-6)>=144u || voxelRiseAt(view,wx,wy)!=15) return;
++    const int block=gbBlock(snap,cx/2,cy/2);
++    if ((block!=0x18 && block!=0x1a && block!=0x1b) ||
++        gbVoxelSignature(snap,cx,cy)!=0x03030303u) return;
++    const unsigned weight=gap<=19 ? 184u : 184u*(unsigned)(24-gap)/5u;
++    view->out[at]=climateMix(view->out[at],color,weight);
++}
++
+ static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy,
+-                           uint32_t alpha, bool commonActorFoot, bool townMapOnTable) {
++                           uint32_t alpha, bool commonActorFoot, bool townMapOnTable, bool route23Wall) {
+     struct GbActorShell shells[10];
+     yellowFollowerShell(&shells[0]);
+     const bool originalFollower=shells[0].first>=0;
+@@ -210,6 +251,8 @@
+         memset(actorFeet,0,sizeof(actorFeet));
+         redIndoorActorFeet(actorFeet,oy);
+     }
++    const bool revealPlayer=route23Wall && redRoute23PlayerPose(snap);
++    const int playerFoot=revealPlayer ? oy+gbObjs[0].y+16 : 0;
+     for (int k = 0; k < gbNObjs; ++k) {
+         const struct GbObj* o = &gbObjs[k];
+         const uint8_t* paper=townMapOnTable ? redHouseMapArt(snap,k) : NULL;
+@@ -280,6 +323,8 @@
+                 } else {
+                     voxelActorPixel(view,x0+xx,y0+yy,foot,k,color);
+                 }
++                if (revealPlayer && k<4)
++                    redRoute23PlayerThroughShoulder(snap,view,x0+xx,y0+yy,playerFoot,color);
+             }
+         }
+     }
+@@ -2023,7 +2068,8 @@
+     const bool homeSeating=(map==37 || stockHouseRear) && chairs==4 && redStockEnglish();
+     for (int i=0; i<furnitureCount; ++i) redRenderFurniture(&view,furniture[i],alpha,homeSeating);
+     for (int i=0; i<planterCount; ++i) redDrawPlanter(&view,planters[i],alpha);
+-    redVoxelActors(snap, &view, ox, oy, alpha, homeSeating || stockMart, map==39 && stockHouseRear && homeSeating);
++    redVoxelActors(snap, &view, ox, oy, alpha, homeSeating || stockMart,
++                   map==39 && stockHouseRear && homeSeating, route23Wall);
+     climateAtmosphere(view.out,view.depth,view.width,view.height);
+     return true;
+ }

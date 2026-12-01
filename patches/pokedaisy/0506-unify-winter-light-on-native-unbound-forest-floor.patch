@@ -1,0 +1,75 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7047,6 +7047,12 @@
+ #include "pk_scenery_redwood_crowns.h"
+ #include "pk_wide_redwood.h"
+ 
++static const struct RedwoodCrownTerrainMask* sceneryRedwoodTerrainMask(unsigned tile) {
++    for (unsigned i=0;i<sizeof(redwoodCrownTerrain)/sizeof(redwoodCrownTerrain[0]);++i)
++        if (redwoodCrownTerrain[i].tile==tile) return &redwoodCrownTerrain[i];
++    return NULL;
++}
++
+ static bool sceneryAshCanalView(const struct Snap* s) {
+     return solidRom==0x63478921u && s->group==3 && s->num==38 &&
+         F.mapHeader && r32(F.mapHeader)==0x082f5598u &&
+@@ -8183,6 +8189,9 @@
+                 ? 256u-voxelClimate.seasonTransition : voxelClimate.seasonTransition;
+             winterLeafOpacity=calendar*voxelClimate.seasonBlend/256u;
+         }
++        const bool redwoodWinterTurf=(voxelClimate.season==3 ||
++            (voxelClimate.season==0 && voxelClimate.seasonTransition)) &&
++            sceneryRedwoodCrownLayout(s) && solidGroundAligned(href,vref);
+         for(int row=0;row<rows;row++)for(int col=0;col<cols;col++) {
+             int conn,id=blockIn(s,cellX+col,cellY+row,&conn,false);
+             if (ashCanal && sceneryAshCanalWater(s,cellX+col,cellY+row,conn,id)) continue;
+@@ -8201,6 +8210,11 @@
+                 (id>=0xc4 && id<=0xc7) || id==0xcb || (id>=0xcd && id<=0xcf));
+             int path=(viridianTurf||sceneryLand(solidRom,primary,id)||scenerySecondaryLand(solidRom,primary,secondary,id))?2:(kanto && id>=0 && (id<=0x0d || climateKantoPath(id)));
+             if(path!=2 && sceneryPatternLand(solidRom,primary,secondary,id,cellX+col,cellY+row,s,sceneryGroundRead))path=2;
++            const bool redwoodOwned=redwoodWinterTurf && conn<0 &&
++                (unsigned)(cellX+col-MAP_OFFSET)<(unsigned)s->width &&
++                (unsigned)(cellY+row-MAP_OFFSET)<(unsigned)s->height;
++            const struct RedwoodCrownTerrainMask* redwoodMask=redwoodOwned ? sceneryRedwoodTerrainMask(id) : NULL;
++            if (redwoodOwned && id==0x280) path=2;
+             int capRows=sceneryLandCapRows(solidRom,primary,id);
+             const uint16_t* landMask=path==2?0:scenerySecondaryLandMask(solidRom,primary,secondary,id);
+             const uint16_t* pavingRows=paving && conn<0 ? sceneryPavingMask(paving,id) : NULL;
+@@ -8297,7 +8311,9 @@
+                     !holeBuf[sy][sx] && texture[at]==safariShadowInk;
+                 const bool classicGround=classicTurf && (classicTurf[y]&(1u<<x)) &&
+                     !holeBuf[sy][sx] && texture[at]==classicTurfInk;
+-                int climateMaterial = (groundPixel || dryPixel || rtcGround || rtcShadow || classicGround || fenceGround) ? 2 : path;
++                const bool redwoodTurf=redwoodMask &&
++                    (redwoodMask->terrain[y]&(1u<<x)) && !holeBuf[sy][sx];
++                int climateMaterial = (groundPixel || redwoodTurf || dryPixel || rtcGround || rtcShadow || classicGround || fenceGround) ? 2 : path;
+                 if (pavingRows && (pavingRows[y]&(1u<<x)) && !holeBuf[sy][sx])
+                     climateMaterial=paving->winterMaterial;
+ #if SCENERY_SAFARI_CANOPY
+diff --git a/app/src/main/cpp/pk_scenery_redwood_crowns.h b/app/src/main/cpp/pk_scenery_redwood_crowns.h
+--- a/app/src/main/cpp/pk_scenery_redwood_crowns.h
++++ b/app/src/main/cpp/pk_scenery_redwood_crowns.h
+@@ -136,3 +136,22 @@
+     {0x299,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xfffe,0xfffe,0xfffc,0xfffc,0xfff8,0xfff0,0xff80,0xf800,0xc000},NULL,NULL},
+     {0x29a,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x7fff,0x3fff,0x3fff,0x1fff,0x0fff,0x03ff,0x007f,0x000f},NULL,NULL},
+ };
++
++// Exposed native 0x280 terrain beneath an unchanged source upper silhouette.
++struct RedwoodCrownTerrainMask { uint16_t tile,terrain[16]; };
++static const struct RedwoodCrownTerrainMask redwoodCrownTerrain[]={
++    {0x282,{0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0001,0x0001,0x0003,0x0003,0x0003,0x0003,0x0001,0x0000,0x0000}},
++    {0x283,{0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x8000,0x8000,0xc000,0xc000,0x8000,0x0000,0x0000}},
++    {0x284,{0xc7ff,0x03ff,0x007f,0x0007,0x0003,0x0003,0x0003,0x0000,0x0000,0x0000,0x0001,0x0001,0x0003,0x0003,0x0003,0x0001}},
++    {0x285,{0x043f,0x000f,0x000e,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000}},
++    {0x286,{0xfe3f,0xfe0e,0xf000,0xe000,0xe000,0xe000,0xe000,0xc000,0xc000,0xc000,0x8000,0x0000,0x0000,0x0000,0x8000,0x8000}},
++    {0x288,{0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0001,0x0003,0x0003,0x0001,0x0000,0x0000}},
++    {0x289,{0xffff,0x83ff,0x00ff,0x007f,0x007f,0x003f,0x001f,0x000f,0x0007,0x0007,0x0003,0x0003,0x0003,0x0001,0x0000,0x0000}},
++    {0x28a,{0xffff,0xffff,0xffc6,0xff80,0xff80,0xff00,0xfc00,0xf800,0xf000,0xe000,0xc000,0xc000,0xc000,0x8000,0x0000,0x0000}},
++    {0x290,{0x7fff,0x3fff,0x3fff,0x3fff,0x3fff,0x3fff,0x3fff,0x7fff,0x7fff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff}},
++    {0x291,{0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0001,0x0003,0x0003,0x0001,0x0000,0x0000}},
++    {0x292,{0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x8000,0xc000,0xc000,0xc000,0x8000,0x8000}},
++    {0x293,{0xfffe,0xfffc,0xfffc,0xfffc,0xfffc,0xfffc,0xfffc,0xfffe,0xfffe,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff}},
++    {0x299,{0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0001,0x0001,0x0003,0x0003,0x0007,0x000f,0x007f,0x07ff,0x3fff}},
++    {0x29a,{0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x8000,0xc000,0xc000,0xe000,0xf000,0xfc00,0xff80,0xfff0}},
++};

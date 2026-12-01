@@ -1,0 +1,49 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1080,6 +1080,22 @@
+         for (int y=0;y<8;++y) for (int x=0;x<8;++x)
+             out[offset+y*16+x]=(uint8_t)gbTilePixel(base,(attr&0x20) ? 7-x : x,(attr&0x40) ? 7-y : y);
+     }
++}
++
++/* The Hotel and League lobby use the same inlay with a different
++ * furniture layout. Verify the native threshold and an adjacent donor. */
++static bool redHotelLeagueFloor(const struct GbSnap* snap, int map) {
++    int x,y;
++    if (map==140 && snap->tileset==6 && snap->w==7 && snap->h==4) {
++        x=3; y=7;
++    } else if (map==174 && snap->tileset==2 && snap->w==8 && snap->h==6 &&
++               gbVoxelSignature(snap,6+8,6)==0x5f5e5d5cu) {
++        x=7; y=11;
++    } else return false;
++    return !snap->bgBlock &&
++        gbVoxelSignature(snap,6+x,6+y)==0x1c1c0c0cu &&
++        gbVoxelSignature(snap,7+x,6+y)==0x1c1c0c0cu &&
++        gbVoxelSignature(snap,6+x,5+y)==0x1b110b01u;
+ }
+ 
+ static uint32_t redStockFloorTexel(const uint8_t* relief,uint32_t slab,uint32_t inlay,
+@@ -1786,10 +1802,13 @@
+     uint32_t furnitureUnderlay[5][64];
+     static const uint8_t stockFloorTiles[] = {0x01,0x0b,0x11,0x1b};
+     bool commercialFloor=false;
+-    if (!gbWinPart && !gbR->d.sgbRenderMode)
++    const bool hotelLeagueFloor=stockEnglish && redHotelLeagueFloor(snap,map);
++    if (!gbWinPart && !gbR->d.sgbRenderMode) {
++        commercialFloor=hotelLeagueFloor;
+         for (int i=0;i<furnitureCount;++i)
+             commercialFloor |= furniture[i]==&redStockMartDisplays[0] ||
+                                furniture[i]==&redStockCenterCounter[0];
++    }
+     uint8_t stockFloorInlay[VOXEL_TILE*VOXEL_TILE],stockShadowInk[VOXEL_TILE*VOXEL_TILE];
+     if (commercialFloor) {
+         redStockFloorInlay(stockFloorInlay,stockFloorTiles);
+@@ -1901,7 +1920,7 @@
+                 else if (clinicFloor && signature==0x1b3c0b39u) {
+                     stockSlab=15u; stockShade=4u; stockShadowCutout=true;
+                 }
+-                else if (clinicFloor && signature==0x1b115809u) stockSlab=12u;
++                else if ((clinicFloor || hotelLeagueFloor) && signature==0x1b115809u) stockSlab=12u;
+             }
+             uint32_t planterGround[4];
+             if ((unsigned)planterHalf<2u) for (int tile=0;tile<4;++tile) {

@@ -35,6 +35,14 @@
     .lead { margin-top: 8px; color: var(--muted); font-size: .92rem; }
     .alert { margin-top: 16px; padding: 12px 15px; border-radius: 10px; border: 1px solid #775546; background: #33281e; color: var(--amber); }
     .alert:empty { display: none; }
+    .recent { margin-top: 18px; border-color: #456650; }
+    .recent[hidden] { display: none; }
+    .recent .panel-head { padding-bottom: 7px; }
+    .recent-total { font-size: .9rem; font-weight: 700; color: var(--mint); }
+    .recent-body { padding: 0 18px 15px; }
+    .recent-list { display: grid; gap: 8px; margin: 10px 0 0; padding-left: 18px; font-size: .85rem; }
+    .recent-list li::marker { color: var(--mint); }
+    .recent-list strong { display: block; margin-bottom: 2px; }
     .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-block: 23px 10px; }
     .metric, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 13px; }
     .metric { padding: 14px 15px; display: flex; flex-direction: column; gap: 8px; }
@@ -124,6 +132,16 @@
     <h1>Graphics upgrade progress</h1>
     <p class="lead" id="scope">English library</p>
     <div class="alert" id="alert" role="status" aria-live="polite"></div>
+    <section class="panel recent" id="recent" aria-labelledby="recent-heading" hidden>
+      <div class="panel-head">
+        <h2 id="recent-heading">Latest Thor passes</h2>
+        <p class="recent-total" id="recent-total" role="status"></p>
+      </div>
+      <div class="recent-body">
+        <p class="small" id="recent-build"></p>
+        <ul class="recent-list" id="recent-list"></ul>
+      </div>
+    </section>
     <section class="metrics" id="metrics" aria-label="Overall milestones"></section>
     <p class="small" id="coverage-detail"></p>
     <div class="split">
@@ -160,7 +178,7 @@
   <script>
     "use strict";
     const elements = Object.fromEntries(
-      ["sync", "scope", "alert", "metrics", "coverage-detail", "games", "search", "filter", "status", "queue-count", "queue"]
+      ["sync", "scope", "alert", "recent", "recent-total", "recent-build", "recent-list", "metrics", "coverage-detail", "games", "search", "filter", "status", "queue-count", "queue"]
         .map(id => [id, document.getElementById(id)])
     );
     const statusLabels = {
@@ -218,6 +236,40 @@
         }
       }
       return { passed, absent, unresolved, total: passed + unresolved };
+    }
+
+    function latestThorReviews(profiles) {
+      const builds = new Map();
+      for (const profile of profiles) {
+        for (const review of profile.scoped_reviews || []) {
+          const time = Date.parse(review.evidence_at);
+          if (!Number.isFinite(time)) continue;
+          if (!builds.has(review.build)) {
+            builds.set(review.build, { commit: review.build, time, games: new Set(), reviews: new Map() });
+          }
+          const build = builds.get(review.build);
+          build.time = Math.max(build.time, time);
+          build.games.add(profile.title);
+          if (!build.reviews.has(review.note)) build.reviews.set(review.note, new Set());
+          build.reviews.get(review.note).add(profile.title);
+        }
+      }
+      return [...builds.values()].sort((a, b) => b.time - a.time)[0];
+    }
+
+    function renderRecent(profiles) {
+      const build = latestThorReviews(profiles);
+      elements.recent.hidden = !build;
+      if (!build) return;
+      const count = (value, unit) => `${value} ${unit}${value === 1 ? "" : "s"}`;
+      elements["recent-total"].textContent = `${count(build.reviews.size, "scene review")} · ${count(build.games.size, "game")}`;
+      elements["recent-build"].textContent = `Build ${build.commit.slice(0, 7)} · ${formattedDate(build.time)} · Full-game totals below`;
+      const items = [...build.reviews].map(([note, games]) => {
+        const item = make("li");
+        item.append(make("strong", "", [...games].join(", ")), make("span", "", note));
+        return item;
+      });
+      elements["recent-list"].replaceChildren(...items);
     }
 
     function metrics(data) {
@@ -410,6 +462,7 @@
         if (signature !== rendered) {
           saveOpenStates();
           model = data;
+          renderRecent(data.profiles);
           metrics(data);
           renderGames();
           renderWork(data.work);

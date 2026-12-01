@@ -3100,3 +3100,24 @@ artifact with its source revision and SHA-256. Keep the decryption key
 on the QA workstation. Verify the package and its signer against the
 device backup before installing. Publish the qualifying APK through the
 strict exact-build release gate.
+
+Patches 0519 and 0521 add the shared limestone floor to eleven Pokémon
+Centers, nine Poké Marts, Celadon Hotel and Indigo Plateau Lobby in each
+English Gen 1 cartridge. The source masks preserve the native inlay,
+counter shadows, doorway mats and stair tiles. Match the original Center
+healing, Mart parcel and exceptional entrance fixtures to verify the
+actors and gameplay transitions with the new floor.
+
+Patch 0520 shares native Rocket Edition rear battle art for eight exact
+pose sources. The live art signature and sprite anchors gate each variant.
+Compare the original 2D, Standard 3D and HD rear views in a native battle.
+Patch 0524 extends that table with 203 source-equal native poses and keeps
+the distinct silhouettes and anchors on the verification queue.
+
+Patch 0522 applies Winter coverage to the native turf around Unbound's
+small puddles and grass pads. Keep the original wet pixels, mud and
+pickup references. Large pond walls use separate geometry and source
+ownership. Patch 0523 adds 26 exact Rocket and Radical Red flower profiles
+with shared closed petal geometry, original palette slots and native turf.
+Use a matched walk through the blooms to verify actor visibility and
+unchanged native movement.

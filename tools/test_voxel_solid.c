@@ -164,7 +164,7 @@ int main(void) {
         {0x6c5ee1b2,0x082d4a94,{4,11,9}},
         {0x14465a33,0x08a2e6ac,{35,44,44}},
     };
-    unsigned stableCount=0;
+    unsigned stableCount=0, sharedStockCount=0;
     for(unsigned i=0;i<sizeof(sceneryGroundProps)/sizeof(sceneryGroundProps[0]);i++) {
         const struct SceneryGroundProp *p=&sceneryGroundProps[i];
         assert(sceneryGroundProp(p->rom,p->primary,p->secondary,p->id)==p);
@@ -175,6 +175,7 @@ int main(void) {
         const uint8_t* expected=fallback;
         const uint8_t palletPlanter[]={37,43,33};
         const uint8_t celantoFlowers[]={163,169,171};
+        const uint8_t stockFlowers[]={15,11,9};
         if(p->rom==0x25c3d89f && p->primary==0x082d4a94 && p->secondary==0x082d4aac && p->id==0x296)
             expected=palletPlanter;
         if(p->rom==0xb9465c5a && p->primary==0x082d4a94 && p->secondary==0x082d4aac && p->id==0x280) {
@@ -188,9 +189,15 @@ int main(void) {
             stableCount++;
             break;
         }
+        if ((p->rom==0xfba55dd8u || p->rom==0xf2d16ebdu) && p->primary==0x082d4a94u && p->id==4) {
+            assert(p->secondary && p->kind==13 && p->ground==17);
+            expected=stockFlowers;
+            ++sharedStockCount;
+        }
         assert(!memcmp(p->paletteInk,expected,sizeof(p->paletteInk)));
     }
     assert(stableCount==sizeof(stableFlowers)/sizeof(stableFlowers[0]));
+    assert(sharedStockCount==26);
     const struct SceneryGroundProp* orangeFlowers=sceneryGroundProp(0x4b3d4957,0x082d4a94,0x082d4af4,4);
     assert(orangeFlowers && orangeFlowers->ground==1);
     assert(!sceneryGroundProp(0x4b3d4957,0x08725ab4,0,4));

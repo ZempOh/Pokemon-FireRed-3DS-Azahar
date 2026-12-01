@@ -1,0 +1,110 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1066,6 +1066,36 @@
+         int pixel=gbTilePixel(base,(attr&0x20) ? 7-x : x,(attr&0x40) ? 7-y : y);
+         pixels[y*8+x]=gbBgColor(attr,pixel,alpha,true);
+     }
++}
++
++/* Stock Center and Mart floor cells share all four native inlay tiles.
++ * The motif is sampled from the user's live tile planes, so the polish
++ * never substitutes another geometry or recolors the native 2D mode. */
++static void redStockFloorInlay(uint8_t out[VOXEL_TILE*VOXEL_TILE],const uint8_t tiles[4]) {
++    for (int tile=0;tile<4;++tile) {
++        const unsigned id=tiles[tile];
++        const uint8_t attr=gbAttrSeen[id] ? gbTileAttr[id] : gbAttrDefault;
++        const uint32_t base=gbBgTileBase(id,attr);
++        const int offset=(tile&2)*64+(tile&1)*8;
++        for (int y=0;y<8;++y) for (int x=0;x<8;++x)
++            out[offset+y*16+x]=(uint8_t)gbTilePixel(base,(attr&0x20) ? 7-x : x,(attr&0x40) ? 7-y : y);
++    }
++}
++
++static uint32_t redStockFloorTexel(const uint8_t* relief,uint32_t slab,uint32_t inlay,
++                                   int wx,int wy,int x,int y,bool pattern) {
++    uint32_t color=pattern ? inlay : slab;
++    /* One recessed joint and one lit bevel per walkable slab. Keep all
++     * projected floor at native height so doorway and actor depth agree. */
++    const unsigned light=x==0 || y==0 ? 206u : x==1 || y==1 ? 255u :
++                         y==15 ? 225u : x==15 ? 233u : 244u;
++    color=voxelShade(color,light);
++#if VOXEL_INTERIOR_STONE_SIZE > 0
++    return voxelInteriorStoneShade(relief,color,(unsigned)wx*7u,(unsigned)wy*11u);
++#else
++    (void)relief;(void)wx;(void)wy;
++    return color;
++#endif
+ }
+ 
+ /* Keep the native grain and palette while giving the exact walkable
+@@ -1754,9 +1784,29 @@
+         gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u;
+     int planterCount=stockEnglish ? redIndoorPlantersAt(snap,map,planters) : 0;
+     uint32_t furnitureUnderlay[5][64];
++    static const uint8_t stockFloorTiles[] = {0x01,0x0b,0x11,0x1b};
++    bool commercialFloor=false;
++    if (!gbWinPart && !gbR->d.sgbRenderMode)
++        for (int i=0;i<furnitureCount;++i)
++            commercialFloor |= furniture[i]==&redStockMartDisplays[0] ||
++                               furniture[i]==&redStockCenterCounter[0];
++    uint8_t stockFloorInlay[VOXEL_TILE*VOXEL_TILE],stockShadowInk[VOXEL_TILE*VOXEL_TILE];
++    if (commercialFloor) {
++        redStockFloorInlay(stockFloorInlay,stockFloorTiles);
++        if (snap->tileset==6) {
++            static const uint8_t shadowFloorTiles[] = {0x39,0x0b,0x3c,0x1b};
++            redStockFloorInlay(stockShadowInk,shadowFloorTiles);
++        }
++    }
++    const uint8_t* stockFloorRelief=NULL;
++#if VOXEL_INTERIOR_STONE_SIZE > 0
++    if (commercialFloor) stockFloorRelief=voxelInteriorStone();
++#endif
++    const bool clinicFloor=snap->tileset==6;
++    const uint32_t slab=alpha|(clinicFloor ? RED_COLOR(205,209,193) : RED_COLOR(205,193,169));
++    const uint32_t slabInlay=alpha|(clinicFloor ? RED_COLOR(167,187,173) : RED_COLOR(178,163,135));
+     if ((furnitureCount && snap->tileset==2) || (snap->tileset==6 && (furnitureCount || planterCount))) {
+-        static const uint8_t martFloor[] = {0x01,0x0b,0x11,0x1b};
+-        for (int i=0; i<4; ++i) redLiveTile(furnitureUnderlay[i],martFloor[i],alpha);
++        for (int i=0; i<4; ++i) redLiveTile(furnitureUnderlay[i],stockFloorTiles[i],alpha);
+         redLiveTile(furnitureUnderlay[4],0x28,alpha);
+     } else if (furnitureCount) {
+         redLiveTile(furnitureUnderlay[0],0,alpha);
+@@ -1764,7 +1814,7 @@
+     }
+     for (int y = 0; y < rows; ++y) {
+         for (int x = 0; x < cols; ++x) {
+-            uint32_t signature=classicTiles || cavern || extraGrass!=RED_GRASS_NONE ?
++            uint32_t signature=classicTiles || cavern || commercialFloor || extraGrass!=RED_GRASS_NONE ?
+                 gbVoxelSignature(snap,left+x,top+y) : 0;
+             if (cavern) {
+                 // Source rock mass and freestanding divider. Keep native
+@@ -1843,6 +1893,16 @@
+             }
+             int furnitureBg=furnitureCount ? redFurnitureBackground(furniture,furnitureCount,left+x-6,top+y-6) : -1;
+             const int planterHalf=planterCount ? redPlanterHalf(planters,planterCount,left+x-6,top+y-6) : -1;
++            unsigned stockSlab=0,stockShade=0;
++            bool stockShadowCutout=false;
++            if (commercialFloor && mapCell) {
++                if (signature==0x1b110b01u || furnitureBg==2 || planterHalf>=2) stockSlab=15u;
++                else if (signature==0x1b1a0b36u) { stockSlab=15u; stockShade=5u; }
++                else if (clinicFloor && signature==0x1b3c0b39u) {
++                    stockSlab=15u; stockShade=4u; stockShadowCutout=true;
++                }
++                else if (clinicFloor && signature==0x1b115809u) stockSlab=12u;
++            }
+             uint32_t planterGround[4];
+             if ((unsigned)planterHalf<2u) for (int tile=0;tile<4;++tile) {
+                 const uint8_t* sample=redPlanterEmptySamples[4*planterHalf+tile];
+@@ -1856,7 +1916,11 @@
+                 int at = (y*VOXEL_TILE+dy)*w + x*VOXEL_TILE;
+                 for (int dx = 0; dx < VOXEL_TILE; ++dx) {
+                     uint32_t color = art[at+dx];
+-                    if ((unsigned)planterHalf<2u) {
++                    if (stockSlab) {
++                        floor[at+dx]=redStockFloorTexel(stockFloorRelief,slab,slabInlay,
++                            (left+x)*16+dx,(top+y)*16+dy,dx,dy,stockFloorInlay[dy*16+dx]!=0);
++                    }
++                    else if ((unsigned)planterHalf<2u) {
+                         floor[at+dx]=planterGround[(dy/8)*2+dx/8];
+                     }
+                     else if (planterHalf>=2) {

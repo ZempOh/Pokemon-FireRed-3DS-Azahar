@@ -3195,3 +3195,14 @@ shoreline foam and the independently reviewed lower sand contact.
 Patch 0540 matches the eastern pale rock's full native open-water
 footprint and uses the shared rounded reef base. Verify the base at the
 same Aerous and Sabulo positions under Auto and Winter.
+
+Patch 0541 matches the five-cell north reef shoulder in Sabulo Cross.
+It rounds the west contact and shades the lower face from the authored
+stone. The two mixed wave cells keep their separate foreground rock.
+Review Sabulo (2,31) in native 2D, Auto, and Winter. Keep the existing
+Aerous (79,27) shore and both native Surf crossings as controls.
+
+Patch 0542 lets Blue and Yellow use the native unlit Rock Tunnel board
+mask already reviewed in Red. The map and cave tileset must match.
+Check each cartridge in native 2D, Auto, and Winter. Retain a lit control
+and verify that the board opens and closes the same native dialogue.

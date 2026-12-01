@@ -1,0 +1,18 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1848,12 +1848,12 @@
+     // Flash clears it; wait until the native field palette is fully lit.
+     const bool cavernLit=!rockTunnel || (gbRam(gbCfg[GB_YCOORD]-4)==0 &&
+         gbB->memory.io[GB_REG_BGP]==0xe4);
+-    const bool cavern=snap->tileset==17 && snap->blockset==0x6d0c0u && cavernLit &&
++    const bool cavernTiles=snap->tileset==17 && snap->blockset==0x6d0c0u &&
+         (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
++    const bool cavern=cavernTiles && cavernLit;
+     const bool cavernBoards=cavern && (map==0x3b || map==0x52 || map==0xa2);
+     uint32_t standGround[64];
+-    const bool unlitTunnelBoard=map==0x52 && !cavernLit && snap->tileset==17 &&
+-        snap->blockset==0x6d0c0u && gbGen1BattleCrc==0x9f7fdd53u;
++    const bool unlitTunnelBoard=map==0x52 && cavernTiles && !cavernLit;
+     if (route23Wall || cavernBoards || unlitTunnelBoard)
+         redLiveTile(standGround,route23Wall ? 0x2c : map==0xa2 ? 0x05 : 0x20,alpha);
+     const uint8_t* cavernRelief=cavern ? voxelGroundTexture() : NULL;

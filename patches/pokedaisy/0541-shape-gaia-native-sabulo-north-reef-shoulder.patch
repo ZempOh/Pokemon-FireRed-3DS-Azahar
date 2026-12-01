@@ -1,0 +1,83 @@
+diff --git a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+index 632f4f8..31b000c 100644
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -152,6 +152,7 @@ static const struct SabuloWetWestFace sabuloWetWestFaces[] = {
+     {10,25,0x0697u,0x05d4u,0xffffu,false,0,-2},
+     {15,23,0x06b0u,0x112bu,0xffffu},
+     {15,24,0x0697u,0x112bu,0xffffu},
++    {17,22,0x06b0u,0x112bu,0xffffu},
+     {32,31,0x310cu,0x112bu,0xffffu},
+     {28,32,0x310cu,0x112bu,0xffffu},
+     {28,33,0x311cu,0x112bu,0xffffu},
+@@ -336,6 +337,60 @@ static void scenerySabuloReefContacts(const struct Snap* s,const struct VoxelVie
+     }
+ }
+ 
++/* The long northern reef has a rounded west shoulder and two mixed wave
++ * tiles in front. Shape only its extruded wall. Keep their separate buoy art. */
++static void scenerySabuloNorthReefShoulder(const struct Snap* s,const struct VoxelView* view,
++                                           int cellX,int cellY,uint32_t alpha) {
++    enum { SOURCE_X=17, SOURCE_Y=23, REEF_COLUMNS=5 };
++    static const uint16_t source[3][REEF_COLUMNS]={
++        {0x06b0u,0x069eu,0x068au,0x068au,0x068au},
++        {0x0697u,0x0692u,0x0692u,0x0692u,0x0692u},
++        {0x05cbu,0x05ccu,0x112bu,0x112bu,0x112bu},
++    };
++    for (int y=0;y<3;++y) for (int x=0;x<REEF_COLUMNS;++x)
++        if (marineAerousReefWord(s,NULL,SOURCE_X+x,SOURCE_Y+y-1)!=source[y][x]) return;
++
++    const int row=MAP_OFFSET+SOURCE_Y-cellY;
++    if (row<0 || row+1>=view->rows) return;
++    const int stride=view->stride, wy=view->top+16*row;
++    const int sy=voxelY(view,wy+16,8);
++    const unsigned depth=(unsigned)(wy+17-view->top)*512u;
++    for (int segment=0;segment<REEF_COLUMNS;++segment) {
++        const int col=MAP_OFFSET+SOURCE_X+segment-cellX;
++        if (col<0 || col>=view->cols || voxelRise(view,col,row)!=8 ||
++            voxelRise(view,col,row+1)!=0 || !sceneryCellVisible(col,row) ||
++            !sceneryCellVisible(col,row+1)) continue;
++        const int wx=view->left+16*col, sx=voxelX(view,wx,wy+16);
++        const uint32_t* water=view->texture+(row+1)*16*stride+col*16;
++        const uint32_t* rock=water-stride;
++        for (int u=0;u<16;++u) {
++            const int x=sx+u;
++            if ((unsigned)x>=(unsigned)view->width) continue;
++            const int stoneRows=segment || u>=12 ? 5 : u>=3 ? (u-2)/2 : 0;
++            const uint32_t oldFace=voxelShade(rock[u],192);
++            for (int dy=0;dy<8;++dy) {
++                const int y=sy+dy;
++                if ((unsigned)y>=(unsigned)view->height) continue;
++                const int at=y*view->width+x;
++                if (view->depth[at]!=depth || view->out[at]!=oldFace) continue;
++                const int waveY=voxelWorldY(view,y,0);
++                const int liveX=(x-voxelX(view,wx,waveY))&15;
++                const int liveY=(waveY-wy)&15;
++                const uint32_t wave=segment<2
++                    ? solidPlantGroundPixel(s,source[2][segment]&1023,liveX,liveY,alpha,1)
++                    : water[liveY*stride+liveX];
++                if (dy>=stoneRows) {
++                    view->out[at]=wave;
++                    view->depth[at]=(unsigned)(waveY-view->top+1)*512u;
++                } else {
++                    const uint32_t stone=voxelShade(rock[u+(dy-4)*stride],226u-(unsigned)dy*10u);
++                    view->out[at]=dy+1==stoneRows ? climateMix(stone,wave,144u) : stone;
++                }
++            }
++        }
++    }
++}
++
+ /* Reuse the upper tile's side art and leave the reef's own water plane intact. */
+ static void scenerySabuloIslandFooting(const struct Snap* s,const struct VoxelView* view,
+                                       const struct SabuloWetSouthFace* face,int col,int row,
+@@ -421,5 +476,8 @@ static void scenerySabuloWetSouthFaces(const struct Snap* s,const struct VoxelVi
+         voxelContinueWetSouthFace(view,col,row,water,stride,p->wet,true);
+     }
+     scenerySabuloReefContacts(s,view,cellX,cellY,owner);
+-    if (!owner) scenerySabuloSouthOceanRim(s,view,cellX,cellY);
++    if (!owner) {
++        scenerySabuloNorthReefShoulder(s,view,cellX,cellY,alpha);
++        scenerySabuloSouthOceanRim(s,view,cellX,cellY);
++    }
+ }

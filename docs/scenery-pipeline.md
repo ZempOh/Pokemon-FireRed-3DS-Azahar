@@ -3224,3 +3224,21 @@ Patch 0544 samples native sand through five known Ignis Valley risers.
 The original depth, collision, boulders, and puzzle markers keep their
 footprints. Compare the front and side rock fixtures in Auto and Winter
 and retain the native 2D control.
+
+## Asset verification sampling
+
+The English-library asset gate uses a fixed-seed sample instead of reviewing
+every mapped variant on the Thor. `work/scenery-completion/all16-thor/asset_sampling_policy.json`
+selects one profile for each required asset family in each broad source group,
+plus explicit outliers and every known visual hold. The policy currently
+selects 110 of 646 profile-family pairs. Record the policy hash with the exact
+build qualification so a later selection cannot silently change the gate.
+
+A sampled pair needs hash-bound, independently reviewed exact-build evidence.
+An unsampled pair may be marked `inferred` only with a link to a passing
+representative in its source group and a stated reason. Inferred coverage is
+never reported as an individually verified asset. Add each newly found visual
+failure to the mandatory sample and keep its failed captures. Every cartridge
+still needs the per-game startup, toggle, climate, audio, pacing, gameplay,
+restore, and release checks. See `ASSET_SAMPLING.md` in the private completion
+tools for the gate schema and current selection.

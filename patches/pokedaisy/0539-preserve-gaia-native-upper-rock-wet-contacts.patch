@@ -1,0 +1,50 @@
+diff --git a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+index 4e49433..b3e87d0 100644
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -138,12 +138,20 @@ struct SabuloWetWestFace {
+     uint16_t top,west,wet;
+     bool nativeLower;
+     uint8_t firstWetRow;
++    int8_t waterRowOffset;
+ };
+ static const struct SabuloWetWestFace sabuloWetWestFaces[] = {
+     {8,27,0x310cu,0x112bu,0xffffu},
+     {8,30,0x311cu,0x112bu,0xffffu},
+     {9,31,0x1204u,0x112bu,0xffffu},
+     {9,32,0x120cu,0x112bu,0xffffu},
++    /* The clipped pale rocks share the adjacent open water's lower art.
++     * The first pair borrows its own aligned water from (10,23) to leave the
++     * separate western foam tiles intact. */
++    {10,24,0x06b0u,0x05ccu,0xffffu,false,0,-1},
++    {10,25,0x0697u,0x05d4u,0xffffu,false,0,-2},
++    {15,23,0x06b0u,0x112bu,0xffffu},
++    {15,24,0x0697u,0x112bu,0xffffu},
+     {32,31,0x310cu,0x112bu,0xffffu},
+     {28,32,0x310cu,0x112bu,0xffffu},
+     {28,33,0x311cu,0x112bu,0xffffu},
+@@ -213,6 +221,15 @@ static void scenerySabuloWetWest(const struct Snap* s,const struct VoxelView* v,
+             !sceneryCellVisible(col,row) || !sceneryCellVisible(col-1,row)) continue;
+         const int wx=v->left+col*16,wy=v->top+row*16;
+         const uint32_t* source=v->texture+row*16*v->stride+col*16;
++        const uint32_t* water=source-16;
++        if (p->waterRowOffset) {
++            const int donorRow=row+p->waterRowOffset;
++            if (donorRow<0 || donorRow>=v->rows || voxelRise(v,col,donorRow)!=0 ||
++                !sceneryCellVisible(col,donorRow) ||
++                marineAerousReefWord(s,owner,p->x,p->y+p->waterRowOffset)!=0x112bu ||
++                (owner && !sceneryGaiaOwnerCell(s,owner,mx,my+p->waterRowOffset,0x112bu))) continue;
++            water=source+p->waterRowOffset*16*v->stride;
++        }
+         const int firstX=voxelX(v,wx,wy),lastX=voxelX(v,wx,wy+15);
+         for (int x=firstX;x<=lastX;++x) {
+             if ((unsigned)x>=(unsigned)v->width) continue;
+@@ -237,7 +254,7 @@ static void scenerySabuloWetWest(const struct Snap* s,const struct VoxelView* v,
+                 const int localY=(liveY-wy)&15;
+                 v->out[at]=p->nativeLower
+                     ? solidPlantGroundPixel(s,p->top&1023,liveX&15,localY,alpha,1)
+-                    : source[localY*v->stride-16+(liveX&15)];
++                    : water[localY*v->stride+(liveX&15)];
+                 v->depth[at]=(uint32_t)(liveY-v->top+1)*512u;
+             }
+         }

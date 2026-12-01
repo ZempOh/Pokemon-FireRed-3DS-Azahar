@@ -1,0 +1,61 @@
+diff --git a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+index b3e87d0..632f4f8 100644
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -265,8 +265,10 @@ static void scenerySabuloWetWest(const struct Snap* s,const struct VoxelView* v,
+ struct SabuloReefContact {
+     uint8_t x,y;
+     uint16_t topLeft,topRight,southRight;
++    bool connected;
+ };
+ static const struct SabuloReefContact sabuloReefContacts[] = {
++    {15,24,0x06b0u,0x06b2u,0x112bu,true},
+     {28,16,0x06b0u,0x06b2u,0x112bu},
+     {27,21,0x06b0u,0x06b2u,0x112bu},
+     {24,24,0x06b0u,0x06b2u,0x112bu},
+@@ -308,20 +310,25 @@ static void scenerySabuloReefFoot(const struct VoxelView* view,int col,int row,i
+ }
+ 
+ static void scenerySabuloReefContacts(const struct Snap* s,const struct VoxelView* view,
+-                                     int cellX,int cellY) {
++                                     int cellX,int cellY,const struct Conn* owner) {
+     for (size_t i=0;i<sizeof(sabuloReefContacts)/sizeof(*sabuloReefContacts);++i) {
+         const struct SabuloReefContact* p=&sabuloReefContacts[i];
+-        const int x=MAP_OFFSET+p->x,y=MAP_OFFSET+p->y;
++        if (owner && !p->connected) continue;
++        const int x=(owner ? owner->ox : MAP_OFFSET)+p->x;
++        const int y=(owner ? owner->oy : MAP_OFFSET)+p->y;
+         const int col=x-cellX,row=y-cellY;
+-        const int stride=s->vw;
+         if (col<0 || col+1>=view->cols || row<0 || row+1>=view->rows ||
+-            y<=0 || y+1>=s->vh || x+1>=s->vw) continue;
+-        const uint16_t* native=s->vmap+y*stride+x;
+-        if (native[0]!=0x0697u || native[1]!=0x069fu ||
+-            native[-stride]!=p->topLeft || native[-stride+1]!=p->topRight ||
+-            native[stride]!=0x112bu || native[stride+1]!=p->southRight) continue;
++            (!owner && (y<=0 || y+1>=s->vh || x+1>=s->vw))) continue;
++        const uint16_t words[3][2]={{p->topLeft,p->topRight},{0x0697u,0x069fu},{0x112bu,p->southRight}};
++        bool matched=true;
++        for (int dy=-1;dy<=1;++dy) for (int half=0;half<2;++half) {
++            const uint16_t word=words[dy+1][half];
++            matched &= marineAerousReefWord(s,owner,p->x+half,p->y+dy)==word &&
++                (!owner || sceneryGaiaOwnerCell(s,owner,x+half,y+dy,word));
++        }
++        if (!matched) continue;
+         for (int half=0;half<2;++half) {
+-            if (native[stride+half]!=0x112bu || voxelRise(view,col+half,row)!=8 ||
++            if (words[2][half]!=0x112bu || voxelRise(view,col+half,row)!=8 ||
+                 voxelRise(view,col+half,row+1)!=0 || !sceneryCellVisible(col+half,row) ||
+                 !sceneryCellVisible(col+half,row+1)) continue;
+             scenerySabuloReefFoot(view,col+half,row,half);
+@@ -413,8 +420,6 @@ static void scenerySabuloWetSouthFaces(const struct Snap* s,const struct VoxelVi
+         }
+         voxelContinueWetSouthFace(view,col,row,water,stride,p->wet,true);
+     }
+-    if (!owner) {
+-        scenerySabuloReefContacts(s,view,cellX,cellY);
+-        scenerySabuloSouthOceanRim(s,view,cellX,cellY);
+-    }
++    scenerySabuloReefContacts(s,view,cellX,cellY,owner);
++    if (!owner) scenerySabuloSouthOceanRim(s,view,cellX,cellY);
+ }

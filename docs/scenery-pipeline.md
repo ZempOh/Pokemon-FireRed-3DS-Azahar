@@ -3182,3 +3182,16 @@ Patch 0537 admits Unbound's native tall-grass center in the exact forest
 tileset pair. The surrounding grass stamps share native floor `0x280`.
 The replacement floor uses its recorded climate class in both Auto and
 Winter. Check Redwood and Vivill together and retain a nonforest control.
+
+Patch 0538 adds shallow, grounded relief to the two Safari West lower
+foliage junctions shared by four supported cartridges. Its bounds follow
+the audited native leaf pixels and retain the real ground underneath.
+Check both Auto and Winter, with Safari North as a layout control.
+
+Patch 0539 retains native wet contact beside the two pale rocks north of
+Sabulo. Check both sides of the native Surf crossing. Preserve the existing
+shoreline foam and the independently reviewed lower sand contact.
+
+Patch 0540 matches the eastern pale rock's full native open-water
+footprint and uses the shared rounded reef base. Verify the base at the
+same Aerous and Sabulo positions under Auto and Winter.

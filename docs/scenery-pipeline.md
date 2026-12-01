@@ -2426,6 +2426,15 @@ geometry and native-layer classes across the 16 GBA cartridges. The existing
 rock face sampling retains its art-space mapping. Twelve retained outdoor
 control pairs agree in pixels and native state.
 
+Seaglass's ten bamboo screen profiles share 95 mapped vertical source pairs.
+The Oldale Town room showed that the existing two-pixel-deep screen read as a
+flat wall panel on the Thor. Patch 0549 gives this exact shape a five-pixel
+back return and a thin raised frame while retaining the native bamboo face.
+Matched host 2D is unchanged; host Auto and Winter remain identical indoors.
+Other GBA room fixtures are unchanged. This change still needs full-size review
+on the next exact signed Thor build; the 104 registry rows outside nearby
+fixtures remain open.
+
 Lazarus uses per-quadrant clear masks for the two additional leaf quadrants
 in its Acrisia City plant. The original machinery pixels and complete lower
 floor are retained. Dragon's Den's 33 matched rows use the already reviewed

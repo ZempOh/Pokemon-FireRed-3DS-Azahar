@@ -1,0 +1,34 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -410,7 +410,9 @@
+             // Closed shallow screen: original bamboo motif on both broad faces,
+             // source frame colors on the edges. No plant-shaped substitution.
+             float l=t->x,r=l+profile->width;
+-            float front=t->y+profile->foot,back=front-2;
++            float front=t->y+profile->foot,back=front-5;
++            // Give the source-backed bamboo screen a visible framed return.
++            // The original broad face stays at its authored position and UVs.
+             float base=t->rise,top=base+profile->height;
+             float topV=32-profile->height+.5f; // Exclude the transparent source padding above the frame.
+             struct SolidVertex a={l,front,base,.5f,31.5f},b={r,front,base,15.5f,31.5f};
+@@ -433,6 +435,20 @@
+ #endif
+             propFace(v,t,e,a,d,h,190);propFace(v,t,b,f,g,c,210);
+             propFace(v,t,d,c,g,h,245);propFace(v,t,e,f,b,a,160);
++            // Thin raised frame keeps the native bamboo motif visible in the
++            // recessed center while giving the silhouette actual side depth.
++            float face=front+1.1f,rail=1.5f;
++            struct SolidVertex fl0={l,face,base,.5f,31.5f},fl1={l+rail,face,base,2.f,31.5f};
++            struct SolidVertex fl2={l+rail,face,top,2.f,topV},fl3={l,face,top,.5f,topV};
++            struct SolidVertex fr0={r-rail,face,base,14.f,31.5f},fr1={r,face,base,15.5f,31.5f};
++            struct SolidVertex fr2={r,face,top,15.5f,topV},fr3={r-rail,face,top,14.f,topV};
++            propFace(v,t,fl0,fl1,fl2,fl3,238);
++            propFace(v,t,fr0,fr1,fr2,fr3,238);
++            struct SolidVertex ft0={l+rail,face,top-rail,2.f,topV+rail};
++            struct SolidVertex ft1={r-rail,face,top-rail,14.f,topV+rail};
++            struct SolidVertex ft2={r-rail,face,top,14.f,topV};
++            struct SolidVertex ft3={l+rail,face,top,2.f,topV};
++            propFace(v,t,ft0,ft1,ft2,ft3,248);
+             return;
+         }
+         struct SolidPlantContext ctx={v,p,0};

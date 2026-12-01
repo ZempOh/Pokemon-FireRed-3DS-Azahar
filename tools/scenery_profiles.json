@@ -66,6 +66,9 @@
       "gen1_geometry": "Exact room and paired metatile reference, live background probes, original model and shared 256x256 material",
       "gba_profile_registry": "scenery-profiles/android-potted-plants.json",
       "gba_registered_rows": 125,
+      "seaglass_bamboo_screen_rows": 10,
+      "seaglass_bamboo_screen_source_pairs": 95,
+      "seaglass_bamboo_screen_patch": "patches/pokedaisy/0549-frame-seaglass-bamboo-screens.patch",
       "required_evidence": "Full-size matching 2D and 3D captures, native indoor lighting and passability, and representative exact Thor evidence across distinct geometry and tileset variants"
     },
     "rock_tunnel_cliff_feet": {

@@ -3264,3 +3264,11 @@ remain outside that rule. The matched host A/B preserved native 2D pixels
 and the movement trace, and independently passed a scoped deck visual review.
 Route 12 path, bank, and T-junction materials remain held. Patch 0551 is not
 a Thor pass or release qualification until the exact signed APK is reviewed.
+
+Patch 0552 gives the exact Red Route 12 exposed path and north/south
+T-junction cells source-tinted grain and compacted winter snow. It follows
+0551 and is limited to the reviewed `0x11` path run and `0x2c`/`0x30`
+junction quadrants. The matched host review kept native 2D pixel-identical
+and preserved water, rails, the deck, and sign art. The south building roof
+and west shoreline still need separate full-size review. Patch 0552 has no
+Thor credit until the exact signed candidate is captured and reviewed.

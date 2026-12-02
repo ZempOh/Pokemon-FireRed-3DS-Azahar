@@ -1,0 +1,36 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2097,6 +2097,12 @@
+             const bool route12Deck=map==0x17 && gbGen1BattleCrc==0x9f7fdd53u &&
+                 snap->tileset==0 && snap->w==10 && snap->h==54 && mapCell &&
+                 signature==0x3c3c3c3cu;
++            const bool route12Source=map==0x17 && gbGen1BattleCrc==0x9f7fdd53u &&
++                snap->tileset==0 && snap->w==10 && snap->h==54 && mapCell;
++            const bool route12Path=route12Source && (unsigned)(left+x-6)<3u &&
++                signature==0x11111111u;
++            const bool route12T=route12Source && (unsigned)(left+x-14)<2u &&
++                (unsigned)(top+y-16)<2u && signature==0x2c30302cu;
+             if (route23Border && !mapCell && redRoute23BorderShrub(snap,route23Joins,left+x,top+y,signature))
+                 material=RED_PLATEAU_BORDER_SHRUB;
+             for (int i=0; i<houseCount; ++i) {
+@@ -2214,6 +2220,20 @@
+                         floor[at+dx]=voxelShade(climateGround(timber,CLIMATE_GROUND_PACKED_SNOW),
+                                                 (768u+grain)/4u);
+                     }
++                    else if (route12T || route12Path) {
++                        const int wx=(left+x)*16+dx, wy=(top+y)*16+dy;
++                        const struct RedMaterialStyle wood={0,173,137,96};
++                        const struct RedMaterialStyle earth={0,158,146,116};
++                        const unsigned tile=(signature>>(8*((dy/8)*2+dx/8)))&255u;
++                        const bool timber=route12T && tile==0x2cu;
++                        const uint32_t base=redTint(color,timber?&wood:&earth);
++                        const uint32_t seasonal=climateGround(base,CLIMATE_GROUND_PACKED_SNOW);
++                        const uint8_t* texture=timber?voxelDeckTexture():voxelGroundTexture();
++                        const unsigned grain=timber ? voxelDeckSample(texture,wx,wy) :
++                            texture[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
++                                    voxelGroundTexel(wx*4)];
++                        floor[at+dx]=voxelShade(seasonal,(784u+grain)/4u);
++                    }
+                     else if (material == RED_NATIVE) floor[at+dx]=color;
+                     else if (material==RED_CUT_TREE) floor[at+dx]=cutTreeFloor[(dy&7)*8+(dx&7)];
+                     else if (material == RED_FLOWER) {

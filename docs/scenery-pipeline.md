@@ -3272,3 +3272,10 @@ junction quadrants. The matched host review kept native 2D pixel-identical
 and preserved water, rails, the deck, and sign art. The south building roof
 and west shoreline still need separate full-size review. Patch 0552 has no
 Thor credit until the exact signed candidate is captured and reviewed.
+
+Patch 0553 treats the exact Red Route 12 west `0x24` shoreline edge next
+to the `0x11` path. It recolors only the bright fill and leaves the dark
+lattice pixels, water, rails, and sign cues intact. The host A/B passed an
+independent scoped review and kept native 2D identical. The south building
+roof and other shoreline variants remain open; this patch awaits an exact
+signed Thor review.

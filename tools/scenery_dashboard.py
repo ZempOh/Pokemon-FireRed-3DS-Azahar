@@ -417,6 +417,19 @@ class Progress:
             },
             "interpretation": f"{len(platform_profiles)} games × {len(families)} families = {sum(assets.values())} checks; {assets['not_applicable']} documented absences leave {applicable} applicable. These measures overlap and must not be added. No defensible overall completion percentage or delivery estimate is available.",
         }
+        scoped_batch = next((value for key, value in reversed(list(checkpoint.items()))
+                             if key.startswith("after_") and isinstance(value, dict)
+                             and isinstance(value.get("sampled_visual_review"), dict)), None)
+        if scoped_batch:
+            review = scoped_batch["sampled_visual_review"]
+            summary["latest_scoped_sample"] = {
+                "build": scoped_batch.get("exact_commit", "")[:7],
+                "passed": review.get("scoped_pass", 0),
+                "held": review.get("visual_hold", 0),
+                "unproven": review.get("unproven", 0),
+                "selected": review.get("selected_pairs", 0),
+                "release_rejected": scoped_batch.get("release_rejected", False),
+            }
         ci = live.get("ci") or {}
         ci_status = " · ".join(str(x) for x in (ci.get("status"), ci.get("run"), ci.get("detail")) if x)
         restore = self.qa / "restored-apk.json"

@@ -258,6 +258,12 @@
         card.append(make("h3", "", stage.label), make("strong", "", stage.value), make("p", "small", stage.detail));
         stages.append(card);
       }
+      const sample = summary.latest_scoped_sample;
+      if (sample) {
+        const note = make("p", "small secondary", `Latest signed scene review ${sample.build}: ${sample.passed}/${sample.selected} visual samples passed, ${sample.held} held, ${sample.unproven} unproven.`
+          + (sample.release_rejected ? " This APK is rejected for release; these are scoped observations only." : " Scoped observations only."));
+        stages.append(note);
+      }
       const facts = make("dl");
       for (const [label, value] of [["Current blocker", summary.blocker], ["Next action", summary.next_action]]) {
         const fact = make("div", "fact");

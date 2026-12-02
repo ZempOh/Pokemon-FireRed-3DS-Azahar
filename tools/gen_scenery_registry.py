@@ -146,7 +146,7 @@ def generate_grass_patches(profiles, output):
         '// Generated grass and native turf ownership; no ROM artwork.',
         '#pragma once',
         'struct SceneryGrassPatch { uint16_t id, roots, rows[16]; };',
-        'struct SceneryGrassPatchLevel { uint32_t layout; uint16_t levels; };',
+        'struct SceneryGrassPatchLevel { uint32_t layout; uint16_t levels; uint8_t fullBlades; };',
         'struct SceneryGrassPatchProfile {',
         '    uint32_t rom, primary;',
         '    uint16_t ground, tileFirst, tileCount, layoutFirst, layoutCount;',
@@ -197,10 +197,13 @@ def generate_grass_patches(profiles, output):
         assert addresses == sorted(set(addresses))
         for context, address in zip(layouts, addresses):
             levels = context['elevation_mask']
+            full_blades = context.get('full_blades', False)
             assert 0x08000000 <= address < 0x0a000000 and 0 < levels <= 0xffff
-            floor_contexts.append((address, levels))
+            assert isinstance(full_blades, bool)
+            floor_contexts.append((address, levels, int(full_blades)))
     lines.extend(['};', 'static const struct SceneryGrassPatchLevel sceneryGrassPatchLevels[] = {'])
-    lines.extend(f'    {{0x{layout:08x},0x{levels:04x}}},' for layout, levels in floor_contexts)
+    lines.extend(f'    {{0x{layout:08x},0x{levels:04x},{full_blades}}},'
+                 for layout, levels, full_blades in floor_contexts)
     lines.extend(['};', 'static const struct SceneryGrassPatchProfile sceneryGrassPatchProfiles[] = {'])
     for crc, primary, floor, tile_first, tile_count, layout_first, layout_count, native_climate, dense_blades in owners:
         lines.append(f'    {{0x{crc:08x},0x{primary:08x},{floor},{tile_first},{tile_count},{layout_first},{layout_count},{native_climate},{dense_blades}}},')
@@ -213,10 +216,10 @@ def generate_grass_patches(profiles, output):
         '    }',
         '    return NULL;',
         '}',
-        'static unsigned sceneryGrassPatchElevation(const struct SceneryGrassPatchProfile* p,uint32_t layout) {',
+        'static const struct SceneryGrassPatchLevel* sceneryGrassPatchLayout(const struct SceneryGrassPatchProfile* p,uint32_t layout) {',
         '    for (unsigned i=p->layoutFirst;i<(unsigned)p->layoutFirst+p->layoutCount;++i)',
-        '        if (sceneryGrassPatchLevels[i].layout==layout) return sceneryGrassPatchLevels[i].levels;',
-        '    return 0;',
+        '        if (sceneryGrassPatchLevels[i].layout==layout) return &sceneryGrassPatchLevels[i];',
+        '    return NULL;',
         '}',
         'static const struct SceneryGrassPatch* sceneryGrassPatch(const struct SceneryGrassPatchProfile* p,int id) {',
         '    for (unsigned i=p->tileFirst;i<(unsigned)p->tileFirst+p->tileCount;++i)',

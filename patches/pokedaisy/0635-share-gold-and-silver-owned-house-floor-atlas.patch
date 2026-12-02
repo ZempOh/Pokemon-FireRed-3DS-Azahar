@@ -1,0 +1,65 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1956,10 +1956,37 @@
+ }
+ 
+ 
+-static bool gbJohtoNeighborsHouse(const struct GbSnap* s) {
++static bool gbStockHouseRoom(unsigned group, unsigned map) {
++    // Gold and Silver share this exact 4x4 block layout, tiles, palette and collisions.
++    static const uint64_t rooms[] = {
++        [ 1]=0x00000878ull,
++        [ 2]=0x00000002ull,
++        [ 5]=0x00000098ull,
++        [ 7]=0x0000080eull,
++        [ 8]=0x00000004ull,
++        [ 9]=0x00000006ull,
++        [11]=0x00000c60ull,
++        [12]=0x00000510ull,
++        [13]=0x00000020ull,
++        [14]=0x00000108ull,
++        [17]=0x00000200ull,
++        [18]=0x00004300ull,
++        [19]=0x00000010ull,
++        [21]=0x00810000ull,
++        [22]=0x00000390ull,
++        [23]=0x00000820ull,
++        [24]=0x00001d00ull,
++        [25]=0x00008100ull,
++        [26]=0x000003c0ull,
++    };
++    return group<sizeof(rooms)/sizeof(*rooms) && map<64u && ((rooms[group]>>map)&1u);
++}
++
++static bool gbJohtoKnownHouseFloor(const struct GbSnap* s) {
+     if (!gbCrystalVoxelProfile || !gbCgb || s->w!=4 || s->h!=4 || s->bgBlock!=0) return false;
+     const uint16_t location=gbGoldSilver ? 0xda00 : 0xdcb5;
+-    if (gbRam(location)!=24 || gbRam(location+1)!=8) return false;
++    const unsigned group=gbRam(location), map=gbRam(location+1);
++    if (gbGoldSilver ? !gbStockHouseRoom(group,map) : (group!=24 || map!=8)) return false;
+     // The doorway loads a uniform palette before the real room colors.
+     if ((gbLive(4)&0xffffffu)!=0xd6e7f7u || (gbLive(5)&0xffffffu)!=0xc69cffu ||
+         (gbLive(6)&0xffffffu)!=0x3152f7u || (gbLive(7)&0xffffffu)!=0x393939u) return false;
+@@ -2238,7 +2265,7 @@
+         if (!voxelRendered) {
+             gbDraw(s, ox, oy, v.x, v.y, v.w, v.h, gbRaw, v.w, alpha, false, false);
+             houseFloor=voxel && !centre && gbLastScene==PK_WIDE_SCENE_FIELD &&
+-                       gbJohtoNeighborsHouse(s) && !gbFaded(frame);
++                       gbJohtoKnownHouseFloor(s) && !gbFaded(frame);
+             houseOx=ox;
+             houseOy=oy;
+         }
+@@ -2281,10 +2308,11 @@
+             gbGen1BattleCrc, gbLastScene, gbLastScore, battle, voxel, voxelRendered,
+             now->tileset, now->px, now->py);
+         if (houseSamples) {
++            const uint16_t location=gbGoldSilver ? 0xda00 : 0xdcb5;
+             __android_log_print(ANDROID_LOG_INFO, "pokedaisy",
+-                "gb room material crc=%08x map=24/8 tile=%d pos=%d,%d "
++                "gb room material crc=%08x map=%u/%u tile=%d pos=%d,%d "
+                 "atlas=%dx%d target=%dx%d samples=%u",
+-                gbGen1BattleCrc, now->tileset, now->px, now->py,
++                gbGen1BattleCrc, (unsigned)gbRam(location), (unsigned)gbRam(location+1), now->tileset, now->px, now->py,
+                 VOXEL_GROUND_TEXTURE_SIZE, VOXEL_GROUND_TEXTURE_SIZE, v.w, v.h, houseSamples);
+         }
+     }

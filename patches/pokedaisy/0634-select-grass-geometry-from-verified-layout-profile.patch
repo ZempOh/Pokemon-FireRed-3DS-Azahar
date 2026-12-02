@@ -1,0 +1,131 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6533,8 +6533,9 @@
+     materials.count=0;materials.next=0;
+     struct SolidMaterialContext materialContext={s,alpha};
+     const struct SceneryGrassPatchProfile* grassPatches=sceneryGrassPatchProfile(solidRom,s->primary);
+-    const unsigned grassLevels=grassPatches && F.mapHeader
+-        ? sceneryGrassPatchElevation(grassPatches,r32(F.mapHeader)) : 0;
++    const struct SceneryGrassPatchLevel* grassLayout=grassPatches && F.mapHeader
++        ? sceneryGrassPatchLayout(grassPatches,r32(F.mapHeader)) : NULL;
++    const unsigned grassLevels=grassLayout ? grassLayout->levels : 0;
+     const bool nativeGrassClimate=grassPatches && grassPatches->nativeClimate;
+     const bool kantoRoute1Grass=grassPatches && s->group==3 && s->num==19 &&
+         F.mapHeader && ((solidRom==0xdaffececu && s->primary==0x082d4ae4u &&
+@@ -6549,7 +6550,6 @@
+         ((s->num==1 && s->width==48 && s->height==40 && r32(F.mapHeader)==0x082de434u) ||
+          (s->num==20 && s->width==24 && s->height==80 && r32(F.mapHeader)==0x082e6540u));
+     const bool kantoWinterGrass=kantoRoute1Grass || leafGreenForestWinter;
+-    const bool leafGreenRoute2Grass=leafGreenForestWinter && s->num==20;
+     const bool route17GrassRims=sceneryRoute17RimMap(s);
+     const bool victoryGrassEdge=solidRom==0xb9465c5au && s->group==3 && s->num==43 && F.mapHeader &&
+         r32(F.mapHeader)==0x089665c4u && s->primary==0x082d4a94u && s->secondary==0x082d4fd4u &&
+@@ -6735,12 +6735,12 @@
+                     grassGround[i]=nativeGrassClimate ? grassMaterial[i] : climateGround(grassMaterial[i],2);
+             }
+             struct SolidProp* p=&props[count++];
+-            const bool route2Grass=leafGreenRoute2Grass && raw==0x300du;
++            const bool fullBlades=!route17Rim && grassLayout->fullBlades;
+             p->kind=route17Rim ? SCENERY_ROUTE17_GRASS_RIM :
+-                route2Grass ? SCENERY_KANTO_ENCOUNTER_GRASS :
++                fullBlades ? SCENERY_KANTO_ENCOUNTER_GRASS :
+                 (grassPatches->denseBlades ? SCENERY_DENSE_GRASS_BED : 1);
+             // Anchor the encounter grass variation to native map cells, including during movement.
+-            p->grassRoots=route2Grass ? (uint16_t)((unsigned)mapX*251u^(unsigned)mapY*719u) : grassPatch->roots;
++            p->grassRoots=fullBlades ? (uint16_t)((unsigned)mapX*251u^(unsigned)mapY*719u) : grassPatch->roots;
+             struct SolidTree* t=&p->surface;
+             t->x=v->left+col*16;
+             t->y=v->top+row*16;
+@@ -6751,7 +6751,7 @@
+                 // Keep native leaf contrast at the base of the frosted rim.
+                 static const uint8_t route17SnowExposure[]={146,196,225};
+                 t->art[SOLID_GRASS_INK_Y*32+x]=route17Rim ? climateCanopyColor(ink,route17SnowExposure[i]) :
+-                    (nativeGrassClimate ? ink : kantoWinterGrass ? climateCanopyColor(ink,route2Grass ? 82u : 170u)
++                    (nativeGrassClimate ? ink : kantoWinterGrass ? climateCanopyColor(ink,fullBlades ? 82u : 170u)
+                                                                : climateLeafColor(ink));
+             }
+             for (int y=0;y<16;++y) {
+--- a/app/src/main/cpp/pk_scenery_grass_patches.h
++++ b/app/src/main/cpp/pk_scenery_grass_patches.h
+@@ -1,7 +1,7 @@
+ // Generated grass and native turf ownership; no ROM artwork.
+ #pragma once
+ struct SceneryGrassPatch { uint16_t id, roots, rows[16]; };
+-struct SceneryGrassPatchLevel { uint32_t layout; uint16_t levels; };
++struct SceneryGrassPatchLevel { uint32_t layout; uint16_t levels; uint8_t fullBlades; };
+ struct SceneryGrassPatchProfile {
+     uint32_t rom, primary;
+     uint16_t ground, tileFirst, tileCount, layoutFirst, layoutCount;
+@@ -44,32 +44,32 @@
+             0xffe7,0xfffe,0xfffc,0x7fc6,0xfff6,0xff7f,0xffff,0x3ffc}},
+ };
+ static const struct SceneryGrassPatchLevel sceneryGrassPatchLevels[] = {
+-    {0x082f8e08,0x0028},
+-    {0x08303b68,0x0028},
+-    {0x08309e3c,0x0008},
+-    {0x08317f4c,0x0008},
+-    {0x0831e8d4,0x0028},
+-    {0x0832d56c,0x0008},
+-    {0x0834b9a4,0x0008},
+-    {0x08777be4,0x0070},
+-    {0x087787b4,0x0018},
+-    {0x0877beac,0x00a8},
+-    {0x0877da7c,0x0028},
+-    {0x0877ff54,0x0028},
+-    {0x08b538a0,0x0018},
+-    {0x08b5dfc8,0x0008},
+-    {0x08b89330,0x0028},
+-    {0x08bceab0,0x0038},
+-    {0x088ab904,0x0008},
+-    {0x08963120,0x0008},
+-    {0x0897532c,0x0008},
+-    {0x089f00b4,0x0008},
+-    {0x08af5598,0x0008},
+-    {0x089665c4,0x0008},
+-    {0x08404924,0x0008},
+-    {0x082e55cc,0x0008},
+-    {0x082e561c,0x0008},
+-    {0x082e6540,0x0008},
++    {0x082f8e08,0x0028,0},
++    {0x08303b68,0x0028,0},
++    {0x08309e3c,0x0008,0},
++    {0x08317f4c,0x0008,0},
++    {0x0831e8d4,0x0028,0},
++    {0x0832d56c,0x0008,0},
++    {0x0834b9a4,0x0008,0},
++    {0x08777be4,0x0070,0},
++    {0x087787b4,0x0018,0},
++    {0x0877beac,0x00a8,0},
++    {0x0877da7c,0x0028,0},
++    {0x0877ff54,0x0028,0},
++    {0x08b538a0,0x0018,0},
++    {0x08b5dfc8,0x0008,0},
++    {0x08b89330,0x0028,0},
++    {0x08bceab0,0x0038,0},
++    {0x088ab904,0x0008,0},
++    {0x08963120,0x0008,0},
++    {0x0897532c,0x0008,0},
++    {0x089f00b4,0x0008,0},
++    {0x08af5598,0x0008,0},
++    {0x089665c4,0x0008,0},
++    {0x08404924,0x0008,0},
++    {0x082e55cc,0x0008,0},
++    {0x082e561c,0x0008,0},
++    {0x082e6540,0x0008,1},
+ };
+ static const struct SceneryGrassPatchProfile sceneryGrassPatchProfiles[] = {
+     {0x4b3d4957,0x082d4a94,1,0,8,0,16,0,0},
+@@ -88,10 +88,10 @@
+     }
+     return NULL;
+ }
+-static unsigned sceneryGrassPatchElevation(const struct SceneryGrassPatchProfile* p,uint32_t layout) {
++static const struct SceneryGrassPatchLevel* sceneryGrassPatchLayout(const struct SceneryGrassPatchProfile* p,uint32_t layout) {
+     for (unsigned i=p->layoutFirst;i<(unsigned)p->layoutFirst+p->layoutCount;++i)
+-        if (sceneryGrassPatchLevels[i].layout==layout) return sceneryGrassPatchLevels[i].levels;
+-    return 0;
++        if (sceneryGrassPatchLevels[i].layout==layout) return &sceneryGrassPatchLevels[i];
++    return NULL;
+ }
+ static const struct SceneryGrassPatch* sceneryGrassPatch(const struct SceneryGrassPatchProfile* p,int id) {
+     for (unsigned i=p->tileFirst;i<(unsigned)p->tileFirst+p->tileCount;++i)

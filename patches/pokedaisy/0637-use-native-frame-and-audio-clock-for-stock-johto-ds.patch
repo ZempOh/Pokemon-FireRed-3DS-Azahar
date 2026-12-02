@@ -1,0 +1,178 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -86,6 +86,7 @@
+     @Volatile var wideVoxelGame = WideScreen.OFF
+     /** Keep supported voxel profiles on the cartridge clock in both 2D and 3D. */
+     @Volatile var voxelNativeClock = false
++    @Volatile var stockJohtoDsClock = false
+     private val usesNativeFrameClock: Boolean get() = voxelNativeClock && !nds
+     val preserveNativeVideoFrame: Boolean get() = usesNativeFrameClock && effectiveSpeed() == 1f
+     /** A Game Boy game pk_wide_gb.c knows (its [WideScreen.gameFor]), EXPAND on or not: with EXPAND off it's configured
+@@ -1125,6 +1126,7 @@
+         // folder moved), the file wins and the game boots from it.
+         var resumed: File? = null
+         val dsCore = MgbaCore.pkNdsCore()
++        val nativeDsClock = nds && stockJohtoDsClock && dsCore == MgbaCore.NDS_CORE_MELONDS
+         if (resume != null && resume.isFile && resume.length() > 0) {
+             val matches = MgbaCore.pkStateMatchesSave(resume.absolutePath)
+             if (matches == MgbaCore.STATE_OTHER_CORE) {
+@@ -1164,7 +1166,7 @@
+         // the game runs without sound instead.
+         val track: AudioTrack? = runCatching { buildAudioTrack(sampleRate).also {
+             // Fill native-clock audio before play(), including resumed battle scenes.
+-            if (!(usesNativeFrameClock && effectiveSpeed() == 1f)) it.play()
++            if (!((usesNativeFrameClock || nativeDsClock) && effectiveSpeed() == 1f)) it.play()
+         } }
+             .onFailure { Log.e("pokedaisy", "audio track failed", it) }
+             .getOrNull()
+@@ -1175,7 +1177,7 @@
+         runCatching { track?.setVolume(trackGain) }
+         slowFrames = false
+         audioFallback = false
+-        val run = GameRun(sampleRate, track, trackGain)
++        val run = GameRun(sampleRate, track, trackGain, nativeDsClock)
+         try {
+             while (running) {
+                 if (!run.beforeFrame()) continue
+@@ -1223,13 +1225,19 @@
+      * ("Method exceeds compiler instruction limit" in logcat every ~0.35 s). Keep each method well under that
+      * (`scripts/check_dex_methods.py`); a new stage of the frame is a new method.
+      */
+-    private inner class GameRun(val sampleRate: Int, val track: AudioTrack?, initialGain: Float) {
++    private inner class GameRun(val sampleRate: Int, val track: AudioTrack?, initialGain: Float,
++                                private val nativeDsClock: Boolean) {
+         var trackGain = initialGain
+ 
+         val scratch = ShortArray(4096)
+         val tap = AudioTap()
+-        val frameNanos get() = if (usesNativeFrameClock) VoxelFrameClock.FRAME_NANOS else 1_000_000_000L / 60L
+-        val nativeClockAudio get() = usesNativeFrameClock && speed == 1f
++        private val nativeCadence get() = usesNativeFrameClock || nativeDsClock
++        val frameNanos get() = when {
++            usesNativeFrameClock -> VoxelFrameClock.FRAME_NANOS
++            nativeDsClock && speed == 1f -> VoxelFrameClock.DS_FRAME_NANOS
++            else -> 1_000_000_000L / 60L
++        }
++        val nativeClockAudio get() = nativeCadence && speed == 1f
+         var next = System.nanoTime()
+         var fpsFrames = 0
+         var fpsSince = System.nanoTime()
+@@ -1296,6 +1304,7 @@
+         // full as its start threshold - all of it - so until its head moves again it's held to half too.
+         var trackStarted = false
+         private var nativeStartupPending = true
++        private var dsNativeRateAdjusted = false
+         private var requestedWorkerPriority: Int? = null
+         // Audio queued after this frame's write (vsync pacing only): picks how the next frame is paced. Null on a
+         // frame that wrote none (the game's audio paused for a STEADY clip, say): it paces on the tick alone - a
+@@ -1510,6 +1519,11 @@
+ 
+         /** The core's frame and what reads its state right after it. */
+         fun runCore() {
++            if (dsNativeRateAdjusted && effectiveSpeed() != 1f) {
++                // The existing DS fast-forward paths use the nominal PCM rate.
++                MgbaCore.pkSetAudioRate(sampleRate.toDouble())
++                dsNativeRateAdjusted = false
++            }
+             val coreStart = System.nanoTime()
+             MgbaCore.pkRunFrame()
+             val coreEnd = System.nanoTime()
+@@ -1884,7 +1898,7 @@
+             // Thor's nominal 120 Hz ticks can settle near 118 Hz. Dividing those by two
+             // slows the game, and waiting within a refresh gives projection <5 ms to finish.
+             // Use the timer/audio path at 1x; retain the existing fast-forward grouping below.
+-            perFrame = if (speed == 1f && track != null && bufferFrames > 0 && !vsyncFallback && !usesNativeFrameClock) vsyncsPerFrame() else 0
++            perFrame = if (speed == 1f && track != null && bufferFrames > 0 && !vsyncFallback && !nativeCadence) vsyncsPerFrame() else 0
+             pacedPerFrame = perFrame
+             val ffPer = ffFramesPerRefresh(speed, vsyncsPerFrame())
+             if (ffPer != ffPerTick) {
+@@ -2059,13 +2073,14 @@
+                     // Native-clock profiles must not block on the audio mixer's 20 ms bursts:
+                     // timer pacing owns cadence, while the existing bounded rate control keeps
+                     // the audio buffer near half full without depending on display refresh.
+-                    val frameHz = if (nativeClockAudio) 1e9 / VoxelFrameClock.FRAME_NANOS
++                    val frameHz = if (nativeClockAudio) 1e9 / frameNanos
+                         else 1e9 / ((audioPeriodNanos.takeIf { it > 0.0 } ?: vsyncPeriodNanos) * perFrame)
+                     val drc = 1.0 + DRC_MAX * (1.0 - 2.0 * fill).coerceIn(-1.0, 1.0)
+                     // The core's own frame rate: a DS makes 59.83 frames a second, not the GBA's 59.73 (0.17% that DRC
+                     // otherwise spent a third of its range on, GitHub #215).
+                     val rate = sampleRate * (if (nds) NDS_FPS else GBA_FPS) / frameHz * drc
+                     MgbaCore.pkSetAudioRate(rate)
++                    dsNativeRateAdjusted = nativeDsClock
+                     val w = if (nativeClockAudio) writeNativeAudio(track, n, rate, queued)
+                         else track.write(scratch, 0, n, AudioTrack.WRITE_NON_BLOCKING)
+                     if (!nativeClockAudio) tap.frame(scratch, n, w, rate, queued, 'v')
+@@ -2247,7 +2262,10 @@
+             if (speed != prevSpeed) next = System.nanoTime() + interval else next += interval
+             prevSpeed = speed
+             val sleep = next - System.nanoTime()
+-            if (sleep > 1_000_000L) {
++            if (nativeDsClock && speed == 1f && sleep > 0L) {
++                // DS upper and lower frames are still published through their existing routes.
++                VoxelFrameClock.awaitDeadline(next)
++            } else if (sleep > 1_000_000L) {
+                 try {
+                     Thread.sleep(sleep / 1_000_000L)
+                 } catch (_: InterruptedException) {
+@@ -2602,7 +2620,7 @@
+         /** The GBA's (and Game Boy's) frame rate: 16777216 Hz / 280896 cycles per frame. */
+         const val GBA_FPS = 16777216.0 / 280896.0
+         /** A DS's: its 33.51 MHz bus over 263 lines of 355 dots, 6 cycles each. */
+-        const val NDS_FPS = 33513982.0 / 560190.0
++        const val NDS_FPS = VoxelFrameClock.DS_FPS
+         /** Late draws in a 120-frame window, in this many windows, that make a game's frames [slowFrames]. */
+         private const val SLOW_LATE_FRAMES = 3
+         private const val SLOW_WINDOWS = 2
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -2433,8 +2433,7 @@
+             runOnUiThread { syncGameScreen() }
+         }
+         override val wideSupported get() = wideGame != WideScreen.OFF
+-        override val visualClimateSupported get() = voxelFieldSupported ||
+-            (romIsNds && (romKey == "b64a5efb" || romKey == "968cde08"))
++        override val visualClimateSupported get() = voxelFieldSupported || stockJohtoDsProfile
+         override val voxelClimate get() = Prefs(this@PokeDaisyActivity).voxelClimateFor(romKey, visualClimateSupported)
+         override fun setVoxelClimate(value: Int) {
+             Prefs(this@PokeDaisyActivity).setVoxelClimateFor(romKey, value)
+@@ -3906,6 +3905,7 @@
+         AudioEffectsTrack.open(this)
+         val save = SavesLocation.saveFor(this, Prefs(this), r)
+         engine.ndsCore = if (dsperate) MgbaCore.NDS_CORE_DSPERATE else MgbaCore.NDS_CORE_MELONDS   // DS CORE (pickDsCore)
++        engine.stockJohtoDsClock = stockJohtoDsProfile
+         // Cheats may have changed in the library's Settings since the game was last up.
+         cheatCache = null
+         syncCheats()
+@@ -6645,6 +6645,9 @@
+         null
+     }
+ 
++    private val stockJohtoDsProfile: Boolean
++        get() = romIsNds && (romKey == "b64a5efb" || romKey == "968cde08")
++
+     /** DS CORE for the DS game that's loaded ([dsperate]), and what follows from it: EXPAND only on melonDS (a cart its
+      * field read knows). The engine starts the game on it ([startGame], [restartGame]). */
+     private fun pickDsCore() {
+@@ -6680,6 +6683,7 @@
+             pickDsCore()
+             if (was != dsperate) syncGameScreen()
+         }
++        engine.stockJohtoDsClock = stockJohtoDsProfile
+         engine.start(romData ?: r, save, null)
+         showHud(com.pokedaisy.app.companion.i18n.tr("Game restarted"))
+     }
+--- a/app/src/main/kotlin/com/pokedaisy/app/VoxelFrameClock.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/VoxelFrameClock.kt
+@@ -3,6 +3,12 @@
+ /** GB (70224 cycles at 4194304 Hz) and GBA have the same frame period. */
+ internal object VoxelFrameClock {
+     const val FRAME_NANOS = 280896L * 1_000_000_000L / 16777216L
++
++    // A DS frame contains 560190 cycles of its 33.51 MHz bus.
++    const val DS_BUS_HZ = 33_513_982L
++    const val DS_FRAME_CYCLES = 560_190L
++    const val DS_FRAME_NANOS = DS_FRAME_CYCLES * 1_000_000_000L / DS_BUS_HZ
++    const val DS_FPS = DS_BUS_HZ / (DS_FRAME_CYCLES * 1.0)
+ 
+     /** Initial UI/scanner loading is not gameplay. Require a quiet UI interval
+      * after the initial loading reserve; a stalled callback never counts as quiet.

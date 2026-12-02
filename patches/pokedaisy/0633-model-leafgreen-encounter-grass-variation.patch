@@ -1,0 +1,34 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6739,7 +6739,8 @@
+             p->kind=route17Rim ? SCENERY_ROUTE17_GRASS_RIM :
+                 route2Grass ? SCENERY_KANTO_ENCOUNTER_GRASS :
+                 (grassPatches->denseBlades ? SCENERY_DENSE_GRASS_BED : 1);
+-            p->grassRoots=grassPatch->roots;
++            // Anchor the encounter grass variation to native map cells, including during movement.
++            p->grassRoots=route2Grass ? (uint16_t)((unsigned)mapX*251u^(unsigned)mapY*719u) : grassPatch->roots;
+             struct SolidTree* t=&p->surface;
+             t->x=v->left+col*16;
+             t->y=v->top+row*16;
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -663,9 +663,16 @@
+             {.1f,.4f,12.2f,1.9f,1.7f}, {4.7f,1.1f,10.1f,1.6f,1.6f},
+             {-.9f,4.7f,8.0f,-1.0f,1.6f},
+         };
+-        for (unsigned i=0;i<sizeof(roots)/sizeof(*roots);++i)
+-            propBladeSized(v,t,x+roots[i][0],y+roots[i][1],z,roots[i][2],roots[i][3],
+-                           roots[i][4],solidGrassInkX[i%3],SOLID_GRASS_INK_Y);
++        uint32_t variation=p->grassRoots;
++        for (unsigned i=0;i<sizeof(roots)/sizeof(*roots);++i) {
++            variation=variation*1664525u+1013904223u;
++            const float offsetX=(float)((variation>>18)&15u)*.13f-.975f;
++            const float offsetY=(float)((variation>>22)&15u)*.12f-.90f;
++            const float height=roots[i][2]+(float)((variation>>28)&7u)*.39f-1.90f;
++            const float lean=roots[i][3]+offsetX*.65f;
++            propBladeSized(v,t,x+roots[i][0]+offsetX,y+roots[i][1]+offsetY,z,height,lean,
++                           roots[i][4],solidGrassInkX[(i+((variation>>26)&1u))%3],SOLID_GRASS_INK_Y);
++        }
+         return;
+     }
+     for(int i=0;i<7;i++) {

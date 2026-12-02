@@ -1,0 +1,57 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5924,9 +5924,14 @@
+  * art outside the face and match both complete metatile words. */
+ /* Two exact source-art rows form the Route 17 cliff card. Reproject them as a
+  * vertical plane while keeping the neighboring stair from its own source cells. */
++static const uint8_t route17CornerRockLeft[32]={
++    2,2,2,2,1,1,1,2,1,1,1,2,1,1,1,1,
++    1,1,1,1,1,1,1,1,2,2,2,3,4,5,7,15
++};
++
+ struct Route17WallVolume {
+-    int x[16], count, front, stairX, stairY;
+-    uint32_t art[16][32][16];
++    int x[17], corner[17], count, front, stairX, stairY;
++    uint32_t art[17][32][16];
+ };
+ 
+ static void route17WallVolumePrepare(const struct Snap* s,const struct VoxelView* v,
+@@ -5941,17 +5946,23 @@
+     wall->front=v->top+(row+2)*16;
+     wall->stairX=v->left+(MAP_OFFSET+51-cellX)*16;
+     wall->stairY=v->top+row*16;
+-    for (int x=48;x<=69;++x) {
++    for (int x=47;x<=69;++x) {
+         const int mx=MAP_OFFSET+x, col=mx-cellX;
+         if (col<0 || col>=v->cols || mx>=s->vw) continue;
+         const uint16_t* native=s->vmap+y*s->vw+mx;
+-        if (native[0]!=0x06a1u || native[s->vw]!=0x06b1u) continue;
+-        if (wall->count>=16) break;
++        const bool corner=x==47 && native[0]==0x06bdu && native[s->vw]==0x06cdu;
++        if (!corner && (native[0]!=0x06a1u || native[s->vw]!=0x06b1u)) continue;
++        if (wall->count>=17) break;
+         const int slot=wall->count++;
+         wall->x[slot]=v->left+col*16;
++        wall->corner[slot]=corner;
+         for (int yy=0;yy<32;++yy) for (int xx=0;xx<16;++xx) {
+             uint32_t* pixel=texture+(row*16+yy)*v->stride+col*16+xx;
+             wall->art[slot][yy][xx]=*pixel;
++            // This exact 06bd/06cd border's rock silhouette tapers into
++            // the foreground; orange source pixels remain native terrain.
++
++            if (corner && xx<route17CornerRockLeft[yy]) continue;
+             /* The upper native turf supplies only the newly exposed floor. */
+             *pixel=texture[(donor*16+8)*v->stride+col*16+xx];
+         }
+@@ -5968,6 +5979,10 @@
+             const int source=layer;
+             const unsigned light=255u-24u*(unsigned)layer/32u;
+             for (int xx=0;xx<16;++xx) {
++                if (wall->corner[slot]) {
++
++                    if (xx<route17CornerRockLeft[layer]) continue;
++                }
+                 const int sx=left+xx, sy=base-32+layer;
+                 const int wy=voxelWorldY(v,sy,0);
+                 const int wx=v->centreX-v->width/2-voxelFloor(wy-v->centreY,4)+sx;

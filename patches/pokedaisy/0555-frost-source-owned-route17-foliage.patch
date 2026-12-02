@@ -1,0 +1,90 @@
+diff --git a/app/src/main/cpp/pk_scenery_route17_grass_rims.h b/app/src/main/cpp/pk_scenery_route17_grass_rims.h
+--- a/app/src/main/cpp/pk_scenery_route17_grass_rims.h
++++ b/app/src/main/cpp/pk_scenery_route17_grass_rims.h
+@@ -32,3 +32,54 @@
+     }
+     return NULL;
+ }
++
++struct Route17Foliage {
++    uint8_t x,y,layer,quadrants;
++    uint16_t word,entries[8];
++};
++
++// The shrub lies on the lower layer. The cliff has foliage only in its
++// two left upper quadrants. Its right upper quadrants are stone.
++static const struct Route17Foliage route17Foliage[] = {
++    {56,19,0,0xf,0x51ef,{0x0008,0x0049,0x0018,0x0059,0,0,0,0}},
++    {57,21,1,0x5,0x070a,{0x7294,0x7313,0x72a4,0x7303,0x040a,0x7295,0x041a,0x72a5}},
++};
++
++static const struct Route17Foliage* sceneryRoute17Foliage(const struct Snap* s,int x,int y,int id) {
++    if (C[PK_WIDE_METATILE_SIZE]!=16 || (unsigned)x>=(unsigned)s->vw ||
++        (unsigned)y>=(unsigned)s->vh) return NULL;
++    for (unsigned i=0;i<sizeof(route17Foliage)/sizeof(*route17Foliage);++i) {
++        const struct Route17Foliage* p=&route17Foliage[i];
++        if (x!=p->x+MAP_OFFSET || y!=p->y+MAP_OFFSET ||
++            id!=(p->word&1023) || s->vmap[y*s->vw+x]!=p->word) continue;
++        const bool primary=id<s->split;
++        const uint32_t ts=primary?s->primary:s->secondary;
++        const uint32_t raw=r32(ts+0xcu)+16u*(unsigned)(primary?id:id-s->split);
++        for (unsigned j=0;j<8;++j)
++            if ((uint16_t)r16(raw+2u*j)!=p->entries[j]) return NULL;
++        return p;
++    }
++    return NULL;
++}
++
++static bool sceneryRoute17FoliageOwns(const struct Snap* s,const struct Route17Foliage* p,
++        int id,int x,int y,uint32_t live,uint32_t alpha) {
++    const unsigned quadrant=(unsigned)(y/8)*2u+(unsigned)(x/8);
++    if (!(p->quadrants&(1u<<quadrant))) return false;
++    const uint16_t source=p->entries[p->layer*4u+quadrant];
++    const uint8_t* vram=(const uint8_t*)G->video.vram;
++    // Follow the same live BG ordering as solidMaterialPixel. Transparent
++    // foliage leaves the native cliff visible, and new live pixels win.
++    for (int i=0;i<3;++i) {
++        const int bg=order3[i];
++        const uint16_t entry=metatile(s,id,bg)[quadrant];
++        int px=x&7,py=y&7;
++        if (entry&0x400) px=7-px;
++        if (entry&0x800) py=7-py;
++        const unsigned offset=bgChar[bg]+(entry&1023)*32u+py*4u+px/2u;
++        if (offset>=0x10000u) continue;
++        const unsigned ink=(vram[offset]>>(px&1?4:0))&15u;
++        if (ink) return entry==source && live==color(P[(entry>>12)*16u+ink],alpha);
++    }
++    return false;
++}
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8462,6 +8462,7 @@
+             solidGroundAligned(href,vref) && sceneryLazarusSandSnow(s);
+         const bool packedSnow=outdoor && !nativeWeather && solidGroundAligned(href,vref) &&
+             (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition));
++        const bool route17FoliageSnow=packedSnow && sceneryRoute17RimMap(s);
+         const struct SceneryPavingMap* paving=packedSnow ? sceneryPavingMap(s) : NULL;
+         // Both source tilesets use palette 5, indices 11 and 12, for dry sand.
+         const uint32_t sandLight=lazarusSandSnow ? color(P[91],alpha) : 0;
+@@ -8563,6 +8564,8 @@
+ #endif
+             const uint16_t* leafMask = winterLeafOpacity && conn < 0
+                 ? sceneryWinterLeafMask(solidRom,primary,secondary,id) : NULL;
++            const struct Route17Foliage* route17FoliageProfile=route17FoliageSnow && conn<0
++                ? sceneryRoute17Foliage(s,cellX+col,cellY+row,id) : NULL;
+             const uint16_t* radicalLeaves=NULL;
+             if (radicalViridian && conn<0 && (unsigned)id<0x28) {
+                 radicalLeaves=sceneryRadicalLeafRows[id];
+@@ -8647,6 +8650,11 @@
+                     texture[at] = leafMask && (leafMask[y]&(1u<<x)) && !holeBuf[sy][sx]
+                         ? climateKnownWinterLeaf(texture[at],climateMaterial)
+                         : climateGroundCached(groundColors,texture[at],climateMaterial);
++                }
++                if (route17FoliageProfile && !holeBuf[sy][sx] &&
++                    sceneryRoute17FoliageOwns(s,route17FoliageProfile,id,x,y,native,alpha)) {
++                    const uint32_t frosted=climateKnownWinterLeaf(native,climateMaterial);
++                    texture[at]=climateMix(texture[at],frosted,112u+3u*(unsigned)(15-y));
+                 }
+                 if (redwoodPad && redwoodTurf && (redwoodPad->terrain[y]&(1u<<x)))
+                     texture[at]=climateMix(texture[at],native,redwoodGrassFrost/6u);

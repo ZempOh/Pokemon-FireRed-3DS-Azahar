@@ -33,6 +33,15 @@ and battle Pokémon alongside environmental scenery.
 
 ## Shared geometry rules
 
+Unbound Route 17 has two distinct foliage remnants in Winter. At (56,19),
+the native lower tile contains a shrub. At (57,21), foliage occupies the two
+left quadrants of the upper layer over a brown cliff. Verify the map, both
+tilesets, the cell's full native word, and all eight metatile entries before
+checking the visible texel against the live background layer. Winter frost
+then applies only to owned foliage. The right stone quadrants, transparent
+openings, native 2D, and Auto (autumn fixture) remain unchanged. Retain the
+two-step return walk and full-size images before pacing.
+
 Projecting an elevation change can create a flat wall from the upper tile's
 last row. Trace the projected pixels back to the exact upper and lower native
 cells before changing the face. The Ferieman and Dresco turf cases share a

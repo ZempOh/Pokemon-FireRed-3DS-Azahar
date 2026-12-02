@@ -6,6 +6,21 @@
     "english_gen1_profiles": ["red-en", "blue-en", "yellow-en"],
     "total_profiles": 19
   },
+  "unbound_route17_winter_foliage": {
+    "patch": 555,
+    "game": "unbound",
+    "rom_crc32": "0x4b3d4957",
+    "map": [3, 10],
+    "layout": "0x0831e8d4",
+    "tilesets": ["0x082d4a94", "0x082d4b9c"],
+    "dimensions": [118, 33],
+    "fixture": [53, 10],
+    "source_cells": [
+      {"position": [56, 19], "word": "0x51ef", "layer": "lower", "quadrants": [0, 1, 2, 3]},
+      {"position": [57, 21], "word": "0x070a", "layer": "upper", "quadrants": [0, 2]}
+    ],
+    "acceptance": "In full Winter, frost the two source-owned foliage remnants with no other surface changes. Preserve stone, paths, actor occlusion, matched native 2D and Auto, and the 53,10 to 52,10 return walk. Exact signed Thor review is required."
+  },
   "lazarus_woods_native_weather_ground": {
     "patch": 550,
     "game": "lazarus",

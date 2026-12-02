@@ -1,0 +1,80 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1554,6 +1554,32 @@
+     return crystalTreeRow(snap,tx,ty+rows,0x3e) ? rows+1 : 0;
+ }
+ 
++static bool route29SignAt(const struct GbSnap* snap,int tx,int ty) {
++    const int ids[]={0x4e,0x4f,0x5e,0x5f};
++    for (int i=0;i<4;++i) {
++        const int x=tx+(i&1), y=ty+(i>>1);
++        if (gbTile(snap,x,y)!=ids[i] || gbAttrAt(snap,x,y,ids[i])!=0) return false;
++    }
++    return true;
++}
++
++static void route29SignDraw(const struct VoxelView* view,int x,int y,uint32_t alpha) {
++    const int front=y+13;
++    const uint32_t leg=gbOpaque(gbWorldColor(3),alpha);
++    const uint32_t border=gbOpaque(gbWorldColor(1),alpha);
++    voxelPropBox(view,x+2,y+9,2,3,0,6,leg);
++    voxelPropBox(view,x+12,y+9,2,3,0,6,leg);
++    voxelPropBox(view,x,y+8,16,5,3,14,border);
++    const int screenX=voxelX(view,x,front), screenY=voxelY(view,front,17);
++    for (int row=1;row<15;++row) {
++        for (int col=0;col<16;++col) {
++            const int tile=0x4e + col/8 + 0x10*(row/8);
++            const int ink=gbTilePixel(gbBgTileBase(tile,0),col&7,row&7);
++            voxelPixel(view,screenX+col,screenY+row-1,front,gbOpaque(gbWorldColor(ink),alpha));
++        }
++    }
++}
++
+ static void crystalFoliageInk(struct SolidTree* tree,uint32_t base,uint32_t light,
+                               unsigned frost) {
+     for (unsigned row=0; row<48; ++row) {
+@@ -1625,6 +1651,13 @@
+             const int tx=(left+x)/8, ty=(top+y)/8;
+             const int tile=gbTile(snap,tx,ty), attr=gbAttrAt(snap,tx,ty,tile);
+             const int at=y*w+x;
++            if (tile==0x4e && x+16<=w && y+16<=h && route29SignAt(snap,tx,ty)) {
++                for (int iy=0;iy<16;++iy) {
++                    memcpy(floor+at+iy*w,meadow+(iy&7)*8,8*sizeof(*floor));
++                    memcpy(floor+at+iy*w+8,meadow+(iy&7)*8,8*sizeof(*floor));
++                }
++                continue;
++            }
+             if (tile==6 && attr==0) {
+                 for (int iy=0; iy<8; ++iy)
+                     for (int ix=0; ix<8; ++ix) {
+@@ -1652,8 +1685,9 @@
+     struct SolidTree lowerCanopy, upperCanopy, blades;
+     crystalFoliageInk(&lowerCanopy,groundInk[3],groundInk[2],122);
+     crystalFoliageInk(&upperCanopy,groundInk[2],groundInk[1],222);
+-    blades.art[0]=climateLeafColor(climateMix(groundInk[2],groundInk[1],36));
+-    blades.art[1]=climateLeafColor(climateMix(groundInk[2],groundInk[1],82));
++    // Give encounter grass a darker base than the surrounding snow.
++    blades.art[0]=climateCanopyColor(climateMix(groundInk[2],groundInk[1],36),90);
++    blades.art[1]=climateCanopyColor(climateMix(groundInk[2],groundInk[1],82),155);
+     const unsigned frost=climateFlowerFrostBlend();
+     for (int y=0; y<h; y+=8) {
+         for (int x=0; x<w; x+=8) {
+@@ -1671,11 +1705,16 @@
+                           6.3f+variation*.55f,(float)(height*4)+variation,0,-1,0,NULL);
+             }
+             const int tx=(left+x)/8, ty=(top+y)/8;
+-            if (gbTile(snap,tx,ty)!=4 || gbAttrAt(snap,tx,ty,4)!=2) continue;
++            const int tile=gbTile(snap,tx,ty);
++            const int attr=gbAttrAt(snap,tx,ty,tile);
++            if (tile==0x4e && x+16<=w && y+16<=h && route29SignAt(snap,tx,ty))
++                route29SignDraw(&view,left+x,top+y,alpha);
++            if (tile!=4 || attr!=2) continue;
+             const unsigned variation=voxelGroundGrain((unsigned)tx,(unsigned)ty);
+             const int wx=left+x+3+(variation&1u), wy=top+y+4+((variation>>1)&1u);
+             propBlade(&view,&blades,wx-1.5f,wy,0,3.f,-.9f,0,0);
+-            propBlade(&view,&blades,wx,wy-1,0,4.f+(variation&1u),.5f,1,0);
++            voxelPropBox(&view,wx,wy-1,2,2,0,2,blades.art[0]);
++            propBlade(&view,&blades,wx+.5f,wy-1,1,3.5f+(variation&1u),.5f,1,0);
+             propBlade(&view,&blades,wx+1.5f,wy+1,0,2.5f,.9f,0,0);
+         }
+     }

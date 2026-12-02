@@ -1,0 +1,48 @@
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -26,6 +26,7 @@
+     VOXEL_FACE_SOUTH_TURF = 1,
+     VOXEL_FACE_SOUTH_ROCK = 2,
+     VOXEL_FACE_WEST_ROCK = 4,
++    VOXEL_FACE_SOUTH_STRATA = 8,
+ };
+ struct VoxelTerrainFaces {
+     const uint8_t* cells;
+@@ -492,13 +493,21 @@
+                         voxelPixel(v,x+i,top+layer,y1,voxelNativeBankColor(bank,bank->south[bankCell],x0+i+bank->offsetX,layer,height,240));
+                 } else
+ #if VOXEL_LEDGE_TEXTURE_SIZE
+-                if (face & (VOXEL_FACE_SOUTH_TURF|VOXEL_FACE_SOUTH_ROCK)) {
++                if (face & (VOXEL_FACE_SOUTH_TURF|VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_SOUTH_STRATA)) {
+                     const int height=rise-front, across=v->terrainFaces->offsetX+x0;
++                    const int strata=face & VOXEL_FACE_SOUTH_STRATA;
+                     for (int layer=0; layer<height; ++layer) {
+                         const uint32_t* material=src;
+-                        if ((face & VOXEL_FACE_SOUTH_ROCK) && v->terrainFaces->rock)
+-                            material=v->terrainFaces->rock+(layer*VOXEL_TILE/height)*VOXEL_TILE;
+-                        unsigned light=228u-34u*(unsigned)layer/(unsigned)height;
++                        if ((face & (VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_SOUTH_STRATA)) &&
++                            v->terrainFaces->rock) {
++                            // Use interior rows of the reviewed rock donor. Its top
++                            // and bottom outlines do not belong on this face.
++                            int sample=strata ? 2+layer*12/height : layer*VOXEL_TILE/height;
++                            material=v->terrainFaces->rock+sample*VOXEL_TILE;
++                        }
++                        unsigned light=strata
++                            ? 255u-49u*(unsigned)layer/(unsigned)height
++                            : 228u-34u*(unsigned)layer/(unsigned)height;
+                         for (int i=0; i<width; ++i) {
+                             unsigned shade=voxelLedgeFaceShade(faceAtlas,across+i,layer+1,light);
+                             voxelPixel(v,x+i,top+layer,y1,voxelShade(material[i],shade));
+--- a/app/src/main/cpp/pk_scenery_turf_south_faces.h
++++ b/app/src/main/cpp/pk_scenery_turf_south_faces.h
+@@ -34,6 +34,9 @@
+ 
+ static const struct SceneryTerrainFaceRun sceneryRoute17ApronRock[] = {
+     {15,48,48,0x51ee,{0x0008,0x0008,0x0008},VOXEL_FACE_SOUTH_ROCK,0,0},
++    {15,66,66,0x06b1,{0x11fa,0x11fa,0x11fa},VOXEL_FACE_SOUTH_STRATA,0,0},
++    {15,67,69,0x06b1,{0x11fb,0x11fb,0x11fb},VOXEL_FACE_SOUTH_STRATA,0,0},
++    {17,61,62,0x06b1,{0x11fb,0x11fb,0x11fb},VOXEL_FACE_SOUTH_STRATA,0,0},
+ };
+ 
+ static const struct SceneryTerrainFaceRun sceneryAshCanalRock[] = {

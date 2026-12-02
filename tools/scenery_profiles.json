@@ -32,7 +32,7 @@
     "acceptance": "Matched Route 29 views maintain native 2D output and saved game state, show raised grass and tree depth with an unbroken winter ground plane, and retain CGB actor colors, path and sign readability. Thor pacing, movement and off-map fallback remain separate checks."
   },
   "gold_silver_route29_voxel_pilot": {
-    "patches": [594, 595, 596],
+    "patches": [594, 595, 596, 600],
     "profiles": {"gold-en": "0x6bde3c3e", "silver-en": "0x8ad48636"},
     "map": [24, 3],
     "dimensions": [30, 9],
@@ -40,6 +40,22 @@
     "blockset_offset": "0x19006",
     "palette_map_offset": "0x080c7",
     "acceptance": "Share the reviewed Route 29 geometry while retaining stock Gold and Silver CGB palette attributes. Confirm 2D, Auto and Winter in matched states. Check native fallback away from Route 29 and verify movement and pacing separately."
+  },
+  "route29_interaction_cues": {
+    "patch": 600,
+    "profiles": ["crystal-en", "gold-en", "silver-en"],
+    "sign_tiles": ["0x4e", "0x4f", "0x5e", "0x5f"],
+    "sign_palette": 0,
+    "encounter_grass": ["0x04", 2],
+    "acceptance": "Raise the sign with its original live markings. Keep the grass patch distinct from ordinary snowy ground without hiding the actor. Verify the original 2D frame, touchpoints, and visible ledge are retained."
+  },
+  "unbound_route17_rock_strata": {
+    "patch": 601,
+    "profile": "unbound",
+    "rom_crc32": "0x4b3d4957",
+    "layout": "0x0831e8d4",
+    "south_face_runs": [[15, 66, 69], [17, 61, 62]],
+    "acceptance": "Use the source rock donor on the six verified rock faces. The side texture and contact shadow should read as rock, and adjacent water and the ice shelf should retain their own colors."
   },
   "leafgreen_pallet_voxel_pilot": {
     "patches": [598, 599],

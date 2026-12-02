@@ -1,0 +1,128 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7523,15 +7523,84 @@
+     }
+ }
+ 
+-static int scenerySeaglassWaterReach(const struct Snap* s, int x, int y,
+-                                     int dx, int dy, int waterMetatile) {
+-    int step;
+-    for (step=1; step<5; ++step) {
+-        int connection=-1;
+-        const int id=blockIn(s,x+step*dx,y+step*dy,&connection,false);
+-        if (connection>=0 || (id!=waterMetatile && !scenerySeaglassMixedWater(id))) break;
+-    }
+-    return step;
++/* Route 104 water depth is a world-space shore distance, not a per-cell
++ * four-axis reach. Quarter-cell nodes retain native mixed water ownership. */
++#define SEAGLASS_DEPTH_GRID 256
++struct SeaglassDepthField {
++    int cellX,cellY,cols,rows,waterId,group,map;
++    bool ready;
++    uint8_t distance[SEAGLASS_DEPTH_GRID*SEAGLASS_DEPTH_GRID];
++};
++static struct SeaglassDepthField seaglassDepth;
++static uint8_t scenerySeaglassWaterNode(const struct Snap* s,int cellX,int cellY,
++                                        int gx,int gy,int waterId) {
++    const int x=cellX-4+gx/4,y=cellY-4+gy/4;
++    int connection=-1;
++    const int id=blockIn(s,x,y,&connection,false);
++    const bool pure=sceneryWaterCell(s,x,y,waterId);
++    const bool mixed=connection<0 && scenerySeaglassMixedWater(id);
++    return (uint8_t)((pure || mixed) &&
++        scenerySeaglassWaterPixel(s,id,(gx&3)*4,(gy&3)*4));
++}
++static bool scenerySeaglassBuildDepth(const struct Snap* s,const struct VoxelView* view,
++                                     int cellX,int cellY,int waterId) {
++    const int w=(view->cols+8)*4+1,h=(view->rows+8)*4+1;
++    if(w>SEAGLASS_DEPTH_GRID || h>SEAGLASS_DEPTH_GRID) return false;
++    struct SeaglassDepthField* f=&seaglassDepth;
++    if(f->ready && f->cellX==cellX && f->cellY==cellY &&
++       f->cols==view->cols && f->rows==view->rows && f->waterId==waterId &&
++       f->group==s->group && f->map==s->num) return true;
++    f->ready=false;
++    f->cellX=cellX;f->cellY=cellY;f->cols=view->cols;f->rows=view->rows;
++    f->waterId=waterId;f->group=s->group;f->map=s->num;
++    for(int gy=0;gy<h;++gy) for(int gx=0;gx<w;++gx)
++        f->distance[gy*SEAGLASS_DEPTH_GRID+gx]=
++            scenerySeaglassWaterNode(s,cellX,cellY,gx,gy,waterId) ? 255u : 0u;
++    /* 3/4 chamfer approximates Euclidean distance at 4-pixel spacing. */
++    for(int gy=0;gy<h;++gy)for(int gx=0;gx<w;++gx){
++        uint8_t* d=&f->distance[gy*SEAGLASS_DEPTH_GRID+gx];
++        int value=*d;
++        if(gx>0 && value>f->distance[gy*SEAGLASS_DEPTH_GRID+gx-1]+3)
++            value=f->distance[gy*SEAGLASS_DEPTH_GRID+gx-1]+3;
++        if(gy>0){
++            if(value>f->distance[(gy-1)*SEAGLASS_DEPTH_GRID+gx]+3)
++                value=f->distance[(gy-1)*SEAGLASS_DEPTH_GRID+gx]+3;
++            if(gx>0 && value>f->distance[(gy-1)*SEAGLASS_DEPTH_GRID+gx-1]+4)
++                value=f->distance[(gy-1)*SEAGLASS_DEPTH_GRID+gx-1]+4;
++            if(gx+1<w && value>f->distance[(gy-1)*SEAGLASS_DEPTH_GRID+gx+1]+4)
++                value=f->distance[(gy-1)*SEAGLASS_DEPTH_GRID+gx+1]+4;
++        }
++        *d=(uint8_t)value;
++    }
++    for(int gy=h-1;gy>=0;--gy)for(int gx=w-1;gx>=0;--gx){
++        uint8_t* d=&f->distance[gy*SEAGLASS_DEPTH_GRID+gx];
++        int value=*d;
++        if(gx+1<w && value>f->distance[gy*SEAGLASS_DEPTH_GRID+gx+1]+3)
++            value=f->distance[gy*SEAGLASS_DEPTH_GRID+gx+1]+3;
++        if(gy+1<h){
++            if(value>f->distance[(gy+1)*SEAGLASS_DEPTH_GRID+gx]+3)
++                value=f->distance[(gy+1)*SEAGLASS_DEPTH_GRID+gx]+3;
++            if(gx>0 && value>f->distance[(gy+1)*SEAGLASS_DEPTH_GRID+gx-1]+4)
++                value=f->distance[(gy+1)*SEAGLASS_DEPTH_GRID+gx-1]+4;
++            if(gx+1<w && value>f->distance[(gy+1)*SEAGLASS_DEPTH_GRID+gx+1]+4)
++                value=f->distance[(gy+1)*SEAGLASS_DEPTH_GRID+gx+1]+4;
++        }
++        *d=(uint8_t)value;
++    }
++    f->ready=true;
++    return true;
++}
++static unsigned scenerySeaglassSampleDepth(int col,int row,int px,int py){
++    const int gx=(col+4)*4+px/4,gy=(row+4)*4+py/4;
++    const int fx=px&3,fy=py&3;
++    const uint8_t* d=seaglassDepth.distance;
++    const int a=d[gy*SEAGLASS_DEPTH_GRID+gx];
++    const int b=d[gy*SEAGLASS_DEPTH_GRID+gx+1];
++    const int c=d[(gy+1)*SEAGLASS_DEPTH_GRID+gx];
++    const int e=d[(gy+1)*SEAGLASS_DEPTH_GRID+gx+1];
++    const int q=(a*(4-fx)*(4-fy)+b*fx*(4-fy)+c*(4-fx)*fy+e*fx*fy+8)/16;
++    const int pixels=(q*4+1)/3;
++    return (unsigned)(pixels<48 ? pixels : 48);
+ }
+ 
+ /* Exact Ash Gray Pallet pond: the lower layer is water; the upper layer
+@@ -7572,6 +7641,8 @@
+     struct WaterDeepTint deep[128]={0};
+     struct SeaglassWaterMask { int id; uint8_t bits[256]; } sourceMasks[12];
+     unsigned sourceMaskCount=0;
++    const bool seaglassDepthReady=solidRom==0x14465a33u && s->group==0 &&
++        s->num==19 && scenerySeaglassBuildDepth(s,view,cellX,cellY,waterMetatile);
+     for (int row=0;row<view->rows;++row) for (int col=0;col<view->cols;++col) {
+         int x=cellX+col,y=cellY+row;
+         const bool seaglass=solidRom==0x14465a33u && s->group==0 && s->num==19;
+@@ -7606,20 +7677,13 @@
+                     targetMask[py*16+px]=scenerySeaglassWaterPixel(s,sourceId,px,py);
+                 sourceMask=targetMask;
+             }
+-            // Measure the native bank in world coordinates. Mixed bridge tiles
+-            // keep the bed continuous beneath their transparent upper pixels.
+-            const int west=scenerySeaglassWaterReach(s,x,y,-1,0,waterMetatile);
+-            const int east=scenerySeaglassWaterReach(s,x,y,1,0,waterMetatile);
+-            const int north=scenerySeaglassWaterReach(s,x,y,0,-1,waterMetatile);
+-            const int south=scenerySeaglassWaterReach(s,x,y,0,1,waterMetatile);
+             for (int py=0;py<16;++py)for(int px=0;px<16;++px) {
+                 const int sx=col*16+px,sy=row*16+py;
+                 if (!sourceMask[py*16+px])continue;
+                 ++sourceWater;
+                 if (holeBuf[sy][sx]){++holePixels;continue;}
+-                const int edge=waterNearer(waterNearer((west-1)*16+px,east*16-1-px),
+-                                           waterNearer((north-1)*16+py,south*16-1-py));
+-                const unsigned depth=(unsigned)waterNearer(edge,48);
++                const unsigned depth=seaglassDepthReady ?
++                    scenerySeaglassSampleDepth(col,row,px,py) : 32u;
+                 const unsigned weight=52u+depth*3u;
+                 int grain=0;
+ #if VOXEL_WATERBED_TEXTURE_SIZE

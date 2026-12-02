@@ -3279,3 +3279,15 @@ lattice pixels, water, rails, and sign cues intact. The host A/B passed an
 independent scoped review and kept native 2D identical. The south building
 roof and other shoreline variants remain open; this patch awaits an exact
 signed Thor review.
+
+## Seaglass Route 104 source-owned waterbed
+
+Patch 0554 admits only Seaglass Route 104's verified map and opaque native
+`0x0a1` water. The material also follows lower-water pixels through mixed
+bank and dock tiles when the upper source art is transparent, so the bed
+pattern stays continuous beneath the bridge. Opaque deck and rail ink remains
+native. A per-render cache stores visible water masks; overflow falls back
+to an uncached cell instead of stopping the water pass. The private matched
+host views preserve native 2D pixels, and independent visual review found
+no dock seam. Three 130-frame host runs measured about 3.5% extra time;
+the exact signed Thor visual and pacing gates remain required.

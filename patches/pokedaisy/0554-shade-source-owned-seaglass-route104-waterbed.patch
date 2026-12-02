@@ -1,0 +1,128 @@
+diff --git a/app/src/main/cpp/pk_scenery_water_profiles.h b/app/src/main/cpp/pk_scenery_water_profiles.h
+--- a/app/src/main/cpp/pk_scenery_water_profiles.h
++++ b/app/src/main/cpp/pk_scenery_water_profiles.h
+@@ -15,6 +15,7 @@
+     {0xf2d16ebdu,0x082d4a94u,0x082d4aacu, 24,20,0x12b,3, 0,1},
+     {0xb9465c5au,0x082d4a94u,0x082d4af4u, 80,52,0x12b,3, 3,1},
+     {0x2be557a3u,0x083df704u,0x083df734u,30,30,0x0a1,0,0,2},
++    {0x14465a33u,0x08a2e6acu,0x08a2e6dcu,40,80,0x0a1,0,19,3},
+     {0x263a1187u,0x08bb3ac8u,0x08bb3ae0u,30,30,0x0a1,0,0,2},
+     {0xdd88761cu,0x82d4a94u,0x82d504cu,24,140,0x12b,3,45,3},
+     {0x964763c0u,0x8316a4cu,0x8317004u,24,140,0x12b,3,45,3},
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6910,7 +6910,8 @@
+         const struct SceneryWaterMap* profile=&sceneryWaterMaps[i];
+         if (profile->rom==solidRom && profile->group==s->group && profile->map==s->num &&
+             profile->primary==s->primary && profile->secondary==s->secondary &&
+-            profile->width==s->width && profile->height==s->height && profile->type==mapType)
++            profile->width==s->width && profile->height==s->height && profile->type==mapType &&
++            (profile->rom!=0x14465a33u || (F.mapHeader && r32(F.mapHeader)==0x08aab674u)))
+             return profile;
+     }
+     return NULL;
+@@ -7254,6 +7255,23 @@
+ }
+ #endif
+ 
++/* Exact Route 104 lower-water ownership through transparent native upper art. */
++static bool scenerySeaglassWaterPixel(const struct Snap* s,int id,int px,int py) {
++    const uint8_t* vram=(const uint8_t*)G->video.vram;
++    for (int i=0;i<3;++i) {
++        const int bg=order3[i];
++        const uint16_t e=metatile(s,id,bg)[(py/8)*2+px/8];
++        int tx=px&7,ty=py&7;
++        if(e&0x400)tx=7-tx;
++        if(e&0x800)ty=7-ty;
++        const unsigned off=bgChar[bg]+(e&1023u)*32u+(unsigned)ty*4u+(unsigned)tx/2u;
++        if(off>=0x10000u)continue;
++        const unsigned ci=(vram[off]>>(tx&1?4:0))&15u;
++        if(ci)return (e&1023u)==0x10eu || (e&1023u)==0x11eu;
++    }
++    return false;
++}
++
+ static void sceneryWaterDraw(const struct Snap* s, const struct VoxelView* view,
+                              int cellX, int cellY, uint32_t* texture, int waterMetatile) {
+ #if VOXEL_WATERBED_TEXTURE_SIZE
+@@ -7263,12 +7281,78 @@
+ #endif
+ #endif
+     struct WaterDeepTint deep[128]={0};
++    struct SeaglassWaterMask { int id; uint8_t bits[256]; } sourceMasks[12];
++    unsigned sourceMaskCount=0;
++    static uint8_t waterPattern[512u*512u];
++    static bool waterPatternReady;
++    if (solidRom==0x14465a33u && s->group==0 && s->num==19 && !waterPatternReady) {
++        for(unsigned wy=0;wy<512u;++wy)for(unsigned wx=0;wx<512u;++wx){
++            const unsigned gx=wx>>5,gy=wy>>5,fx=wx&31u,fy=wy&31u;
++            const unsigned h00=((gx*17u+gy*31u)^(gx*gy*7u))&15u;
++            const unsigned h10=(((gx+1u)*17u+gy*31u)^((gx+1u)*gy*7u))&15u;
++            const unsigned h01=((gx*17u+(gy+1u)*31u)^(gx*(gy+1u)*7u))&15u;
++            const unsigned h11=(((gx+1u)*17u+(gy+1u)*31u)^((gx+1u)*(gy+1u)*7u))&15u;
++            waterPattern[wy*512u+wx]=(uint8_t)((h00*(32u-fx)*(32u-fy)+h10*fx*(32u-fy)
++                +h01*(32u-fx)*fy+h11*fx*fy+512u)>>10);
++        }
++        waterPatternReady=true;
++    }
+     for (int row=0;row<view->rows;++row) for (int col=0;col<view->cols;++col) {
+         int x=cellX+col,y=cellY+row;
+-        if (!sceneryWaterCell(s,x,y,waterMetatile)) continue;
++        const bool seaglass=solidRom==0x14465a33u && s->group==0 && s->num==19;
++        int sourceConn=-1;
++        const int sourceId=seaglass ? blockIn(s,x,y,&sourceConn,false) : -1;
++        const bool mixed=seaglass && sourceConn<0 &&
++            (sourceId==0x0b1 || sourceId==0x0b8 || sourceId==0x0c0 ||
++             sourceId==0x333 || sourceId==0x334 || sourceId==0x3a0 ||
++             sourceId==0x3a1 || sourceId==0x3a8 || sourceId==0x3b0);
++        if (!sceneryWaterCell(s,x,y,waterMetatile) && !mixed) continue;
+         bool covered=false;
+         for (int py=0;py<16 && !covered;++py)
+             covered=memchr(holeBuf[row*16+py]+col*16,1,16)!=NULL;
++        if (seaglass) {
++            unsigned sourceWater=0, holePixels=0;
++            const uint8_t* sourceMask=NULL;
++            uint8_t fallbackMask[256];
++            for (unsigned i=0;i<sourceMaskCount;++i)
++                if(sourceMasks[i].id==sourceId){sourceMask=sourceMasks[i].bits;break;}
++            if(!sourceMask){
++                uint8_t* targetMask=fallbackMask;
++                if(sourceMaskCount<sizeof(sourceMasks)/sizeof(sourceMasks[0])){
++                    struct SeaglassWaterMask* mask=&sourceMasks[sourceMaskCount++];
++                    mask->id=sourceId;
++                    targetMask=mask->bits;
++                }
++                for(int py=0;py<16;++py)for(int px=0;px<16;++px)
++                    targetMask[py*16+px]=scenerySeaglassWaterPixel(s,sourceId,px,py);
++                sourceMask=targetMask;
++            }
++            for (int py=0;py<16;++py)for(int px=0;px<16;++px) {
++                const int sx=col*16+px,sy=row*16+py;
++                if (!sourceMask[py*16+px])continue;
++                ++sourceWater;
++                if (holeBuf[sy][sx]){++holePixels;continue;}
++                const unsigned wx=(unsigned)(x*16+px),wy=(unsigned)(y*16+py);
++                const unsigned noise=waterPattern[(wy&511u)*512u+(wx&511u)];
++                uint32_t* pixel=&texture[sy*view->stride+sx];
++                const uint32_t live=*pixel;
++                const int detail=(int)noise-7;
++                const unsigned r=waterMix(live&255u,102u,24u)+(detail/2);
++                const unsigned g=waterMix((live>>8)&255u,160u,24u)+detail;
++                const unsigned b=waterMix((live>>16)&255u,166u,24u)+detail;
++                *pixel=(live&0xff000000u)|r|(g<<8)|(b<<16);
++            }
++            static unsigned printed;
++            const int mx=x-MAP_OFFSET,my=y-MAP_OFFSET;
++            if (printed<8 && ((mx==20&&my==12)||(mx==21&&my==12)||
++                (mx==24&&my==15)||(mx==25&&my==15)||(mx==26&&my==15)||
++                (mx==24&&my==17)||(mx==25&&my==17))) {
++                fprintf(stderr,"WATER_OWNER map=%d,%d id=%03x lowerWater=%u hole=%u\n",
++                    mx,my,sourceId,sourceWater,holePixels);
++                ++printed;
++            }
++            continue;
++        }
+         if (covered) continue;
+         int west=sceneryWaterReach(s,x,y,-1,0,waterMetatile),east=sceneryWaterReach(s,x,y,1,0,waterMetatile);
+         int north=sceneryWaterReach(s,x,y,0,-1,waterMetatile),south=sceneryWaterReach(s,x,y,0,1,waterMetatile);

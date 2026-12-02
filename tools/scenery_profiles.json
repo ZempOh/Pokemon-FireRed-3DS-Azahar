@@ -91,6 +91,23 @@
     }
   },
   "runtime_materials": {
+    "seaglass_route104_source_owned_waterbed": {
+      "patch": 554,
+      "game": "seaglass",
+      "crc32": "14465a33",
+      "map": [0, 19],
+      "layout": "08aab674",
+      "size": [40, 80],
+      "primary": "08a2e6ac",
+      "secondary": "08a2e6dc",
+      "map_type": 3,
+      "pure_water_metatile": "0x0a1",
+      "visible_lower_tiles": ["0x10e", "0x11e"],
+      "mixed_bank_tiles": ["0x0b1", "0x0b8", "0x0c0"],
+      "mixed_bridge_tiles": ["0x333", "0x334", "0x3a0", "0x3a1", "0x3a8", "0x3b0"],
+      "acceptance": "Review full-size Auto and Winter bed depth and dock-edge continuity, preserve native 2D and opaque deck/rail ink, then pass exact Thor field and battle pacing before release.",
+      "status": "Independent host visual and cache-overflow checks passed; exact signed Thor visual and pacing review pending."
+    },
     "emerald_city_ponds": {
       "better-emerald-2": {"scene": "Ferieman City", "map": [0, 0], "pure_water_cells": 26},
       "modern-emerald": {"scene": "Petalburg City", "map": [0, 0], "pure_water_cells": 80},

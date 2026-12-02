@@ -1,0 +1,11 @@
+--- a/app/src/main/cpp/pk_scenery_grass_patches.h
++++ b/app/src/main/cpp/pk_scenery_grass_patches.h
+@@ -68,7 +68,7 @@
+     {0x089665c4,0x0008,0},
+     {0x08404924,0x0008,0},
+     {0x082e55cc,0x0008,0},
+-    {0x082e561c,0x0008,0},
++    {0x082e561c,0x0008,1},
+     {0x082e6540,0x0008,1},
+ };
+ static const struct SceneryGrassPatchProfile sceneryGrassPatchProfiles[] = {

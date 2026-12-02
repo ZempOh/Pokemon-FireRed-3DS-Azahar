@@ -1,0 +1,19 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -363,6 +363,16 @@
+                     idx = ((tile[0] >> (7-col)) & 1) | (((tile[1] >> (7-col)) & 1) << 1);
+                 }
+                 if (!idx) continue;
++                // Gen 2 marks the lower OAM halves behind encounter grass.
++                // Keep their source-owned BG ink in front of the actor, just
++                // as the original CGB priority bit does in native 2D.
++                if (gbGen==2 && (o->attr&0x80)) {
++                    const int tx=(wx+xx)/8, ty=(oy+o->y+sourceRow)/8;
++                    const int tile=gbTile(snap,tx,ty);
++                    if (tile==4 && gbAttrAt(snap,tx,ty,tile)==2 &&
++                        gbTilePixel(gbBgTileBase(tile,2),(wx+xx)&7,(oy+o->y+sourceRow)&7))
++                        continue;
++                }
+                 uint32_t color=gbObjColor((uint8_t)o->attr,idx,alpha);
+                 if (rounded) {
+                     gbActorReliefPixel(view,shell,x0+xx,y0+yy,foot,k,qx+xx,qy+sourceRow,color,offsetX,offsetY);

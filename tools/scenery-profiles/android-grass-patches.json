@@ -565,7 +565,8 @@
     "floor_contexts": [
       {
         "layout": "0x082e561c",
-        "elevation_mask": 8
+        "elevation_mask": 8,
+        "full_blades": true
       },
       {
         "layout": "0x082e6540",

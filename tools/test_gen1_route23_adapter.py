@@ -1,16 +1,20 @@
 """Compile the exact patched Route 23 adapter with a synthetic live tile source."""
 import argparse
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CLANG = Path(r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\Llvm\x64\bin\clang.exe")
+WINDOWS_CLANG = Path(r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\Llvm\x64\bin\clang.exe")
 START = "struct RedRoute23VolumeContext {"
 END = "static enum RedMaterial gbVoxelMaterial("
 
 
 def main() -> None:
+    compiler = str(WINDOWS_CLANG) if WINDOWS_CLANG.is_file() else shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        raise RuntimeError("A C11 compiler is required for the Route 23 adapter check")
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, required=True)
     args = parser.parse_args()
@@ -73,7 +77,7 @@ int main(void){
             header.read_text(encoding="utf-8").replace(
                 "SCENERY_SILHOUETTE_VOLUME_H", "PK_GEN1_SILHOUETTE_VOLUME_H"), encoding="utf-8")
         exe = directory / "adapter.exe"
-        subprocess.run([str(CLANG), "-std=c11", "-Wall", "-Wextra", "-Werror",
+        subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
                         str(directory / "adapter.c"), "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
     print("Route 23 patched adapter: source volume, signature fallback, CRC fallback PASS")

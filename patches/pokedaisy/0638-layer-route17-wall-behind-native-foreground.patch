@@ -1,0 +1,35 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5990,8 +5990,14 @@
+                  * upper tread cap at pixel resolution, not by whole tile. */
+                 if (wx>=wall->stairX && wx<wall->stairX+32 &&
+                     wy>=wall->stairY-16 && wy<wall->stairY+32) continue;
+-                voxelPixel(v,sx,sy,front+64,
+-                           voxelShade(wall->art[slot][source][xx],light));
++                if ((unsigned)sx>=(unsigned)v->width || (unsigned)sy>=(unsigned)v->height) continue;
++                // Cover the flattened source cut once, before rendering any scenery in front.
++                // Give the face its actual world depth for later meshes and actors.
++                const int at=sy*v->width+sx;
++                const unsigned coverageDepth=(unsigned)(front+64-v->top+1)*512u;
++                if (coverageDepth<v->depth[at]) continue;
++                v->out[at]=voxelShade(wall->art[slot][source][xx],light);
++                v->depth[at]=(unsigned)(front-v->top+1)*512u;
+             }
+         }
+     }
+@@ -9084,6 +9090,7 @@
+         const struct VoxelGroundMaterial groundMaterial = {groundCells,cx,cy};
+         voxelTerrainSurfaces(&voxel,texture,&groundMaterial,span,coast);
+     } else voxelTerrainSurfaces(&voxel,texture,NULL,span,coast);
++    route17WallVolumeDraw(&voxel,&route17WallVolume);
+     if (redwoodAligned) sceneryRedwoodMossRelief(s,&voxel,cellX,cellY,texture);
+     if (outdoor && !nativeWeather && solidGroundAligned(href,vref))
+         sceneryClassicBorderCachedShell(s,&voxel,cellX,cellY,alpha);
+@@ -9218,7 +9225,6 @@
+     for (int i=0;i<diningChairCount;++i) sceneryDiningChairDraw(&voxel,&diningChairs[i]);
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);
+-    route17WallVolumeDraw(&voxel,&route17WallVolume);
+     drawObjects(s, cx, cy, left, top, right, bottom, texture, w, alpha, &voxel);
+     // Reviewed unspawned pickups use the same terrain depth as live objects.
+     if (scenerySeaglassRoute104PickupMap(s)

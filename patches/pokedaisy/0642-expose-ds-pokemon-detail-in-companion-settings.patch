@@ -1,0 +1,43 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
+@@ -792,9 +792,10 @@
+             "GRAPHICS", if (s.voxelField) "3D" else "2D",
+             subtitle = "Saved separately for this game",
+         ) { s.setVoxelField(!s.voxelField); changed() } else null,
+-        if (s.voxelField && s.pokemonDetailSupported) SettingRow(
++        if (s.pokemonDetailSupported && (s.voxelField || (s.visualClimateSupported && !s.voxelFieldSupported))) SettingRow(
+             "POKÉMON DETAIL", if (s.pokemonDetail) "HD" else "Standard",
+-            subtitle = "HD artwork uses nearest display filtering",
++            subtitle = if (s.voxelFieldSupported) "HD artwork uses nearest display filtering"
++                       else "Applies to enhanced 2× rendering for this game",
+         ) { s.setPokemonDetail(!s.pokemonDetail); changed() } else null,
+         if (s.visualClimateSupported) SettingRow(
+             "VISUAL CLIMATE", listOf("Original", "Automatic", "Manual").getOrElse(s.voxelClimate and 3) { "Original" },
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -4585,7 +4585,8 @@
+             val voxelSupported = companionSettings.voxelFieldSupported
+             engine.voxelClimateConfig = prefs.voxelClimateFor(romKey, companionSettings.visualClimateSupported)
+             engine.pokemonDetail = companionSettings.pokemonDetailSupported && companionSettings.pokemonDetail &&
+-                prefs.smoothing == Smoothing.OFF && prefs.screenFilter == ScreenFilter.NONE && !prefs.unlitScreen
++                (stockJohtoDsProfile ||
++                 (prefs.smoothing == Smoothing.OFF && prefs.screenFilter == ScreenFilter.NONE && !prefs.unlitScreen))
+             engine.voxelNativeClock = voxelSupported
+             engine.wideVoxelGame = if (voxelSupported && companionSettings.voxelField) {
+                 wideGame
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -819,7 +819,12 @@
+ 
+ int pk_nds_gl_scale() { return gl.renderer ? gl.scale : 1; }
+ 
+-void pk_nds_gl_set_battle_detail(bool hd) { gl.battleDetailHd = hd; }
++void pk_nds_gl_set_battle_detail(bool hd)
++{
++    if (gl.battleDetailHd == hd) return;
++    gl.battleDetailHd = hd;
++    gl.battleMaterials = 0;
++}
+ 
+ int pk_nds_gl_supported() { return gl.supported; }
+ 

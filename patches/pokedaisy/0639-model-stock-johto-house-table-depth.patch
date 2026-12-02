@@ -1,0 +1,78 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -2045,6 +2045,63 @@
+     return samples;
+ }
+ 
++// The checked 4x4 house layout uses this same wood table in all admitted rooms.
++static bool gbJohtoTableTiles(const struct GbSnap* s) {
++    static const uint8_t tiles[4][4]={
++        {0x26,0x27,0x27,0x29}, {0x36,0x2f,0x2f,0x39},
++        {0x05,0x2f,0x2f,0x15}, {0x3c,0x3a,0x3a,0x3b}
++    };
++    enum { TOP_LEFT_TILE=18 };
++    for (int y=0;y<4;++y) for (int x=0;x<4;++x) {
++        if (gbTile(s,TOP_LEFT_TILE+x,TOP_LEFT_TILE+y)!=tiles[y][x] ||
++            gbAttrAt(s,TOP_LEFT_TILE+x,TOP_LEFT_TILE+y,tiles[y][x])!=5) return false;
++    }
++    return true;
++}
++
++static void gbJohtoTableVolume(const struct GbSnap* s,int ox,int oy,
++                              struct PkWideView v,uint32_t* out) {
++    enum { ORIGIN=144, WIDTH=32, TOP=24, LIFT=5 };
++    if (!gbJohtoTableTiles(s)) return;
++    const int destX=ORIGIN-ox-v.x;
++    const int destY=ORIGIN-oy-v.y;
++    const uint32_t alpha=out[0]&0xff000000u;
++    const uint8_t* atlas=voxelGroundTexture();
++    const unsigned floorTile=gbBgTileBase(1,1);
++    for (int y=-LIFT;y<WIDTH;++y) for (int x=0;x<WIDTH;++x) {
++        const int sx=destX+x, sy=destY+y;
++        if ((unsigned)sx>=(unsigned)v.w || (unsigned)sy>=(unsigned)v.h) continue;
++        const int at=sy*v.w+sx;
++        if (gbObjMask[at]) continue;
++        const bool top=y<TOP-LIFT;
++        const int sourceY=top ? y+LIFT : TOP+(y-(TOP-LIFT))*(WIDTH-TOP)/(WIDTH-(TOP-LIFT));
++        // The raised top extends only over native floor, leaving room cues untouched.
++        if (y<0 && (gbTile(s,(ORIGIN+x)/8,(ORIGIN+y)/8)!=1 ||
++                    gbAttrAt(s,(ORIGIN+x)/8,(ORIGIN+y)/8,1)!=1)) continue;
++        // Project an open space between the front legs onto the actual room floor.
++        if (y>=26 && x>=5 && x<27) {
++            const int floorInk=gbTilePixel(floorTile,x&7,y&7);
++            const unsigned u=voxelGroundTexel((48+x)*4+2);
++            const unsigned w=voxelGroundTexel((48+y)*4+2);
++            const unsigned light=atlas[w*VOXEL_GROUND_TEXTURE_SIZE+u]*4u/5u;
++            out[at]=voxelShade(gbBgColor(1,floorInk,alpha,false),light);
++            continue;
++        }
++        const uint8_t tile=gbTile(s,(ORIGIN+x)/8,(ORIGIN+sourceY)/8);
++        const int ink=gbTilePixel(gbBgTileBase(tile,5),x&7,sourceY&7);
++        uint32_t color=gbBgColor(5,ink,alpha,false);
++        if (top) {
++            const unsigned grain=224u+(unsigned)((x*3+sourceY*7) & 15);
++            color=voxelShade(color,ink==3 ? 255u : grain);
++        } else {
++            const unsigned thickness=(unsigned)(y-(TOP-LIFT));
++            const unsigned light=thickness<2u ? 248u : 218u+thickness*2u;
++            color=voxelShade(color,light);
++        }
++        out[at]=color;
++    }
++}
++
+ int pk_wide_gb_view(struct mCore* core, const uint32_t* frame, uint32_t* out,
+                     struct PkWideView v, uint32_t* centre, int voxel, int climate) {
+     if (!core || core->platform(core) != mPLATFORM_GB || !gbCfg) {
+@@ -2293,7 +2350,10 @@
+         gbMix = 256;
+     } else {
+         gbCompose(frame, out, v, alpha, valid && gbLastScene == PK_WIDE_SCENE_FIELD);
+-        if (houseFloor) houseSamples = gbJohtoHouseFloor(match,houseOx,houseOy,v,out);
++        if (houseFloor) {
++            houseSamples = gbJohtoHouseFloor(match,houseOx,houseOy,v,out);
++            if (houseSamples) gbJohtoTableVolume(match,houseOx,houseOy,v,out);
++        }
+         if (gbGen1BattleArmed && battle && !valid && !centre) gbGen1BattleVolume(frame,out,v);
+         if (voxel && battle && !valid && !centre) gbJohtoBattleVolume(frame);
+ #ifdef PK_BATTLE_BACK_DETAIL

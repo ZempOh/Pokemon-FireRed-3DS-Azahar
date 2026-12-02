@@ -5,3 +5,6 @@
 *.png binary
 *.wav binary
 *.bin binary
+
+# This carrier preserves CRLF context from the pinned nested melonDS patch.
+patches/pokedaisy/0641-add-per-game-ds-battle-material-quality-controls.patch -text -eol

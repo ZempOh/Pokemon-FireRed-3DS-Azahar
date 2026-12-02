@@ -49,6 +49,9 @@ background checker that caused a complete fallback. Patch 0588 classifies the
 2/3 leaf inks and adds a tiered crown; actual Red, Blue and Yellow host fixtures
 now reach the callback, with unchanged 2D and emulator state. The a6 build was
 not installed on the Thor. A new signed visual and pacing run is still required.
+Signed CI candidates must run on `graphics/pokedaisy-upgrade`, where the
+existing signing identity is available. The isolated development branch keeps
+source and host checks but does not produce a Thor APK.
 
 Use a seeded sample of each shared source family plus known outliers and
 interactions. A passing representative can cover the same source group if

@@ -50,9 +50,24 @@ palette slots 3 and 125 across elevated mixed cells; the generic ground
 classifier left those pixels on the path material. Patch 0570 adds this exact
 map's live turf inks to packed Winter ground classification while preserving
 native 2D, Auto, rock, water, and connected-map controls. A repeatable source
-check, pinned patch application, and Android aarch64 C syntax pass. Full-size
-signed Thor Winter review is still required. Dark purple lower-bank faces are
-a separate hold until side-view evidence distinguishes walls from gaps.
+check, pinned patch application, and Android aarch64 C syntax pass. Exact signed
+`5293722` passed an independently reviewed scoped Winter Thor check: all five
+previously green cap probes are snowy. The one-tile west view and a source
+projector check show the dark lower-bank rectangles are connected rock faces,
+not holes. Other Route 17 variants, climate timing and full-game qualification
+remain open.
+
+Patch 0571 adds bounded Gaia Celanto object telemetry for a disposable QA ROM
+only. It requires CRC `b9465c5a`, filename `QA-gaia.gba`, and an external
+`qa-gaia-objects.enable` marker. It reads the live object table at most once
+per second and logs player ID 255, NPC ID 2, and the active ID-2 slot count
+on map 3,0. Normal play has no marker and performs no extra RAM read. This is
+diagnostic instrumentation for the ghost-to-live NPC transition: three
+attempts on exact 529 could not obtain reliable suspend or live dump state.
+Before crediting a pass on a future signed build, verify fresh sequence values
+and positions after each bounded move, no duplicate ID-2 slot, marker-absent
+no-log control, matched 2D/3D images, and full Thor backup/restore. A source
+patch and host checks do not establish an Android pass.
 
 Projecting an elevation change can create a flat wall from the upper tile's
 last row. Trace the projected pixels back to the exact upper and lower native

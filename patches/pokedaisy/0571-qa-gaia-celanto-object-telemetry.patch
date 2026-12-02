@@ -1,0 +1,75 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -152,6 +152,9 @@
+     /** Opened by a frontend through [LaunchActivity] (see [exitGame]). */
+     private var fromFrontend = false
+     private var romKey: String = ""      // ROM CRC32, for per-ROM prefs
++    @Volatile private var qaGaiaObjectTrace = false
++    private var qaGaiaObjectSeq = 0L
++    private var qaGaiaObjectLastMs = 0L
+     // The battle state the companion's snapshot was last refreshed for (emu thread; see onBattleInputSample).
+     private var lastUiBattler = -1
+     private var lastUiBattleState = -1
+@@ -2956,6 +2959,12 @@
+         // cart read here froze the window past Android's 5 s. Keyed by the file played, an archive's by the archive.
+         val crc = "%08x".format(RomCrcs.of(this, romFile, r))
+         romKey = crc
++        // Disposable Gaia fixture only. The marker is outside saves/states and
++        // absent in regular play, so the normal onSample path does no RAM reads.
++        qaGaiaObjectTrace = crc == "b9465c5a" && romFile.name == "QA-gaia.gba" &&
++            File(getExternalFilesDir(null) ?: filesDir, "qa-gaia-objects.enable").isFile
++        qaGaiaObjectSeq = 0L
++        qaGaiaObjectLastMs = 0L
+         FeatureFlags.applyBlocked(this)
+         romBlocked = com.pokedaisy.app.companion.data.BlockedGames.forCrc(crc)
+         flightArea = com.pokedaisy.app.companion.data.FlightArea.Keeper(filesDir.toOkioPath(), crc)
+@@ -3322,7 +3331,10 @@
+                     runOnUiThread { showHud(notes.joinToString("\n"), NUZLOCKE_NOTICE_MS) }
+                 }
+             }
+-            onSample = { startSample(this, afterSample) }   // runs on the emu thread
++            onSample = {
++                if (qaGaiaObjectTrace) traceQaGaiaObjects()
++                startSample(this, afterSample)
++            }   // runs on the emu thread
+             // Every savestate carries the companion's data beside it, read fresh: a launch that
+             // resumes from it shows that at once instead of LOADING (TelemetryStore.showCached).
+             onStateSaved = { state ->
+@@ -3969,6 +3981,37 @@
+     /** One was asked for meanwhile (a battle's menu changed): it's taken as soon as that one is in. */
+     @Volatile private var sampleAgain = false
+     private var sampleBuffers: com.pokedaisy.app.companion.data.RamSnapshot.Buffers? = null
++
++    /** Disposable Celanto ghost/live probe; one bounded read on the emu thread. */
++    private fun traceQaGaiaObjects() {
++        val now = android.os.SystemClock.elapsedRealtime()
++        if (now - qaGaiaObjectLastMs < 1000L) return
++        qaGaiaObjectLastMs = now
++        val raw = MgbaCore.pkReadBytes(0x02036E38L, 16 * 36) ?: return
++        if (raw.size != 16 * 36) return
++        var player = "absent"
++        var id2 = "absent"
++        var id2Count = 0
++        fun coord(at: Int): String {
++            fun signed(off: Int): Int {
++                val value = (raw[at + off].toInt() and 255) or
++                    ((raw[at + off + 1].toInt() and 255) shl 8)
++                return value.toShort().toInt() - 7
++            }
++            return "${signed(16)},${signed(18)}"
++        }
++        for (slot in 0 until 16) {
++            val at = slot * 36
++            if ((raw[at].toInt() and 1) == 0 || (raw[at + 9].toInt() and 255) != 0 ||
++                (raw[at + 10].toInt() and 255) != 3) continue
++            when (raw[at + 8].toInt() and 255) {
++                255 -> player = coord(at)
++                2 -> { id2Count++; id2 = coord(at) }
++            }
++        }
++        if (player == "absent") return  // Other map or not yet in the field.
++        Log.i("pokedaisy", "qa-gaia-object seq=${++qaGaiaObjectSeq} map=3,0 player=$player id2=$id2 id2Count=$id2Count")
++    }
+ 
+     /**
+      * Emu thread: the companion's full sample. A GBA / DS game's RAM is copied here, between frames (a fraction of a

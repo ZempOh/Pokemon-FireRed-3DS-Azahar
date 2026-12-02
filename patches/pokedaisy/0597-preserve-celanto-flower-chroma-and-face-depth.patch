@@ -1,0 +1,43 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6750,10 +6750,10 @@
+                 const uint16_t* leaves=id==4 ? gaiaBlueFlowerLeaves : gaiaPinkFlowerLeaves;
+                 bool petal=(petals[sy]&(1u<<sx))!=0;
+                 bool leaf=(leaves[sy]&(1u<<sx))!=0;
+-                // Keep the source flower palette distinct from the leaf
+-                // tint; frost still follows the real-time climate blend.
+-                t->art[y*32+x]=petal ? climateBloomColor(c) :
+-                    leaf ? climateBloomColor(c) : c;
++                // Keep saturated petal rims and green leaf planes readable
++                // when the shared climate frosting approaches white.
++                t->art[y*32+x]=petal || leaf
++                    ? climateMix(c,climateBloomColor(c),petal ? 80u : 48u) : c;
+             } else {
+                 t->art[y*32+x]=plantMaterial
+                     ? (kind==13 && solidRom==0x964763c0u
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -383,10 +383,10 @@
+ static struct SolidVertex gaiaFlowerVertex(const struct SolidTree* t,int x,int y,
+                                           float u,float w,bool petal,bool front) {
+     const float crown=petal ? gaiaFlowerProfile(x,y) : 0;
+-    const float depth=petal ? (front ? 12.1f+1.1f*crown : 8.4f-1.0f*crown) :
++    const float depth=petal ? (front ? 12.1f+1.8f*crown : 8.4f-1.4f*crown) :
+         (front ? 11.4f : 8.0f);
+     return (struct SolidVertex){
+-        t->x+x,t->y+depth,t->rise+(16-y)*.78f+.25f*crown,u,w
++        t->x+x,t->y+depth,t->rise+(16-y)*.78f+.65f*crown,u,w
+     };
+ }
+ 
+@@ -410,7 +410,9 @@
+         const struct SolidVertex B=gaiaFlowerVertex(t,sx+1,sy+1,u,w,petal,false);
+         const struct SolidVertex C=gaiaFlowerVertex(t,sx+1,sy,u,w,petal,false);
+         const struct SolidVertex D=gaiaFlowerVertex(t,sx,sy,u,w,petal,false);
+-        propFace(v,t,a,b,c,d,petal?255:236);
++        const unsigned faceLight=petal
++            ? 207u+(unsigned)(48.f*gaiaFlowerProfile(sx+.5f,sy+.5f)) : 236u;
++        propFace(v,t,a,b,c,d,faceLight);
+         propFace(v,t,B,A,D,C,petal?176:163);
+         if (!sx || !(occupied&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,petal?216:195);
+         if (sx==15 || !(occupied&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,petal?221:210);

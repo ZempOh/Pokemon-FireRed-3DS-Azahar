@@ -1,0 +1,40 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1389,6 +1389,8 @@
+ int pk_wide_gb_voxel_knows(uint32_t crc) {
+     switch (crc) {
+     case 0x3358e30au:   // English Crystal rev 1: Route 29 pilot
++    case 0x6bde3c3eu:   // English Gold: same Route 29 tile/role atlas, own source profile
++    case 0x8ad48636u:   // English Silver: same Route 29 tile/role atlas, own source profile
+ #define PD_GEN1_CASE(value, addresses) case value:
+         PD_GEN1_WIDE_CARTS(PD_GEN1_CASE)
+ #undef PD_GEN1_CASE
+@@ -1413,7 +1415,7 @@
+ 
+ int pk_wide_gb_configure(uint32_t crc) {
+     gbVoxelProfile = pk_wide_gb_voxel_knows(crc);
+-    gbCrystalVoxelProfile = crc == 0x3358e30au;
++    gbCrystalVoxelProfile = crc == 0x3358e30au || crc == 0x6bde3c3eu || crc == 0x8ad48636u;
+     gbRoute12BoardwalkProfile = gen1Route12BoardwalkKnown(crc);
+     gbGen1BattleConfigure(crc);
+ #ifdef __ANDROID__
+@@ -1556,10 +1558,16 @@
+ // Keep all other maps on the native path until their source roles are known.
+ static bool gbCrystalRoute29Draw(const struct GbSnap* snap, int ox, int oy,
+                                 struct PkWideView v, uint32_t alpha) {
++    // The two stock cartridges share Crystal's exact Route 29 tile/role signatures,
++    // but their ROM blockset, palette map and map-group WRAM addresses differ.
++    const bool stock = gbGoldSilver;
++    const bool source = stock
++        ? snap->blockset == 0x19006u && snap->palMap == 0x080c7u &&
++          gbRam(0xda00) == 24 && gbRam(0xda01) == 3
++        : snap->blockset == 0x19c0eu && snap->palMap == 0x4c0e5u &&
++          gbRam(0xdcb5) == 24 && gbRam(0xdcb6) == 3;
+     if (gbGen != 2 || !gbCgb || snap->w != 30 || snap->h != 9 ||
+-        snap->tileset != 1 || snap->blockset != 0x19c0eu ||
+-        snap->palMap != 0x4c0e5u || gbRam(0xdcb5) != 24 || gbRam(0xdcb6) != 3 ||
+-        !voxelViewportFits(v.w,v.h)) return false;
++        snap->tileset != 1 || !source || !voxelViewportFits(v.w,v.h)) return false;
+     const struct VoxelSourceWindow window=voxelSourceWindow(ox,oy,v.x,v.y,v.w,v.h,0);
+     const int w=window.right-window.left, h=window.bottom-window.top;
+     if (w<=0 || h<=0 || w>PK_WIDE_MAX_VIEW_W || h>PK_WIDE_MAX_VIEW_H) return false;

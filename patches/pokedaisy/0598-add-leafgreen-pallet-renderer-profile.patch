@@ -1,0 +1,24 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6839,6 +6839,7 @@
+         const uint16_t* labFloor;
+     } profiles[]={
+         {0xdd88761cu,0x82dd4c0u,0x82d4a94u,0x82d4aacu,24,17,labGround},
++        {0xdaffececu,0x82dd510u,0x82d4ae4u,0x82d4afcu,24,17,labGround},
+         {0x964763c0u,0x831f520u,0x8316a4cu,0x8316a64u,24,17,labGround},
+         {0x5e704d77u,0x82dd4c0u,0x82d4a94u,0x82d4aacu,24,17,labGround},
+         {0xfba55dd8u,0x82dd4c0u,0x82d4a94u,0x82d4aacu,24,1,labGround},
+@@ -7507,8 +7508,11 @@
+ 
+ static void fireRedPalletWater(const struct Snap* s, const struct VoxelView* view,
+                                int cellX, int cellY, uint32_t* texture) {
+-    if (solidRom!=0xdd88761cu || s->group!=3 || s->num || s->primary!=0x082d4a94u ||
+-        s->secondary!=0x082d4aacu || s->width!=24 || s->height!=20) return;
++    const bool fireRed=solidRom==0xdd88761cu && s->primary==0x082d4a94u &&
++        s->secondary==0x082d4aacu && F.mapHeader && r32(F.mapHeader)==0x082dd4c0u;
++    const bool leafGreen=solidRom==0xdaffececu && s->primary==0x082d4ae4u &&
++        s->secondary==0x082d4afcu && F.mapHeader && r32(F.mapHeader)==0x082dd510u;
++    if (!(fireRed || leafGreen) || s->group!=3 || s->num || s->width!=24 || s->height!=20) return;
+     // Confirm the complete pure-water 2x2 patch before shading. Adjacent mixed
+     // wave/shore metatiles may have foreground art and keep their original pixels.
+     const int waterX=MAP_OFFSET+8, waterY=MAP_OFFSET+18;

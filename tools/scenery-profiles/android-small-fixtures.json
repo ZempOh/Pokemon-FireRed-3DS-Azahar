@@ -22285,5 +22285,49 @@
     "floor_sha256": "5fe0edd3056760956c10c62b4df0f786d246f51fa93c9311b918a383836e0898",
     "reviewed": true,
     "overlay_layer": 2
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x082d4ae4",
+    "secondary": "0x082d4afc",
+    "id": 644,
+    "shape": "steel_fence",
+    "feet_x": [
+      4,
+      12
+    ],
+    "ink": [
+      3,
+      5,
+      3,
+      3
+    ],
+    "source_art_sha256": "ed72eb432f7efa5cebfc3184ca522b07f8552517462b537ca3bd339c9d9468f5",
+    "floor_sha256": "05d4d2b224e7f64a38d691047d9067f779600da2578faeead3e8de71975d867e",
+    "reviewed": true
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x082d4ae4",
+    "secondary": "0x082d4afc",
+    "id": 647,
+    "shape": "steel_fence",
+    "feet_x": [
+      4,
+      12
+    ],
+    "ink": [
+      3,
+      5,
+      3,
+      3
+    ],
+    "source_art_sha256": "13941ae91d5b4ce9924c50f11311f877a60dc5261f15157d553ec70fe71f2870",
+    "floor_sha256": "2177dbb79498d39f9d05c44decfd7a1cf07b4804a611417a0dfaa72d0027e7f9",
+    "reviewed": true
   }
 ]

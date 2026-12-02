@@ -31,6 +31,26 @@
     },
     "acceptance": "Matched Route 29 views maintain native 2D output and saved game state, show raised grass and tree depth with an unbroken winter ground plane, and retain CGB actor colors, path and sign readability. Thor pacing, movement and off-map fallback remain separate checks."
   },
+  "gold_silver_route29_voxel_pilot": {
+    "patches": [594, 595, 596],
+    "profiles": {"gold-en": "0x6bde3c3e", "silver-en": "0x8ad48636"},
+    "map": [24, 3],
+    "dimensions": [30, 9],
+    "tileset": 1,
+    "blockset_offset": "0x19006",
+    "palette_map_offset": "0x080c7",
+    "acceptance": "Share the reviewed Route 29 geometry while retaining stock Gold and Silver CGB palette attributes. Confirm 2D, Auto and Winter in matched states. Check native fallback away from Route 29 and verify movement and pacing separately."
+  },
+  "leafgreen_pallet_voxel_pilot": {
+    "patches": [598, 599],
+    "profile": "leafgreen-en",
+    "rom_crc32": "0xdaffecec",
+    "map": [3, 0],
+    "layout": "0x082dd510",
+    "tilesets": ["0x082d4ae4", "0x082d4afc"],
+    "dimensions": [24, 20],
+    "acceptance": "Use stock English revision 1. Review known Pallet ground, roofs, fences and water with original 2D as the control; verify terrain joins, actors, movement and pacing on Thor."
+  },
   "yellow_route12_source_materials": {
     "patch": 573,
     "game": "yellow-en",

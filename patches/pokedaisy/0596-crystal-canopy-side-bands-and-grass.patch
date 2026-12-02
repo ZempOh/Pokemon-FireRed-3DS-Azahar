@@ -1,0 +1,73 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1530,6 +1530,22 @@
+     return crystalTreeRow(snap,tx,ty+rows,0x3e) ? rows+1 : 0;
+ }
+ 
++static void crystalFoliageInk(struct SolidTree* tree,uint32_t base,uint32_t light,
++                              unsigned frost) {
++    for (unsigned row=0; row<48; ++row) {
++        // Stagger the leaf clusters across eight-pixel rows of the side material.
++        const unsigned course=row/8u, taper=2u+(row%8u<4u ? row%8u : 7u-row%8u);
++        for (unsigned col=0; col<32; ++col) {
++            const unsigned u=col+5u*(course&1u);
++            const unsigned cluster=(u+4u)&7u;
++            const unsigned grain=voxelGroundGrain(u/2u,row/2u);
++            const unsigned weight=36u+grain*5u+(cluster<taper ? 72u : 0u);
++            const uint32_t ink=climateMix(base,light,weight);
++            tree->art[row*32+col]=climateCanopyColor(ink,frost);
++        }
++    }
++}
++
+ // Crystal's CGB palette and tile bank are part of the source signature.
+ // Keep all other maps on the native path until their source roles are known.
+ static bool gbCrystalRoute29Draw(const struct GbSnap* snap, int ox, int oy,
+@@ -1603,28 +1619,34 @@
+     }
+     const struct VoxelGroundMaterial ground={material,0,0};
+     voxelTerrainWithGround(&view,floor,&ground);
+-    const uint32_t blade=climateLeafColor(groundInk[2]);
+-    const uint32_t tip=climateLeafColor(groundInk[1]);
+-    struct SolidTree canopy;
++    struct SolidTree lowerCanopy, upperCanopy, blades;
++    crystalFoliageInk(&lowerCanopy,groundInk[3],groundInk[2],122);
++    crystalFoliageInk(&upperCanopy,groundInk[2],groundInk[1],222);
++    blades.art[0]=climateLeafColor(climateMix(groundInk[2],groundInk[1],36));
++    blades.art[1]=climateLeafColor(climateMix(groundInk[2],groundInk[1],82));
++    const unsigned frost=climateFlowerFrostBlend();
+     for (int y=0; y<h; y+=8) {
+         for (int x=0; x<w; x+=8) {
+             const int height=trees[(y/8)*(w/8)+x/8];
+             if (height) {
+                 const int wx=left+x+8, wy=top+y+height*8-7;
++                const float variation=(float)(((x/8)^(y/8))&1);
++                lowerCanopy.x=wx-16;
++                lowerCanopy.y=wy-42;
++                lowerCanopy.rise=0;
++                solidTreeContactShadow(&view,&lowerCanopy,frost);
+                 voxelPropBox(&view,wx-2,wy-2,4,4,0,9,groundInk[3]);
+-                canopy.art[0]=climateCanopyColor(groundInk[2],115);
+-                propMound(&view,&canopy,wx,wy,5.f,8.f,12.f,0,0,0,NULL);
+-                canopy.art[0]=climateCanopyColor(
+-                    climateMix(groundInk[2],groundInk[1],80),234);
+-                propMound(&view,&canopy,wx-1,wy-1,12.f,6.6f,
+-                          (float)(height*4),0,0,0,NULL);
++                propMound(&view,&lowerCanopy,wx,wy,5.f,8.f,12.f,0,-1,0,NULL);
++                propMound(&view,&upperCanopy,wx-1.f+variation,wy-1,12.f,
++                          6.3f+variation*.55f,(float)(height*4)+variation,0,-1,0,NULL);
+             }
+             const int tx=(left+x)/8, ty=(top+y)/8;
+             if (gbTile(snap,tx,ty)!=4 || gbAttrAt(snap,tx,ty,4)!=2) continue;
+-            const int wx=left+x+4, wy=top+y+5;
+-            voxelPropBox(&view,wx-2,wy,2,2,0,3,blade);
+-            voxelPropBox(&view,wx,wy-1,1,2,0,4+((tx^ty)&1),tip);
+-            voxelPropBox(&view,wx+1,wy+1,2,2,0,3,blade);
++            const unsigned variation=voxelGroundGrain((unsigned)tx,(unsigned)ty);
++            const int wx=left+x+3+(variation&1u), wy=top+y+4+((variation>>1)&1u);
++            propBlade(&view,&blades,wx-1.5f,wy,0,3.f,-.9f,0,0);
++            propBlade(&view,&blades,wx,wy-1,0,4.f+(variation&1u),.5f,1,0);
++            propBlade(&view,&blades,wx+1.5f,wy+1,0,2.5f,.9f,0,0);
+         }
+     }
+     redVoxelActors(snap,&view,ox,oy,alpha,false,false,false);

@@ -70543,5 +70543,90 @@
         ]
       }
     ]
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "climate": true,
+    "kanto": false,
+    "radical_props": false,
+    "engine": "diagnostic adapter; host source parity checked, Thor pending",
+    "land": [
+      {
+        "primary": "0x82d4ae4",
+        "ids": [
+          8,
+          9,
+          17,
+          194,
+          195,
+          196,
+          197,
+          198,
+          199,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          258,
+          259,
+          260,
+          261,
+          262,
+          263
+        ]
+      }
+    ],
+    "secondary_land": [
+      {
+        "primary": "0x82d4ae4",
+        "secondary": "0x82d4afc",
+        "ids": [
+          645,
+          646,
+          648,
+          652,
+          654,
+          655,
+          656,
+          661,
+          662,
+          663,
+          670,
+          671,
+          678,
+          679,
+          686,
+          687,
+          694,
+          702,
+          703,
+          710,
+          711,
+          718
+        ],
+        "reviewed": true
+      }
+    ]
   }
 ]

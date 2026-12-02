@@ -1,0 +1,54 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/Prefs.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/Prefs.kt
+@@ -695,6 +695,19 @@
+         get() = p.getInt("ds_resolution", 1).coerceIn(1, DS_RESOLUTION_MAX)
+         set(v) = p.edit().putInt("ds_resolution", v.coerceIn(1, DS_RESOLUTION_MAX)).apply()
+ 
++    /** Per-cartridge DS resolution, initialized from the existing app-wide default. */
++    fun dsResolutionFor(crc: String): Int =
++        if (crc.isEmpty()) dsResolution
++        else p.getInt("ds_resolution_$crc", dsResolution).coerceIn(1, DS_RESOLUTION_MAX)
++
++    fun setDsResolutionFor(crc: String, scale: Int) {
++        if (crc.isEmpty()) {
++            dsResolution = scale
++            return
++        }
++        p.edit().putInt("ds_resolution_$crc", scale.coerceIn(1, DS_RESOLUTION_MAX)).apply()
++    }
++
+     /** SCREEN > DS LAYOUT: where a DS game's two screens go on one screen held sideways
+      * ([com.pokedaisy.app.companion.DsLayout] id; ONE SCREEN, the default: the game alone, its touch screen floating in). */
+     var dsLayout: com.pokedaisy.app.companion.DsLayout
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -2183,7 +2183,7 @@
+             Prefs(this@PokeDaisyActivity).lastBallButton = on
+             lastBallOn = on
+         }
+-        override val dsResolution get() = if (romIsNds) Prefs(this@PokeDaisyActivity).dsResolution else null
++        override val dsResolution get() = if (romIsNds) Prefs(this@PokeDaisyActivity).dsResolutionFor(romKey) else null
+         override val dsGpuAvailable get() = GlCaps.gles32(this@PokeDaisyActivity) && MgbaCore.pkNdsGpuSupported() != 0
+         override val dsMelonDs get() = !dsperate
+         override val dsCore get() = if (romIsNds) Prefs(this@PokeDaisyActivity).dsCore else null
+@@ -2191,8 +2191,9 @@
+             Prefs(this@PokeDaisyActivity).dsCore = core
+         }
+         override fun setDsResolution(scale: Int) {
+-            Prefs(this@PokeDaisyActivity).dsResolution = scale
+-            if (::engine.isInitialized) engine.ndsScale = scale
++            val prefs = Prefs(this@PokeDaisyActivity)
++            prefs.setDsResolutionFor(romKey, scale)
++            if (::engine.isInitialized) engine.ndsScale = prefs.dsResolutionFor(romKey)
+         }
+         override val dsCpuBoost get() = if (romIsNds) Prefs(this@PokeDaisyActivity).dsCpuBoost else null
+         override fun setDsCpuBoost(on: Boolean) {
+@@ -3492,7 +3493,7 @@
+         e.runIndoors = p.runIndoors && companionSettings.runIndoorsSupported
+         e.wildFlag = wildFlag
+         e.wildEncounters = p.wildEncounters
+-        e.ndsScale = p.dsResolution
++        e.ndsScale = p.dsResolutionFor(romKey)
+         e.ndsCpuBoost = p.dsCpuBoost
+         e.setReusableTms(tmSites, p.reusableTms)
+         e.setInstantText(textPatch, p.instantText)

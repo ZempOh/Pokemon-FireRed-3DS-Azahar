@@ -3389,3 +3389,13 @@ could not protect the native frame. Patch 0563 restores ordinary weather
 handling and limits the exact Rusturf replay to widened margins, regardless
 of `frameTaken`. Source branch truth-table and Android syntax checks pass.
 Exact signed cave color, motion, cue and pacing review remains open.
+
+Exact signed `282305e` restored the cave center's native contrast and matched
+2D/Auto/Winter entry and return positions, but independent full-size review
+rejected bright side panels with hard seams. The native weather replay bypassed
+OBJ pixel ownership, allowing overlapping fog tiles to blend repeatedly in
+the margins. Patch 0564 starts margin-only OBJ arbitration after the volume
+pass and restores one native weather sprite per pixel for the exact Rusturf
+profile. The exact source fixture and Android syntax checks pass. A new signed
+Thor cave review must confirm continuous fog and readable center geometry;
+`282305e` remains rejected and cannot qualify for release.

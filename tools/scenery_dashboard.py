@@ -31,6 +31,7 @@ QUEUE_CHECK = {
 sys.path.insert(0, str(COMPLETION / "all16-thor"))
 import hd_library_release_gate as gate
 from asset_sampling import load_policy, selected_pairs
+from sampled_history import historical_sampled_passes
 
 from private_storage import relocated_path
 
@@ -247,6 +248,7 @@ class Progress:
         ):
             candidate = prepared
         sample_counts = exact_sample_counts(self.qa, candidate, selected)
+        historical_samples = historical_sampled_passes(self.qa, selected, relocated_path)
         warnings = []
         candidate_build = candidate.get("commit")
         if not candidate_build:
@@ -333,6 +335,8 @@ class Progress:
             "selected_open": selected_open,
             "inferred": assets["inferred"],
             "sampled_pass": sample_counts["passed"],
+            "historical_sampled_pass": historical_samples["passed"],
+            "historical_sampled_builds": historical_samples["builds"],
             "sampled_hold": sample_counts["held"],
             "selected_remaining_after_sampled": len(selected) - sample_counts["passed"],
             "policy_sha256": hashlib.sha256(policy_path.read_bytes()).hexdigest(),
@@ -360,6 +364,7 @@ class Progress:
                 ("Unresolved asset checks", applicable - assets["passed"], applicable, "Applicable profile and family checks"),
                 ("Sampled asset checks open", selected_open, len(selected), "Deterministic QA sample; inferred variants shown separately"),
                 ("Scoped samples passed", sample_counts["passed"], len(selected), "Independent visual pass on the exact signed build; not full coverage"),
+                ("Historical scoped samples passed", historical_samples["passed"], len(selected), "Distinct selected checks passed on retained, hash-verified, non-rejected signed builds; excludes current APK qualification and whole-game coverage"),
                 ("Scoped samples held", sample_counts["held"], len(selected), "Known visual holds on the exact signed build"),
                 ("Inferred asset checks", assets["inferred"], len(platform_profiles) * len(families), "Unsampled variants, never individually verified"),
             )

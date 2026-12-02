@@ -72,6 +72,27 @@ class DashboardTest(unittest.TestCase):
                                           if row["label"] == "Thor qualified")["value"], 0)
                     self.assertEqual(next(row for row in snapshot["metrics"]
                                           if row["label"] == "Scoped samples passed")["value"], 0)
+                    past_commit, past_apk = "a" * 40, "d" * 64
+                    sample_review = qa / "past-review.json"
+                    sample_review.write_text(json.dumps({
+                        "commit": past_commit, "apk_sha256": past_apk, "device": "thor",
+                        "families": {"grass": {"observed": "pass"}},
+                    }), encoding="utf-8")
+                    (qa / f"sampled-asset-milestones-{past_commit[:12]}.json").write_text(
+                        json.dumps({
+                            "commit": past_commit, "apk_sha256": past_apk, "device": "thor",
+                            "entries": [{"profile": "test-cartridge", "family": "grass",
+                                         "status": "sampled_pass", "review": {
+                                             "path": str(sample_review),
+                                             "sha256": hashlib.sha256(sample_review.read_bytes()).hexdigest()}}],
+                        }), encoding="utf-8")
+                    self.assertEqual(get()["asset_sampling"]["historical_sampled_pass"], 1)
+                    self.assertEqual(get()["asset_sampling"]["sampled_pass"], 0)
+                    (qa / "rejected-candidates.json").write_text(json.dumps({
+                        past_commit: {"apk_sha256": past_apk}
+                    }), encoding="utf-8")
+                    self.assertEqual(get()["asset_sampling"]["historical_sampled_pass"], 0)
+                    (qa / "rejected-candidates.json").unlink()
                     self.assertEqual(next(row for row in snapshot["metrics"]
                                           if row["label"] == "Estimated overall progress")["display"], "0%")
                     profile = snapshot["profiles"][0]

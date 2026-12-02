@@ -1,0 +1,27 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2468,7 +2468,7 @@
+                 }
+                 uint8_t v = line[(px & 7) / 2];
+                 int ci = px & 1 ? v >> 4 : v & 15;
+-                if (!ci || (!voxel && !nativeWeatherOverlayPass && takenBuf[J][X])) continue;
++                if (!ci || (!voxel && takenBuf[J][X])) continue;
+                 // Restrict this exact plane to the gaps and tapered ends of the grass.
+                 static const uint8_t bladeTop[16]={16,16,10,8,11,16,10,7,10,12,16,9,7,11,13,16};
+                 static const uint8_t bladeBase[16]={0,0,13,14,13,0,13,14,14,13,0,14,13,14,13,0};
+@@ -9016,6 +9016,15 @@
+         if (sx>=0 && sy>=0 && sx+v.w<=w && sy+v.h<=h) {
+             for (int y=0;y<v.h;++y)
+                 memcpy(texture+(sy+y)*w+sx,out+y*v.w,(size_t)v.w*sizeof(uint32_t));
++            // The volume pass has already marked actor pixels in takenBuf.
++            // Weather is the last native OBJ plane here: start fresh OAM
++            // arbitration in the margins so overlapping fog tiles cannot
++            // blend repeatedly over the same pixel.
++            for (int y=0;y<h;++y) {
++                int screenY=top+y;
++                for (int x=0;x<w;++x)
++                    if (!onFrame(left+x,screenY)) takenBuf[y][x]=0;
++            }
+             nativeWeatherOverlayPass=true;
+             drawObjects(s,cx,cy,left,top,right,bottom,texture,w,alpha,NULL);
+             nativeWeatherOverlayPass=false;

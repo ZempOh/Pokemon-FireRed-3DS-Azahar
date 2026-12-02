@@ -1,0 +1,11 @@
+--- a/app/src/main/cpp/pk_scenery_better_forest.h
++++ b/app/src/main/cpp/pk_scenery_better_forest.h
+@@ -81,7 +81,7 @@
+                 const unsigned exposure=92u+(unsigned)(15-y)*5u;
+                 art->turf[part-1][y][x]=climateGround(floor,2);
+                 art->canopy[part-1][y][x]=trunk ? source : climateCanopyColor(source,exposure);
+-                art->shade[part-1][y][x]=voxelShade(trunk ? source : climateCanopyColor(source,38),202u);
++                art->shade[part-1][y][x]=voxelShade(trunk ? source : climateCanopyColor(source,160),202u);
+             }
+             sampled|=(uint8_t)(1u<<part);
+         }

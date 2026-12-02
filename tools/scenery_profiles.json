@@ -6,6 +6,25 @@
     "english_gen1_profiles": ["red-en", "blue-en", "yellow-en"],
     "total_profiles": 19
   },
+  "yellow_route12_source_materials": {
+    "patch": 573,
+    "game": "yellow-en",
+    "rom_crc32": "0x7d527d62",
+    "map": "0x17",
+    "tileset": 0,
+    "dimensions": [10, 54],
+    "source_signatures": {"path": "0x11", "deck": "0x3c", "bank": "0x24", "water": "0x14"},
+    "acceptance": "On the exact signed Thor build, preserve native 2D palette and show readable 3D path, deck, bank and visible waterbed in matched Auto and Winter Route 12 views; retain Blue and other maps as controls."
+  },
+  "better_emerald_2_route219_winter_foliage_sides": {
+    "patch": 572,
+    "game": "better-emerald-2",
+    "rom_crc32": "0x2be557a3",
+    "map": [0, 35],
+    "layout": "0x08404924",
+    "source_words": ["0x04c7", "0x0417"],
+    "acceptance": "Tree undersides should have restrained Winter frosting without green base lobes against snowy ground. Match native 2D and Auto controls and measure Thor field pacing before promotion."
+  },
   "unbound_route17_winter_foliage": {
     "patch": 555,
     "game": "unbound",

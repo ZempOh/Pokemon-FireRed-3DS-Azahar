@@ -1,0 +1,25 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1686,7 +1686,8 @@
+     const uint8_t* atlas=voxelDeckTexture();
+     for (int cell=0;cell<b->width;++cell) {
+         const int wx=deckX+cell*16, col=wx-v->left;
+-        if (gbGen1BattleCrc==0x9f7fdd53u) continue; // full Red deck is shaded in the source-cell floor pass
++        if (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u)
++            continue; // source-cell floor shades the complete Red/Yellow deck
+         if (col<0 || col+16>v->stride || b->rows[0][cell]!=0x3c3c3c3cu) continue;
+         for (int dy=0;dy<16;++dy) {
+             uint32_t* row=floor+(deckY-v->top+dy)*v->stride+col;
+@@ -2094,10 +2095,10 @@
+             // The sparse, walkable sprout owns only the southwest tile.
+             const unsigned propFloor=prop==RED_FOREST_NONE ? 0u : prop==RED_FOREST_TUFT ? 4u : 15u;
+             enum RedMaterial material=gbVoxelMaterial(signature,left+x,top+y,classicTiles,pallet,mapCell,flower);
+-            const bool route12Deck=map==0x17 && gbGen1BattleCrc==0x9f7fdd53u &&
++            const bool route12Deck=map==0x17 && (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u) &&
+                 snap->tileset==0 && snap->w==10 && snap->h==54 && mapCell &&
+                 signature==0x3c3c3c3cu;
+-            const bool route12Source=map==0x17 && gbGen1BattleCrc==0x9f7fdd53u &&
++            const bool route12Source=map==0x17 && (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u) &&
+                 snap->tileset==0 && snap->w==10 && snap->h==54 && mapCell;
+             const bool route12Path=route12Source && (unsigned)(left+x-6)<3u &&
+                 signature==0x11111111u;

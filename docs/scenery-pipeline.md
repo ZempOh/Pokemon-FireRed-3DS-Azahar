@@ -33,6 +33,24 @@ and battle Pokémon alongside environmental scenery.
 
 ## Shared geometry rules
 
+Yellow Route 12 uses the same `0x11` path, `0x3c` deck, `0x24` bank and `0x14`
+water source signatures as Red, but CRC `0x7d527d62` has a native lime/cyan
+palette. Patch 0573 admits only that CRC and the exact 10×54 Route 12 map to
+the authored deck/path/bank underlay and avoids a second deck shade. Keep the
+bright native 2D control; inspect full-size Auto/Winter bank joins and waterbed
+depth on a signed Thor build before crediting the new 3D material. The prior
+exact-7e Yellow water-edge and waterbed samples remain holds.
+
+Better Emerald 2 Route 219 (`0x2be557a3`, map 0/35) has generated tree sides
+that can remain saturated green against fully snowy ground. Patch 0572 raises
+snow exposure on those nontrunk side voxels; its ground, top canopy, autumn,
+and native 2D paths are unchanged by source. Verify the tree bases in a full-size
+Winter Thor view and measure field pacing before counting the visual improvement.
+
+Red Route 12's left checker strip is source shoreline art, not a fence. Native
+block `0x29` repeats tile `0x11` on the left and tile `0x24` at the water edge.
+Use a separate actual fence fixture for Red's selected fence-family sample.
+
 Unbound Route 17 has two distinct foliage remnants in Winter. At (56,19),
 the native lower tile contains a shrub. At (57,21), foliage occupies the two
 left quadrants of the upper layer over a brown cliff. Verify the map, both

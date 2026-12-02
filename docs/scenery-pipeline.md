@@ -3252,3 +3252,15 @@ failure to the mandatory sample and keep its failed captures. Every cartridge
 still needs the per-game startup, toggle, climate, audio, pacing, gameplay,
 restore, and release checks. See `ASSET_SAMPLING.md` in the private completion
 tools for the gate schema and current selection.
+
+## Red Route 12 deck material
+
+Patch 0551 shades every exact Red Route 12 `0x3c3c3c3c` deck cell with a
+source-tinted wood atlas and compacted snow in Winter. The older boardwalk
+shader covered only two horizontal spans, leaving long connected deck runs
+bright green in 3D. The change is gated by Red's cartridge CRC, map 0x17,
+tileset 0, and map dimensions; native 2D, water, rails, and other cartridges
+remain outside that rule. The matched host A/B preserved native 2D pixels
+and the movement trace, and independently passed a scoped deck visual review.
+Route 12 path, bank, and T-junction materials remain held. Patch 0551 is not
+a Thor pass or release qualification until the exact signed APK is reviewed.

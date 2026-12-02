@@ -1,0 +1,35 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1686,6 +1686,7 @@
+     const uint8_t* atlas=voxelDeckTexture();
+     for (int cell=0;cell<b->width;++cell) {
+         const int wx=deckX+cell*16, col=wx-v->left;
++        if (gbGen1BattleCrc==0x9f7fdd53u) continue; // full Red deck is shaded in the source-cell floor pass
+         if (col<0 || col+16>v->stride || b->rows[0][cell]!=0x3c3c3c3cu) continue;
+         for (int dy=0;dy<16;++dy) {
+             uint32_t* row=floor+(deckY-v->top+dy)*v->stride+col;
+@@ -2093,6 +2094,9 @@
+             // The sparse, walkable sprout owns only the southwest tile.
+             const unsigned propFloor=prop==RED_FOREST_NONE ? 0u : prop==RED_FOREST_TUFT ? 4u : 15u;
+             enum RedMaterial material=gbVoxelMaterial(signature,left+x,top+y,classicTiles,pallet,mapCell,flower);
++            const bool route12Deck=map==0x17 && gbGen1BattleCrc==0x9f7fdd53u &&
++                snap->tileset==0 && snap->w==10 && snap->h==54 && mapCell &&
++                signature==0x3c3c3c3cu;
+             if (route23Border && !mapCell && redRoute23BorderShrub(snap,route23Joins,left+x,top+y,signature))
+                 material=RED_PLATEAU_BORDER_SHRUB;
+             for (int i=0; i<houseCount; ++i) {
+@@ -2202,6 +2206,14 @@
+                     else if (cavernPebbles)
+                         floor[at+dx]=redCavernFloorTexel(color,cavernFloorTone,cavernRelief,
+                             view.left+x*16+dx,view.top+y*16+dy);
++                    else if (route12Deck) {
++                        const struct RedMaterialStyle wood={0,173,137,96};
++                        const uint8_t* atlas=voxelDeckTexture();
++                        const unsigned grain=voxelDeckSample(atlas,(left+x)*16+dx,(top+y)*16+dy);
++                        const uint32_t timber=redTint(color,&wood);
++                        floor[at+dx]=voxelShade(climateGround(timber,CLIMATE_GROUND_PACKED_SNOW),
++                                                (768u+grain)/4u);
++                    }
+                     else if (material == RED_NATIVE) floor[at+dx]=color;
+                     else if (material==RED_CUT_TREE) floor[at+dx]=cutTreeFloor[(dy&7)*8+(dx&7)];
+                     else if (material == RED_FLOWER) {

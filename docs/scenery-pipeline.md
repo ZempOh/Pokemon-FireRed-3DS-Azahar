@@ -3654,3 +3654,27 @@ Lazarus Acrisia Mountains map `0/65` at `(27,29)`: an exact signed Thor
 2D/Auto/Winter review passed snow coverage around the sampled trees, cliff
 rims and steps while preserving readable actors and signs. Other maps and
 climate timing remain unverified.
+
+### Stock Johto asset batches
+
+Gold and Silver have 368 matching map layouts and used metatile footprints
+across 45 tileset and environment groups. The source census also checks
+graphics spans, tile palette maps, and used collision data. Use those groups
+to reuse geometry and choose sample fixtures. Crystal has its own source
+identities and requires its own runtime evidence.
+
+New Bark Town uses native map and connection identities to select connected
+scenery. The stock Johto battle pilot checks the exact live tile layout and art
+for a Sentret front pose and a Pidgey rear pose. It generates relief from each
+pose and keeps the native command text and menus readable. The 256×144 host
+viewport produced a 512×288 detail target. Hardware evidence is still required
+for that output and its display filter.
+
+HeartGold and SoulSilver match native texture and palette fingerprints before
+sampling the four-layer 128×128 material atlas. New Bark path edges blend the
+two material roles through the native dirt-to-turf indices. The first local
+calendar pass applies to those outdoor ground surfaces while the native game
+reports stable clear weather. It uses the shared civil date and wall-clock
+weather slots. Native 1×, the lower screen, and the disposable save matched in
+host comparisons. Full seasons, fast-forward, battles, and device performance
+remain open for these cartridges.

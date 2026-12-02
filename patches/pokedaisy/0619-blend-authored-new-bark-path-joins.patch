@@ -1,0 +1,163 @@
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -575,6 +575,8 @@
+         {64, 2, 0xa8*8,  64, 0x0e1be2f6, 0x20*8,   8, 0xfc3aeaa0}, // bedroom wallpaper
+         {60, 4, 0x758*8, 512, 0x66f1a5a8, 0x24*16, 32, 0xc973732c}, // outdoor dirt
+         {60, 8, 0x6c0*8, 512, 0x5e131b7a, 0x1e*16, 32, 0x78a46f12}, // outdoor turf
++        {60,16, 0x798*8, 512, 0xe18f78f5, 0x26*16, 32, 0xecea1593}, // authored path-to-turf join
++        {60,32, 0x708*8, 512, 0xa0df73fa, 0x21*16, 32, 0x69a8d85a}, // authored varied turf
+     };
+     u32 mask=0;
+     for (const auto& m : owned) {
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -869,7 +869,7 @@
+  };
+  }
+ diff --git a/src/GPU3D_OpenGL_shaders.h b/src/GPU3D_OpenGL_shaders.h
+-index ab9985ce..02c547db 100644
++index ab9985ce..cd31dc92 100644
+ --- a/src/GPU3D_OpenGL_shaders.h
+ +++ b/src/GPU3D_OpenGL_shaders.h
+ @@ -49,9 +49,9 @@ void main()
+@@ -1083,11 +1083,33 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -591,6 +606,33 @@ vec4 TextureLookup_Linear(vec2 texcoord)
++@@ -591,6 +606,64 @@ vec4 TextureLookup_Linear(vec2 texcoord)
+      return ret;
+  }
+  
+ +// Shape-aware relief on admitted native opaque surfaces, before the 2D/3D layers mix.
+++float PokeDaisySoilWeightAt(ivec2 p)
+++{
+++    // The fingerprinted 32px join repeats in each direction. The original
+++    // index order fades from authored dirt (1–3) through the edge shades
+++    // (4–8) to the same native base turf colour as the adjacent tile (9).
+++    p &= ivec2(31);
+++    int address = 0x798 * 8 + p.y * 16 + (p.x >> 1);
+++    uint packed = texelFetch(TexMem, ivec2(address & 1023, address >> 10), 0).r;
+++    uint index = (packed >> (4 * (p.x & 1))) & 15u;
+++    return clamp((9.0 - float(index)) / 6.0, 0.0, 1.0);
+++}
+++
+++float PokeDaisySoilWeight(vec2 uv)
+++{
+++    vec2 spot = uv - 0.5;
+++    ivec2 p = ivec2(floor(spot));
+++    vec2 f = fract(spot);
+++    float north = mix(PokeDaisySoilWeightAt(p), PokeDaisySoilWeightAt(p + ivec2(1, 0)), f.x);
+++    float south = mix(PokeDaisySoilWeightAt(p + ivec2(0, 1)), PokeDaisySoilWeightAt(p + ivec2(1, 1)), f.x);
+++    return mix(north, south, f.y);
+++}
+++
+ +vec4 PokeDaisyFieldMaterial(vec4 color, float depth)
+ +{
+ +    if (uFieldMaterial == 0) return color;
+@@ -1096,20 +1118,29 @@
+ +    bool floor = (uFieldMaterial & 1) != 0 && tex == 0x0c930028u && palette == 4u;
+ +    bool wall = (uFieldMaterial & 2) != 0 && tex == 0x089300a8u && palette == 0x20u;
+ +    bool path = (uFieldMaterial & 4) != 0 && tex == 0x0d230758u && palette == 0x24u;
+-+    bool turf = (uFieldMaterial & 8) != 0 && tex == 0x0d2306c0u && palette == 0x1eu;
+++    bool pathJoin = (uFieldMaterial & 16) != 0 && tex == 0x0d230798u && palette == 0x26u;
+++    bool turf = ((uFieldMaterial & 8) != 0 && tex == 0x0d2306c0u && palette == 0x1eu) ||
+++                ((uFieldMaterial & 32) != 0 && tex == 0x0d230708u && palette == 0x21u);
+ +    vec2 uv = fTexcoord;
+ +    vec2 dx = dFdx(uv), dy = dFdy(uv);
+ +    vec2 slope = vec2(dFdx(depth), dFdy(depth));
+-+    if (color.a >= 30.5/31.0 && (uDispCnt & 1) != 0 && (floor || wall || path || turf))
+++    if (color.a >= 30.5/31.0 && (uDispCnt & 1) != 0 && (floor || wall || path || turf || pathJoin))
+ +    {
+-+        float nativeExtent = (path || turf) ? 32.0 : 16.0;
+++        float nativeExtent = (path || turf || pathJoin) ? 32.0 : 16.0;
+ +        float layer = floor ? 0.0 : wall ? 1.0 : path ? 2.0 : 3.0;
+ +        vec2 detail = textureGrad(PokeDaisyFieldDetail, vec3(uv / nativeExtent, layer),
+ +                                  dx / nativeExtent, dy / nativeExtent).rg - 0.5;
+ +        float light = clamp(dot(slope, vec2(-0.53, 0.83)) * 960.0, -0.055, 0.036);
+ +        vec2 strength = floor ? vec2(0.23, 0.25) : wall ? vec2(0.17, 0.15) :
+ +                        path ? vec2(0.20, 0.24) : vec2(0.19, 0.25);
+-+        color.rgb = clamp(color.rgb * (1.0 + light + dot(detail, strength)), 0.0, 1.0);
+++        float relief = dot(detail, strength);
+++        if (pathJoin)
+++        {
+++            vec2 dirt = textureGrad(PokeDaisyFieldDetail, vec3(uv / nativeExtent, 2.0),
+++                                    dx / nativeExtent, dy / nativeExtent).rg - 0.5;
+++            relief = mix(relief, dot(dirt, vec2(0.20, 0.24)), PokeDaisySoilWeight(uv));
+++        }
+++        color.rgb = clamp(color.rgb * (1.0 + light + relief), 0.0, 1.0);
+ +    }
+ +    return color;
+ +}
+@@ -1117,7 +1148,7 @@
+  vec4 FinalColor()
+  {
+      vec4 col;
+-@@ -602,7 +644,7 @@ vec4 FinalColor()
++@@ -602,7 +675,7 @@ vec4 FinalColor()
+          if ((uDispCnt & (1<<1)) == 0)
+          {
+              // toon
+@@ -1126,7 +1157,7 @@
+              vcol.rgb = tooncolor;
+          }
+          else
+-@@ -639,7 +681,7 @@ vec4 FinalColor()
++@@ -639,7 +712,7 @@ vec4 FinalColor()
+      {
+          if ((uDispCnt & (1<<1)) != 0)
+          {
+@@ -1135,7 +1166,7 @@
+              col.rgb = min(col.rgb + tooncolor, 1.0);
+          }
+      }
+-@@ -700,13 +742,13 @@ const char* kRenderFS_ZO = R"(
++@@ -700,13 +773,13 @@ const char* kRenderFS_ZO = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1153,7 +1184,7 @@
+  }
+  )";
+  
+-@@ -717,13 +759,13 @@ smooth in float fZ;
++@@ -717,13 +790,13 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1171,7 +1202,7 @@
+      gl_FragDepth = fZ;
+  }
+  )";
+-@@ -733,10 +775,10 @@ const char* kRenderFS_ZE = R"(
++@@ -733,10 +806,10 @@ const char* kRenderFS_ZE = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1185,7 +1216,7 @@
+  }
+  )";
+  
+-@@ -747,10 +789,10 @@ smooth in float fZ;
++@@ -747,10 +820,10 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1199,7 +1230,7 @@
+      gl_FragDepth = fZ;
+  }
+  )";
+-@@ -760,12 +802,12 @@ const char* kRenderFS_ZT = R"(
++@@ -760,12 +833,12 @@ const char* kRenderFS_ZT = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1216,7 +1247,7 @@
+  }
+  )";
+  
+-@@ -776,12 +818,12 @@ smooth in float fZ;
++@@ -776,12 +849,12 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();

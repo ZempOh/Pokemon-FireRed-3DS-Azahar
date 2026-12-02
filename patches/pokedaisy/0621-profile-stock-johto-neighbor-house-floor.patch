@@ -1,0 +1,97 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1955,6 +1955,62 @@
+     return true;
+ }
+ 
++
++static bool gbJohtoNeighborsHouse(const struct GbSnap* s) {
++    if (!gbCrystalVoxelProfile || !gbCgb || s->w!=4 || s->h!=4 || s->bgBlock!=0) return false;
++    const uint16_t location=gbGoldSilver ? 0xda00 : 0xdcb5;
++    if (gbRam(location)!=24 || gbRam(location+1)!=8) return false;
++    // The doorway loads a uniform palette before the real room colors.
++    if ((gbLive(4)&0xffffffu)!=0xd6e7f7u || (gbLive(5)&0xffffffu)!=0xc69cffu ||
++        (gbLive(6)&0xffffffu)!=0x3152f7u || (gbLive(7)&0xffffffu)!=0x393939u) return false;
++    return gbGoldSilver
++        ? s->tileset==4 && s->blockset==0xde5d3u && s->palMap==0x8127u
++        : s->tileset==5 && s->blockset==0xdd600u && s->palMap==0x4c1c5u;
++}
++
++static void gbJohtoHouseFloor(const struct GbSnap* s,int ox,int oy,struct PkWideView v,uint32_t* out) {
++    // Tile 01, CGB palette 1, is the common woven floor in both authenticated
++    // house tilesets. The 4x4 interior begins after the native 3-block margin.
++    enum { ROOM_ORIGIN=96, ROOM_PIXELS=128 };
++    const int x0=ox+v.x, y0=oy+v.y;
++    const int left=gbClamp(ROOM_ORIGIN-x0,0,v.w);
++    const int right=gbClamp(ROOM_ORIGIN+ROOM_PIXELS-x0,left,v.w);
++    const int top=gbClamp(ROOM_ORIGIN-y0,0,v.h);
++    const int bottom=gbClamp(ROOM_ORIGIN+ROOM_PIXELS-y0,top,v.h);
++    const unsigned art=gbBgTileBase(1,1);
++    for (int y=top; y<bottom; ++y) {
++        const int wy=y0+y, localY=wy-ROOM_ORIGIN;
++        const int ty=wy/8, fy=wy&7;
++        for (int x=left; x<right;) {
++            const int wx=x0+x, tx=wx/8, fx=wx&7;
++            const int remaining=8-fx;
++            const int count=remaining<right-x ? remaining : right-x;
++            if (gbTile(s,tx,ty)!=1 || gbAttrAt(s,tx,ty,1)!=1) {
++                x+=count;
++                continue;
++            }
++            const int cellVariation=voxelGroundGrain((unsigned)tx,(unsigned)ty)%7;
++            for (int i=0; i<count; ++i) {
++                const int at=y*v.w+x+i;
++                // A matching source ink and mGBA's composed OAM mask are
++                // required before changing already-rendered background pixels.
++                const int ink=gbTilePixel(art,fx+i,fy);
++                const uint32_t color=out[at];
++                if (gbObjMask[at] || (color&0xffffffu)!=(gbLive(4+ink)&0xffffffu)) continue;
++                unsigned light=240u+(unsigned)cellVariation+(fy<2 ? 9u : 0u);
++                const int localX=wx+i-ROOM_ORIGIN;
++                // Soft contact into the exposed floor below the static table.
++                if (localY>=80 && localY<92 && localX>=46 && localX<83) {
++                    const int core=localX>=49 && localX<80 ? 1 : 0;
++                    light-=(unsigned)((92-localY)*(2+core));
++                }
++                out[at]=voxelShade(color,light);
++            }
++            x+=count;
++        }
++    }
++}
++
+ int pk_wide_gb_view(struct mCore* core, const uint32_t* frame, uint32_t* out,
+                     struct PkWideView v, uint32_t* centre, int voxel, int climate) {
+     if (!core || core->platform(core) != mPLATFORM_GB || !gbCfg) {
+@@ -2138,6 +2194,8 @@
+     gbLastClose = gbLastScene != PK_WIDE_SCENE_FIELD;
+ 
+     bool voxelRendered = false;
++    bool houseFloor = false;
++    int houseOx=0, houseOy=0;
+     if (valid) {
+         const struct GbSnap* s = match;
+         if (s != &gbGood) {
+@@ -2170,7 +2228,13 @@
+             else
+                 voxelRendered = gbVoxelDraw(s, ox, oy, v, alpha);
+         }
+-        if (!voxelRendered) gbDraw(s, ox, oy, v.x, v.y, v.w, v.h, gbRaw, v.w, alpha, false, false);
++        if (!voxelRendered) {
++            gbDraw(s, ox, oy, v.x, v.y, v.w, v.h, gbRaw, v.w, alpha, false, false);
++            houseFloor=voxel && !centre && gbLastScene==PK_WIDE_SCENE_FIELD &&
++                       gbJohtoNeighborsHouse(s) && !gbFaded(frame);
++            houseOx=ox;
++            houseOy=oy;
++        }
+         gbRawView = v;
+         if (centre) {
+             int n = gbNObjs;
+@@ -2194,6 +2258,7 @@
+         gbMix = 256;
+     } else {
+         gbCompose(frame, out, v, alpha, valid && gbLastScene == PK_WIDE_SCENE_FIELD);
++        if (houseFloor) gbJohtoHouseFloor(match,houseOx,houseOy,v,out);
+         if (gbGen1BattleArmed && battle && !valid && !centre) gbGen1BattleVolume(frame,out,v);
+         if (voxel && battle && !valid && !centre) gbJohtoBattleVolume(frame);
+ #ifdef PK_BATTLE_BACK_DETAIL

@@ -1,0 +1,161 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1421,6 +1421,120 @@
+ 
+ #include "pk_red_battle_pilot.h"
+ 
++enum { GB_JOHTO_BATTLE_FRONT, GB_JOHTO_BATTLE_REAR, GB_JOHTO_BATTLE_ROLES };
++struct GbJohtoBattler {
++    uint8_t tx, ty, tiles, firstTile, cgbAttribute;
++    float yaw, pitch;
++};
++static const struct GbJohtoBattler gbJohtoBattlers[GB_JOHTO_BATTLE_ROLES] = {
++    [GB_JOHTO_BATTLE_FRONT] = { 12,0,7,0x00,1, .35f,-.26f },
++    [GB_JOHTO_BATTLE_REAR]  = {  2,6,6,0x31,0,-.44f,-.39f },
++};
++static const struct GbJohtoBattleArt {
++    uint32_t rom;
++    uint32_t poses[GB_JOHTO_BATTLE_ROLES]; // Sentret front; Pidgey rear.
++} gbJohtoBattleArt[] = {
++    { 0x6bde3c3eu,{0x8b595b46u,0x948b9a1eu} },
++    { 0x8ad48636u,{0x36700244u,0x948b9a1eu} },
++    { 0x3358e30au,{0xd43c1be6u,0x948b9a1eu} },
++};
++static const struct GbJohtoBattleArt* gbJohtoBattleProfile;
++
++static const struct GbJohtoBattleArt* gbJohtoBattleArtFor(uint32_t crc) {
++    for (unsigned n=0; n<sizeof(gbJohtoBattleArt)/sizeof(*gbJohtoBattleArt); ++n)
++        if (gbJohtoBattleArt[n].rom==crc) return &gbJohtoBattleArt[n];
++    return NULL;
++}
++
++bool pk_wide_gb_johto_battle_detail_knows(uint32_t crc) {
++    return gbJohtoBattleArtFor(crc)!=NULL;
++}
++
++static bool gbJohtoBattleNativeArt(const uint32_t* frame,const struct GbJohtoBattler* owner,
++                                uint8_t art[2048],uint32_t palette[4],uint32_t fingerprint) {
++    unsigned seen=0;
++    const int size=owner->tiles*8;
++    memset(art,0,2048);
++    for (int y=0; y<size; ++y) {
++        for (int x=0; x<size; ++x) {
++            const int cell=(owner->ty+y/8)*32+owner->tx+x/8;
++            const int tile=owner->firstTile+(x/8)*owner->tiles+y/8;
++            if (gbVram[0x1800+cell]!=tile || gbVram[0x3800+cell]!=owner->cgbAttribute)
++                return false;
++            const unsigned ink=gbTilePixel(gbBgTileBase(tile,owner->cgbAttribute),x&7,y&7);
++            const int sx=owner->tx*8+x, sy=owner->ty*8+y;
++            const uint32_t color=frame[sy*GBW+sx]&0xffffffu;
++            if (color!=(gbLive(4*owner->cgbAttribute+ink)&0xffffffu)) return false;
++            if ((seen&(1u<<ink)) && palette[ink]!=color) return false;
++            palette[ink]=color;
++            seen|=1u<<ink;
++            const unsigned so=((y/8)*8+x/8)*32+(y%8)*4+(x%8)/2;
++            art[so]|=(uint8_t)(ink<<((x&1)*4));
++        }
++    }
++    if (seen!=15 || battleVolumeFingerprint(art,2048)!=fingerprint) return false;
++    for (int i=0; i<4; ++i)
++        for (int j=i+1; j<4; ++j)
++            if (palette[i]==palette[j]) return false;
++    return true;
++}
++
++static void gbJohtoBattlePaint(const uint32_t* frame,const struct GbJohtoBattler* owner,
++                              unsigned role,const uint8_t art[2048],const uint32_t palette[4]) {
++    static struct BattleVolumeDetail mesh[GB_JOHTO_BATTLE_ROLES];
++    static uint32_t cached[GB_JOHTO_BATTLE_ROLES];
++    const uint32_t key=gbJohtoBattleProfile->poses[role];
++    struct BattleVolumeDetail* detail=&mesh[role];
++    if (cached[role]!=key) {
++        battleVolumeDetailBuildMaterial(detail,art,owner->yaw,owner->pitch,true);
++        battleVolumeFrontLightBuildStrength(detail,art,218);
++        cached[role]=key;
++    }
++    const int size=owner->tiles*8;
++    for (int y=0; y<size; ++y) {
++        for (int x=0; x<size; ++x) {
++            // The untouched native ink-0 pixels include the silhouette edge and
++            // white markings. They and every pixel beyond this slot stay native.
++            if (!battleVolumeInk(art,x,y)) continue;
++            const int sx=owner->tx*8+x, sy=owner->ty*8+y;
++            const uint32_t base=frame[sy*GBW+sx];
++            uint32_t samples[4]={base,base,base,base};
++            bool painted=false;
++            for (int dy=0; dy<2; ++dy) for (int dx=0; dx<2; ++dx) {
++                const int u=2*(x+BATTLE_VOLUME_MARGIN)+dx;
++                const int v=2*(y+BATTLE_VOLUME_MARGIN)+dy;
++                const struct BattleVolumePixel* sample=&detail->pixels[v][u];
++                if (!sample->ink) continue;
++                const unsigned light=battleVolumeSurfaceLight(detail,sample);
++                samples[2*dy+dx]=voxelShade((base&0xff000000u)|palette[sample->ink],light);
++                painted|=samples[2*dy+dx]!=base;
++            }
++            if (painted) pk_wide_battle_detail_pixel(sx,sy,samples);
++        }
++    }
++}
++
++static void gbJohtoBattleVolume(const uint32_t* frame) {
++    if (!gbJohtoBattleProfile || !pk_wide_battle_detail_requested() || !gbCgb ||
++        gbLcdc!=0xe3 || gbSrcX || gbSrcY || gbR->hasWindow ||
++        gbRam(gbCfg[GB_IN_BATTLE])!=1) return;
++    // Current wild-battle command menu. A move or party window may overlay a battler.
++    static const uint8_t fight[]={0x85,0x88,0x86,0x87,0x93};
++    static const uint8_t pack[]={0x8f,0x80,0x82,0x8a};
++    const uint8_t* map=gbVram+0x1800;
++    if (map[12*32+8]!=0x79 || memcmp(map+14*32+10,fight,sizeof(fight)) ||
++        memcmp(map+16*32+10,pack,sizeof(pack))) return;
++
++    uint8_t art[GB_JOHTO_BATTLE_ROLES][2048];
++    uint32_t palette[GB_JOHTO_BATTLE_ROLES][4];
++    for (unsigned role=0; role<GB_JOHTO_BATTLE_ROLES; ++role)
++        if (!gbJohtoBattleNativeArt(frame,&gbJohtoBattlers[role],art[role],palette[role],
++                                   gbJohtoBattleProfile->poses[role])) return;
++    for (unsigned role=0; role<GB_JOHTO_BATTLE_ROLES; ++role)
++        gbJohtoBattlePaint(frame,&gbJohtoBattlers[role],role,art[role],palette[role]);
++}
++
++
+ static int pk_wide_gb_configure_polished(const uint32_t addresses[GB_CONFIG], pk_wide_gb_decode_fn decode);
+ 
+ int pk_wide_gb_configure(uint32_t crc) {
+@@ -1428,6 +1542,7 @@
+     gbCrystalVoxelProfile = crc == 0x3358e30au || crc == 0x6bde3c3eu || crc == 0x8ad48636u;
+     gbRoute12BoardwalkProfile = gen1Route12BoardwalkKnown(crc);
+     gbGen1BattleConfigure(crc);
++    gbJohtoBattleProfile = gbJohtoBattleArtFor(crc);
+ #ifdef __ANDROID__
+     gbSceneProbeFrames = 0;
+ #endif
+@@ -2035,6 +2150,7 @@
+     } else {
+         gbCompose(frame, out, v, alpha, valid && gbLastScene == PK_WIDE_SCENE_FIELD);
+         if (gbGen1BattleArmed && battle && !valid && !centre) gbGen1BattleVolume(frame,out,v);
++        if (voxel && battle && !valid && !centre) gbJohtoBattleVolume(frame);
+ #ifdef PK_BATTLE_BACK_DETAIL
+         if (battle && !valid && !centre) gbGen1BackVolume(frame,out,v);
+ #endif
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -4935,7 +4935,8 @@
+ static bool battleHasFrontProfile(uint32_t crc);
+ 
+ bool pk_wide_sprite_detail_knows(uint32_t crc) {
+-    return crc==0x9f7fdd53u || crc==0xd6da8a1au || crc==0x7d527d62u || battleHasFrontProfile(crc);
++    return crc==0x9f7fdd53u || crc==0xd6da8a1au || crc==0x7d527d62u ||
++           pk_wide_gb_johto_battle_detail_knows(crc) || battleHasFrontProfile(crc);
+ }
+ 
+ bool pk_wide_battle_detail_requested(void) {
+--- a/app/src/main/cpp/pk_wide.h
++++ b/app/src/main/cpp/pk_wide.h
+@@ -187,6 +187,7 @@
+ bool pk_wide_view_sprite_detail(struct mCore* core, const uint32_t* frame, uint32_t* out,
+                                 struct PkWideView view, size_t capacityPixels);
+ bool pk_wide_sprite_detail_knows(uint32_t crc);
++bool pk_wide_gb_johto_battle_detail_knows(uint32_t crc);
+ bool pk_wide_battle_detail_requested(void);
+ void pk_wide_battle_detail_pixel(int x, int y, const uint32_t samples[4]);
+ 

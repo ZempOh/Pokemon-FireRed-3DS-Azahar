@@ -1,0 +1,27 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index f9d106e..08d5f26 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -430,6 +430,13 @@ static void addGhost(struct Snap* s, uint32_t sb1, uint32_t t, int ox, int oy, i
+         x==18 && y==114 && r8(t)==29 && gfx==92 && flag==477 && inanimate && w==16 && h==16;
+     // This wide-view cue is authored beside the Route 104 bridge. The native
+     // flag and live-object checks already decide whether a pickup can exist.
++    // Unspawned Celanto townsperson visible in the wide native view.
++    // takeGhosts suppresses this copy as soon as the actor spawns live.
++    const uint32_t mapHeader=(uint32_t) C[PK_WIDE_MAP_HEADER];
++    g->projectedPickup |= solidRom==0xb9465c5au && s->group==3 && s->num==0 &&
++        mapHeader && r32(mapHeader)==0x088ae42cu &&
++        s->primary==0x082d4a94u && s->secondary==0x082d4aacu &&
++        ox==MAP_OFFSET && oy==MAP_OFFSET && x==7 && y==18 && r8(t)==2;
+     g->projectedPickup |= scenerySeaglassRoute104PickupMap(s) && ox==MAP_OFFSET && oy==MAP_OFFSET &&
+         x==39 && y==15 && r8(t)==21 && gfx==59 && flag==0x03ea && r32(t+0x10)==0x0832e451u &&
+         images==0x085cfb20u && inanimate && w==16 && h==32;
+@@ -9045,5 +9052,8 @@ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+ #if SCENERY_GAIA_MARINE_ROCKS
+         || nativeWaterline
+ #endif
++        || (solidRom==0xb9465c5au && s->group==3 && s->num==0 &&
++            F.mapHeader && r32(F.mapHeader)==0x088ae42cu &&
++            s->primary==0x082d4a94u && s->secondary==0x082d4aacu)
+     )
+         drawGhosts(s,cx,cy,left,top,right,bottom,texture,w,alpha,&voxel);

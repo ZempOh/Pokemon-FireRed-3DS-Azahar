@@ -3430,6 +3430,22 @@ exact signed Thor review. The Celanto actor remains unresolved: an assumed
 object ID 2 was absent from native 2D and 3D saved states alike, so that
 diagnostic cannot prove a renderer culling error.
 
+Exact signed `01c8cd9` independently passed the sampled Celanto blue and pink
+flower shapes and Winter ground: their connected green leaf bases and colored
+petals replaced the earlier brown cups. This is a scoped Thor result, not
+complete flower-family coverage. The same matched scene remains held because
+a blond NPC at the lower-left edge appears in native 2D but not Auto/Winter.
+The regular APK and 716 internal plus 487 external files were restored and
+hash-verified. Live object ID 2 is absent in all modes because this actor is
+beyond the native spawn area, yet still inside the widened field. The 2D wide
+renderer draws unspawned map-template ghosts; the 3D path only drew two
+previously reviewed pickup classes. Patch 0569 projects this one template
+through the existing sprite depth path, guarded by exact Gaia ROM, map,
+layout, tilesets, local ID and home coordinates. `takeGhosts` already excludes
+live actors, preventing duplicates. Host patch application and Android C
+syntax pass. Exact signed Thor 2D/Auto/Winter and live-spawn review remain
+required before NPC or scene credit.
+
 Modern Emerald's Rusturf Tunnel native weather 6 normally fogs green source
 wall/border metatile `0x211`. The 3D path skips the weather sprites after
 sampling geometry, leaving bright green margins and an overbright cave

@@ -70,6 +70,18 @@
     "leaf_base_mask_pixels_per_variant": 126,
     "acceptance": "Matched exact signed Celanto 2D, Auto, and Winter full-size Thor stills preserve blue and pink palettes, connected green leaf bases and neighboring terrain, while showing visible petal volume and no floating or flat cups. Inspect NPC movement, motion and field pacing before asset credit."
   },
+  "gaia_celanto_unspawned_npc": {
+    "patches": [569],
+    "game": "gaia",
+    "rom_crc32": "0xb9465c5a",
+    "map": [3, 0],
+    "layout": "0x088ae42c",
+    "tilesets": ["0x082d4a94", "0x082d4aac"],
+    "template_local_id": 2,
+    "template_home": [7, 18],
+    "fixture": [21, 12],
+    "acceptance": "In matched 2D, Auto, and Winter Thor views, the left-edge blond NPC appears while unspawned, keeps native palette and terrain occlusion, and never duplicates when spawned live. Check player and other actor visibility, movement, and pacing."
+  },
   "modern_emerald_rusturf_native_fog": {
     "patches": [562, 563, 564],
     "game": "modern-emerald",

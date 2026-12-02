@@ -1,0 +1,72 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1574,13 +1574,20 @@
+     if (q[0].y!=q[1].y || q[1].y!=q[2].y || q[0].y<=0) return;
+     const int px=(int)q[0].x,py=(int)q[0].z;
+     const uint32_t color=ctx->ink[py*8+px];
+-    voxelPropBox(ctx->view,ctx->x+px,ctx->y+py,1,1,ctx->z,5,color);
++    const int dx=2*px-7,dy=2*py-7;
++    const int radius=dx*dx+dy*dy;
++    const int height=radius<16 ? 9 : radius<45 ? 7 : 5;
++    // Three units per pair keep the source silhouette and yield a rounded
++    // crown large enough to read above the pedestal from the field camera.
++    voxelPropBox(ctx->view,ctx->x+px+px/2,ctx->y+py+py/2,
++                 1+(px&1),1+(py&1),ctx->z,height,color);
+ }
+ 
+ /* A 2x2 reduction of the four live source tiles keeps pixel-owned gaps while
+- * bounding this small prop to at most 64 columns. Ink zero is open ground;
++ * bounding this small prop to at most 64 columns. Native inks 0/1 are open ground;
+  * a failed source or geometry check retains the established mound. */
+-static bool redRoute23SourceVolume(const struct VoxelView* view,int x,int y,int top,
++static bool redRoute23SourceVolume(const struct VoxelView* view,const struct SolidTree* shrub,
++                                   int x,int y,int top,
+                                    uint32_t alpha,uint32_t sourceSignature) {
+     if (gbGen1BattleCrc!=0x9f7fdd53u && gbGen1BattleCrc!=0xd6da8a1au &&
+         gbGen1BattleCrc!=0x7d527d62u) return false;
+@@ -1596,17 +1603,32 @@
+         int ix=(int)(sx&7u),iy=(int)(sy&7u);
+         if (attr&0x20) ix=7-ix;
+         if (attr&0x40) iy=7-iy;
+-        int pixel=gbTilePixel(base,ix,iy);
+-        if (pixel) {
++        // The native crown is painted over a 0/1 terrain checkerboard.
++        // Reduce each quartet using the leaf-owned inks 2/3 only.
++        const int dx=(attr&0x20) ? -1 : 1;
++        const int dy=(attr&0x40) ? -1 : 1;
++        const int pixels[4]={gbTilePixel(base,ix,iy),gbTilePixel(base,ix+dx,iy),
++                             gbTilePixel(base,ix,iy+dy),gbTilePixel(base,ix+dx,iy+dy)};
++        unsigned foliage=0,shade=0;
++        for (int i=0;i<4;++i) {
++            if (pixels[i]<2) continue;
++            ++foliage;
++            shade+=(unsigned)pixels[i];
++        }
++        if (foliage>=2) {
++            const int pixel=(int)((shade+foliage/2)/foliage);
+             mask[py*8+px]=1;
+-            ink[py*8+px]=climateLeafColor(gbBgColor(attr,pixel,alpha,true));
++            const uint32_t native=climateLeafColor(gbBgColor(attr,pixel,alpha,true));
++            // Native ink supplies the mottling. The already seasonal canopy
++            // palette supplies readable face and side values in the wide view.
++            ink[py*8+px]=climateMix(native,shrub->art[pixel==2 ? 1 : 0],184u);
+             ++count;
+         }
+     }
+     if (count<12 || count>58 || !mask[3*8+3] || !mask[3*8+4]) return false;
+     ScenerySilhouetteRecipe recipe={gbGen1BattleCrc,gbGen1BattleCrc,
+         sourceSignature,0x18170807u,mask,8,8,8,0,0,5.0f,256};
+-    struct RedRoute23VolumeContext ctx={view,ink,x-4,y-4,top+2};
++    struct RedRoute23VolumeContext ctx={view,ink,x-6,y-6,top+2};
+     unsigned emitted=0;
+     return ScenerySilhouette_Emit(&recipe,redRoute23VolumeQuad,&ctx,&emitted)==SCENERY_SILHOUETTE_OK;
+ }
+@@ -1615,7 +1637,7 @@
+                             int x,int y,uint32_t root,uint32_t sourceSignature) {
+     const int top=voxelRiseAt(view,x,y);
+     voxelPropBox(view,x-1,y-1,2,2,top,4,root);
+-    if (redRoute23SourceVolume(view,x,y,top,root&0xff000000u,sourceSignature)) return;
++    if (redRoute23SourceVolume(view,shrub,x,y,top,root&0xff000000u,sourceSignature)) return;
+     propMound(view,shrub,x-1,y,top+2,6.2f,10.5f,0,0,0,NULL);
+     propMound(view,shrub,x+3,y-1,top+3,3.9f,6.9f,0,1,0,NULL);
+ }

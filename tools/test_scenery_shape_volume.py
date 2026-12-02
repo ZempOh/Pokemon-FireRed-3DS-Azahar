@@ -28,6 +28,10 @@ class ShapeVolumeTest(unittest.TestCase):
             volume_quads(["##", "#"], 2)
         with self.assertRaises(ValueError):
             volume_quads(["#"], 0)
+        with self.assertRaises(ValueError):
+            volume_quads(["#"], 1, max_quads=1)
+        with self.assertRaises(ValueError):
+            volume_quads(["#"], 1, ground_seeds=[(0, 0)])
 
     def test_every_ledger_family_has_one_starter_recipe(self):
         root = Path(__file__).resolve().parents[1]

@@ -28,6 +28,9 @@ def classify_source_art(rows: list[str], ground_seeds: list[tuple[int, int]]):
     """
     classify_mask(rows)  # validate dimensions and alphabet
     width, height = len(rows[0]), len(rows)
+    if not ground_seeds or not any(0 <= x < width and 0 <= y < height and rows[y][x] == "."
+                                   for x, y in ground_seeds):
+        raise ValueError("at least one seed must touch mapped open ground")
     air = set()
     queue = deque(ground_seeds)
     while queue:
@@ -40,7 +43,8 @@ def classify_source_art(rows: list[str], ground_seeds: list[tuple[int, int]]):
 
 
 def volume_quads(rows: list[str], depth: float, atlas_x: int = 0, atlas_y: int = 0,
-                 ground_seeds: list[tuple[int, int]] | None = None):
+                 ground_seeds: list[tuple[int, int]] | None = None,
+                 max_quads: int = 4096):
     """Emit closed top, base and boundary faces with source-pixel UVs.
 
     Each record is (face, four xyz vertices, four source-atlas uv vertices).
@@ -49,6 +53,8 @@ def volume_quads(rows: list[str], depth: float, atlas_x: int = 0, atlas_y: int =
     """
     if depth <= 0:
         raise ValueError("volume depth must be positive")
+    if max_quads <= 0:
+        raise ValueError("quad budget must be positive")
     mask = classify_source_art(rows, ground_seeds) if ground_seeds is not None else classify_mask(rows)
     height, width = len(mask), len(mask[0])
     faces = []
@@ -72,4 +78,6 @@ def volume_quads(rows: list[str], depth: float, atlas_x: int = 0, atlas_y: int =
             ):
                 if not solid(nx, ny):
                     faces.append((label, corners, uv))
+            if len(faces) > max_quads:
+                raise ValueError("source-art volume exceeds quad budget")
     return faces

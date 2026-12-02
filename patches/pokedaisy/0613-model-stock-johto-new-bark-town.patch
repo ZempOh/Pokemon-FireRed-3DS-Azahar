@@ -1,0 +1,156 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1564,7 +1564,7 @@
+     return crystalTreeRow(snap,tx,ty+rows,0x3e) ? rows+1 : 0;
+ }
+ 
+-static bool route29SignAt(const struct GbSnap* snap,int tx,int ty) {
++static bool johtoSignAt(const struct GbSnap* snap,int tx,int ty) {
+     const int ids[]={0x4e,0x4f,0x5e,0x5f};
+     for (int i=0;i<4;++i) {
+         const int x=tx+(i&1), y=ty+(i>>1);
+@@ -1573,7 +1573,7 @@
+     return true;
+ }
+ 
+-static void route29SignDraw(const struct VoxelView* view,int x,int y,uint32_t alpha) {
++static void johtoSignDraw(const struct VoxelView* view,int x,int y,uint32_t alpha) {
+     const int front=y+13;
+     const uint32_t leg=gbOpaque(gbWorldColor(3),alpha);
+     const uint32_t border=gbOpaque(gbWorldColor(1),alpha);
+@@ -1657,20 +1657,52 @@
+     }
+ }
+ 
+-// Crystal's CGB palette and tile bank are part of the source signature.
+-// Keep all other maps on the native path until their source roles are known.
+-static bool gbCrystalRoute29Draw(const struct GbSnap* snap, int ox, int oy,
+-                                struct PkWideView v, uint32_t alpha) {
+-    // The two stock cartridges share Crystal's exact Route 29 tile/role signatures,
+-    // but their ROM blockset, palette map and map-group WRAM addresses differ.
+-    const bool stock = gbGoldSilver;
+-    const bool source = stock
+-        ? snap->blockset == 0x19006u && snap->palMap == 0x080c7u &&
+-          gbRam(0xda00) == 24 && gbRam(0xda01) == 3
+-        : snap->blockset == 0x19c0eu && snap->palMap == 0x4c0e5u &&
+-          gbRam(0xdcb5) == 24 && gbRam(0xdcb6) == 3;
+-    if (gbGen != 2 || !gbCgb || snap->w != 30 || snap->h != 9 ||
+-        snap->tileset != 1 || !source || !voxelViewportFits(v.w,v.h)) return false;
++enum { JOHTO_ROUTE29 = 3, JOHTO_NEW_BARK = 4 };
++static const struct JohtoVoxelMap {
++    uint8_t number, width, height;
++} johtoVoxelMaps[] = {
++    { JOHTO_ROUTE29, 30, 9 },
++    { JOHTO_NEW_BARK, 10, 9 },
++};
++
++static const struct JohtoVoxelMap* johtoVoxelMap(const struct GbSnap* snap) {
++    const uint16_t location = gbGoldSilver ? 0xda00 : 0xdcb5;
++    const uint32_t blockset = gbGoldSilver ? 0x19006u : 0x19c0eu;
++    const uint32_t palettes = gbGoldSilver ? 0x080c7u : 0x4c0e5u;
++    if (gbRam(location) != 24 || snap->tileset != 1 ||
++        snap->blockset != blockset || snap->palMap != palettes) return NULL;
++    int number = gbRam(location + 1);
++    // This connection changes wMapNumber before the matched screen switches
++    // buffers. Continue using the verified visible map at the boundary.
++    if (number == JOHTO_NEW_BARK && snap->w == 30 && snap->px == 60 &&
++        snap->conn[3].on && snap->conn[3].blocks == 0xacdb5u)
++        number = JOHTO_ROUTE29;
++    else if (number == JOHTO_ROUTE29 && snap->w == 10 && snap->px == 255)
++        number = JOHTO_NEW_BARK;
++    if (number == JOHTO_NEW_BARK) {
++        const struct GbConn* west = &snap->conn[2];
++        const struct GbConn* east = &snap->conn[3];
++        // The wide camera crosses into Route 29 and Route 27. Admit the
++        // source signatures only when both decoded native joins match.
++        if (snap->bgBlock != 5 || snap->conn[0].on || snap->conn[1].on ||
++            !west->on || west->blocks != 0xa92d5u || west->w != 30 || west->h != 9 ||
++            !east->on || east->blocks != 0xab2bdu || east->w != 40 || east->h != 9)
++            return NULL;
++    }
++    for (unsigned i=0; i<sizeof(johtoVoxelMaps)/sizeof(*johtoVoxelMaps); ++i) {
++        const struct JohtoVoxelMap* map = &johtoVoxelMaps[i];
++        if (map->number == number && map->width == snap->w && map->height == snap->h)
++            return map;
++    }
++    return NULL;
++}
++
++static bool gbStockJohtoDraw(const struct GbSnap* snap, int ox, int oy,
++                              struct PkWideView v, uint32_t alpha) {
++    if (gbGen != 2 || !gbCgb || !voxelViewportFits(v.w,v.h)) return false;
++    const struct JohtoVoxelMap* profile = johtoVoxelMap(snap);
++    if (!profile) return false;
++    const bool town = profile->number==JOHTO_NEW_BARK;
+     const struct VoxelSourceWindow window=voxelSourceWindow(ox,oy,v.x,v.y,v.w,v.h,0);
+     const int w=window.right-window.left, h=window.bottom-window.top;
+     if (w<=0 || h<=0 || w>PK_WIDE_MAX_VIEW_W || h>PK_WIDE_MAX_VIEW_H) return false;
+@@ -1699,11 +1731,20 @@
+             if (voxelClimate.season==2)
+                 meadow[y*8+x]=climateMix(nativeInk,meadow[y*8+x],172);
+         }
++    uint32_t trail[64];
++    if (town) {
++        const unsigned art=gbBgTileBase(6,0);
++        for (int i=0; i<64; ++i) {
++            const int ink=gbTilePixel(art,i&7,i>>3);
++            trail[i]=climateGroundCached(cache,gbOpaque(gbWorldColor(ink),alpha),1);
++        }
++    }
+     memset(material,0,(size_t)view.rows*view.cols);
+     memset(trees,0,(size_t)(w/8)*(h/8));
+     for (int y=0; y<h; y+=8)
+         for (int x=0; x<w; x+=8) {
+-            const int height=crystalTreeHeight(snap,(left+x)/8,(top+y)/8);
++            const int tx=(left+x)/8, ty=(top+y)/8;
++            const int height=crystalTreeHeight(snap,tx,ty);
+             if (height && x+16<=w && y+height*8<=h)
+                 trees[(y/8)*(w/8)+x/8]=(uint8_t)height;
+         }
+@@ -1712,15 +1753,19 @@
+             const int tx=(left+x)/8, ty=(top+y)/8;
+             const int tile=gbTile(snap,tx,ty), attr=gbAttrAt(snap,tx,ty,tile);
+             const int at=y*w+x;
+-            if (route29LedgeAt(tx,ty,tile,attr)) {
++            if (!town && route29LedgeAt(tx,ty,tile,attr)) {
+                 for (int iy=0;iy<8;++iy)
+                     memcpy(floor+at+iy*w,meadow+iy*8,8*sizeof(*floor));
+                 continue;
+             }
+-            if (tile==0x4e && x+16<=w && y+16<=h && route29SignAt(snap,tx,ty)) {
++            if (tile==0x4e && x+16<=w && y+16<=h && johtoSignAt(snap,tx,ty)) {
++                const int block=gbBlock(snap,tx>>2,ty>>2);
++                // New Bark's central sign sits in dirt block 0x45; the outer
++                // signs stand in lawn block 0x47 like the Route 29 sign.
++                const uint32_t* backing=town && block==0x45 ? trail : meadow;
+                 for (int iy=0;iy<16;++iy) {
+-                    memcpy(floor+at+iy*w,meadow+(iy&7)*8,8*sizeof(*floor));
+-                    memcpy(floor+at+iy*w+8,meadow+(iy&7)*8,8*sizeof(*floor));
++                    memcpy(floor+at+iy*w,backing+(iy&7)*8,8*sizeof(*floor));
++                    memcpy(floor+at+iy*w+8,backing+(iy&7)*8,8*sizeof(*floor));
+                 }
+                 continue;
+             }
+@@ -1777,10 +1822,10 @@
+             const int tx=(left+x)/8, ty=(top+y)/8;
+             const int tile=gbTile(snap,tx,ty);
+             const int attr=gbAttrAt(snap,tx,ty,tile);
+-            if (route29LedgeAt(tx,ty,tile,attr))
++            if (!town && route29LedgeAt(tx,ty,tile,attr))
+                 route29LedgeDraw(&view,left+x,top+y,tile,rock,frost);
+-            if (tile==0x4e && x+16<=w && y+16<=h && route29SignAt(snap,tx,ty))
+-                route29SignDraw(&view,left+x,top+y,alpha);
++            if (tile==0x4e && x+16<=w && y+16<=h && johtoSignAt(snap,tx,ty))
++                johtoSignDraw(&view,left+x,top+y,alpha);
+             if (tile!=4 || attr!=2) continue;
+             const unsigned variation=voxelGroundGrain((unsigned)tx,(unsigned)ty);
+             const int wx=left+x+3+(variation&1u), wy=top+y+4+((variation>>1)&1u);
+@@ -2006,7 +2051,7 @@
+         if (voxel && gbVoxelProfile && gbLastScene == PK_WIDE_SCENE_FIELD && !centre && !nativeWhiteWash) {
+             voxelClimate.config = climate;
+             if (gbCrystalVoxelProfile && !gbFaded(frame))
+-                voxelRendered = gbCrystalRoute29Draw(s, ox, oy, v, alpha);
++                voxelRendered = gbStockJohtoDraw(s, ox, oy, v, alpha);
+             else
+                 voxelRendered = gbVoxelDraw(s, ox, oy, v, alpha);
+         }

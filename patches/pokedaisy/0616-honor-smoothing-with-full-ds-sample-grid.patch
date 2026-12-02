@@ -1,0 +1,81 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt
+@@ -236,6 +236,11 @@
+                 })
+             })
+         }
++    // Enhanced DS pictures already have a larger pixel grid. Select only the
++    // final display filter here; the native smoothing passes remain separate.
++    internal fun setDsGpuDisplay(isDs: Boolean, linear: Boolean) {
++        renderer.dsGpuLinear = if (isDs) linear else null
++    }
+     private val shaderAssets = HashMap<String, String>()
+ 
+     /** A smoothing pass with its file's text (read on the UI thread; compiled on the GL thread). */
+@@ -456,6 +461,10 @@
+         private var readyGpu = false
+         /** The texture shown is [gpuTarget]'s (its texels finer than [texW] x [texH], the frame's DS pixels). */
+         private var gpuShown = false
++        @Volatile var dsGpuLinear: Boolean? = null
++        private var lastDsFilterLinear: Boolean? = null
++        private var lastDsFilterWidth = 0
++        private var lastDsFilterHeight = 0
+         private val gpuInfo = IntArray(6)
+ 
+         @Volatile var framesShown = 0L
+@@ -792,12 +801,13 @@
+             // No window: the overlay is a background, under the game. A WIDE window has none (it fills the view).
+             if (!overlayOnTop && win == null) drawOverlay()
+ 
+-            // A DS frame from the GPU: its texels finer than the DS's pixels, read smoothly from here on (SMOOTHING and
+-            // UNLIT SCREEN work on the game's own pixels: not on these).
++            // GPU frames already have a finer sample grid than native pixels.
++            // Keep the existing linear path when the user requests smoothing.
+             val gpu = gpuShown
++            val dsLinear = dsGpuLinear
+             var input = if (gpu) gpuTarget.tex else texId
+             var last = plain
+-            var smooth = gpu
++            var smooth = gpu && (dsLinear ?: true)
+             val color = colorProgram
+             if (gbaColors && color != null &&
+                 (if (gpu) colorTarget.ensure(gpuTarget.w, gpuTarget.h) else colorTarget.ensure(texW, texH))) {
+@@ -845,9 +855,23 @@
+ 
+             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+             GLES20.glViewport(0, 0, surfaceW, surfaceH)
+-            // The game's own pixels straight onto the view: each read at its centre (ScreenShaders.PIXELS).
+-            if (last === plain && !smooth) pixels?.let { last = it }
++            // The PIXELS shader quantizes native frames at their original size.
++            // Keep the plain shader for enhanced DS frames even with nearest filtering.
++            if (last === plain && !smooth && !gpu) pixels?.let { last = it }
+             drawQuad(last, input, viewUv, pos, smooth, smoothed = readsPicture && !prescaled)
++            if (gpu && dsLinear != null) {
++                val w = gpuTarget.w
++                val h = gpuTarget.h
++                if (lastDsFilterLinear != smooth || lastDsFilterWidth != w || lastDsFilterHeight != h) {
++                    val filter = if (smooth) "linear" else "nearest"
++                    Log.i("pokedaisy/nds-gl", "DS display filter=$filter render=" + w + "x" + h)
++                    lastDsFilterLinear = smooth
++                    lastDsFilterWidth = w
++                    lastDsFilterHeight = h
++                }
++            } else {
++                lastDsFilterLinear = null
++            }
+             if (overlayOnTop && win == null) drawOverlay()
+         }
+ 
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -4606,7 +4606,9 @@
+         )
+         view.screenEffect = ScreenShaders.effectFor(prefs.screenFilter)
+         view.screenGrid = ScreenShaders.gridFor(prefs.screenFilter, prefs.gridStrength)
+-        view.smoothing = prefs.smoothing
++        val smoothing = prefs.smoothing
++        view.smoothing = smoothing
++        view.setDsGpuDisplay(romIsNds, linear = smoothing != Smoothing.OFF)
+         syncDsStage(aspect)
+     }
+ 

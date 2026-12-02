@@ -1,0 +1,11 @@
+diff --git a/app/src/main/cpp/pk_scenery_parquet_profiles.h b/app/src/main/cpp/pk_scenery_parquet_profiles.h
+--- a/app/src/main/cpp/pk_scenery_parquet_profiles.h
++++ b/app/src/main/cpp/pk_scenery_parquet_profiles.h
+@@ -85,6 +85,7 @@
+     {0xdaffececu, 0x082d4c04u, 0x082d4cc4u, 0x082d5250u, 4, 0, 13, 10, parquet_floor_3, true},
+     {0xdd88761cu, 0x082d4bb4u, 0x082d4c74u, 0x082d52fcu, 4, 1, 12, 9, parquet_floor_4, false},
+     {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x082d5424u, 4, 2, 13, 10, parquet_floor_0, false},
++    {0xdaffececu, 0x082d4c04u, 0x082d4ed4u, 0x082d5474u, 4, 2, 13, 10, parquet_floor_0, false},
+     {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x0833aeacu, 5, 0, 11, 9, parquet_floor_1, false},
+     {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 4, 11, 9, parquet_floor_1, false},
+     {0xdd88761cu, 0x082d4bb4u, 0x082d4e84u, 0x082d5840u, 6, 7, 11, 9, parquet_floor_1, false},

@@ -22329,5 +22329,204 @@
     "source_art_sha256": "13941ae91d5b4ce9924c50f11311f877a60dc5261f15157d553ec70fe71f2870",
     "floor_sha256": "2177dbb79498d39f9d05c44decfd7a1cf07b4804a611417a0dfaa72d0027e7f9",
     "reviewed": true
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x082d4ae4",
+    "secondary": "0x082d4b14",
+    "id": 3,
+    "shape": "sign",
+    "feet_x": [
+      8
+    ],
+    "ink": [
+      8,
+      13,
+      2,
+      2
+    ],
+    "source_art_sha256": "53ea2641697412fa731ba2103ea2c7658a320db4162e810acccd774c41e13739",
+    "floor_sha256": "c79ffe007cbb63260047a32030dbfea287bfb0e1d02d5c639bd71c84f9073aee",
+    "board": [
+      1,
+      0,
+      14,
+      12
+    ],
+    "board_mask": [
+      192,
+      8190,
+      16383,
+      16383,
+      16383,
+      16383,
+      16383,
+      16383,
+      16383,
+      16383,
+      16383,
+      8190
+    ],
+    "reviewed": true
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x082d4ae4",
+    "secondary": "0x082d4b14",
+    "id": 231,
+    "shape": "steel_fence",
+    "feet_x": [
+      4,
+      12
+    ],
+    "ink": [
+      3,
+      5,
+      3,
+      3
+    ],
+    "source_art_sha256": "57fed712eeef89a8899304c1e678acf243cbeeb1a086f7d5275edbb6a8ff66ba",
+    "floor_sha256": "2ac691155451152075f28c01bfd7997effbc71c367732afd39cdb35e786c9275",
+    "reviewed": true
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x082d4ae4",
+    "secondary": "0x082d4b14",
+    "id": 236,
+    "shape": "steel_fence",
+    "rail": "corner_left",
+    "feet_x": [
+      4,
+      12
+    ],
+    "ink": [
+      3,
+      5,
+      3,
+      3
+    ],
+    "source_art_sha256": "d51cfb959d8d41094cac010eabf3b9e57472f80cae7585429c5042a874ca55c4",
+    "floor_sha256": "015e1efefe4a6149047b8805c80a939a554a15d2039fb54881b4f4bd14544402",
+    "reviewed": true
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x082d4ae4",
+    "secondary": "0x082d4b14",
+    "id": 237,
+    "shape": "steel_fence",
+    "rail": "corner_right",
+    "feet_x": [
+      4,
+      12
+    ],
+    "ink": [
+      3,
+      5,
+      3,
+      3
+    ],
+    "source_art_sha256": "d316c39f6c64e0d2fce0d0f4117f5e8fae23bf3738d2bd08061ecff3f53aaec5",
+    "floor_sha256": "5fe0edd3056760956c10c62b4df0f786d246f51fa93c9311b918a383836e0898",
+    "reviewed": true
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x082d4ae4",
+    "secondary": "0x082d4b14",
+    "id": 244,
+    "shape": "steel_fence",
+    "rail": "vertical",
+    "feet_x": [
+      4
+    ],
+    "ink": [
+      3,
+      0,
+      3,
+      3
+    ],
+    "source_art_sha256": "fab2634bac5480dbb4b7ee614d695acb499599d178cbb7f8bcac6a99a486e63d",
+    "floor_sha256": "2ef55b33a4a537823c5a3bdd5d3befe23935a6680f1523776ae572a9e8e8683f",
+    "reviewed": true
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x082d4ae4",
+    "secondary": "0x082d4b14",
+    "id": 245,
+    "shape": "steel_fence",
+    "rail": "vertical",
+    "feet_x": [
+      12
+    ],
+    "ink": [
+      11,
+      0,
+      11,
+      3
+    ],
+    "source_art_sha256": "bd6509205895054f8d4f40cb1c5fdd650c0209979a5a9179722a1e20533e6219",
+    "floor_sha256": "6b341c207999fce35f3a8b4b82dbd04289812bc14ebb43fbf9499a0228757d75",
+    "reviewed": true
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x082d4ae4",
+    "secondary": "0x082d4b14",
+    "id": 252,
+    "shape": "steel_fence",
+    "rail": "north_corner_left",
+    "feet_x": [
+      4,
+      12
+    ],
+    "ink": [
+      3,
+      5,
+      3,
+      3
+    ],
+    "source_art_sha256": "6666119b52f811d6438e70e37099f3fdad5f9802e4b5e77ccdab94f8cf47f319",
+    "floor_sha256": "015e1efefe4a6149047b8805c80a939a554a15d2039fb54881b4f4bd14544402",
+    "reviewed": true
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x082d4ae4",
+    "secondary": "0x082d4b14",
+    "id": 253,
+    "shape": "steel_fence",
+    "rail": "north_corner_right",
+    "feet_x": [
+      4,
+      12
+    ],
+    "ink": [
+      3,
+      5,
+      3,
+      3
+    ],
+    "source_art_sha256": "39e05fc2385224c1f472dd662ad211b44f69341987ae03a548377cae363d43d0",
+    "floor_sha256": "5fe0edd3056760956c10c62b4df0f786d246f51fa93c9311b918a383836e0898",
+    "reviewed": true
   }
 ]

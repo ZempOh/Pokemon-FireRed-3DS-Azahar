@@ -62,6 +62,14 @@
     ],
     "acceptance": "Keep the original rocky silhouette, exposed face and continuous corner. Snow should dust the top without merging stone into the ground. Preserve the native ledge, actor movement and both sign pages."
   },
+  "stock_johto_new_bark": {
+    "patch": 613,
+    "profiles": ["gold-en", "silver-en", "crystal-en"],
+    "map": [24, 4],
+    "dimensions": [10, 9],
+    "source_block_variants": 19,
+    "acceptance": "Verify the native crossing from Route 29 and into New Bark and back, including the town sign, trees and connected terrain in 2D, Auto and Winter. Keep roofs and water as native art until their own source-owned models are verified."
+  },
   "unbound_route17_rock_strata": {
     "patch": 601,
     "profile": "unbound",
@@ -96,6 +104,15 @@
     "source_dimensions": [32, 32],
     "acceptance": "Confirm exact path and turf owners show native-scale material detail across a controlled walking view in 2x mode. Compare the original 1x field, lower screen, shoreline, actors, and indoor controls."
   },
+  "hgss_new_bark_high_resolution_materials": {
+    "patches": [615, 616],
+    "profiles": ["heartgold-en", "soulsilver-en"],
+    "maps": {"room": 64, "outside": 60},
+    "source_texture": [128, 128],
+    "layers": 4,
+    "native_texture_sizes": {"room": [16, 16], "outside": [32, 32]},
+    "acceptance": "Verify active atlas sampling on the Thor with matching owner, map and renderer PID. Check settled and moving native 1x and GPU 2x scenes, the actual nearest display filter when smoothing is off, the original lower screen, unrelated surfaces, actors and native saves."
+  },
   "leafgreen_pallet_voxel_pilot": {
     "patches": [598, 599],
     "profile": "leafgreen-en",
@@ -115,6 +132,25 @@
     "tilesets": ["0x082d4c04", "0x082d4cc4"],
     "dimensions": [13, 10],
     "acceptance": "Use the FireRed family parquet and woven exit mat after native entry into the stock player home. Verify matched native pixels, usable thresholds, floor detail, and unobscured furniture."
+  },
+  "leafgreen_rival_home_floor": {
+    "patch": 614,
+    "profile": "leafgreen-en",
+    "rom_crc32": "0xdaffecec",
+    "map": [4, 2],
+    "layout": "0x082d5474",
+    "tilesets": ["0x082d4c04", "0x082d4ed4"],
+    "acceptance": "Compare the native doorway crossing into the rival home, then confirm the shared parquet leaves furniture and the exit readable."
+  },
+  "leafgreen_viridian_fixtures": {
+    "patch": 617,
+    "profile": "leafgreen-en",
+    "rom_crc32": "0xdaffecec",
+    "map": [3, 1],
+    "layout": "0x082de434",
+    "matched_metatile_art": 197,
+    "admitted_sign_and_fence_roles": 8,
+    "acceptance": "Confirm the source-matched sign and connected metal fence geometry in the native Viridian approach. Preserve the rest of the map, nearby actors, and the original control."
   },
   "leafgreen_route1_south_ledge_caps": {
     "patch": 608,

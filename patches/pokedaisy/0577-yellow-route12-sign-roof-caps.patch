@@ -1,0 +1,49 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+index 99c8561..8651911 100644
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2133,6 +2133,18 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                 (signature==0x37373737u || signature==0x35243735u ||
+                  signature==0x34372434u || signature==0x37363627u);
+             const bool route12BridgeFascia=yellowRoute12 && signature==0x14143131u;
++            // Exact Route 12 source cells: the sign apron is not water, the
++            // south roof is not walkable terrain, and 0x39 fills two north caps.
++            const bool yellowSignApron=yellowRoute12 &&
++                (unsigned)(left+x-18)<2u && (unsigned)(top+y-18)<2u &&
++                signature==0x30303030u;
++            const bool yellowSouthRoof=yellowRoute12 &&
++                (unsigned)(left+x-14)<6u && (unsigned)(top+y-22)<2u &&
++                (signature==0x125a534cu || signature==0x12125353u ||
++                 signature==0x5a124d53u || signature==0x175c125au ||
++                 signature==0x17171212u || signature==0x5d175a12u);
++            const bool yellowNorthCaps=yellowRoute12 && top+y==9 &&
++                (unsigned)(left+x-14)<2u && signature==0x39393939u;
+             const uint32_t eastSig=route12Source && left+x==9 ?
+                 gbVoxelSignature(snap,left+x+1,top+y) : 0u;
+             const bool route12WestEdge=route12Source && left+x==9 &&
+@@ -2275,6 +2287,25 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                                     voxelGroundTexel(wx*4)];
+                         floor[at+dx]=voxelShade(seasonal,(784u+grain)/4u);
+                     }
++                    else if (yellowSignApron || yellowSouthRoof || yellowNorthCaps) {
++                        const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
++                        // Retain the source-dark sign/roof line work; only
++                        // the bright palette-bearing planes take 3D materials.
++                        if (r+g+b<300u) floor[at+dx]=color;
++                        else {
++                            const struct RedMaterialStyle wood={0,173,137,96};
++                            const struct RedMaterialStyle roof={0,115,151,158};
++                            const struct RedMaterialStyle stone={0,158,153,137};
++                            const int wx=(left+x)*16+dx,wy=(top+y)*16+dy;
++                            const uint8_t* atlas=voxelGroundTexture();
++                            const unsigned grain=atlas[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
++                                                       voxelGroundTexel(wx*4)];
++                            const uint32_t ink=redTint(color,yellowSignApron?&wood:
++                                yellowSouthRoof?&roof:&stone);
++                            const uint32_t seasonal=climateGround(ink,CLIMATE_GROUND_PACKED_SNOW);
++                            floor[at+dx]=voxelShade(seasonal,(784u+grain)/4u);
++                        }
++                    }
+                     else if (route12UpperBank || route12BridgeFascia) {
+                         const unsigned tile=(signature>>(8*((dy/8)*2+dx/8)))&255u;
+                         const bool bank=route12UpperBank && tile!=0x24u;

@@ -54,6 +54,22 @@ elevation; 0574 creates a shallow relative lip, not a submerged mesh. The
 source profile is `yellow_route12_bank_waterbed_followup`. Keep these changes
 untested until an exact signed Thor A/B confirms a clean shoreline, visible
 depth, native 2D equivalence, interaction, and pacing.
+Exact signed `2277aa5` A/B confirms the shallow sediment is visibly distinct
+below moving water and the bank lip is grounded; its waterbed result is scoped.
+Upper bright source patterns still survive near the sign and foreground roof,
+so water edges and the release scene remain held. The source census maps the
+sign apron to `0x30303030` at x18–19/y18–19, six roof signatures at
+x14–19/y22–23, and two `0x39393939` north caps at x14–15/y9. Patch 0577 is
+a guarded material follow-up for these cases; roof volume and occlusion remain
+separate and need signed Thor review.
+
+Seaglass Route 104's exact `0x0a1` waterbed remains source-owned under patch
+0554. The earlier signed view passed shore/pool/deck continuity, but exact
+`2277aa5` full-size top view could not distinguish the shallow bed through a
+24/256 surface blend. This is a visibility hold, not a missing source tile or
+continuity regression. Patch 0578 strengthens only that admitted water pixel
+blend and texture contrast; review its full-size Auto/Winter depth, waves,
+mixed bank and bridge contacts, and pacing on the signed Thor build.
 
 Better Emerald 2 Route 219 (`0x2be557a3`, map 0/35) has generated tree sides
 that can remain saturated green against fully snowy ground. Patch 0572 raises

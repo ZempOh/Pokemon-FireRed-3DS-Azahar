@@ -1,0 +1,19 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7435,10 +7435,12 @@
+                 const unsigned noise=waterPattern[(wy&511u)*512u+(wx&511u)];
+                 uint32_t* pixel=&texture[sy*view->stride+sx];
+                 const uint32_t live=*pixel;
+-                const int detail=(int)noise-7;
+-                const unsigned r=waterMix(live&255u,102u,24u)+(detail/2);
+-                const unsigned g=waterMix((live>>8)&255u,160u,24u)+detail;
+-                const unsigned b=waterMix((live>>16)&255u,166u,24u)+detail;
++                // Reveal the submerged silt at Thor pixel scale while leaving
++                // native wave phase, bank edges, deck ink and source ownership intact.
++                const int detail=((int)noise-7)*3;
++                const unsigned r=waterMix(live&255u,102u,88u)+(detail/2);
++                const unsigned g=waterMix((live>>8)&255u,160u,88u)+detail;
++                const unsigned b=waterMix((live>>16)&255u,166u,88u)+detail;
+                 *pixel=(live&0xff000000u)|r|(g<<8)|(b<<16);
+             }
+             static unsigned printed;

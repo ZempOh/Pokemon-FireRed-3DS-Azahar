@@ -430,6 +430,18 @@ class Progress:
                 "selected": review.get("selected_pairs", 0),
                 "release_rejected": scoped_batch.get("release_rejected", False),
             }
+            correction = scoped_batch.get("fence_source_correction")
+            if correction and scoped_batch.get("sampled_visual_holds"):
+                holds = scoped_batch["sampled_visual_holds"]
+                corrected = ["Let’s Go garden posts match native source art"]
+                if scoped_batch.get("seaglass_source_correction"):
+                    corrected.append("Seaglass Route 104 matches its earlier scoped passing view")
+                summary["blocker"] = (
+                    f"The latest exact build has {len(holds)} remaining scoped visual holds: "
+                    + "; ".join(holds) + ". " + "; ".join(corrected) + ". "
+                    "Whole-game qualification remains open."
+                )
+                summary["next_action"] = scoped_batch.get("next", summary["next_action"])
         ci = live.get("ci") or {}
         ci_status = " · ".join(str(x) for x in (ci.get("status"), ci.get("run"), ci.get("detail")) if x)
         restore = self.qa / "restored-apk.json"
@@ -460,7 +472,7 @@ class Progress:
             "expansion": read(EXPANSION) if EXPANSION.is_file() else {"games": []},
             "asset_sampling": sampling, "progress_summary": summary,
             "work": {
-                "active": live.get("next"), "active_batch": live.get("active_batch"),
+                "active": summary["next_action"], "active_batch": live.get("active_batch"),
                 "ci": ci_status or "Current CI status unavailable",
                 "thor": thor, "source_head": source_head,
                 "candidate": " / ".join(x for x in (candidate_build, candidate.get("sha256")) if x),

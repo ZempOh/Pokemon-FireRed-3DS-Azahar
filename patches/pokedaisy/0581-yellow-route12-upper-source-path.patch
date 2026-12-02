@@ -1,0 +1,33 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+index 732f766..b1c86ac 100644
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2128,6 +2128,10 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+             // source map as Red, but not Red's native palette. Bind both by
+             // exact tile words and retain the water quadrants of 0x14143131.
+             const bool yellowRoute12=route12Source && gbGen1BattleCrc==0x7d527d62u;
++            // Yellow's source map has a path cap above the raised north bank.
++            // Exact ROM map 0x17 block row 1, tileset 0: row 8 tile 0x11.
++            const bool yellowUpperPath=yellowRoute12 && top+y==8 &&
++                (unsigned)(left+x-9)<17u && signature==0x11111111u;
+             const bool route12UpperBank=yellowRoute12 && top+y==9 &&
+                 (unsigned)(left+x-9)<17u &&
+                 (signature==0x37373737u || signature==0x35243735u ||
+@@ -2143,7 +2147,7 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                 (signature==0x125a534cu || signature==0x12125353u ||
+                  signature==0x5a124d53u || signature==0x175c125au ||
+                  signature==0x17171212u || signature==0x5d175a12u);
+-            const bool yellowNorthCaps=yellowRoute12 && top+y==9 &&
++            const bool yellowNorthCaps=yellowRoute12 && (unsigned)(top+y-8)<2u &&
+                 (unsigned)(left+x-14)<2u && signature==0x39393939u;
+             // Route 12 south house facade, below the source-owned roof.
+             // Window/door variants and threshold are excluded deliberately.
+@@ -2279,7 +2283,7 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                         floor[at+dx]=voxelShade(climateGround(timber,CLIMATE_GROUND_PACKED_SNOW),
+                                                 (768u+grain)/4u);
+                     }
+-                    else if (route12T || route12Path) {
++                    else if (route12T || route12Path || yellowUpperPath) {
+                         const int wx=(left+x)*16+dx, wy=(top+y)*16+dy;
+                         const struct RedMaterialStyle wood={0,173,137,96};
+                         const struct RedMaterialStyle earth={0,158,146,116};

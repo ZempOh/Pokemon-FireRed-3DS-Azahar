@@ -1,0 +1,37 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+index 8651911..732f766 100644
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2145,6 +2145,12 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                  signature==0x17171212u || signature==0x5d175a12u);
+             const bool yellowNorthCaps=yellowRoute12 && top+y==9 &&
+                 (unsigned)(left+x-14)<2u && signature==0x39393939u;
++            // Route 12 south house facade, below the source-owned roof.
++            // Window/door variants and threshold are excluded deliberately.
++            const bool yellowSouthWall=yellowRoute12 &&
++                (unsigned)(left+x-14)<6u && (unsigned)(top+y-24)<3u &&
++                signature==((left+x)==14 ? 0x4b0f0a0fu :
++                            (left+x)==19 ? 0x1f4b1f0au : 0x4b4b0a0au);
+             const uint32_t eastSig=route12Source && left+x==9 ?
+                 gbVoxelSignature(snap,left+x+1,top+y) : 0u;
+             const bool route12WestEdge=route12Source && left+x==9 &&
+@@ -2287,6 +2293,19 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                                     voxelGroundTexel(wx*4)];
+                         floor[at+dx]=voxelShade(seasonal,(784u+grain)/4u);
+                     }
++                    else if (yellowSouthWall) {
++                        const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
++                        // Preserve source-dark joints and bright wall openings.
++                        if (r+g+b<300u || b>r+32u) floor[at+dx]=color;
++                        else {
++                            const struct RedMaterialStyle plaster={0,194,185,159};
++                            const int wx=(left+x)*16+dx,wy=(top+y)*16+dy;
++                            const uint8_t* atlas=voxelGroundTexture();
++                            const unsigned grain=atlas[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
++                                                       voxelGroundTexel(wx*4)];
++                            floor[at+dx]=voxelShade(redTint(color,&plaster),(784u+grain)/4u);
++                        }
++                    }
+                     else if (yellowSignApron || yellowSouthRoof || yellowNorthCaps) {
+                         const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
+                         // Retain the source-dark sign/roof line work; only

@@ -62,6 +62,19 @@ sign apron to `0x30303030` at x18–19/y18–19, six roof signatures at
 x14–19/y22–23, and two `0x39393939` north caps at x14–15/y9. Patch 0577 is
 a guarded material follow-up for these cases; roof volume and occlusion remain
 separate and need signed Thor review.
+Exact signed `ffff021` independently passed scoped 0577 sign apron and roof-cap
+materials in Auto/Winter; upper viewport strips and the lower foreground
+facade still expose bright native source art and hold the full scene/release.
+Patch 0579 treats the exact south facade `0x4b0f0a0f`/`0x4b4b0a0a`/
+`0x1f4b1f0a` source cells below the roof, preserving door/window, dark joints,
+water and 2D. It is material only; no wall geometry or Thor pass is inferred.
+The top strip was cut off above the retained host census, so its source
+ownership required a separate ROM map decode before changing it.
+The verified Yellow ROM decoder matched all 440 overlapping row9–30 census
+cells and identified row8 `0x11` path cells above the bank, with `0x39` caps at
+x14–15. Patch 0581 extends the exact Yellow path/cap treatment to those proven
+cells; bank/water and the other row8 signatures stay outside the rule. This
+source check is not a signed visual pass.
 
 Seaglass Route 104's exact `0x0a1` waterbed remains source-owned under patch
 0554. The earlier signed view passed shore/pool/deck continuity, but exact
@@ -70,6 +83,9 @@ Seaglass Route 104's exact `0x0a1` waterbed remains source-owned under patch
 continuity regression. Patch 0578 strengthens only that admitted water pixel
 blend and texture contrast; review its full-size Auto/Winter depth, waves,
 mixed bank and bridge contacts, and pacing on the signed Thor build.
+Exact signed `ffff021` independently passed scoped visible bed contrast in
+matched Auto/Winter without a seam across sampled frames. Interaction and
+pacing gates remain open; the APK is rejected for Yellow's separate hold.
 
 Better Emerald 2 Route 219 (`0x2be557a3`, map 0/35) has generated tree sides
 that can remain saturated green against fully snowy ground. Patch 0572 raises
@@ -2122,6 +2138,13 @@ contacts, occlusion, and the readable path to the laboratory. Use the verified
 FireRed Pikachu rear fixture to compare native, standard, and HD battle
 presentation. Modern Emerald's Treecko rear uses its own native battler count
 and positions with exact art and palette guards.
+Modern Emerald's 27 additional rear species in patch 0580 use exact native art
+and palette identities with settled idle y ranges. The old one-row send-out
+position missed half the native idle frames; 1,320-frame warm traces and 48-frame
+renderer replays checked the new bounds while keeping 2D, Standard, HUD and
+emulated state unchanged. Species 312 remains a separate command-readiness
+hold. Three representative physical battle plans for species 12, 117 and 448
+must pass on the exact signed Thor APK before device or family credit.
 
 Record texture source, render target, and display filter separately. Keep the
 standard camera unless a lower view passes the handheld's readability and

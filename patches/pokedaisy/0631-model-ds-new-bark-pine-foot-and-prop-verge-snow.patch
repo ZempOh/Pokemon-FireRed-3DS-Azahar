@@ -1,0 +1,221 @@
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -248,6 +248,7 @@
+     u32 roomMaterials = 0;
+     u32 roomClimate = 0;
+     u32 battleMaterials = 0;
++    u32 winterGround = 0;
+     int shownColor = 0;               // the colour texture the frame now ending shows (recorded at its VBlank)
+     GLRenderer::View shownView {};
+ 
+@@ -522,7 +523,7 @@
+ void admitRoomCart(const u8* bytes, u32 size)
+ {
+     gl.roomField = nullptr;
+-    gl.roomCartCrc = gl.roomMaterials = gl.roomClimate = 0;
++    gl.roomCartCrc = gl.roomMaterials = gl.roomClimate = gl.winterGround = 0;
+     if (!bytes || size != 128u * 1024 * 1024) return;
+     if (bytes[0x1E] != 10) return;
+     const bool gold = memcmp(bytes + 0x0C, "IPKE", 4) == 0;
+@@ -575,6 +576,11 @@
+     }
+     return {texture, palette};
+ }
++
++// The two high bits are separate from the terrain, calendar and battle fields.
++constexpr u32 kNewBarkPineFoot = 1u << 30;
++constexpr u32 kNewBarkPropVerge = 1u << 31;
++constexpr u32 kNewBarkWinterGround = kNewBarkPineFoot | kNewBarkPropVerge;
+ 
+ u32 newBarkMaterialContent(const GPU& gpu, u32 map)
+ {
+@@ -592,6 +598,8 @@
+         {60, 8, 0x6c0*8, 512, 0x5e131b7a, 0x1e*16, 32, 0x78a46f12}, // outdoor turf
+         {60,16, 0x798*8, 512, 0xe18f78f5, 0x26*16, 32, 0xecea1593}, // authored path-to-turf join
+         {60,32, 0x708*8, 512, 0xa0df73fa, 0x21*16, 32, 0x69a8d85a}, // authored varied turf
++        {60,kNewBarkPineFoot, 0x9a0*8, 512, 0x19981160, 0x2e*16, 32, 0xc266d105}, // mixed bark and turf, 4-bit indices
++        {60,kNewBarkPropVerge, 0x700*8, 64, 0x3e621763, 0x40*8, 8, 0x4ae0d1ae}, // prop verge, 2-bit indices
+     };
+     u32 mask=0;
+     for (const auto& m : owned) {
+@@ -678,7 +686,8 @@
+ {
+     auto& nds = *static_cast<NDS*>(context);
+     const u32 map = newBarkScene(nds, gl.roomField);
+-    const u32 mask = map ? newBarkMaterialContent(gpu, map) : 0;
++    const u32 owners = map ? newBarkMaterialContent(gpu, map) : 0;
++    const u32 mask = owners & ~kNewBarkWinterGround;
+     if (mask != gl.roomMaterials) {
+         gl.roomMaterials = mask;
+         if (mask && map == 60) {
+@@ -706,7 +715,19 @@
+                          gl.roomCartCrc, GLRenderer::BattleDetailSize, GLRenderer::BattleDetailSize);
+         else LOGI("DS battle body inactive crc=%08x", gl.roomCartCrc);
+     }
+-    return mask | climate | battle;
++    const u32 season = (climate >> 6) & 3u, previous = (climate >> 8) & 255u;
++    const bool winterVisible = (climate & (1u << 27)) &&
++        ((season == 3u && previous < 255u) || (season == 0u && previous > 0u));
++    const u32 winterGround = winterVisible ? owners & kNewBarkWinterGround : 0;
++    if (winterGround != gl.winterGround) {
++        gl.winterGround = winterGround;
++        if (winterGround)
++            LOGI("DS New Bark winter ground crc=%08x map=60 pine=%u verge=%u",
++                 gl.roomCartCrc, unsigned((winterGround & kNewBarkPineFoot) != 0), unsigned((winterGround & kNewBarkPropVerge) != 0));
++        else
++            LOGI("DS New Bark winter ground inactive crc=%08x", gl.roomCartCrc);
++    }
++    return mask | climate | battle | winterGround;
+ }
+ 
+ void onBlit(const GPU&, GLRenderer& renderer, void*)
+@@ -756,6 +777,7 @@
+             gl.renderer = nullptr;
+             gl.roomMaterials = 0;
+             gl.battleMaterials = 0;
++            gl.winterGround = 0;
+             pk_nds_wide_gpu(false, 1, gl.maxTexture);
+             LOGI("DS 3D back on the CPU");
+         }
+@@ -802,6 +824,7 @@
+     gl.roomField = nullptr;
+     gl.roomMaterials = 0;
+     gl.battleMaterials = 0;
++    gl.winterGround = 0;
+     gl.roomCartCrc = 0;
+     if (gl.ctx == EGL_NO_CONTEXT) return;
+     bool current = makeCurrent();
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -973,7 +973,7 @@
+  };
+  }
+ diff --git a/src/GPU3D_OpenGL_shaders.h b/src/GPU3D_OpenGL_shaders.h
+-index ab9985ce..892370d8 100644
++index ab9985ce..87da7e9c 100644
+ --- a/src/GPU3D_OpenGL_shaders.h
+ +++ b/src/GPU3D_OpenGL_shaders.h
+ @@ -49,9 +49,9 @@ void main()
+@@ -1188,7 +1188,7 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -591,6 +607,120 @@ vec4 TextureLookup_Linear(vec2 texcoord)
++@@ -591,6 +607,148 @@ vec4 TextureLookup_Linear(vec2 texcoord)
+      return ret;
+  }
+  
+@@ -1260,6 +1260,17 @@
+ +    return color;
+ +}
+ +
+++bool PokeDaisyPineFootHasTurf(vec2 uv)
+++{
+++    // The reviewed 32px tile repeats. Match the native nearest I4 lookup so
+++    // bark and the dark contact outline never borrow snow from an adjacent texel.
+++    ivec2 p = ivec2(uv) & ivec2(31);
+++    int address = 0x9a0 * 8 + p.y * 16 + (p.x >> 1);
+++    uint packed = texelFetch(TexMem, ivec2(address & 1023, address >> 10), 0).r;
+++    uint index = (packed >> (4 * (p.x & 1))) & 15u;
+++    return index >= 1u && index <= 5u;
+++}
+++
+ +vec4 PokeDaisyFieldMaterial(vec4 color, float depth)
+ +{
+ +    if (uFieldMaterial == 0) return color;
+@@ -1273,6 +1284,23 @@
+ +        bool front = (uFieldMaterial & (1 << 29)) != 0 && palette == 2u && attr == 0x010000c0u &&
+ +                     fTexcoord.x >= 0.0 && fTexcoord.x < 80.0 && fTexcoord.y >= 80.0 && fTexcoord.y < 160.0;
+ +        if (rear || front) return vec4(PokeDaisyBattleLight(color.rgb, palette), color.a);
+++    }
+++    uint owners = uint(uFieldMaterial);
+++    bool pine = (owners & 0x40000000u) != 0u && tex == 0x0d2309a0u && palette == 0x2eu;
+++    bool verge = (owners & 0x80000000u) != 0u && tex == 0x08930700u && palette == 0x40u;
+++    if ((uDispCnt & 1) != 0 && (pine || verge))
+++    {
+++        // Leave existing models, translucency and native shadows to the same draws.
+++        float extent = pine ? 32.0 : 16.0;
+++        vec2 uv = fTexcoord / extent;
+++        float grain = textureGrad(PokeDaisyFieldDetail, vec3(uv, 3.0), dFdx(uv), dFdy(uv)).r - 0.5;
+++        if (verge || PokeDaisyPineFootHasTurf(fTexcoord))
+++        {
+++            float previous = float((owners >> 8) & 255u) / 255.0;
+++            float winter = ((owners >> 6) & 3u) == 3u ? 1.0 - previous : previous;
+++            color.rgb = clamp(mix(color.rgb, PokeDaisyTerrainSeason(color.rgb, 3, grain), winter), 0.0, 1.0);
+++        }
+++        return color;
+ +    }
+ +    bool floor = (uFieldMaterial & 1) != 0 && tex == 0x0c930028u && palette == 4u;
+ +    bool wall = (uFieldMaterial & 2) != 0 && tex == 0x089300a8u && palette == 0x20u;
+@@ -1309,7 +1337,7 @@
+  vec4 FinalColor()
+  {
+      vec4 col;
+-@@ -602,7 +732,7 @@ vec4 FinalColor()
++@@ -602,7 +760,7 @@ vec4 FinalColor()
+          if ((uDispCnt & (1<<1)) == 0)
+          {
+              // toon
+@@ -1318,7 +1346,7 @@
+              vcol.rgb = tooncolor;
+          }
+          else
+-@@ -639,7 +769,7 @@ vec4 FinalColor()
++@@ -639,7 +797,7 @@ vec4 FinalColor()
+      {
+          if ((uDispCnt & (1<<1)) != 0)
+          {
+@@ -1327,7 +1355,7 @@
+              col.rgb = min(col.rgb + tooncolor, 1.0);
+          }
+      }
+-@@ -700,13 +830,13 @@ const char* kRenderFS_ZO = R"(
++@@ -700,13 +858,13 @@ const char* kRenderFS_ZO = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1345,7 +1373,7 @@
+  }
+  )";
+  
+-@@ -717,13 +847,13 @@ smooth in float fZ;
++@@ -717,13 +875,13 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1363,7 +1391,7 @@
+      gl_FragDepth = fZ;
+  }
+  )";
+-@@ -733,10 +863,10 @@ const char* kRenderFS_ZE = R"(
++@@ -733,10 +891,10 @@ const char* kRenderFS_ZE = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1377,7 +1405,7 @@
+  }
+  )";
+  
+-@@ -747,10 +877,10 @@ smooth in float fZ;
++@@ -747,10 +905,10 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1391,7 +1419,7 @@
+      gl_FragDepth = fZ;
+  }
+  )";
+-@@ -760,12 +890,12 @@ const char* kRenderFS_ZT = R"(
++@@ -760,12 +918,12 @@ const char* kRenderFS_ZT = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1408,7 +1436,7 @@
+  }
+  )";
+  
+-@@ -776,12 +906,12 @@ smooth in float fZ;
++@@ -776,12 +934,12 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();

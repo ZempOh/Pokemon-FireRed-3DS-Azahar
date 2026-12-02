@@ -1,0 +1,207 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6113,6 +6113,29 @@
+ 
+ static uint32_t solidMaterialPixel(const struct Snap* s,int id,int x,int y,uint32_t alpha);
+ 
++// Match the owner of the crown art even when it is drawn across a map connection.
++static bool stockKantoForestClimate(const struct Snap* s, int conn) {
++    if (solidRom!=0xdaffececu && solidRom!=0xdd88761cu) return false;
++    const struct Conn* owner=conn<0 ? NULL : &s->conn[conn];
++    const uint32_t header=owner ? owner->header : F.mapHeader;
++    const int group=owner ? owner->group : s->group;
++    if (group!=3 || !header) return false;
++    const uint32_t primary=owner ? owner->primary : s->primary;
++    const uint32_t secondary=owner ? owner->secondary : s->secondary;
++    const int map=owner ? owner->num : s->num;
++    const uint32_t layout=r32(header);
++    if (solidRom==0xdaffececu && primary==0x082d4ae4u) {
++        if (map==19) return secondary==0x082d4afcu && layout==0x082e561cu;
++        const int width=owner ? owner->w : s->width;
++        const int height=owner ? owner->h : s->height;
++        return secondary==0x082d4b14u &&
++            ((map==1 && width==48 && height==40 && layout==0x082de434u) ||
++             (map==20 && width==24 && height==80 && layout==0x082e6540u));
++    }
++    return solidRom==0xdd88761cu && map==19 && primary==0x082d4a94u &&
++        secondary==0x082d4aacu && layout==0x082e55ccu;
++}
++
+ static int solidTreesPrepare(const struct Snap* s, struct VoxelView* v, int cx, int cy,
+                              uint32_t* texture, struct SolidTree* trees, int cap, uint32_t alpha,
+                              unsigned winterLeafOpacity) {
+@@ -6122,20 +6145,16 @@
+     if (!snow && !kanto && reviewedGround<0) return solidQuadTreesPrepare(s,v,cx,cy,texture,trees,cap,alpha,winterLeafOpacity);
+     int n=0, cellX=(cx+v->left)/16, cellY=(cy+v->top)/16;
+     int coastalTree=-1;
+-    const bool route1Frost=voxelClimate.seasonBlend && voxelClimate.season==3 &&
+-        s->group==3 && s->num==19 && F.mapHeader &&
+-        ((solidRom==0xdaffececu && s->primary==0x082d4ae4u &&
+-          s->secondary==0x082d4afcu && r32(F.mapHeader)==0x082e561cu) ||
+-         (solidRom==0xdd88761cu && s->primary==0x082d4a94u &&
+-          s->secondary==0x082d4aacu && r32(F.mapHeader)==0x082e55ccu));
++    const bool crownFrost=voxelClimate.seasonBlend && voxelClimate.season==3;
+     struct { int id; uint32_t pixels[256]; } sourceArt[24];
+     int sourceCount=0;
+     const bool route17Coast=kanto && sceneryRoute17CoastalTreeMap(s);
+     for(int row=0;row+2<v->rows;row++) for(int col=0;col+1<v->cols;col++) {
+-        int ids[6],ok=1;
++        int ids[6],owners[6],ok=1;
+         for(int y=0;y<3;y++)for(int x=0;x<2;x++) {
+             int conn;
+             ids[y*2+x]=blockIn(s,cellX+col+x,cellY+row+y,&conn,false);
++            owners[y*2+x]=conn;
+             if(conn>=0 && s->conn[conn].primary!=s->primary)ok=0;
+         }
+         const bool clipped=route17Coast && sceneryRoute17CoastalTree(s,cellX+col,cellY+row);
+@@ -6153,8 +6172,9 @@
+         t->rise=voxelRise(v,col,row+2);
+         for(int y=0;y<48;y++) memcpy(t->art+y*32,texture+(row*16+y)*v->stride+col*16,32*sizeof(uint32_t));
+         for(int y=8;y<24;y++) memcpy(t->art+y*32,texture+(row*16+y+8)*v->stride+col*16,32*sizeof(uint32_t));
+-        if (route1Frost) {
++        if (crownFrost) {
+             for (int part=0;part<6;++part) {
++                if (!stockKantoForestClimate(s,owners[part])) continue;
+                 int source=-1;
+                 for (int j=0;j<sourceCount;++j) if (sourceArt[j].id==ids[part]) { source=j; break; }
+                 if (source<0 && sourceCount<24) {
+@@ -6469,6 +6489,7 @@
+         ((s->num==1 && s->width==48 && s->height==40 && r32(F.mapHeader)==0x082de434u) ||
+          (s->num==20 && s->width==24 && s->height==80 && r32(F.mapHeader)==0x082e6540u));
+     const bool kantoWinterGrass=kantoRoute1Grass || leafGreenForestWinter;
++    const bool leafGreenRoute2Grass=leafGreenForestWinter && s->num==20;
+     const bool route17GrassRims=sceneryRoute17RimMap(s);
+     const bool victoryGrassEdge=solidRom==0xb9465c5au && s->group==3 && s->num==43 && F.mapHeader &&
+         r32(F.mapHeader)==0x089665c4u && s->primary==0x082d4a94u && s->secondary==0x082d4fd4u &&
+@@ -6654,7 +6675,9 @@
+                     grassGround[i]=nativeGrassClimate ? grassMaterial[i] : climateGround(grassMaterial[i],2);
+             }
+             struct SolidProp* p=&props[count++];
++            const bool route2Grass=leafGreenRoute2Grass && raw==0x300du;
+             p->kind=route17Rim ? SCENERY_ROUTE17_GRASS_RIM :
++                route2Grass ? SCENERY_KANTO_ENCOUNTER_GRASS :
+                 (grassPatches->denseBlades ? SCENERY_DENSE_GRASS_BED : 1);
+             p->grassRoots=grassPatch->roots;
+             struct SolidTree* t=&p->surface;
+@@ -6667,7 +6690,8 @@
+                 // Keep native leaf contrast at the base of the frosted rim.
+                 static const uint8_t route17SnowExposure[]={146,196,225};
+                 t->art[SOLID_GRASS_INK_Y*32+x]=route17Rim ? climateCanopyColor(ink,route17SnowExposure[i]) :
+-                    (nativeGrassClimate ? ink : kantoWinterGrass ? climateCanopyColor(ink,170u) : climateLeafColor(ink));
++                    (nativeGrassClimate ? ink : kantoWinterGrass ? climateCanopyColor(ink,route2Grass ? 82u : 170u)
++                                                               : climateLeafColor(ink));
+             }
+             for (int y=0;y<16;++y) {
+                 uint32_t* dst=texture+(row*16+y)*v->stride+col*16;
+@@ -8739,20 +8763,9 @@
+             if (safariShadowWeight && conn<0)
+                 safariRtcShadow=scenerySafariFakemonSnowShadow(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
+ #endif
+-            // Source-owned Route 1 crown inks, shared by verified stock FireRed and LeafGreen art.
+-            // Keep the three native turf inks and trunk browns on their existing climate path.
+-            const bool route1CrownCell=conn<0 && F.mapHeader &&
+-                ((solidRom==0xdaffececu && s->group==3 && primary==0x082d4ae4u &&
+-                 secondary==0x082d4b14u &&
+-                 ((s->num==1 && s->width==48 && s->height==40 && r32(F.mapHeader)==0x082de434u) ||
+-                  (s->num==20 && s->width==24 && s->height==80 && r32(F.mapHeader)==0x082e6540u))) ||
+-                (s->group==3 && s->num==19 &&
+-                ((solidRom==0xdaffececu && primary==0x082d4ae4u && secondary==0x082d4afcu &&
+-                  r32(F.mapHeader)==0x082e561cu) ||
+-                 (solidRom==0xdd88761cu && primary==0x082d4a94u && secondary==0x082d4aacu &&
+-                  r32(F.mapHeader)==0x082e55ccu)))) &&
+-                (id==14 || id==15 || (id>=20 && id<=23) ||
+-                 (id>=28 && id<=31) || (id>=36 && id<=39));
++            // Native turf and bark retain their existing winter material paths.
++            const bool kantoCrownCell=(id==14 || id==15 || (id>=20 && id<=23) ||
++                 (id>=28 && id<=31) || (id>=36 && id<=39)) && stockKantoForestClimate(s,conn);
+             const uint16_t* leafMask = winterLeafOpacity && conn < 0
+                 ? sceneryWinterLeafMask(solidRom,primary,secondary,id) : NULL;
+             const struct Route17Foliage* route17FoliageProfile=route17FoliageSnow && conn<0
+@@ -8839,11 +8852,11 @@
+                         ? classicGrassLight : classicTurfInk);
+                 const bool mossPixel=mossCover && (mossCover->terrain[y]&(1u<<x)) && !holeBuf[sy][sx];
+                 const uint32_t sourceInk=native&0x00ffffffu;
+-                const bool route1CrownInk=route1CrownCell && !holeBuf[sy][sx] &&
++                const bool kantoCrownInk=kantoCrownCell && !holeBuf[sy][sx] &&
+                     (sourceInk==0x008bffbdu || sourceInk==0x00319439u ||
+                      sourceInk==0x0062d583u || sourceInk==0x00105a39u ||
+                      sourceInk==0x006aa418u);
+-                if (route1CrownInk) {
++                if (kantoCrownInk) {
+                     const unsigned exposure=(id==14 || id==15) ? 172u :
+                         (id>=20 && id<=23) ? 140u :
+                         (id>=28 && id<=31) ? 122u : 96u;
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -13,7 +13,7 @@
+ #include "pk_voxel_board_material.h"
+ #include "pk_scenery_grass_patches.h"
+ #include "pk_scenery_native_grass_edges.h"
+-enum { SCENERY_DENSE_GRASS_BED=0x1000, SOLID_LAYERED_SHRUB, SCENERY_ROUTE17_GRASS_RIM };
++enum { SCENERY_DENSE_GRASS_BED=0x1000, SOLID_LAYERED_SHRUB, SCENERY_ROUTE17_GRASS_RIM, SCENERY_KANTO_ENCOUNTER_GRASS };
+ struct SolidProp {
+     struct SolidTree surface;
+     int kind,plantProfile,fixtureProfile;
+@@ -604,11 +604,13 @@
+         }
+         return;
+     }
++    const bool shortGrass=p->kind==SCENERY_KANTO_ENCOUNTER_GRASS;
+     for(int dy=-4;dy<=4;dy++)for(int dx=-7;dx<=7;dx++) {
+-        if(dx*dx*16+dy*dy*49>784)continue;
++        const int distance=dx*dx*16+dy*dy*49;
++        if(distance>(shortGrass ? 520 : 784))continue;
+         int px=voxelX(v,(int)x+dx,(int)y+dy),py=voxelY(v,(int)y+dy,(int)z);
+         if((unsigned)px<(unsigned)v->width&&(unsigned)py<(unsigned)v->height)
+-            voxelPixel(v,px,py,(int)y+dy,voxelShade(v->out[py*v->width+px],225));
++            voxelPixel(v,px,py,(int)y+dy,voxelShade(v->out[py*v->width+px],shortGrass ? 237+distance/29 : 225));
+     }
+     if(p->kind==3 || p->kind==7 || p->kind==8) {
+         const uint8_t* relief=NULL;
+@@ -654,6 +656,18 @@
+         }
+         return;
+     }
++    if (shortGrass) {
++        static const float roots[7][5]={
++            {-4.9f,-4.2f,9.1f,-1.7f,1.3f}, {-.4f,-5.f,11.2f,1.5f,1.5f},
++            {4.4f,-3.9f,10.4f,-1.6f,1.4f}, {-4.1f,.1f,10.3f,-1.6f,1.5f},
++            {.1f,.4f,12.2f,1.9f,1.7f}, {4.7f,1.1f,10.1f,1.6f,1.6f},
++            {-.9f,4.7f,8.0f,-1.0f,1.6f},
++        };
++        for (unsigned i=0;i<sizeof(roots)/sizeof(*roots);++i)
++            propBladeSized(v,t,x+roots[i][0],y+roots[i][1],z,roots[i][2],roots[i][3],
++                           roots[i][4],solidGrassInkX[i%3],SOLID_GRASS_INK_Y);
++        return;
++    }
+     for(int i=0;i<7;i++) {
+         float px=x+(i%3-1)*3.5f,py=y+(i/3-1)*3;
+         propBlade(v,t,px,py,z,6.5f+(i%3)*1.3f,(i&1)?1.5f:-1.5f,solidGrassInkX[i%3],SOLID_GRASS_INK_Y);
+--- a/app/src/main/cpp/pk_voxel_botanical.h
++++ b/app/src/main/cpp/pk_voxel_botanical.h
+@@ -46,16 +46,21 @@
+ 
+ // Four-sided tapered stalks, with a leaned tip: volume remains visible from
+ // either side instead of rotating a single textured rectangle toward the camera.
+-static void propBlade(const struct VoxelView* v,const struct SolidTree* t,
+-                      float x,float y,float z,float h,float lean,int colorX,int colorY) {
++static void propBladeSized(const struct VoxelView* v,const struct SolidTree* t,
++                      float x,float y,float z,float h,float lean,float width,int colorX,int colorY) {
+     const float dx[4]={-1,0,1,0},dy[4]={0,-.65f,0,.65f};
+     struct SolidVertex tip={x+lean,y+.6f,z+h,colorX+.5f,colorY+.5f};
+     for(int i=0;i<4;i++) {
+         int j=(i+1)&3;
+-        struct SolidVertex a={x+dx[i],y+dy[i],z,colorX+.5f,colorY+.5f};
+-        struct SolidVertex b={x+dx[j],y+dy[j],z,colorX+.5f,colorY+.5f};
++        struct SolidVertex a={x+dx[i]*width,y+dy[i]*width,z,colorX+.5f,colorY+.5f};
++        struct SolidVertex b={x+dx[j]*width,y+dy[j]*width,z,colorX+.5f,colorY+.5f};
+         solidTriangle(v,t,a,b,tip,180+i*20,0);
+     }
++}
++
++static void propBlade(const struct VoxelView* v,const struct SolidTree* t,
++                      float x,float y,float z,float h,float lean,int colorX,int colorY) {
++    propBladeSized(v,t,x,y,z,h,lean,1.f,colorX,colorY);
+ }
+ 
+ /* A petal has its own cupped top, edge and underside. Place the stem and

@@ -1,0 +1,87 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5919,6 +5919,66 @@
+ 
+ /* Vertical faces belong to their upper native cells. Keep authored shore/rim
+  * art outside the face and match both complete metatile words. */
++/* Two exact source-art rows form the Route 17 cliff card. Reproject them as a
++ * vertical plane while keeping the neighboring stair from its own source cells. */
++struct Route17WallVolume {
++    int x[16], count, front, stairX, stairY;
++    uint32_t art[16][32][16];
++};
++
++static void route17WallVolumePrepare(const struct Snap* s,const struct VoxelView* v,
++                                    int cellX,int cellY,uint32_t* texture,
++                                    struct Route17WallVolume* wall) {
++    wall->count=0;
++    if (solidRom!=0x4b3d4957u || s->group!=3 || s->num!=10 || !F.mapHeader ||
++        r32(F.mapHeader)!=0x0831e8d4u || s->width!=118 || s->height!=33 ||
++        s->primary!=0x082d4a94u || s->secondary!=0x082d4b9cu) return;
++    const int y=MAP_OFFSET+12, row=y-cellY, donor=MAP_OFFSET+11-cellY;
++    if (row<0 || row+1>=v->rows || donor<0 || donor>=v->rows) return;
++    wall->front=v->top+(row+2)*16;
++    wall->stairX=v->left+(MAP_OFFSET+51-cellX)*16;
++    wall->stairY=v->top+row*16;
++    for (int x=48;x<=69;++x) {
++        const int mx=MAP_OFFSET+x, col=mx-cellX;
++        if (col<0 || col>=v->cols || mx>=s->vw) continue;
++        const uint16_t* native=s->vmap+y*s->vw+mx;
++        if (native[0]!=0x06a1u || native[s->vw]!=0x06b1u) continue;
++        if (wall->count>=16) break;
++        const int slot=wall->count++;
++        wall->x[slot]=v->left+col*16;
++        for (int yy=0;yy<32;++yy) for (int xx=0;xx<16;++xx) {
++            uint32_t* pixel=texture+(row*16+yy)*v->stride+col*16+xx;
++            wall->art[slot][yy][xx]=*pixel;
++            /* The upper native turf supplies only the newly exposed floor. */
++            *pixel=texture[(donor*16+8)*v->stride+col*16+xx];
++        }
++    }
++}
++
++static void route17WallVolumeDraw(const struct VoxelView* v,const struct Route17WallVolume* wall) {
++    if (!wall->count) return;
++    const int front=wall->front;
++    const int base=voxelY(v,front,0);
++    for (int slot=0;slot<wall->count;++slot) {
++        const int left=voxelX(v,wall->x[slot],front);
++        for (int layer=0;layer<32;++layer) {
++            const int source=layer;
++            const unsigned light=255u-24u*(unsigned)layer/32u;
++            for (int xx=0;xx<16;++xx) {
++                const int sx=left+xx, sy=base-32+layer;
++                const int wy=voxelWorldY(v,sy,0);
++                const int wx=v->centreX-v->width/2-voxelFloor(wy-v->centreY,4)+sx;
++                /* Invert the floor projection to protect the stair and its
++                 * upper tread cap at pixel resolution, not by whole tile. */
++                if (wx>=wall->stairX && wx<wall->stairX+32 &&
++                    wy>=wall->stairY-16 && wy<wall->stairY+32) continue;
++                voxelPixel(v,sx,sy,front+64,
++                           voxelShade(wall->art[slot][source][xx],light));
++            }
++        }
++    }
++}
++
+ static const uint8_t* sceneryTerrainFaces(const struct Snap* s,int cellX,int cellY,
+                                          int cols,int rows,uint8_t* cells,int* rockTile) {
+     if (!F.mapHeader) return NULL;
+@@ -8875,6 +8935,8 @@
+         sceneryHomeStairPrepare(s,&voxel,cellX,cellY,texture,rises,alpha,&homeStair);
+     SCENERY_FRAME_MARK(cost4);
+     SCENERY_FRAME_ADD(3,cost3,cost4);
++    struct Route17WallVolume route17WallVolume;
++    route17WallVolumePrepare(s,&voxel,cellX,cellY,texture,&route17WallVolume);
+     const uint32_t* groundMask = sceneryOutdoor(solidRom,s->group,s->num,(int)mapType)
+         ? sceneryGroundSurface(solidRom,s->primary,s->secondary) : NULL;
+ #if VOXEL_TABLE_CLOTH_SIZE
+@@ -9056,6 +9118,7 @@
+     for (int i=0;i<diningChairCount;++i) sceneryDiningChairDraw(&voxel,&diningChairs[i]);
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);
++    route17WallVolumeDraw(&voxel,&route17WallVolume);
+     drawObjects(s, cx, cy, left, top, right, bottom, texture, w, alpha, &voxel);
+     // Reviewed unspawned pickups use the same terrain depth as live objects.
+     if (scenerySeaglassRoute104PickupMap(s)

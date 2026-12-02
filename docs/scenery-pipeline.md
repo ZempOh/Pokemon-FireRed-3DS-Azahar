@@ -3402,6 +3402,19 @@ over connected foliage. NDK syntax and source-mask checks pass; the new
 geometry and NPC visibility require another exact signed Thor scene and
 live-coordinate check before any Gaia flower or actor credit.
 
+Exact signed `9d121ba` gave the petals rounder side rims, but independent
+full-size 2D/Auto/Winter review still rejected both variants. The leafy pixels
+looked like dark brown rings instead of connected native bases, and a native
+blond NPC was absent from the 3D viewport. Source tracing found that the Gaia
+flower branch never entered `sceneryMaterialTile`: its 48-row art was filled
+from the already composed field texture beneath the sprite. Patch 0567 uses
+the exact Celanto source tile for blue upper-layer `0x004` and pink lower-layer
+`0x280`, applies bloom frost to petal pixels and a restrained seasonal leaf
+tint to the separate 126-pixel leaf mask, and retains the normal path for all
+other profiles. The patch applies cleanly and the Android C syntax check
+passes; palette and connected-volume claims require exact signed Thor review.
+The NPC remains a separate movement/occlusion diagnosis, not a flower pass.
+
 Modern Emerald's Rusturf Tunnel native weather 6 normally fogs green source
 wall/border metatile `0x211`. The 3D path skips the weather sprites after
 sampling geometry, leaving bright green margins and an overbright cave

@@ -1,0 +1,56 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6708,16 +6708,35 @@
+         if (kind==4 && groundProp && groundProp->nativeCollision) p->kind=SOLID_LAYERED_SHRUB;
+         struct SolidTree* t=&p->surface;
+         t->x=v->left+col*16;t->y=v->top+row*16;t->rise=voxelRise(v,col,row);
+-        const uint32_t* plantMaterial=(groundProp&&(kind==1||kind==4||(kind==13&&solidRom==0x964763c0u)))
++        // Celanto flowers have authored upper/lower art. The composed field
++        // texture can contain the terrain behind their transparent pixels.
++        const bool gaiaSourceFlower=groundProp && kind==13 && solidRom==0xb9465c5au &&
++            s->group==3 && s->num==0 && F.mapHeader && r32(F.mapHeader)==0x088ae42cu &&
++            s->primary==0x082d4a94u && s->secondary==0x082d4aacu &&
++            (id==4 || id==0x280);
++        const uint32_t* plantMaterial=(groundProp&&(kind==1||kind==4||
++            (kind==13&&solidRom==0x964763c0u)||gaiaSourceFlower))
+             ?sceneryMaterialTile(&materials,id,solidCachedMaterialSample,&materialContext):NULL;
+         for(int y=0;y<48;y++)for(int x=0;x<32;x++) {
+             uint32_t c=plantMaterial ? plantMaterial[(y/3)*16+(x&15)] :
+                 texture[(row*16+(y/3))*v->stride+col*16+(x&15)];
+             unsigned r=c&255,g=(c>>8)&255;
+-            t->art[y*32+x]=plantMaterial
+-                ? (kind==13 && solidRom==0x964763c0u && r>g+30
+-                    ? climateBloomColor(c) : climateLeafColor(c))
+-                : c;
++            if (gaiaSourceFlower) {
++                int sy=y/3, sx=x&15;
++                const uint16_t* petals=id==4 ? gaiaBlueFlowerPetals : gaiaPinkFlowerPetals;
++                const uint16_t* leaves=id==4 ? gaiaBlueFlowerLeaves : gaiaPinkFlowerLeaves;
++                bool petal=(petals[sy]&(1u<<sx))!=0;
++                bool leaf=(leaves[sy]&(1u<<sx))!=0;
++                // Keep the source flower palette distinct from the leaf
++                // tint; frost still follows the real-time climate blend.
++                t->art[y*32+x]=petal ? climateBloomColor(c) :
++                    leaf ? climateCanopyColor(c,192) : c;
++            } else {
++                t->art[y*32+x]=plantMaterial
++                    ? (kind==13 && solidRom==0x964763c0u && r>g+30
++                        ? climateBloomColor(c) : climateLeafColor(c))
++                    : c;
++            }
+         }
+         if (p->kind==SOLID_LAYERED_SHRUB) {
+             for (int ink=0;ink<3;++ink) {
+@@ -6731,11 +6750,7 @@
+         if (kind==13 && solidRom==0xb9465c5au) p->plantProfile=0;
+         // Gaia Celanto has the same three authored blossom positions in two
+         // distinct source layers; bind the exact tile for layer-aware volume.
+-        if (groundProp && kind==13 && solidRom==0xb9465c5au &&
+-            s->group==3 && s->num==0 && F.mapHeader && r32(F.mapHeader)==0x088ae42cu &&
+-            s->primary==0x082d4a94u &&
+-            s->secondary==0x082d4aacu && (id==4 || id==0x280))
+-            p->plantProfile=id;
++        if (gaiaSourceFlower) p->plantProfile=id;
+         if(groundProp&&kind==13)for(int ink=0;ink<3;ink++) {
+             // An animated source tile can swap petal pixels for foliage at
+             // the reviewed coordinates. Stable slots still use the live palette.

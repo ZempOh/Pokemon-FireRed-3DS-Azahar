@@ -3415,6 +3415,21 @@ other profiles. The patch applies cleanly and the Android C syntax check
 passes; palette and connected-volume claims require exact signed Thor review.
 The NPC remains a separate movement/occlusion diagnosis, not a flower pass.
 
+Exact signed `e707bc3` proved that source-tile sampling changes the flower
+material: the climate-off control shows green foliage and Winter frosts it.
+Auto still turns the perennial flower leaves brown with the tree canopy's
+Autumn palette, and the oversized petal extrusion plus separate petal/leaf
+side faces reads as a cup. Independent review held both variants, while
+visible Winter ground remained a scoped pass. Patch 0568 keeps the exact
+source leaf hue outside frost, reduces petal thickness/bulge, moves foliage
+closer to the petal surface and culls the double internal sides where the
+petal and leaf masks meet. It was generated from the pinned upstream with all
+prior `pk_wide.c` and prop-header patches replayed, then checked with `git
+apply` and Android aarch64 C syntax. It is a candidate until full-size
+exact signed Thor review. The Celanto actor remains unresolved: an assumed
+object ID 2 was absent from native 2D and 3D saved states alike, so that
+diagnostic cannot prove a renderer culling error.
+
 Modern Emerald's Rusturf Tunnel native weather 6 normally fogs green source
 wall/border metatile `0x211`. The 3D path skips the weather sprites after
 sampling geometry, leaving bright green margins and an overbright cave

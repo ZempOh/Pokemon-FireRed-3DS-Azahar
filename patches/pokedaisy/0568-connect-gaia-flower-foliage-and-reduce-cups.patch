@@ -1,0 +1,41 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6747,5 +6747,5 @@
+                 // tint; frost still follows the real-time climate blend.
+                 t->art[y*32+x]=petal ? climateBloomColor(c) :
+-                    leaf ? climateCanopyColor(c,192) : c;
++                    leaf ? climateBloomColor(c) : c;
+             } else {
+                 t->art[y*32+x]=plantMaterial
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -386,8 +386,8 @@
+                 if (d<nearest) nearest=d;
+             }
+-            bulge=nearest<12 ? (12-nearest)*.20f : 0;
+-        }
+-        const float front=t->y+(petal?12.8f+bulge:10.5f);
+-        const float back=t->y+(petal?6.7f:7.4f);
++            bulge=nearest<12 ? (12-nearest)*.08f : 0;
++        }
++        const float front=t->y+(petal?12.0f+bulge:11.4f);
++        const float back=t->y+(petal?8.8f:8.0f);
+         const float l=t->x+sx,r=l+1,z=t->rise+(15-sy)*.78f,Z=z+.78f;
+         const float u=sx+.5f,w=sy*3+1.5f;
+@@ -398,9 +398,11 @@
+         propFace(v,t,a,b,c,d,petal?255:236);
+         propFace(v,t,B,A,D,C,petal?176:163);
+-        const uint16_t* mask=petal?petals:leaves;
+-        if (!sx || !(mask[sy]&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,petal?184:171);
+-        if (sx==15 || !(mask[sy]&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,petal?207:192);
+-        if (!(mask[sy-1]&(1u<<sx))) propFace(v,t,d,c,C,D,petal?247:214);
+-        if (sy==15 || !(mask[sy+1]&(1u<<sx))) propFace(v,t,A,B,b,a,petal?156:146);
++        // Petals and leaves meet in one plant. Cull both internal faces
++        // at their boundary instead of drawing a dark double rim.
++        const uint16_t occupied=petals[sy]|leaves[sy];
++        if (!sx || !(occupied&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,petal?204:201);
++        if (sx==15 || !(occupied&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,petal?220:210);
++        if (!((petals[sy-1]|leaves[sy-1])&(1u<<sx))) propFace(v,t,d,c,C,D,petal?250:231);
++        if (sy==15 || !((petals[sy+1]|leaves[sy+1])&(1u<<sx))) propFace(v,t,A,B,b,a,petal?184:173);
+     }
+ }

@@ -48,6 +48,25 @@
     "qualification": "Independent host pass only; exact signed Thor full-size and pacing review pending",
     "acceptance": "Tree undersides should show coherent Winter frosting and 3D lobe shading without green base lobes or dense white/green speckle against snowy ground. Match native 2D and Auto controls and measure Thor field pacing before promotion."
   },
+  "ash_gray_pallet_pond_waterbed": {
+    "patch": 585,
+    "game": "ash-gray",
+    "rom_crc32": "0x63478921",
+    "map": [3, 66],
+    "layout": "0x087458f0",
+    "tilesets": ["0x082d4a94", "0x082d4aac"],
+    "dimensions": [40, 40],
+    "fixture": [12, 35],
+    "mixed_pond_metatiles": ["0x122", "0x123", "0x124", "0x12a", "0x12b", "0x12c"],
+    "south_connection": {"map": [3, 30], "header": "0x08350960", "layout": "0x08782c38", "bend_metatile": "0x130", "same_tilesets": true},
+    "ownership": "ROM-decoded 16x16 upper transparent-index masks expose lower water; nonzero upper pixels own brown shore. Admit only exact Pallet and south-connection source identity.",
+    "exact_46808ee_status": "Visual hold: Auto terracotta diagonal bands and Winter white stripes over flat teal; no visible submerged bed",
+    "source_diagnosis": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/ash-pallet-waterbed-46808ee-fixture/ash-pond-46808ee-source-diagnosis.json",
+    "host_receipt": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/ash-pallet-waterbed-46808ee-fixture/0585-v2-host-receipt.json",
+    "independent_host_review": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/ash-pallet-waterbed-46808ee-fixture/independent-0585-v2-ash-pond-host-review.json",
+    "qualification": "Independent host pass only; exact signed Thor full-size and pacing review pending",
+    "acceptance": "Derive a source-owned lower/upper water pixel mask for mixed pond cells, retain native wave phase and shore pixels, show a recessed bed and bank attenuation at Thor resolution, preserve native 2D, actor, and house. Verify in matched Auto/Winter full-size views and motion. Surf movement is a separate interaction."
+  },
   "unbound_route17_winter_foliage": {
     "patch": 555,
     "game": "unbound",

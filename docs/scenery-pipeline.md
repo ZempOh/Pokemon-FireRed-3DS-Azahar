@@ -33,6 +33,28 @@ and battle Pokémon alongside environmental scenery.
 
 ## Shared geometry rules
 
+Ash Gray's Pallet pond uses CRC `0x63478921`, map 3/66, and mixed native
+metatiles `0x122`–`0x124` and `0x12a`–`0x12c`. The previous "Route 104 shore" fixture was
+actually Route 12 and did not show an exposed bed. A disposable native Pallet
+bank state at (12,35) now does. Exact signed `46808ee` 2D/Auto/Winter Thor
+review held the 3D pond: terracotta diagonal bands in Auto and white stripes
+in Winter read as a flat pattern, with no submerged bed. The existing waterbed
+profile covers Ash Route 12 and pure `0x12b` only. Decode lower/upper ownership
+for the mixed pond cells before admitting this map, preserve its shoreline and
+wave phase, and retest a recessed bed on a new exact signed build. The native
+Surf prompt and mount were reached on the host, but water movement remains a
+separate unverified interaction. Retain the rejected capture. Source replay
+then showed the visible lower channel comes from the south connection 3/30
+(header `0x08350960`, layout `0x08782c38`), including bend cell `0x130`.
+An initial Pallet-only 0585 host cut was rejected for a straight seam across
+that boundary. The revised 0585 uses ROM-decoded upper transparency masks for
+the six Pallet pond cells and south bend, guards the connected map identity,
+and shades only exposed lower water. Matched host native 2D was byte-identical;
+Auto and Winter show fine bed grain under waves without the connected-map
+seam. Independent full-size host review passed, but the bed remains subtle at
+480×270. The next signed Thor view must establish visible submerged depth and
+clean moving shore at device resolution before the hold can clear.
+
 Dragon's Den Celadon's apartment roof has a native street along the rear 16
 source pixels. Exact signed `be5d580` still hid the actor at (46,16), so the
 old whole-roof transparency treatment is a rejected route. Patch 0583 instead

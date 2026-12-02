@@ -352,7 +352,14 @@ class Progress:
         hours_low = round(sample_remaining * 0.75 + profile_remaining * 2)
         hours_high = round(sample_remaining * 1.5 + profile_remaining * 4)
         reviewed_scenes = 0
-        scene_batch = checkpoint.get("after_be5d580_batch", {})
+        current_commit = checkpoint.get("android_live", {}).get("candidate", {}).get("commit")
+        scene_batch = next(
+            (value for key, value in checkpoint.items()
+             if key.startswith("after_") and isinstance(value, dict)
+             and value.get("exact_commit") == current_commit
+             and value.get("independent_scene_index")),
+            checkpoint.get("after_be5d580_batch", {}),
+        )
         scene_path = scene_batch.get("independent_scene_index")
         scene_digest = scene_batch.get("independent_scene_index_sha256")
         if scene_path and scene_digest:
@@ -364,7 +371,8 @@ class Progress:
                     scene_index = read(source)
                     if (scene_index.get("exact_commit") == scene_batch.get("exact_commit") and
                             scene_index.get("exact_apk_sha256") == scene_batch.get("apk_sha256")):
-                        reviewed_scenes = min(len(titles), scene_index["counts"]["games_indexed"])
+                        reviewed_scenes = min(len(titles), scene_index["counts"].get("scenes",
+                                                                                   scene_index["counts"].get("games_indexed", 0)))
             except (OSError, ValueError, KeyError, TypeError):
                 pass
         metrics = [
@@ -372,7 +380,7 @@ class Progress:
             for label, value, total, note in (
                 ("HD scenery", counts["hd_games_verified_on_thor"], len(titles), "Representative Thor evidence"),
                 ("HD Pokémon", counts["pokemon_hd_games_verified_on_thor"], len(titles), "Representative Thor evidence"),
-                ("Field scenes reviewed", reviewed_scenes, len(titles), "Hash-checked scoped stills; historical rejected build"),
+                ("Field scenes reviewed", reviewed_scenes, len(titles), "Hash-checked scoped stills on exact APK; not full game passes"),
                 ("Complete 3D coverage", counts["games_with_complete_asset_coverage"], len(titles), "Games with all required families resolved"),
                 ("Thor qualified", len(receipts), len(profiles), "Profiles on the exact candidate APK"),
                 ("Published", counts["upgrade_published_games"], len(titles), "Games in a verified published upgrade"),

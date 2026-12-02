@@ -1,0 +1,97 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7329,6 +7329,33 @@
+     return false;
+ }
+ 
++/* Exact Ash Gray Pallet pond: the lower layer is water; the upper layer
++ * owns the rocky shore. Each bit is a transparent upper-layer source pixel.
++ * Generated from the SHA-bound source ROM, not from screenshot colors. */
++static const uint16_t ashPalletWaterMask[7][16]={
++    {0x0000u, 0x0000u, 0x0000u, 0xc000u, 0xffc0u, 0xffe0u, 0xfff0u, 0xfff0u, 0xfff0u, 0xfff0u, 0xfff0u, 0xfff8u, 0xfff0u, 0xfff0u, 0xfff0u, 0xfff0u},
++    {0x0000u, 0x0000u, 0x0000u, 0xc003u, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu},
++    {0x0000u, 0x0000u, 0x0000u, 0x0003u, 0x03ffu, 0x07ffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x1fffu},
++    {0xfff0u, 0xfff0u, 0xfff0u, 0xfff0u, 0xfff0u, 0xfff0u, 0xfff8u, 0xfff0u, 0xfff0u, 0xfff0u, 0xfff0u, 0xfff8u, 0xfff0u, 0xfff0u, 0xfff0u, 0xfff0u},
++    {0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu},
++    {0x1fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x0fffu, 0x1fffu},
++    {0x0fffu, 0x0fffu, 0x1fffu, 0x7fffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu, 0xffffu}
++};
++static int ashPalletWaterIndex(int id) {
++    switch(id){
++    case 0x122:return 0; case 0x123:return 1; case 0x124:return 2;
++    case 0x12a:return 3; case 0x12b:return 4; case 0x12c:return 5;
++    case 0x130:return 6;
++    default:return -1;
++    }
++}
++static bool ashPalletPond(const struct Snap* s) {
++    return solidRom==0x63478921u && s->group==3 && s->num==66 &&
++        F.mapHeader && r32(F.mapHeader)==0x087458f0u &&
++        s->primary==0x082d4a94u && s->secondary==0x082d4aacu &&
++        s->width==40 && s->height==40;
++}
++
+ static void sceneryWaterDraw(const struct Snap* s, const struct VoxelView* view,
+                              int cellX, int cellY, uint32_t* texture, int waterMetatile) {
+ #if VOXEL_WATERBED_TEXTURE_SIZE
+@@ -7357,13 +7384,20 @@
+     for (int row=0;row<view->rows;++row) for (int col=0;col<view->cols;++col) {
+         int x=cellX+col,y=cellY+row;
+         const bool seaglass=solidRom==0x14465a33u && s->group==0 && s->num==19;
++        const bool ashPond=ashPalletPond(s);
+         int sourceConn=-1;
+         const int sourceId=seaglass ? blockIn(s,x,y,&sourceConn,false) : -1;
+         const bool mixed=seaglass && sourceConn<0 &&
+             (sourceId==0x0b1 || sourceId==0x0b8 || sourceId==0x0c0 ||
+              sourceId==0x333 || sourceId==0x334 || sourceId==0x3a0 ||
+              sourceId==0x3a1 || sourceId==0x3a8 || sourceId==0x3b0);
+-        if (!sceneryWaterCell(s,x,y,waterMetatile) && !mixed) continue;
++        const int ashId=ashPond ? blockIn(s,x,y,&sourceConn,false) : -1;
++        const bool ashOwn=sourceConn<0 || (sourceConn<s->nconn &&
++            s->conn[sourceConn].header==0x08350960u &&
++            s->conn[sourceConn].group==3 && s->conn[sourceConn].num==30 &&
++            s->conn[sourceConn].primary==s->primary && s->conn[sourceConn].secondary==s->secondary);
++        const int ashIndex=ashPond && ashOwn ? ashPalletWaterIndex(ashId) : -1;
++        if (!sceneryWaterCell(s,x,y,waterMetatile) && !mixed && ashIndex<0) continue;
+         bool covered=false;
+         for (int py=0;py<16 && !covered;++py)
+             covered=memchr(holeBuf[row*16+py]+col*16,1,16)!=NULL;
+@@ -7410,6 +7444,29 @@
+                     mx,my,sourceId,sourceWater,holePixels);
+                 ++printed;
+             }
++            continue;
++        }
++        if (ashIndex>=0) {
++#if VOXEL_WATERBED_TEXTURE_SIZE
++            for (int py=0;py<16;++py) for(int px=0;px<16;++px) {
++                if (!(ashPalletWaterMask[ashIndex][py] & (1u<<px))) continue;
++                const int sx=col*16+px, sy=row*16+py;
++                if (holeBuf[sy][sx]) continue;
++                const unsigned wx=(unsigned)(x*16+px),wy=(unsigned)(y*16+py);
++                const unsigned u=((wx*7u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++                const unsigned v=((wy*5u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++                const int grain=((int)waterbed[v*VOXEL_WATERBED_TEXTURE_SIZE+u]-28)/2;
++                const int bank=waterNearer(waterNearer((x-MAP_OFFSET-8)*16+px,
++                    (MAP_OFFSET+11-x)*16+15-px),(y-MAP_OFFSET-35)*16+py);
++                const unsigned weight=bank<8 ? 154u : bank<20 ? 136u : 116u;
++                uint32_t* pixel=&texture[sy*view->stride+sx];
++                const uint32_t live=*pixel;
++                const int r=(int)waterMix(live&255u,96u,weight)+(grain/3);
++                const int g=(int)waterMix((live>>8)&255u,151u,weight)+grain;
++                const int b=(int)waterMix((live>>16)&255u,153u,weight)+grain;
++                *pixel=(live&0xff000000u)|r|(g<<8)|(b<<16);
++            }
++#endif
+             continue;
+         }
+         if (covered) continue;
+@@ -8421,6 +8478,8 @@
+     const struct SceneryWaterMap* waterMap=sceneryWaterMap(s,mapType);
+     if (waterMap && solidGroundAligned(href,vref))
+         sceneryWaterDraw(s,&voxel,cellX,cellY,texture,waterMap->waterMetatile);
++    else if (solidGroundAligned(href,vref) && ashPalletPond(s))
++        sceneryWaterDraw(s,&voxel,cellX,cellY,texture,0x12b);
+     const bool fiveIsleWater=solidGroundAligned(href,vref) && sceneryFiveIsleWaterMap(s);
+     if (fiveIsleWater) sceneryFiveIsleOceanPrepare(s,&voxel,cellX,cellY,rises);
+     if (solidGroundAligned(href,vref)) sceneryRoute17GrassShelfPrepare(s,&voxel,cellX,cellY,rises);

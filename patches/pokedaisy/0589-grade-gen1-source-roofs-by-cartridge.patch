@@ -1,0 +1,32 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -376,6 +376,20 @@
+ 
+ #define RED_COLOR(r,g,b) ((r) | ((g)<<8) | ((b)<<16))
+ 
++// Original Pokédaisy 3D roof finish. Keep native GB BG/OBJ palettes and
++// 2D unchanged; the original source-tile roof mask still owns the detail.
++static uint32_t redCartridgeRoof(uint32_t rgb) {
++    int r=rgb&255,g=(rgb>>8)&255,b=(rgb>>16)&255;
++    if (gbGen1BattleCrc==0xd6da8a1au) { // Blue: cooler plum roof.
++        r=r*4/5;g=g*9/10;b=b+26;
++    } else if (gbGen1BattleCrc==0x7d527d62u) { // Yellow: honey roof.
++        r=r+18;g=g+16;b=b*4/5;
++    }
++    if (r>255) r=255;if (g>255) g=255;if (b>255) b=255;
++    return RED_COLOR(r,g,b);
++}
++
++
+ static void redHouse(const struct VoxelView* v, const uint32_t* art, int x, int y,
+                      int w, int h, int height, uint32_t alpha, const uint8_t* roofTexture) {
+     int front=y+h;
+@@ -393,7 +407,7 @@
+                        redTint(ink,&redStyles[RED_WALL]));
+         }
+     }
+-    uint32_t roof=alpha|(w>70 ? RED_COLOR(104,143,156) : RED_COLOR(195,110,93));
++    uint32_t roof=alpha|(w>70 ? RED_COLOR(104,143,156) : redCartridgeRoof(RED_COLOR(195,110,93)));
+     for (int step=0; step<5; ++step) {
+         int inset=step*3;
+         redBoxMaterial(v,x-2+step,y-2+inset,w+4-2*step,h+4-2*inset,height+step*2,2,

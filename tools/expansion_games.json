@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "note": "Onboarding inventory only. These games are not part of the 19-game signed release gate until graphics and device checks pass.",
+  "games": [
+    {"id": "gold-en", "title": "Pokémon Gold", "platform": "gbc", "source_family": "gbc-gen2", "input": "located on external drive", "emulator": "mGBA stock companion", "graphics": "mapping pending", "thor": "not tested", "publication": "not published"},
+    {"id": "silver-en", "title": "Pokémon Silver", "platform": "gbc", "source_family": "gbc-gen2", "input": "located on external drive", "emulator": "mGBA stock companion", "graphics": "mapping pending", "thor": "not tested", "publication": "not published"},
+    {"id": "heartgold-en", "title": "Pokémon HeartGold", "platform": "nds", "source_family": "nds-hgss", "input": "located on external drive", "emulator": "melonDS stock companion", "graphics": "DS-specific pass pending", "thor": "not tested", "publication": "not published"},
+    {"id": "soulsilver-en", "title": "Pokémon SoulSilver", "platform": "nds", "source_family": "nds-hgss", "input": "located on external drive", "emulator": "melonDS stock companion", "graphics": "DS-specific pass pending", "thor": "not tested", "publication": "not published"},
+    {"id": "crystal-en", "title": "Pokémon Crystal", "platform": "gbc", "source_family": "gbc-gen2", "input": "English revision 1 verified", "emulator": "mGBA companion and native field reader", "graphics": "Route 29 grass, tree depth and seasonal ground verified on host", "thor": "exact signed pilot pending", "publication": "not published"},
+    {"id": "leafgreen-en", "title": "Pokémon LeafGreen", "platform": "gba", "source_family": "gba-kanto", "input": "located on external drive; graphics source revision held", "emulator": "mGBA header support", "graphics": "FireRed-family source profile pending", "thor": "not tested", "publication": "not published"}
+  ]
+}

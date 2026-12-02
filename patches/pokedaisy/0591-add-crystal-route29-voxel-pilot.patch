@@ -1,0 +1,159 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1048,6 +1048,7 @@
+ static uint8_t gbObjMask[GB_BUF];    // an object already took this pixel
+ static struct PkWideView gbRawView;
+ static bool gbVoxelProfile;
++static bool gbCrystalVoxelProfile;
+ #include "pk_gen1_boardwalks.h"
+ static bool gbRoute12BoardwalkProfile;
+ static uint32_t gbOver[GB_MAX_OBJS * 64];   // gbRaw's pixels (an `over` object's) that go over the game's own picture
+@@ -1366,6 +1367,7 @@
+ 
+ int pk_wide_gb_voxel_knows(uint32_t crc) {
+     switch (crc) {
++    case 0x3358e30au:   // English Crystal rev 1: Route 29 pilot
+ #define PD_GEN1_CASE(value, addresses) case value:
+         PD_GEN1_WIDE_CARTS(PD_GEN1_CASE)
+ #undef PD_GEN1_CASE
+@@ -1390,6 +1392,7 @@
+ 
+ int pk_wide_gb_configure(uint32_t crc) {
+     gbVoxelProfile = pk_wide_gb_voxel_knows(crc);
++    gbCrystalVoxelProfile = crc == 0x3358e30au;
+     gbRoute12BoardwalkProfile = gen1Route12BoardwalkKnown(crc);
+     gbGen1BattleConfigure(crc);
+ #ifdef __ANDROID__
+@@ -1514,6 +1517,120 @@
+ 
+ 
+ #include "pk_red_voxel_pilot.h"
++
++static bool crystalTreeRow(const struct GbSnap* snap,int tx,int ty,int leftTile) {
++    return gbTile(snap,tx,ty)==leftTile && gbTile(snap,tx+1,ty)==leftTile+1 &&
++           gbAttrAt(snap,tx,ty,leftTile)==2 && gbAttrAt(snap,tx+1,ty,leftTile+1)==2;
++}
++
++static int crystalTreeHeight(const struct GbSnap* snap,int tx,int ty) {
++    if (!crystalTreeRow(snap,tx,ty,0x1e)) return 0;
++    int rows=1;
++    while (rows<=2 && crystalTreeRow(snap,tx,ty+rows,0x2e)) ++rows;
++    return crystalTreeRow(snap,tx,ty+rows,0x3e) ? rows+1 : 0;
++}
++
++// Crystal's CGB palette and tile bank are part of the source signature.
++// Keep all other maps on the native path until their source roles are known.
++static bool gbCrystalRoute29Draw(const struct GbSnap* snap, int ox, int oy,
++                                struct PkWideView v, uint32_t alpha) {
++    if (gbGen != 2 || !gbCgb || snap->w != 30 || snap->h != 9 ||
++        snap->tileset != 1 || snap->blockset != 0x19c0eu ||
++        snap->palMap != 0x4c0e5u || gbRam(0xdcb5) != 24 || gbRam(0xdcb6) != 3 ||
++        !voxelViewportFits(v.w,v.h)) return false;
++    const struct VoxelSourceWindow window=voxelSourceWindow(ox,oy,v.x,v.y,v.w,v.h,0);
++    const int w=window.right-window.left, h=window.bottom-window.top;
++    if (w<=0 || h<=0 || w>PK_WIDE_MAX_VIEW_W || h>PK_WIDE_MAX_VIEW_H) return false;
++    const int left=ox+window.left, top=oy+window.top;
++    static uint32_t floor[GB_BUF], depth[VOXEL_MAX_W*VOXEL_MAX_H];
++    static const uint8_t flat[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t material[GB_BUF/(VOXEL_TILE*VOXEL_TILE)], trees[GB_BUF/64];
++    const struct VoxelView view={
++        .out=gbRaw, .depth=depth, .texture=floor, .width=v.w, .height=v.h,
++        .centreX=ox+v.x+v.w/2, .centreY=oy+v.y+v.h/2,
++        .left=left, .top=top, .cols=w/VOXEL_TILE, .rows=h/VOXEL_TILE, .stride=w, .rises=flat
++    };
++    gbDraw(snap,ox,oy,window.left,window.top,w,h,floor,w,alpha,false,true);
++    climateUpdate(true,0);
++    struct ClimateGroundEntry cache[CLIMATE_GROUND_CACHE_SLOTS]={0};
++    uint32_t meadow[64];
++    const uint32_t groundInk[4]={
++        gbOpaque(gbWorldColor(8),alpha), gbOpaque(gbWorldColor(9),alpha),
++        gbOpaque(gbWorldColor(10),alpha), gbOpaque(gbWorldColor(11),alpha)
++    };
++    const uint32_t base=gbBgTileBase(5,2);
++    for (int y=0; y<8; ++y)
++        for (int x=0; x<8; ++x) {
++            const uint32_t nativeInk=groundInk[gbTilePixel(base,x,y)];
++            meadow[y*8+x]=climateGroundCached(cache,nativeInk,2);
++            if (voxelClimate.season==2)
++                meadow[y*8+x]=climateMix(nativeInk,meadow[y*8+x],172);
++        }
++    memset(material,0,(size_t)view.rows*view.cols);
++    memset(trees,0,(size_t)(w/8)*(h/8));
++    for (int y=0; y<h; y+=8)
++        for (int x=0; x<w; x+=8) {
++            const int height=crystalTreeHeight(snap,(left+x)/8,(top+y)/8);
++            if (height && x+16<=w && y+height*8<=h)
++                trees[(y/8)*(w/8)+x/8]=(uint8_t)height;
++        }
++    for (int y=0; y<h; y+=8) {
++        for (int x=0; x<w; x+=8) {
++            const int tx=(left+x)/8, ty=(top+y)/8;
++            const int tile=gbTile(snap,tx,ty), attr=gbAttrAt(snap,tx,ty,tile);
++            const int at=y*w+x;
++            if (tile==6 && attr==0) {
++                for (int iy=0; iy<8; ++iy)
++                    for (int ix=0; ix<8; ++ix) {
++                        uint32_t* pixel=&floor[at+iy*w+ix];
++                        *pixel=climateGroundCached(cache,*pixel,1);
++                    }
++                continue;
++            }
++            const int height=trees[(y/8)*(w/8)+x/8];
++            if (height) {
++                for (int iy=0; iy<height*8; ++iy) {
++                    memcpy(floor+at+iy*w,meadow+(iy&7)*8,8*sizeof(*floor));
++                    memcpy(floor+at+iy*w+8,meadow+(iy&7)*8,8*sizeof(*floor));
++                }
++                continue;
++            }
++            if ((tile!=4 && tile!=5) || attr!=2) continue;
++            material[(y/VOXEL_TILE)*view.cols+x/VOXEL_TILE]=2;
++            for (int iy=0; iy<8; ++iy)
++                memcpy(floor+at+iy*w,meadow+iy*8,8*sizeof(*floor));
++        }
++    }
++    const struct VoxelGroundMaterial ground={material,0,0};
++    voxelTerrainWithGround(&view,floor,&ground);
++    const uint32_t blade=climateLeafColor(groundInk[2]);
++    const uint32_t tip=climateLeafColor(groundInk[1]);
++    struct SolidTree canopy;
++    for (int y=0; y<h; y+=8) {
++        for (int x=0; x<w; x+=8) {
++            const int height=trees[(y/8)*(w/8)+x/8];
++            if (height) {
++                const int wx=left+x+8, wy=top+y+height*8-7;
++                voxelPropBox(&view,wx-2,wy-2,4,4,0,9,groundInk[3]);
++                canopy.art[0]=climateCanopyColor(groundInk[2],115);
++                propMound(&view,&canopy,wx,wy,5.f,8.f,12.f,0,0,0,NULL);
++                canopy.art[0]=climateCanopyColor(
++                    climateMix(groundInk[2],groundInk[1],80),234);
++                propMound(&view,&canopy,wx-1,wy-1,12.f,6.6f,
++                          (float)(height*4),0,0,0,NULL);
++            }
++            const int tx=(left+x)/8, ty=(top+y)/8;
++            if (gbTile(snap,tx,ty)!=4 || gbAttrAt(snap,tx,ty,4)!=2) continue;
++            const int wx=left+x+4, wy=top+y+5;
++            voxelPropBox(&view,wx-2,wy,2,2,0,3,blade);
++            voxelPropBox(&view,wx,wy-1,1,2,0,4+((tx^ty)&1),tip);
++            voxelPropBox(&view,wx+1,wy+1,2,2,0,3,blade);
++        }
++    }
++    redVoxelActors(snap,&view,ox,oy,alpha,false,false,false);
++    climateAtmosphere(view.out,view.depth,view.width,view.height);
++    return true;
++}
+ 
+ int pk_wide_gb_view(struct mCore* core, const uint32_t* frame, uint32_t* out,
+                     struct PkWideView v, uint32_t* centre, int voxel, int climate) {
+@@ -1723,7 +1840,10 @@
+               gbB->memory.io[GB_REG_OBP1]);
+         if (voxel && gbVoxelProfile && gbLastScene == PK_WIDE_SCENE_FIELD && !centre && !nativeWhiteWash) {
+             voxelClimate.config = climate;
+-            voxelRendered = gbVoxelDraw(s, ox, oy, v, alpha);
++            if (gbCrystalVoxelProfile && !gbFaded(frame))
++                voxelRendered = gbCrystalRoute29Draw(s, ox, oy, v, alpha);
++            else
++                voxelRendered = gbVoxelDraw(s, ox, oy, v, alpha);
+         }
+         if (!voxelRendered) gbDraw(s, ox, oy, v.x, v.y, v.w, v.h, gbRaw, v.w, alpha, false, false);
+         gbRawView = v;

@@ -6,6 +6,31 @@
     "english_gen1_profiles": ["red-en", "blue-en", "yellow-en"],
     "total_profiles": 19
   },
+  "planned_expansion": {
+    "profiles": ["gold-en", "silver-en", "crystal-en", "leafgreen-en", "heartgold-en", "soulsilver-en"],
+    "source_families": {
+      "gbc-gen2": ["gold-en", "silver-en", "crystal-en"],
+      "gba-kanto": ["leafgreen-en"],
+      "nds-hgss": ["heartgold-en", "soulsilver-en"]
+    }
+  },
+  "crystal_route29_voxel_pilot": {
+    "patch": 591,
+    "profile": "crystal-en",
+    "rom_crc32": "0x3358e30a",
+    "map": [24, 3],
+    "dimensions": [30, 9],
+    "tileset": 1,
+    "blockset_offset": "0x19c0e",
+    "palette_map_offset": "0x4c0e5",
+    "source_roles": {
+      "tall_grass": ["0x04", 2],
+      "meadow": ["0x05", 2],
+      "path": ["0x06", 0],
+      "tree_cap_and_body": [["0x1e", "0x1f"], ["0x2e", "0x2f"], ["0x3e", "0x3f"]]
+    },
+    "acceptance": "Matched Route 29 views maintain native 2D output and saved game state, show raised grass and tree depth with an unbroken winter ground plane, and retain CGB actor colors, path and sign readability. Thor pacing, movement and off-map fallback remain separate checks."
+  },
   "yellow_route12_source_materials": {
     "patch": 573,
     "game": "yellow-en",

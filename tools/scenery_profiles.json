@@ -55,6 +55,20 @@
     "source_silhouette_pixels": 164,
     "acceptance": "In matched Pallet native 2D, Auto, and Winter Thor views, preserve both source blossoms and their palette while showing shaded side depth. Keep neighboring ground, movement, and non-FRLG+ flowers unchanged. Review full-size stills and motion before asset credit."
   },
+  "modern_emerald_rusturf_native_fog": {
+    "patch": 562,
+    "game": "modern-emerald",
+    "rom_crc32": "0x263a1187",
+    "map": [24, 4],
+    "header": "0x08cdc2c0",
+    "layout": "0x08c7ee24",
+    "tilesets": ["0x08bb3ac8", "0x08bb3db0"],
+    "dimensions": [36, 24],
+    "map_type": 4,
+    "native_weather": 6,
+    "border_metatile": "0x211",
+    "acceptance": "Exact signed 2D/Auto/Winter Rusturf entry and return retain native 0x211 wall and border art. Live fog subdues 3D center and wide margins without green strips or double blend; player, rocks, stairs, and HUD stay readable; fog moves in temporal frames. Outside Route 116 and native 2D remain unchanged. Field pacing must pass."
+  },
   "lazarus_woods_native_weather_ground": {
     "patch": 550,
     "game": "lazarus",

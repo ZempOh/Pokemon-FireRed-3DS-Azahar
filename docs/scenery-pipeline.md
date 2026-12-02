@@ -3364,3 +3364,18 @@ source flower's frost tint with the calendar transition. December 1 Auto
 retains the signed Auto palette while manual full Winter adds visible frost.
 Source calendar behavior, sampled color math, patch application, and Android
 syntax pass; a fresh exact Thor visual review is required.
+
+Exact `554ebe7` independently passed sampled Route 17 wet-rock and FRLG+
+Pallet flower visual reviews. Route 17 also passed strict 65-second field
+timing in 2D, Auto, and Winter at 59.7 FPS with no audio drops or late waits.
+The independent flower review records only the Pallet sample; complete
+flower-family and cartridge release gates remain open.
+
+Modern Emerald's Rusturf Tunnel native weather 6 normally fogs green source
+wall/border metatile `0x211`. The 3D path skips the weather sprites after
+sampling geometry, leaving bright green margins and an overbright cave
+center. Patch 0562 replays only live native fog over the exact ROM/map's
+finished 3D frame. The source guard, patch application, and Android syntax
+checks pass; the visual effect is experimental until exact signed Thor
+2D/Auto/Winter entry, return, fog-motion, and pacing review. Other maps
+must retain their original weather behavior.

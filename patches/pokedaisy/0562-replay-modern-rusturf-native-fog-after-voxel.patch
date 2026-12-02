@@ -1,0 +1,120 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -1521,6 +1521,7 @@
+     int x, y, w, h, tile, prio, pal, mode;   // mode: OAM objMode (0 normal, 1 semi-transparent, 2 OBJ window)
+     bool hflip, vflip;
+     bool copy;                               // a weather sprite repeated past the screen: margins only
++    bool nativeWeatherSprite;                // source-tagged screen-space weather
+     bool world;                              // coordOffsetEnabled: placed on the map, rather than the screen
+     int rot, mat;                            // OAM affine mode (0 none, 1 affine, 3 double-size) and matrix
+ };
+@@ -1697,6 +1698,7 @@
+             n++;
+             uint32_t tmpl = (uint32_t) sp[0x14] | (uint32_t) sp[0x15] << 8 | (uint32_t) sp[0x16] << 16 | (uint32_t) sp[0x17] << 24;
+             uint32_t tag = !(fl & 2) && tmpl ? r16(tmpl) : 0;   // struct SpriteTemplate starts with tileTag
++            out[n-1].nativeWeatherSprite=!world && tag>=WEATHER_TAG_FIRST && tag<=WEATHER_TAG_LAST;
+             for (int k2 = -1; k2 <= 1 && tag >= WEATHER_TAG_FIRST && tag <= WEATHER_TAG_LAST; k2 += 2) {
+                 if (n >= 256) break;
+                 out[n] = out[n - 1 - (k2 > 0)];
+@@ -2036,9 +2038,18 @@
+ 
+ static bool sceneryRedwoodNativeMossCue(const struct Snap* s,const struct Piece* piece,const uint8_t* vram);
+ 
++static bool modernRusturfNativeFog(const struct Snap* s) {
++    return solidRom==0x263a1187u && s->group==24 && s->num==4 &&
++        r32(0x08cdc2c0u)==0x08c7ee24u &&
++        s->primary==0x08bb3ac8u && s->secondary==0x08bb3db0u &&
++        s->width==36 && s->height==24 &&
++        r8(0x08cdc2c0u+0x17)==4 && r8(0x08cdc2c0u+0x16)==6;
++}
++
+ static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, int x1, int y1, uint32_t* dst, int stride,
+                         uint32_t alpha, const struct VoxelView* voxel);
+ static bool frameTaken;   // the frame's own pixels aren't drawn (takenBuf has them): sprites skip them unlooked at
++static bool nativeWeatherOverlayPass;
+ 
+ static void drawRegion(const struct Snap* s, int cx, int cy, int href, int vref, int x0, int y0, int x1, int y1,
+                        bool skipFrame, uint32_t* dst, int stride, uint32_t alpha, bool groundOnly) {
+@@ -2296,14 +2307,17 @@
+     const uint8_t* vram = (const uint8_t*) G->video.vram;
+     const uint16_t* oam = G->video.oam.raw;
+     const struct Piece* p = pieces[shown];
++    const bool deferFogToFinishedGeometry=voxel && modernRusturfNativeFog(s);
+     for (int i = 0; i < npieces[shown]; i++) {
+         if (p[i].mode == 2) continue;   // an OBJ window shape, not drawn
++        if (nativeWeatherOverlayPass && !p[i].nativeWeatherSprite) continue;
++        if (deferFogToFinishedGeometry && p[i].nativeWeatherSprite) continue;
+         if (voxel && p[i].copy) continue;
+         int sw = p[i].w, sh = p[i].h;
+         int bw = p[i].rot == 3 ? 2 * sw : sw, bh = p[i].rot == 3 ? 2 * sh : sh;   // the box it covers on screen
+         if (p[i].x + bw <= x0 || p[i].x >= x1 || p[i].y + bh <= y0 || p[i].y >= y1) continue;
+         // Wholly on the frame: nothing of it reaches the margins (Route 113's ash is dozens of these, a 3DS's whole frame).
+-        if (frameTaken && p[i].x >= 0 && p[i].y >= 0 && p[i].x + bw <= PK_WIDE_W && p[i].y + bh <= PK_WIDE_H) continue;
++        if (!nativeWeatherOverlayPass && frameTaken && p[i].x >= 0 && p[i].y >= 0 && p[i].x + bw <= PK_WIDE_W && p[i].y + bh <= PK_WIDE_H) continue;
+         int m = p[i].mat;   // an affine sprite's matrix: the frame's OAM affineParams from entry 4 * m
+         int pa = (int16_t) oam[(4 * m) * 4 + 3], pb = (int16_t) oam[(4 * m + 1) * 4 + 3];
+         int pc = (int16_t) oam[(4 * m + 2) * 4 + 3], pd = (int16_t) oam[(4 * m + 3) * 4 + 3];
+@@ -2435,7 +2449,7 @@
+             for (int xx = x0 > p[i].x ? x0 - p[i].x : 0; xx < bw; xx++) {
+                 int X = p[i].x + xx - x0;
+                 if (X >= w) break;
+-                if (frameTaken && onFrame(p[i].x + xx, Y)) {
++                if (!nativeWeatherOverlayPass && frameTaken && onFrame(p[i].x + xx, Y)) {
+                     xx = PK_WIDE_W - p[i].x - 1;   // on past the frame
+                     continue;
+                 }
+@@ -2456,7 +2470,7 @@
+                 }
+                 uint8_t v = line[(px & 7) / 2];
+                 int ci = px & 1 ? v >> 4 : v & 15;
+-                if (!ci || (!voxel && takenBuf[J][X])) continue;
++                if (!ci || (!voxel && !nativeWeatherOverlayPass && takenBuf[J][X])) continue;
+                 // Restrict this exact plane to the gaps and tapered ends of the grass.
+                 static const uint8_t bladeTop[16]={16,16,10,8,11,16,10,7,10,12,16,9,7,11,13,16};
+                 static const uint8_t bladeBase[16]={0,0,13,14,13,0,13,14,14,13,0,14,13,14,13,0};
+@@ -2495,10 +2509,10 @@
+                         c=rustInk[ci==4 || ci==12 ? 2 : ci==3 || ci==1 ? 1 : 0];
+                     }
+                 } else if(voxel && p[i].world && (p[i].vegetation || frostBerry)) c=climateLeafColor(c);
+-                c = p[i].mode == 1 ? blend(c, OBJ_BELOW(J, X), OBJ_LAYER(J, X)) : wl & 0x20 ? brightness(c, 4) : c;
++                c = p[i].mode == 1 ? blend(c, nativeWeatherOverlayPass ? dst[J*stride+X] : OBJ_BELOW(J, X), OBJ_LAYER(J, X)) : wl & 0x20 ? brightness(c, 4) : c;
+                 if (!voxel) {
+                     dst[J * stride + X] = c;
+-                    holeBuf[J][X] = 0;
++                    if (!nativeWeatherOverlayPass) holeBuf[J][X] = 0;
+                 } else if (p[i].world) {
+                     const int sx=vx+xx,sy=vy+yy,nativeX=p[i].x+xx;
+                     const bool ownsPixel=roofReveal &&
+@@ -2559,7 +2573,7 @@
+     }
+     PW_MARK(dr3);
+     PW_ADD(6, dr2, dr3);
+-    if (!voxel) {
++    if (!voxel && !nativeWeatherOverlayPass) {
+         drawGhosts(s, cx, cy, x0, y0, x1, y1, dst, stride, alpha, NULL);
+         drawPartner(x0, y0, x1, y1, dst, stride, alpha);
+     }
+@@ -8995,6 +9009,23 @@
+     )
+         drawGhosts(s,cx,cy,left,top,right,bottom,texture,w,alpha,&voxel);
+ 
++    // Rusturf Tunnel's native weather 6 is a screen-space fog sprite. Source
++    // geometry is sampled before OAM, so replay only those live weather pieces
++    // over the finished volume. Keep the source cave wall (0x211), animation,
++    // native windowing and per-line blend; the normal 2D path is unchanged.
++    if (modernRusturfNativeFog(s)) {
++        int sx=v.x-left, sy=v.y-top;
++        if (sx>=0 && sy>=0 && sx+v.w<=w && sy+v.h<=h) {
++            for (int y=0;y<v.h;++y)
++                memcpy(texture+(sy+y)*w+sx,out+y*v.w,(size_t)v.w*sizeof(uint32_t));
++            nativeWeatherOverlayPass=true;
++            drawObjects(s,cx,cy,left,top,right,bottom,texture,w,alpha,NULL);
++            nativeWeatherOverlayPass=false;
++            for (int y=0;y<v.h;++y)
++                memcpy(out+y*v.w,texture+(sy+y)*w+sx,(size_t)v.w*sizeof(uint32_t));
++        }
++    }
++
+     SCENERY_FRAME_MARK(cost7);
+     SCENERY_FRAME_ADD(6,cost6,cost7);
+     climateAtmosphere(out, depth, v.w, v.h);

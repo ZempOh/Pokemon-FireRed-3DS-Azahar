@@ -1,0 +1,48 @@
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -27,6 +27,7 @@
+     VOXEL_FACE_SOUTH_ROCK = 2,
+     VOXEL_FACE_WEST_ROCK = 4,
+     VOXEL_FACE_SOUTH_STRATA = 8,
++    VOXEL_FACE_SOUTH_SHOAL = 16,
+ };
+ struct VoxelTerrainFaces {
+     const uint8_t* cells;
+@@ -493,7 +494,24 @@
+                         voxelPixel(v,x+i,top+layer,y1,voxelNativeBankColor(bank,bank->south[bankCell],x0+i+bank->offsetX,layer,height,240));
+                 } else
+ #if VOXEL_LEDGE_TEXTURE_SIZE
+-                if (face & (VOXEL_FACE_SOUTH_TURF|VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_SOUTH_STRATA)) {
++                if ((face & VOXEL_FACE_SOUTH_SHOAL) && row+1<v->rows) {
++                    // A shallow pale bank sits beside an animated lower water
++                    // tile. Its vertical band transitions between those exact
++                    // owners; extending only the blue edge makes a solid bar.
++                    const int height=rise-front;
++                    const uint32_t* bank=v->texture+((row*VOXEL_TILE)+8)*v->stride+col*VOXEL_TILE;
++                    const uint32_t* water=v->texture+((row+1)*VOXEL_TILE+3)*v->stride+col*VOXEL_TILE;
++                    for (int layer=0; layer<height; ++layer) {
++                        const unsigned mix=96u+140u*(unsigned)layer/(unsigned)height;
++                        for (int i=0; i<width; ++i) {
++                            const uint32_t a=bank[i], b=water[i];
++                            const uint32_t rb=((a&0x00ff00ffu)*(256u-mix)+(b&0x00ff00ffu)*mix)>>8;
++                            const uint32_t gr=((a&0x0000ff00u)*(256u-mix)+(b&0x0000ff00u)*mix)>>8;
++                            const uint32_t ink=(a&0xff000000u)|(rb&0x00ff00ffu)|(gr&0x0000ff00u);
++                            voxelPixel(v,x+i,top+layer,y1,voxelShade(ink,240));
++                        }
++                    }
++                } else if (face & (VOXEL_FACE_SOUTH_TURF|VOXEL_FACE_SOUTH_ROCK|VOXEL_FACE_SOUTH_STRATA)) {
+                     const int height=rise-front, across=v->terrainFaces->offsetX+x0;
+                     const int strata=face & VOXEL_FACE_SOUTH_STRATA;
+                     for (int layer=0; layer<height; ++layer) {
+--- a/app/src/main/cpp/pk_scenery_turf_south_faces.h
++++ b/app/src/main/cpp/pk_scenery_turf_south_faces.h
+@@ -37,6 +37,9 @@
+     {15,66,66,0x06b1,{0x11fa,0x11fa,0x11fa},VOXEL_FACE_SOUTH_STRATA,0,0},
+     {15,67,69,0x06b1,{0x11fb,0x11fb,0x11fb},VOXEL_FACE_SOUTH_STRATA,0,0},
+     {17,61,62,0x06b1,{0x11fb,0x11fb,0x11fb},VOXEL_FACE_SOUTH_STRATA,0,0},
++    {19,63,63,0x311c,{0x112b,0x112b,0x112b},VOXEL_FACE_SOUTH_SHOAL,0,0},
++    {19,64,64,0x311d,{0x112b,0x112b,0x112b},VOXEL_FACE_SOUTH_SHOAL,0,0},
++    {19,65,65,0x311e,{0x112b,0x112b,0x112b},VOXEL_FACE_SOUTH_SHOAL,0,0},
+ };
+ 
+ static const struct SceneryTerrainFaceRun sceneryAshCanalRock[] = {

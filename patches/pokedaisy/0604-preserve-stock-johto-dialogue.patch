@@ -1,0 +1,28 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -332,6 +332,15 @@
+     }
+ }
+ 
++static bool gbGoldSilverTextbox(void) {
++    // Stock English Gold and Silver draw speech at wTilemap (0xC3A0),
++    // row 12 through 17. Their speech path does not set Crystal's text bit.
++    enum { tilemap = 0xC3A0, width = GBW / 8, top = tilemap + 12 * width,
++           bottom = tilemap + 17 * width };
++    return gbRam(top) == 0x79 && gbRam(top + width - 1) == 0x7B &&
++           gbRam(bottom) == 0x7D && gbRam(bottom + width - 1) == 0x7E;
++}
++
+ static void gbTake(struct GbSnap* s) {
+     const uint32_t* A = gbCfg;
+     s->ok = false;
+@@ -435,7 +444,8 @@
+         gbRamCopy(s->masks, A[GB_OBJECT_MASKS], 16);
+         gbRamCopy(s->used, A[GB_USED_SPRITES], (int) sizeof(s->used));
+         gbRamCopy(s->vars, A[GB_VAR_SPRITES], (int) sizeof(s->vars));
+-        s->text = (gbRam(A[GB_FONT_LOADED]) >> 6) & 1;   // TEXT_STATE_F: a text box or a menu is up
++        s->text = ((gbRam(A[GB_FONT_LOADED]) >> 6) & 1) ||
++            (gbGoldSilver && gbGoldSilverTextbox());
+         s->startItem = gbRam(A[GB_START_ITEM]);
+         s->ok = gbRom(s->blockset, 256 * 16) != NULL && gbRom(s->palMap, A[GB_CLEAR] ? 256 : 128) != NULL;
+         return;

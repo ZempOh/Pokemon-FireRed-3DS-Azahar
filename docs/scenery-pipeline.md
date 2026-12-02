@@ -1,10 +1,10 @@
 # Reusable scenery pipeline
 
-Start with `tools/scenery_profiles.json`, not a fresh line-by-line code survey.
-The active English library has sixteen GBA cartridges and English Pokémon Red,
-Blue, and Yellow. Historical localized cartridge reports remain evidence for
-their original builds. Use the active inventory for new counts. Track actors
-and battle Pokémon alongside environmental scenery.
+Start with `tools/scenery_profiles.json`. The 25-game English release target
+includes the original sixteen GBA cartridges, Red, Blue, Yellow, Gold, Silver,
+Crystal, LeafGreen, HeartGold, and SoulSilver. The compact 19-game queue still
+tracks the original library. Use the expanded release ledger for all 25.
+Track actors and battle Pokémon alongside environmental scenery.
 
 ## Repeatable sequence
 
@@ -29,9 +29,25 @@ and battle Pokémon alongside environmental scenery.
    changed artifacts, missing checks, or changed evidence. It does not replace the
    game-specific performance thresholds or human visual review, and never publishes.
 7. Publish only eligible artifacts. Update the site, repo and release notes from
-   the same qualification manifest, preserving each game's previous passing build.
+   the same qualification manifest. The 25-game release entrypoint runs
+   `hd_library_release_gate.py` against the signed APK and restored-device receipt.
+   Use sampled receipts for the selected source families and keep each game's
+   runtime checks on the exact release artifact.
 
 ## Shared geometry rules
+
+Gold, Silver, and Crystal share Route 29 geometry. Their native map and palette
+addresses differ. Review the sign, grass and ledges while moving between the
+encounter patch and the path. Stock Gold and Silver render speech without
+Crystal's text-state bit. Their verified native textbox corners identify when
+to display the original dialog frame. Compare both pages and the return to the
+field in each display mode.
+
+HeartGold and SoulSilver use their native DS scene geometry. New Bark upstairs
+matches the verified revision, scene and floor/wall texture fingerprints
+before sampling the new 2× GPU materials. Compare upstairs and first-floor
+views, return to the original 1× setting, and review both screens and native
+touch. Keep native saves and generated captures private.
 
 Ash Gray's Pallet pond uses CRC `0x63478921`, map 3/66, and mixed native
 metatiles `0x122`–`0x124` and `0x12a`–`0x12c`. The previous "Route 104 shore" fixture was

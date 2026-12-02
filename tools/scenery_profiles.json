@@ -43,11 +43,12 @@
   },
   "route29_interaction_cues": {
     "patch": 600,
+    "native_text_patch": 604,
     "profiles": ["crystal-en", "gold-en", "silver-en"],
     "sign_tiles": ["0x4e", "0x4f", "0x5e", "0x5f"],
     "sign_palette": 0,
     "encounter_grass": ["0x04", 2],
-    "acceptance": "Raise the sign with its original live markings. Keep the grass patch distinct from ordinary snowy ground without hiding the actor. Verify the original 2D frame, touchpoints, and visible ledge are retained."
+    "acceptance": "Raise the sign with its original live markings. Keep the grass patch distinct from snowy ground. Verify that both sign pages and the return to field remain visible in Gold, Silver and Crystal in Auto and Winter. Preserve the original 2D frame and movement."
   },
   "unbound_route17_rock_strata": {
     "patch": 601,
@@ -56,6 +57,24 @@
     "layout": "0x0831e8d4",
     "south_face_runs": [[15, 66, 69], [17, 61, 62]],
     "acceptance": "Use the source rock donor on the six verified rock faces. The side texture and contact shadow should read as rock, and adjacent water and the ice shelf should retain their own colors."
+  },
+  "unbound_route17_shallow_shelf": {
+    "patch": 602,
+    "profile": "unbound",
+    "rom_crc32": "0x4b3d4957",
+    "layout": "0x0831e8d4",
+    "bank_tiles": ["0x311c", "0x311d", "0x311e"],
+    "lower_water_tile": "0x112b",
+    "south_face_run": [19, 63, 65],
+    "acceptance": "The pale shelf should transition into the live animated water without a solid blue band. Preserve native 2D, the neighboring rock strata, and player visibility in the east-bank 2D, Auto and Winter comparison."
+  },
+  "hgss_new_bark_room_materials": {
+    "patch": 603,
+    "profiles": {"heartgold-en": "0xb64a5efb", "soulsilver-en": "0x968cde08"},
+    "rom_revision": 10,
+    "map": 64,
+    "source_materials": ["upstairs floor", "upstairs wallpaper"],
+    "acceptance": "On the Thor, compare the original 1x native display with the 2x GPU render. Confirm that only the upstairs floor and wallpaper receive the added material detail and that first-floor imagery, characters, lower screen, touch, and saves retain native behavior."
   },
   "leafgreen_pallet_voxel_pilot": {
     "patches": [598, 599],
@@ -66,6 +85,16 @@
     "tilesets": ["0x082d4ae4", "0x082d4afc"],
     "dimensions": [24, 20],
     "acceptance": "Use stock English revision 1. Review known Pallet ground, roofs, fences and water with original 2D as the control; verify terrain joins, actors, movement and pacing on Thor."
+  },
+  "leafgreen_pallet_home_materials": {
+    "patch": 605,
+    "profile": "leafgreen-en",
+    "rom_crc32": "0xdaffecec",
+    "map": [4, 0],
+    "layout": "0x082d5250",
+    "tilesets": ["0x082d4c04", "0x082d4cc4"],
+    "dimensions": [13, 10],
+    "acceptance": "Use the FireRed family parquet and woven exit mat after native entry into the stock player home. Verify matched native pixels, usable thresholds, floor detail, and unobscured furniture."
   },
   "yellow_route12_source_materials": {
     "patch": 573,

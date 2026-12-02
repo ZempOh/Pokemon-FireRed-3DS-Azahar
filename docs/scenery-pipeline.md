@@ -42,6 +42,18 @@ then applies only to owned foliage. The right stone quadrants, transparent
 openings, native 2D, and Auto (autumn fixture) remain unchanged. Retain the
 two-step return walk and full-size images before pacing.
 
+Exact signed `b4c31de` Route 17 review exposed five additional green/gray
+cliff-top cap pixels that remained unchanged in Winter. A calibrated inverse
+projection from the retained host trace mapped them to source-owned turf in
+metatiles `0x299`, `0x28c`, `0x018`, and `0x28b`. The lower-layer turf uses
+palette slots 3 and 125 across elevated mixed cells; the generic ground
+classifier left those pixels on the path material. Patch 0570 adds this exact
+map's live turf inks to packed Winter ground classification while preserving
+native 2D, Auto, rock, water, and connected-map controls. A repeatable source
+check, pinned patch application, and Android aarch64 C syntax pass. Full-size
+signed Thor Winter review is still required. Dark purple lower-bank faces are
+a separate hold until side-view evidence distinguishes walls from gaps.
+
 Projecting an elevation change can create a flat wall from the upper tile's
 last row. Trace the projected pixels back to the exact upper and lower native
 cells before changing the face. The Ferieman and Dresco turf cases share a

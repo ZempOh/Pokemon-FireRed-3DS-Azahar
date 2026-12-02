@@ -1,0 +1,35 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8566,6 +8566,10 @@
+         const bool packedSnow=outdoor && !nativeWeather && solidGroundAligned(href,vref) &&
+             (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition));
+         const bool route17FoliageSnow=packedSnow && sceneryRoute17RimMap(s);
++        // Exact Route 17 source turf uses two palette banks on elevated cliff
++        // caps. Compare live inks, so nighttime/RTC palette changes stay valid.
++        const uint32_t route17TurfInk[6]={color(P[2],alpha),color(P[3],alpha),
++            color(P[4],alpha),color(P[125],alpha),color(P[126],alpha),color(P[127],alpha)};
+         const struct SceneryPavingMap* paving=packedSnow ? sceneryPavingMap(s) : NULL;
+         // Both source tilesets use palette 5, indices 11 and 12, for dry sand.
+         const uint32_t sandLight=lazarusSandSnow ? color(P[91],alpha) : 0;
+@@ -8729,7 +8733,12 @@
+                     (redwoodPuddle->terrain[y]&(1u<<x)) &&
+                     (texture[at]==redwoodPuddleSoil[0] || texture[at]==redwoodPuddleSoil[1] ||
+                      texture[at]==redwoodPuddleSoil[2]))) && !holeBuf[sy][sx];
+-                int climateMaterial = (groundPixel || redwoodTurf || dryPixel || rtcGround || rtcShadow || classicGround || fenceGround) ? 2 : path;
++                const uint32_t native=texture[at];
++                bool route17Turf=false;
++                if (route17FoliageSnow && conn<0 && !holeBuf[sy][sx])
++                    for (unsigned ink=0;ink<sizeof(route17TurfInk)/sizeof(*route17TurfInk);++ink)
++                        if (native==route17TurfInk[ink]) { route17Turf=true; break; }
++                int climateMaterial = (groundPixel || redwoodTurf || dryPixel || rtcGround || rtcShadow || classicGround || fenceGround || route17Turf) ? 2 : path;
+                 // Wanderer's Woods has native scripted weather (header weather 3).
+                 // Keep source ground colors instead of laying calendar snow on
+                 // its stone path and log; native effects and foliage remain live.
+@@ -8741,7 +8750,6 @@
+                 if (safariWest && (safariWest->ground[y]&(1u<<x)) && !holeBuf[sy][sx])
+                     climateMaterial=2;
+ #endif
+-                const uint32_t native=texture[at];
+                 const bool classicGrassPixel=classicGrass && (classicGrass[y]&(1u<<x)) &&
+                     !holeBuf[sy][sx] && texture[at]==((classicRoute21GrassLightRows[y]&(1u<<x))
+                         ? classicGrassLight : classicTurfInk);

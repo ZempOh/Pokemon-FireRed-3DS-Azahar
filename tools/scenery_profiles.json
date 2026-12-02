@@ -46,6 +46,18 @@
     "source_wet_rock_words": ["0x0510", "0x0511", "0x0518", "0x0519", "0x0538", "0x0596", "0x0597", "0x059e", "0x059f"],
     "acceptance": "Keep blue water level under the exact native rock cards and upper border. Give only the source-owned rock pixels continuous rounded relief with no halo, seams, or obscured shore. Compare exact signed 2D/Auto/Winter full-size and temporal frames on the Thor, then measure field pacing before credit."
   },
+  "unbound_route17_elevated_turf_winter": {
+    "patch": 570,
+    "game": "unbound",
+    "rom_crc32": "0x4b3d4957",
+    "map": [3, 10],
+    "layout": "0x0831e8d4",
+    "tilesets": ["0x082d4a94", "0x082d4b9c"],
+    "dimensions": [118, 33],
+    "source_metatiles": ["0x299", "0x28c", "0x018", "0x28b"],
+    "source_turf_palette_slots": [3, 125],
+    "acceptance": "At the five retained exact Route 17 cap probes, Winter must cover source-owned turf across elevated mixed cells while native 2D, Auto, nearby rock/water, and player cues remain intact. Independently review full-size Thor views; inspect the separate dark lower-bank faces from a side view before classifying them."
+  },
   "frlgplus_pallet_source_flowers": {
     "patches": [558, 560, 561],
     "game": "frlgplus",

@@ -36,13 +36,17 @@
     "acceptance": "Exact signed Thor comparison of native 2D, Standard and detailed rear for representative early, middle and late species; verify settled idle motion, opponent/HUD preservation and battle pacing."
   },
   "better_emerald_2_route219_winter_foliage_sides": {
-    "patch": 572,
+    "patches": [572, 584],
     "game": "better-emerald-2",
     "rom_crc32": "0x2be557a3",
     "map": [0, 35],
     "layout": "0x08404924",
     "source_words": ["0x04c7", "0x0417"],
-    "acceptance": "Tree undersides should have restrained Winter frosting without green base lobes against snowy ground. Match native 2D and Auto controls and measure Thor field pacing before promotion."
+    "method": "Winter-only source-derived average leaf frost plane and low-frequency side gradient retain rounded lobes, trunk ink, and original top detail while reducing pixel-noise speckling",
+    "host_manifest": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/better219-be5-private/candidate4-host-manifest.json",
+    "independent_host_review": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/better219-be5-private/independent-better219-candidate4-host-review.json",
+    "qualification": "Independent host pass only; exact signed Thor full-size and pacing review pending",
+    "acceptance": "Tree undersides should show coherent Winter frosting and 3D lobe shading without green base lobes or dense white/green speckle against snowy ground. Match native 2D and Auto controls and measure Thor field pacing before promotion."
   },
   "unbound_route17_winter_foliage": {
     "patch": 555,

@@ -1,0 +1,43 @@
+diff --git a/app/src/main/cpp/pk_scenery_better_forest.h b/app/src/main/cpp/pk_scenery_better_forest.h
+index 5bd1121..778bccd 100644
+--- a/app/src/main/cpp/pk_scenery_better_forest.h
++++ b/app/src/main/cpp/pk_scenery_better_forest.h
+@@ -72,17 +72,38 @@ static bool sceneryBetterForestPrepare(const struct Snap* s,const struct VoxelVi
+         cells[row*v->cols+col]=(uint8_t)part;
+         const int id=betterForestIds[part-1];
+         if (!(sampled&(1u<<part))) {
++            unsigned leafR=0,leafG=0,leafB=0,leafCount=0;
++            const bool winter=voxelClimate.season==3 && voxelClimate.seasonBlend;
+             for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
+                 if (!betterForestOwned(part,x,y)) continue;
+                 const uint32_t source=solidMaterialPixel(s,id,x,y,alpha);
+                 const uint32_t floor=part>=5u ? solidMaterialPixel(s,0x001,x,y,alpha) :
+                     solidPlantGroundPixel(s,id,x,y,alpha,1);
+                 const bool trunk=betterForestTrunk(part,x,y);
++                if (!trunk) {
++                    leafR+=source&255u;leafG+=(source>>8)&255u;
++                    leafB+=(source>>16)&255u;++leafCount;
++                }
+                 const unsigned exposure=92u+(unsigned)(15-y)*5u;
+                 art->turf[part-1][y][x]=climateGround(floor,2);
+                 art->canopy[part-1][y][x]=trunk ? source : climateCanopyColor(source,exposure);
+                 art->shade[part-1][y][x]=voxelShade(trunk ? source : climateCanopyColor(source,160),202u);
+             }
++            if (winter && leafCount) {
++                // A source-derived, low-frequency frost plane keeps crown sides
++                // voluminous without repeating leaf pixel noise on every face.
++                const uint32_t leaf=alpha | (leafR/leafCount) |
++                    ((leafG/leafCount)<<8) | ((leafB/leafCount)<<16);
++                const uint32_t frost=climateCanopyColor(leaf,256u);
++                for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++                    if (!betterForestOwned(part,x,y) || betterForestTrunk(part,x,y)) continue;
++                    art->shade[part-1][y][x]=voxelShade(frost,216u+(unsigned)(15-y));
++                    // Low-frequency frost moderates single-pixel white/green
++                    // noise on the crown without erasing native leaf texture.
++                    art->canopy[part-1][y][x]=climateMix(art->canopy[part-1][y][x],
++                        voxelShade(frost,231u+(unsigned)(15-y)/2u),112u);
++                }
++            }
+             sampled|=(uint8_t)(1u<<part);
+         }
+         for (int y=0;y<16;++y) for (int x=0;x<16;++x) {

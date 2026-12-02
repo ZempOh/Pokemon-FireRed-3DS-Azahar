@@ -112,6 +112,15 @@ and native 2D paths are unchanged by source. Verify the tree bases in a full-siz
 Winter Thor view and measure field pacing before counting the visual improvement.
 Exact signed `4af12a2` full-size Thor A/B passed this Route 219 underside only;
 other winter tree variants and pacing remain open.
+The later `be5d580` all-library still review held the same area: broad green
+lower lobes remained beside fully snowy ground. An initial stronger frost
+candidate was rejected at host review for dense white/green speckling. Patch
+0584 uses a source-derived average leaf tint for a smooth winter side plane
+and mixes low-frequency frost into the crown while retaining trunk marks and
+rounded lobes. Its hash-bound A/B and independent full-size host review passed;
+native 2D and nonwinter Auto were pixel-identical. This is not a Thor pass.
+Retest the exact signed Route 219 Winter view and field pacing before clearing
+the hold.
 
 Red Route 12's left checker strip is source shoreline art, not a fence. Native
 block `0x29` repeats tile `0x11` on the left and tile `0x24` at the water edge.

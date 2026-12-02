@@ -4,7 +4,7 @@
  
  #define RED_COLOR(r,g,b) ((r) | ((g)<<8) | ((b)<<16))
  
-+// Original Pokédaisy 3D roof finish. Keep native GB BG/OBJ palettes and
++// Original Pokedaisy 3D roof finish. Keep native GB BG/OBJ palettes and
 +// 2D unchanged; the original source-tile roof mask still owns the detail.
 +static uint32_t redCartridgeRoof(uint32_t rgb) {
 +    int r=rgb&255,g=(rgb>>8)&255,b=(rgb>>16)&255;

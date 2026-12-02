@@ -1,0 +1,43 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -383,10 +383,10 @@
+ static struct SolidVertex gaiaFlowerVertex(const struct SolidTree* t,int x,int y,
+                                           float u,float w,bool petal,bool front) {
+     const float crown=petal ? gaiaFlowerProfile(x,y) : 0;
+-    const float depth=petal ? (front ? 12.1f+2.5f*crown : 8.4f-1.6f*crown) :
++    const float depth=petal ? (front ? 12.1f+1.1f*crown : 8.4f-1.0f*crown) :
+         (front ? 11.4f : 8.0f);
+     return (struct SolidVertex){
+-        t->x+x,t->y+depth,t->rise+(16-y)*.78f+.55f*crown,u,w
++        t->x+x,t->y+depth,t->rise+(16-y)*.78f+.25f*crown,u,w
+     };
+ }
+ 
+@@ -400,7 +400,7 @@
+     for (int sy=2;sy<16;++sy) for (int sx=0;sx<16;++sx) {
+         const bool petal=(petals[sy]&(1u<<sx))!=0;
+         if (!petal && !(leaves[sy]&(1u<<sx))) continue;
+-        const uint16_t* mask=petal?petals:leaves;
++        const uint16_t occupied=petals[sy]|leaves[sy];
+         const float u=sx+.5f,w=sy*3+1.5f;
+         const struct SolidVertex a=gaiaFlowerVertex(t,sx,sy+1,u,w,petal,true);
+         const struct SolidVertex b=gaiaFlowerVertex(t,sx+1,sy+1,u,w,petal,true);
+@@ -410,12 +410,12 @@
+         const struct SolidVertex B=gaiaFlowerVertex(t,sx+1,sy+1,u,w,petal,false);
+         const struct SolidVertex C=gaiaFlowerVertex(t,sx+1,sy,u,w,petal,false);
+         const struct SolidVertex D=gaiaFlowerVertex(t,sx,sy,u,w,petal,false);
+-        propFace(v,t,a,b,c,d,petal?244:236);
+-        propFace(v,t,B,A,D,C,petal?183:163);
+-        if (!sx || !(mask[sy]&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,petal?216:195);
+-        if (sx==15 || !(mask[sy]&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,petal?221:210);
+-        if (!(mask[sy-1]&(1u<<sx))) propFace(v,t,d,c,C,D,petal?243:223);
+-        if (sy==15 || !(mask[sy+1]&(1u<<sx))) propFace(v,t,A,B,b,a,petal?183:173);
++        propFace(v,t,a,b,c,d,petal?255:236);
++        propFace(v,t,B,A,D,C,petal?176:163);
++        if (!sx || !(occupied&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,petal?216:195);
++        if (sx==15 || !(occupied&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,petal?221:210);
++        if (!((petals[sy-1]|leaves[sy-1])&(1u<<sx))) propFace(v,t,d,c,C,D,petal?243:223);
++        if (sy==15 || !((petals[sy+1]|leaves[sy+1])&(1u<<sx))) propFace(v,t,A,B,b,a,petal?183:173);
+     }
+ }
+ 

@@ -75,6 +75,12 @@ cells and identified row8 `0x11` path cells above the bank, with `0x39` caps at
 x14–15. Patch 0581 extends the exact Yellow path/cap treatment to those proven
 cells; bank/water and the other row8 signatures stay outside the rule. This
 source check is not a signed visual pass.
+Exact signed `9f039b5` passed scoped 0579 wall and 0581 row8 path/caps, but two
+mixed wall/window-base cells at x16–17/y26 retained bright fill. Its upper
+border fragments were independently source-traced to a native bridge rail and
+live NPC; keep those gameplay cues. Patch 0582 sends only the two source-mixed
+wall cells through the plaster material while retaining dark joints, blue
+openings and the y27 threshold. Exact signed Thor visual review is pending.
 
 Seaglass Route 104's exact `0x0a1` waterbed remains source-owned under patch
 0554. The earlier signed view passed shore/pool/deck continuity, but exact

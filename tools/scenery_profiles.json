@@ -17,13 +17,13 @@
     "acceptance": "On the exact signed Thor build, preserve native 2D palette and show readable 3D path, deck, bank and visible waterbed in matched Auto and Winter Route 12 views; retain Blue and other maps as controls."
   },
   "yellow_route12_bank_waterbed_followup": {
-    "patches": [574, 575, 576, 577, 579, 581],
+    "patches": [574, 575, 576, 577, 579, 581, 582],
     "game": "yellow-en",
     "rom_crc32": "0x7d527d62",
     "map": "0x17",
     "tileset": 0,
     "dimensions": [10, 54],
-    "source_signatures": {"west_bank": "0x24", "water": "0x14", "upper_bank": ["0x37373737", "0x35243735", "0x34372434", "0x37363627"], "bridge_fascia": "0x14143131", "sign_apron": "0x30303030", "north_caps": "0x39393939", "upper_path": "0x11111111", "south_roof": ["0x125a534c", "0x12125353", "0x5a124d53", "0x175c125a", "0x17171212", "0x5d175a12"], "south_wall": ["0x4b0f0a0f", "0x4b4b0a0a", "0x1f4b1f0a"]},
+    "source_signatures": {"west_bank": "0x24", "water": "0x14", "upper_bank": ["0x37373737", "0x35243735", "0x34372434", "0x37363627"], "bridge_fascia": "0x14143131", "sign_apron": "0x30303030", "north_caps": "0x39393939", "upper_path": "0x11111111", "south_roof": ["0x125a534c", "0x12125353", "0x5a124d53", "0x175c125a", "0x17171212", "0x5d175a12"], "south_wall": ["0x4b0f0a0f", "0x4b4b0a0a", "0x1f4b1f0a"], "south_window_base": ["0x4b4b4b0a", "0x4b4b0a4b"]},
     "acceptance": "On an exact signed Thor build compare native 2D, Auto and Winter at the same state. Require coherent upper-bank and bridge contacts, a visible shallow bank lip and underwater sediment detail, intact source water animation, no actor or rail occlusion, and strict pacing. Keep Red and Blue controls."
   },
   "modern_emerald_settled_rear_poses": {

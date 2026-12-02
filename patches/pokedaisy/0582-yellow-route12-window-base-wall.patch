@@ -1,0 +1,25 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+index b1c86ac..7d0893f 100644
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2155,6 +2155,11 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                 (unsigned)(left+x-14)<6u && (unsigned)(top+y-24)<3u &&
+                 signature==((left+x)==14 ? 0x4b0f0a0fu :
+                             (left+x)==19 ? 0x1f4b1f0au : 0x4b4b0a0au);
++            // Two source-mixed wall cells below the window: reuse the wall
++            // material while the per-pixel blue/dark guard keeps openings.
++            const bool yellowSouthWindowBase=yellowRoute12 && top+y==26 &&
++                ((left+x==16 && signature==0x4b4b4b0au) ||
++                 (left+x==17 && signature==0x4b4b0a4bu));
+             const uint32_t eastSig=route12Source && left+x==9 ?
+                 gbVoxelSignature(snap,left+x+1,top+y) : 0u;
+             const bool route12WestEdge=route12Source && left+x==9 &&
+@@ -2297,7 +2302,7 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                                     voxelGroundTexel(wx*4)];
+                         floor[at+dx]=voxelShade(seasonal,(784u+grain)/4u);
+                     }
+-                    else if (yellowSouthWall) {
++                    else if (yellowSouthWall || yellowSouthWindowBase) {
+                         const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
+                         // Preserve source-dark joints and bright wall openings.
+                         if (r+g+b<300u || b>r+32u) floor[at+dx]=color;

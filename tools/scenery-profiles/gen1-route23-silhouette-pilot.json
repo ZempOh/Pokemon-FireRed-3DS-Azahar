@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "status": "host primitive only; Android adapter and Thor visual pass pending",
+  "status": "Android adapter patch host-tested against exact e30 source; Thor visual and pacing passes pending",
   "source_family": "gb-gen1-route23-crown",
   "games": ["red-en", "blue-en", "yellow-en"],
   "map": "0x22",
@@ -10,6 +10,8 @@
   "source_block_quartet": ["0x44", "0x45", "0x18", "0x1b"],
   "runtime_guard": "Use the existing GB cartridge CRC/profile gate, Route 23 map and block quartet, then pass the decoded silhouette's source signature and opaque pixel mask to ScenerySilhouette_Emit.",
   "recipe": "scenery_silhouette_volume.h",
+  "android_patch": "patches/pokedaisy/0586-gen1-route23-source-silhouette-volume.patch",
+  "host_check": "python tools/test_gen1_route23_adapter.py --source <patched pk_red_voxel_pilot.h>",
   "material": "UVs index the private source atlas generated from the user's own cartridge; use existing seasonal leaf shading and grounded shadow.",
   "acceptance": "Native 2D is byte-identical. In matched Route 23 Auto and Winter views, shrub crowns have source-shaped volume with no interior faces, no exposed checker ground, intact retaining wall and actor readability. Host geometry proof does not qualify a signed build.",
   "reference": "https://github.com/scottcandy34/DramaticShapeVoxelMod-latest"

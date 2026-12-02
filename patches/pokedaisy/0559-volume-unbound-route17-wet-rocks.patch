@@ -1,0 +1,138 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8301,6 +8301,7 @@
+ 
+ #include "pk_scenery_gaia_source_owners.h"
+ #include "pk_scenery_marine_rocks.h"
++#include "pk_scenery_unbound_wet_rocks.h"
+ #if SCENERY_GAIA_MARINE_ROCKS
+ #include "pk_scenery_kindle_reef.h"
+ #include "pk_scenery_frlg_kindleroad_faces.h"
+@@ -8403,6 +8404,9 @@
+     const bool fiveIsleWater=solidGroundAligned(href,vref) && sceneryFiveIsleWaterMap(s);
+     if (fiveIsleWater) sceneryFiveIsleOceanPrepare(s,&voxel,cellX,cellY,rises);
+     if (solidGroundAligned(href,vref)) sceneryRoute17GrassShelfPrepare(s,&voxel,cellX,cellY,rises);
++    struct UnboundWetRock unboundWetRocks[275];
++    int unboundWetRockCount=solidGroundAligned(href,vref)
++        ? unboundWetRocksPrepare(s,&voxel,cellX,cellY,alpha,texture,unboundWetRocks,275):0;
+     const struct VoxelRaisedStrip* coast=NULL;
+ #if SCENERY_GAIA_MARINE_ROCKS
+     struct VoxelRaisedStrip marineCoast={0};
+@@ -8849,6 +8853,8 @@
+     if (solidGroundAligned(href,vref)) scenerySabuloCaveFeet(s,&voxel,cellX,cellY,alpha);
+ #endif
+     for (int i=0; i<stoneCount; ++i) sceneryStoneDraw(s,&voxel,&stones[i],alpha);
++    for (int i=0;i<unboundWetRockCount;++i)
++        unboundWetRockDraw(s,&voxel,&unboundWetRocks[i],alpha);
+ #if SCENERY_GAIA_MARINE_ROCKS
+     for (int i=0; i<marineCount; ++i) sceneryMarineRockDraw(s,&voxel,&marineRocks[i],alpha);
+     if (kindleReef || sharedReef || nativeWaterline) sceneryKindleReefDraw(s,&voxel,kindleModels,alpha);
+diff --git a/app/src/main/cpp/pk_scenery_unbound_wet_rocks.h b/app/src/main/cpp/pk_scenery_unbound_wet_rocks.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_unbound_wet_rocks.h
+@@ -0,0 +1,103 @@
++/* Route 17 source-owned rock ink, separated from the four native blue water
++ * colors in the nine water-backed metatiles. Other maps keep native art. */
++struct UnboundWetRockMask { uint16_t word; uint16_t rows[16]; };
++static const struct UnboundWetRockMask unboundWetRockMasks[] = {
++    {0x0510,{0,0,0,0,0,0,0,0,0,0xc000,0xe000,0xf000,0xf800,0xf800,0xfc00,0xfe00}},
++    {0x0511,{0,0,0,0,0,0,0,0,0,0x0003,0x0007,0x000f,0x001f,0x001f,0x003f,0x007f}},
++    {0x0518,{0xff00,0xff00,0xff00,0xff00,0xfe00,0xfc00,0xf800,0xe000,0,0,0,0,0,0,0,0}},
++    {0x0519,{0x00ff,0x00ff,0x00ff,0x00ff,0x007f,0x007f,0x001f,0x0003,0,0,0,0,0,0,0,0}},
++    {0x0538,{0,0x03c0,0x07e0,0x0ff0,0x1ff8,0x1ff8,0x3ffc,0x7ffe,0xffff,0xffff,0xffff,0xffff,0x7ffe,0x7ffc,0x1ff8,0x03e0}},
++    {0x0596,{0,0xc000,0xf000,0xf800,0xfc00,0xfe00,0xff80,0xffc0,0xfff0,0xfff8,0xfff8,0xfff8,0xfffc,0xfffc,0xfffc,0xfffe}},
++    {0x0597,{0,0x0007,0x001f,0x003f,0x007f,0x00ff,0x01ff,0x03ff,0x0fff,0x1fff,0x1fff,0x1fff,0x3fff,0x3fff,0x3fff,0x7fff}},
++    {0x059e,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xfffe,0xfffc,0xfff8,0xffe0,0xff00,0xf800}},
++    {0x059f,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x7fff,0x7fff,0x3fff,0x1fff,0x0fff,0x07ff,0x01ff,0x007f}}
++};
++
++struct UnboundWetRock { int cellX, cellY, col, row, x, y; uint16_t word; };
++static uint8_t unboundWetRockHeightMap[BUF_H][BUF_W];
++
++static const uint16_t* unboundWetRockRows(uint16_t word) {
++    for (size_t i=0; i<sizeof(unboundWetRockMasks)/sizeof(*unboundWetRockMasks); ++i)
++        if (unboundWetRockMasks[i].word==word) return unboundWetRockMasks[i].rows;
++    return NULL;
++}
++
++static bool unboundWetRockMap(const struct Snap* s) {
++    return solidRom==0x4b3d4957u && s->group==3 && s->num==10 &&
++        F.mapHeader && r32(F.mapHeader)==0x0831e8d4u &&
++        s->primary==0x082d4a94u && s->secondary==0x082d4b9cu &&
++        s->width==118 && s->height==33 && s->border==0x0831cc70u;
++}
++
++/* x/y may cross a metatile edge. This preserves one smooth relief across
++ * the native four-card boulders and all 275 placements. */
++static bool unboundWetRockInk(const struct Snap* s,int cellX,int cellY,int x,int y) {
++    while (x<0) { x+=16; --cellX; } while (x>=16) { x-=16; ++cellX; }
++    while (y<0) { y+=16; --cellY; } while (y>=16) { y-=16; ++cellY; }
++    if ((unsigned)(cellX-MAP_OFFSET)>=(unsigned)s->width ||
++        (unsigned)(cellY-MAP_OFFSET)>=(unsigned)s->height) return false;
++    const uint16_t* rows=unboundWetRockRows(s->vmap[cellY*s->vw+cellX]);
++    return rows && (rows[y] & (1u<<x));
++}
++
++static int unboundWetRocksPrepare(const struct Snap* s,const struct VoxelView* view,
++                                 int cellX,int cellY,uint32_t alpha,uint32_t* texture,
++                                 struct UnboundWetRock* rocks,int capacity) {
++    if (!unboundWetRockMap(s)) return 0;
++    for (int y=0;y<view->rows*16;++y)
++        memset(unboundWetRockHeightMap[y],0,(size_t)view->stride);
++    int count=0;
++    for (int row=0;row<view->rows;++row) for (int col=0;col<view->cols;++col) {
++        int mx=cellX+col,my=cellY+row;
++        if ((unsigned)(mx-MAP_OFFSET)>=(unsigned)s->width ||
++            (unsigned)(my-MAP_OFFSET)>=(unsigned)s->height) continue;
++        uint16_t word=s->vmap[my*s->vw+mx];
++        const uint16_t* mask=unboundWetRockRows(word);
++        if (!mask || count>=capacity) continue;
++        int conn;
++        if (blockIn(s,mx,my,&conn,false)!=(word&0x3ffu) || conn>=0) continue;
++        rocks[count++]=(struct UnboundWetRock){mx,my,col,row,view->left+col*16,view->top+row*16,word};
++        for (int y=0;y<16;++y) for (int x=0;x<16;++x)
++            if (mask[y]&(1u<<x)) {
++                unboundWetRockHeightMap[row*16+y][col*16+x]=6;
++                texture[(row*16+y)*view->stride+col*16+x]=
++                    solidMaterialPixel(s,0x12b,x,y,alpha);
++            }
++    }
++    // Two Manhattan sweeps turn the source mask into capped relief. Cost is
++    // linear in the viewport, rather than scanning 60 neighbors per pixel.
++    const int width=view->cols*16,height=view->rows*16;
++    for (int y=0;y<height;++y) for (int x=0;x<width;++x) {
++        uint8_t* h=&unboundWetRockHeightMap[y][x];
++        if (!*h) continue;
++        if (!x || !y) { *h=1; continue; }
++        unsigned west=(unsigned)unboundWetRockHeightMap[y][x-1]+1u;
++        unsigned north=(unsigned)unboundWetRockHeightMap[y-1][x]+1u;
++        if (west<*h) *h=(uint8_t)west;
++        if (north<*h) *h=(uint8_t)north;
++    }
++    for (int y=height-1;y>=0;--y) for (int x=width-1;x>=0;--x) {
++        uint8_t* h=&unboundWetRockHeightMap[y][x];
++        if (!*h) continue;
++        if (x==width-1 || y==height-1) { *h=1; continue; }
++        unsigned east=(unsigned)unboundWetRockHeightMap[y][x+1]+1u;
++        unsigned south=(unsigned)unboundWetRockHeightMap[y+1][x]+1u;
++        if (east<*h) *h=(uint8_t)east;
++        if (south<*h) *h=(uint8_t)south;
++    }
++    return count;
++}
++
++static void unboundWetRockDraw(const struct Snap* s,const struct VoxelView* view,
++                              const struct UnboundWetRock* rock,uint32_t alpha) {
++    const uint16_t* mask=unboundWetRockRows(rock->word);
++    for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++        if (!(mask[y]&(1u<<x))) continue;
++        int gx=rock->col*16+x,gy=rock->row*16+y;
++        unsigned h=unboundWetRockHeightMap[gy][gx];
++        unsigned west=gx ? unboundWetRockHeightMap[gy][gx-1] : 0;
++        unsigned south=gy+1<view->rows*16 ? unboundWetRockHeightMap[gy+1][gx] : 0;
++        uint32_t ink=solidMaterialPixel(s,rock->word&0x3ffu,x,y,alpha);
++        marineRockDrawSample(view,rock->x+x,rock->y+y,h,west,south,ink);
++    }
++}

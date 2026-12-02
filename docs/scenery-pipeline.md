@@ -3347,3 +3347,20 @@ native 2D has red blossoms with green bases; the build is rejected. Patch
 0560 retains more of the exact source hue while mixing a smaller seasonal
 tint. Syntax and source checks pass; matched signed Thor review is required
 before accepting the flowers. Route 17 rock volume remains separate.
+
+The Route 17 water in signed `a7e9ae0` passed independent 2D/Auto/Winter
+review through eight temporal frames. Its native wet-rock silhouettes still
+read flat. Patch 0559 separates exact source rock ink from the four water
+colors on nine native cards, draws connected relief, and leaves the level
+water underneath. A two-pass viewport height cache reduced measured host
+cost from 0.97-2.42 ms to 0.18-0.24 ms per frame in three source windows;
+this is host timing only. Exact signed Thor visual and field-pacing checks
+remain required, including shoreline and winter review.
+
+Signed `5b7ecb8` independently passed FRLG+ Pallet flowers' Auto color and
+volume review but failed full Winter: petals and bases stayed vivid red and
+green against complete snow for eight frames. Patch 0561 varies the exact
+source flower's frost tint with the calendar transition. December 1 Auto
+retains the signed Auto palette while manual full Winter adds visible frost.
+Source calendar behavior, sampled color math, patch application, and Android
+syntax pass; a fresh exact Thor visual review is required.

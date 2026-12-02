@@ -35,7 +35,7 @@
     "acceptance": "Remove the rectangular dark-blue water walls under the western floating rocks in exact signed Auto and Winter views. Match native 2D, keep the animated water surface, and preserve nearby shore, rock and land elevations. Check full-size stills and motion before pacing."
   },
   "unbound_route17_wet_rocks": {
-    "patch": 557,
+    "patches": [557, 559],
     "game": "unbound",
     "rom_crc32": "0x4b3d4957",
     "map": [3, 10],
@@ -44,10 +44,10 @@
     "dimensions": [118, 33],
     "border": "0x0831cc70",
     "source_wet_rock_words": ["0x0510", "0x0511", "0x0518", "0x0519", "0x0538", "0x0596", "0x0597", "0x059e", "0x059f"],
-    "acceptance": "Keep blue water level under the exact native rock cards and at the upper border, without the dark rectangular walls seen in signed build 762833f. Preserve separate rock silhouettes and shore elevation, then review 2D/Auto/Winter full-size and temporal frames on the Thor. Rock volume remains a separate asset check."
+    "acceptance": "Keep blue water level under the exact native rock cards and upper border. Give only the source-owned rock pixels continuous rounded relief with no halo, seams, or obscured shore. Compare exact signed 2D/Auto/Winter full-size and temporal frames on the Thor, then measure field pacing before credit."
   },
   "frlgplus_pallet_source_flowers": {
-    "patches": [558, 560],
+    "patches": [558, 560, 561],
     "game": "frlgplus",
     "rom_crc32": "0x964763c0",
     "source_metatile": 4,

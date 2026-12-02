@@ -56,7 +56,7 @@
     "acceptance": "In matched Pallet native 2D, Auto, and Winter Thor views, preserve both source blossoms and their palette while showing shaded side depth. Keep neighboring ground, movement, and non-FRLG+ flowers unchanged. Review full-size stills and motion before asset credit."
   },
   "gaia_celanto_source_flowers": {
-    "patch": 565,
+    "patches": [565, 566],
     "game": "gaia",
     "rom_crc32": "0xb9465c5a",
     "map": [3, 0],
@@ -67,7 +67,8 @@
       {"metatile": "0x004", "petal_layer": "upper", "mask_pixels": 48, "color": "blue"},
       {"metatile": "0x280", "petal_layer": "lower", "mask_pixels": 48, "color": "pink"}
     ],
-    "acceptance": "Matched exact signed Celanto 2D, Auto, and Winter full-size Thor stills preserve blue and pink palettes, grounded stems and neighboring terrain, while showing visible petal volume and no floating or flat cups. Inspect motion and measure field pacing before asset credit."
+    "leaf_base_mask_pixels_per_variant": 126,
+    "acceptance": "Matched exact signed Celanto 2D, Auto, and Winter full-size Thor stills preserve blue and pink palettes, connected green leaf bases and neighboring terrain, while showing visible petal volume and no floating or flat cups. Inspect NPC movement, motion and field pacing before asset credit."
   },
   "modern_emerald_rusturf_native_fog": {
     "patches": [562, 563, 564],

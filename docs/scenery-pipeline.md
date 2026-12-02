@@ -3392,6 +3392,16 @@ unavailable after toolchain cleanup, so the new profile remains a visual
 candidate until signed Thor 2D/Auto/Winter and motion review. Do not credit
 Gaia flower coverage from the source patch alone.
 
+Exact signed `1fbede2` restored blue and pink color but failed the independent
+Celanto review: both flowers lost their native green leaf bases and still
+looked like thin cups. The lower-left native NPC was also absent from Auto
+and Winter stills; source-object position alone cannot distinguish movement
+from culling. Keep the rejected capture. Patch 0566 derives an additional
+126-pixel source leaf/base mask per variant and makes fuller petal crowns
+over connected foliage. NDK syntax and source-mask checks pass; the new
+geometry and NPC visibility require another exact signed Thor scene and
+live-coordinate check before any Gaia flower or actor credit.
+
 Modern Emerald's Rusturf Tunnel native weather 6 normally fogs green source
 wall/border metatile `0x211`. The 3D path skips the weather sprites after
 sampling geometry, leaving bright green margins and an overbright cave

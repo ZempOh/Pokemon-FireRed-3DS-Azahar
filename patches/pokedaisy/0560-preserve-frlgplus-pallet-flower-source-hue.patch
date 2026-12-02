@@ -1,0 +1,22 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6685,11 +6685,17 @@
+         for(int y=0;y<48;y++)for(int x=0;x<32;x++) {
+             uint32_t c=plantMaterial ? plantMaterial[(y/3)*16+(x&15)] :
+                 texture[(row*16+(y/3))*v->stride+col*16+(x&15)];
+             unsigned r=c&255,g=(c>>8)&255;
++            // This exact FRLG+ source tile has red petals and green bases.
++            // Keep their authored hue through the calendar's winter transition;
++            // a quarter of the ordinary tint still conveys frost without turning
++            // every bloom into a pale mushroom or every leaf into brown soil.
+             t->art[y*32+x]=plantMaterial
+-                ? (kind==13 && solidRom==0x964763c0u && r>g+30
+-                    ? climateBloomColor(c) : climateLeafColor(c))
++                ? (kind==13 && solidRom==0x964763c0u
++                    ? climateMix(c,r>g+30 ? climateBloomColor(c)
++                                            : climateLeafColor(c),64)
++                    : climateLeafColor(c))
+                 : c;
+         }
+         if (p->kind==SOLID_LAYERED_SHRUB) {
+             for (int ink=0;ink<3;++ink) {

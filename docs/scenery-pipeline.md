@@ -3339,3 +3339,11 @@ back, and exposed-edge faces with the live flower palette, scoped to ROM
 current C++ stack passed syntax and source-projection checks. The current
 patch still requires exact signed Pallet 2D/Auto/Winter Thor visual and motion
 review; no whole-game flower credit follows from the host checks.
+
+Exact signed `a7e9ae0` independently passed the Route 17 water-wall review
+in native 2D, Auto, Winter, and eight temporal frames, but failed FRLG+
+Pallet flower color. Its new volume read as pale pink or white caps where
+native 2D has red blossoms with green bases; the build is rejected. Patch
+0560 retains more of the exact source hue while mixing a smaller seasonal
+tint. Syntax and source checks pass; matched signed Thor review is required
+before accepting the flowers. Route 17 rock volume remains separate.

@@ -47,7 +47,7 @@
     "acceptance": "Keep blue water level under the exact native rock cards and at the upper border, without the dark rectangular walls seen in signed build 762833f. Preserve separate rock silhouettes and shore elevation, then review 2D/Auto/Winter full-size and temporal frames on the Thor. Rock volume remains a separate asset check."
   },
   "frlgplus_pallet_source_flowers": {
-    "patch": 558,
+    "patches": [558, 560],
     "game": "frlgplus",
     "rom_crc32": "0x964763c0",
     "source_metatile": 4,

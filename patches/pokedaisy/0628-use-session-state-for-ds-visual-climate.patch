@@ -1,0 +1,19 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -156,6 +156,7 @@
+     /** DS RESOLUTION ([Prefs.dsResolution]): a DS game's 3D scale, handed to the core before the next frame. */
+     @Volatile var ndsScale = 1
+     private var ndsScaleSet = -1
++    private var ndsClimateApplied = -1
+ 
+     /** REUSABLE TMS: the ROM's spots that use a TM up ([com.pokedaisy.app.companion.data.ReusableTms]; empty = none
+      * known) and whether they're patched; both go in on the next frame boundary ([setReusableTms]). */
+@@ -1098,7 +1099,7 @@
+             return
+         }
+         ndsScaleSet = -1
+-        var ndsClimateApplied = -1
++        ndsClimateApplied = -1
+         MgbaCore.pkNdsSetCore(ndsCore)
+         if (!MgbaCore.pkInit(rom.absolutePath, save.absolutePath)) {
+             loadError = "mGBA could not load ${rom.name}"

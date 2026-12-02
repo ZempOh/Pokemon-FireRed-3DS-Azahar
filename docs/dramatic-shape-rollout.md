@@ -44,6 +44,11 @@ passes the source shape and fallback paths; matched signed Thor views and pacing
 remain required. Patch 0587 closes Gaia Celanto's source-owned flower heads.
 Its host A/B changes only the six authored clusters in Auto and Winter, with
 native 2D and FRLG+ controls unchanged. It also needs exact signed Thor review.
+The first signed 0586 adapter compiled but live Yellow pixels exposed a 0/1
+background checker that caused a complete fallback. Patch 0588 classifies the
+2/3 leaf inks and adds a tiered crown; actual Red, Blue and Yellow host fixtures
+now reach the callback, with unchanged 2D and emulator state. The a6 build was
+not installed on the Thor. A new signed visual and pacing run is still required.
 
 Use a seeded sample of each shared source family plus known outliers and
 interactions. A passing representative can cover the same source group if

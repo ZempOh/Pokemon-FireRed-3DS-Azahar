@@ -38,6 +38,13 @@ plug-in. Port rendering stages, not the launcher or private ROM data.
 
 ## Faster QA, with the release safeguard retained
 
+Patch 0586 connects the source-silhouette pilot to the Android Gen 1 Route 23
+shrub crowns behind the existing cartridge, map and block guards. A host check
+passes the source shape and fallback paths; matched signed Thor views and pacing
+remain required. Patch 0587 closes Gaia Celanto's source-owned flower heads.
+Its host A/B changes only the six authored clusters in Auto and Winter, with
+native 2D and FRLG+ controls unchanged. It also needs exact signed Thor review.
+
 Use a seeded sample of each shared source family plus known outliers and
 interactions. A passing representative can cover the same source group if
 its source signature and APK hash match; exceptions remain individual. Run

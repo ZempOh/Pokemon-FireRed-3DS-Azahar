@@ -1,0 +1,161 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -7,6 +7,7 @@
+ #include "pk_voxel_interior_material.h"
+ #include "pk_wide_solid.h"
+ #include "pk_voxel_botanical.h"
++#include "pk_gen1_silhouette_volume.h"
+ 
+ #ifndef SCENERY_GEN1_OVERWORLD_WATER
+ #define SCENERY_GEN1_OVERWORLD_WATER 1
+@@ -1562,10 +1563,59 @@
+     return banks[(by+1)*10+bx];
+ }
+ 
++struct RedRoute23VolumeContext {
++    const struct VoxelView* view;
++    const uint32_t* ink;
++    int x,y,z;
++};
++
++static void redRoute23VolumeQuad(void* opaque,const ScenerySilhouetteVertex q[4]) {
++    struct RedRoute23VolumeContext* ctx=(struct RedRoute23VolumeContext*)opaque;
++    if (q[0].y!=q[1].y || q[1].y!=q[2].y || q[0].y<=0) return;
++    const int px=(int)q[0].x,py=(int)q[0].z;
++    const uint32_t color=ctx->ink[py*8+px];
++    voxelPropBox(ctx->view,ctx->x+px,ctx->y+py,1,1,ctx->z,5,color);
++}
++
++/* A 2x2 reduction of the four live source tiles keeps pixel-owned gaps while
++ * bounding this small prop to at most 64 columns. Ink zero is open ground;
++ * a failed source or geometry check retains the established mound. */
++static bool redRoute23SourceVolume(const struct VoxelView* view,int x,int y,int top,
++                                   uint32_t alpha,uint32_t sourceSignature) {
++    if (gbGen1BattleCrc!=0x9f7fdd53u && gbGen1BattleCrc!=0xd6da8a1au &&
++        gbGen1BattleCrc!=0x7d527d62u) return false;
++    static const uint8_t tiles[4]={0x07,0x08,0x17,0x18};
++    uint8_t mask[64]={0};
++    uint32_t ink[64]={0};
++    unsigned count=0;
++    for (int py=0;py<8;++py) for (int px=0;px<8;++px) {
++        unsigned sx=(unsigned)px*2u,sy=(unsigned)py*2u;
++        unsigned tile=tiles[(sy/8u)*2u+sx/8u];
++        uint8_t attr=gbAttrSeen[tile] ? gbTileAttr[tile] : gbAttrDefault;
++        uint32_t base=gbBgTileBase(tile,attr);
++        int ix=(int)(sx&7u),iy=(int)(sy&7u);
++        if (attr&0x20) ix=7-ix;
++        if (attr&0x40) iy=7-iy;
++        int pixel=gbTilePixel(base,ix,iy);
++        if (pixel) {
++            mask[py*8+px]=1;
++            ink[py*8+px]=climateLeafColor(gbBgColor(attr,pixel,alpha,true));
++            ++count;
++        }
++    }
++    if (count<12 || count>58 || !mask[3*8+3] || !mask[3*8+4]) return false;
++    ScenerySilhouetteRecipe recipe={gbGen1BattleCrc,gbGen1BattleCrc,
++        sourceSignature,0x18170807u,mask,8,8,8,0,0,5.0f,256};
++    struct RedRoute23VolumeContext ctx={view,ink,x-4,y-4,top+2};
++    unsigned emitted=0;
++    return ScenerySilhouette_Emit(&recipe,redRoute23VolumeQuad,&ctx,&emitted)==SCENERY_SILHOUETTE_OK;
++}
++
+ static void redRoute23Crown(const struct VoxelView* view,const struct SolidTree* shrub,
+-                            int x,int y,uint32_t root) {
++                            int x,int y,uint32_t root,uint32_t sourceSignature) {
+     const int top=voxelRiseAt(view,x,y);
+     voxelPropBox(view,x-1,y-1,2,2,top,4,root);
++    if (redRoute23SourceVolume(view,x,y,top,root&0xff000000u,sourceSignature)) return;
+     propMound(view,shrub,x-1,y,top+2,6.2f,10.5f,0,0,0,NULL);
+     propMound(view,shrub,x+3,y-1,top+3,3.9f,6.9f,0,1,0,NULL);
+ }
+@@ -2453,7 +2503,8 @@
+             else if (detail==RED_STAIR_UP || detail==RED_STAIR_DOWN)
+                 redStairTreads(&view,x,y,detail==RED_STAIR_UP);
+             else if (detail==RED_ROUTE23_PEDESTAL)
+-                redRoute23Crown(&view,&plateauShrub,x+8,y+4,alpha|RED_COLOR(104,79,54));
++                redRoute23Crown(&view,&plateauShrub,x+8,y+4,alpha|RED_COLOR(104,79,54),
++                                gbVoxelSignature(snap,left+col,top+row-1));
+             else if (redCeladonWallSign(detail))
+                 redCeladonWallSignDraw(&view,art,x,y,detail==RED_MART_WALL_PLAQUE ? 8 : 13,celadonSignWall);
+             else if (detail==RED_MUSEUM_EXHIBIT_PLAQUE)
+--- /dev/null
++++ b/app/src/main/cpp/pk_gen1_silhouette_volume.h
+@@ -0,0 +1,77 @@
++/* Source-art silhouette volume recipe for the Pokédaisy renderer.
++ * Inspired by the connected-boundary mesh approach in Dramatic Shape Voxel
++ * Mod (https://github.com/scottcandy34/DramaticShapeVoxelMod-latest).
++ * Copyright for this implementation belongs to Pokédaisy contributors.
++ * The caller decodes pixels from the user's cartridge; this file contains no
++ * ROM graphics. Every call is guarded by cartridge and source signatures.
++ */
++#ifndef PK_GEN1_SILHOUETTE_VOLUME_H
++#define PK_GEN1_SILHOUETTE_VOLUME_H
++
++#include <stddef.h>
++#include <stdint.h>
++
++typedef struct { float x, y, z, u, v; } ScenerySilhouetteVertex;
++typedef void (*ScenerySilhouetteQuad)(void *, const ScenerySilhouetteVertex[4]);
++typedef struct {
++    uint32_t cartridge_crc, expected_cartridge_crc;
++    uint32_t source_signature, expected_source_signature;
++    const uint8_t *opacity; /* 0 or 1, row-major, decoded from owned art */
++    unsigned width, height, stride, atlas_x, atlas_y;
++    float depth;
++    unsigned max_quads;
++} ScenerySilhouetteRecipe;
++
++enum { SCENERY_SILHOUETTE_OK=0, SCENERY_SILHOUETTE_BAD_INPUT=-1,
++       SCENERY_SILHOUETTE_SOURCE_MISMATCH=-2, SCENERY_SILHOUETTE_BUDGET=-3 };
++
++static int ScenerySilhouette_Emit(const ScenerySilhouetteRecipe *r,
++                                  ScenerySilhouetteQuad emit, void *ctx,
++                                  unsigned *quad_count) {
++    unsigned total=0, needed=0;
++    if (quad_count) *quad_count=0;
++    if (!r || !emit || !r->opacity || !r->width || !r->height ||
++        r->width>256 || r->height>256 || r->stride<r->width || r->stride>4096 ||
++        r->depth<=0 || !r->max_quads) return SCENERY_SILHOUETTE_BAD_INPUT;
++    if (r->cartridge_crc!=r->expected_cartridge_crc ||
++        r->source_signature!=r->expected_source_signature)
++        return SCENERY_SILHOUETTE_SOURCE_MISMATCH;
++    /* Refuse the whole model before drawing; a partial prop is worse than
++     * leaving the original 2D source artwork in place. */
++    for (unsigned y=0;y<r->height;++y) for (unsigned x=0;x<r->width;++x) {
++        if (!r->opacity[y*r->stride+x]) continue;
++        needed+=2;
++        if (!y || !r->opacity[(y-1)*r->stride+x]) ++needed;
++        if (y+1==r->height || !r->opacity[(y+1)*r->stride+x]) ++needed;
++        if (!x || !r->opacity[y*r->stride+x-1]) ++needed;
++        if (x+1==r->width || !r->opacity[y*r->stride+x+1]) ++needed;
++        if (needed>r->max_quads) return SCENERY_SILHOUETTE_BUDGET;
++    }
++    for (unsigned y=0;y<r->height;++y) for (unsigned x=0;x<r->width;++x) {
++        if (!r->opacity[y*r->stride+x]) continue;
++        const float x0=(float)x,x1=x0+1,z0=(float)y,z1=z0+1,h=r->depth;
++        const float u0=(float)(r->atlas_x+x),u1=u0+1;
++        const float v0=(float)(r->atlas_y+y),v1=v0+1;
++        ScenerySilhouetteVertex q[4];
++#define SS_Q(A,B,C,D) do { \
++    if (total>=r->max_quads) return SCENERY_SILHOUETTE_BUDGET; \
++    q[0]=(A);q[1]=(B);q[2]=(C);q[3]=(D);emit(ctx,q);++total; \
++} while(0)
++#define SS_V(X,Y,Z,U,V) ((ScenerySilhouetteVertex){(X),(Y),(Z),(U),(V)})
++        SS_Q(SS_V(x0,h,z0,u0,v0),SS_V(x1,h,z0,u1,v0),SS_V(x1,h,z1,u1,v1),SS_V(x0,h,z1,u0,v1));
++        SS_Q(SS_V(x0,0,z1,u0,v1),SS_V(x1,0,z1,u1,v1),SS_V(x1,0,z0,u1,v0),SS_V(x0,0,z0,u0,v0));
++        if (!y || !r->opacity[(y-1)*r->stride+x])
++            SS_Q(SS_V(x1,0,z0,u1,v0),SS_V(x0,0,z0,u0,v0),SS_V(x0,h,z0,u0,v1),SS_V(x1,h,z0,u1,v1));
++        if (y+1==r->height || !r->opacity[(y+1)*r->stride+x])
++            SS_Q(SS_V(x0,0,z1,u0,v0),SS_V(x1,0,z1,u1,v0),SS_V(x1,h,z1,u1,v1),SS_V(x0,h,z1,u0,v1));
++        if (!x || !r->opacity[y*r->stride+x-1])
++            SS_Q(SS_V(x0,0,z0,u0,v0),SS_V(x0,0,z1,u1,v0),SS_V(x0,h,z1,u1,v1),SS_V(x0,h,z0,u0,v1));
++        if (x+1==r->width || !r->opacity[y*r->stride+x+1])
++            SS_Q(SS_V(x1,0,z1,u0,v0),SS_V(x1,0,z0,u1,v0),SS_V(x1,h,z0,u1,v1),SS_V(x1,h,z1,u0,v1));
++#undef SS_V
++#undef SS_Q
++    }
++    if (quad_count) *quad_count=total;
++    return SCENERY_SILHOUETTE_OK;
++}
++#endif

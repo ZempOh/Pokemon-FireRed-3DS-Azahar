@@ -53,6 +53,35 @@ Signed CI candidates must run on `graphics/pokedaisy-upgrade`, where the
 existing signing identity is available. The isolated development branch keeps
 source and host checks but does not produce a Thor APK.
 
+Signed d7eedc9 subsequently captured matched 2D/Auto/Winter Route 23 scenes
+for Red, Blue and Yellow, plus Gaia Celanto, on the Thor. All twelve scene
+modes reported field telemetry without a runtime fault (57.6-59.7 FPS spot
+samples). The earlier opaque-crown failure is absent in the full-size views.
+These are scoped observations, not full pacing, interaction, asset-family or
+release qualification. The regular app and 716 internal plus 487 external
+personal files were restored and hash-verified. Private evidence is under
+`thor-rollout/hd-expanded-d7eedc9ede12-fixture-map-wide` and
+`all16-thor/d7eedc9ede12-restored-original.json`. Exact APK SHA-256:
+`91a56e296e03bdc1d45badaf631bd3605663b2e15e424537e9afd16f8989a3eb`.
+
+## Upstream fidelity gap and color direction
+
+The pinned Dramatic source has connected structure flood fills, source-art
+8-pixel side bands and internal-face culling, per-corner ambient occlusion,
+directional shadow maps, reflective wave-heightfield water, and an adjustable
+camera. The current Route 23 adapter supplies a bounded source-derived crown
+only. It must not be described as feature-equivalent or the most detailed
+available renderer. Next, port source-owned side bands and neighbor lighting
+to one matched scene before scaling the shared adapter. Preserve the original
+2D path and frame budget.
+
+Gen1Recomp uses separate BG/OBJ palette paths, map/zone assignments and
+tile-role colors. The first Pokédaisy 3D-only ground tint trial preserved 2D
+pixels but washed Yellow's Pallet ground into flat olive, so it was rejected.
+Derive roof, foliage, water and actor material roles from the user's live ROM
+colors instead of recoloring the whole ground. Keep this as original code and
+review Gen1Recomp's GPLv3 conditions before any direct code reuse.
+
 Use a seeded sample of each shared source family plus known outliers and
 interactions. A passing representative can cover the same source group if
 its source signature and APK hash match; exceptions remain individual. Run

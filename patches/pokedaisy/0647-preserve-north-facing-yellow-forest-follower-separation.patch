@@ -1,0 +1,139 @@
+diff --git a/app/src/main/cpp/pk_yellow_field_follower.h b/app/src/main/cpp/pk_yellow_field_follower.h
+--- a/app/src/main/cpp/pk_yellow_field_follower.h
++++ b/app/src/main/cpp/pk_yellow_field_follower.h
+@@ -2,16 +2,14 @@
+ 
+ /* English Yellow's own 8x8 OBJ quartet, from wSpritePikachuStateData1
+  * and the exact cartridge's PikachuSprite frames (3f:67ef). */
+-static void yellowFollowerShell(struct GbActorShell* shell) {
+-    shell->first=-1;
++static int yellowFollowerNativePose(const uint8_t** art) {
+     if (gbGen1BattleCrc!=0x7d527d62u || gbR->model!=GB_MODEL_CGB ||
+-        gbR->sgbBorders || gbR->d.sgbRenderMode || gbWinPart ||
+-        (gbLcdc&6)!=2 || gbRam(0xc1f0)!=0x49 || gbRam(0xc1f2)==0xff) return;
++        gbR->d.sgbRenderMode || gbWinPart ||
++        (gbLcdc&6)!=2 || gbRam(0xc1f0)!=0x49 || gbRam(0xc1f2)==0xff) return -1;
+ 
+     const uint8_t* source=gbRom(0xfe7efu,0x180);
+-    if (!source) return;
++    if (!source) return -1;
+     const int wantedX=(int8_t)gbRam(0xc1f6), wantedY=(int8_t)gbRam(0xc1f4);
+-    const uint8_t* art=NULL;
+     int slot=-1;
+     for (int k=0;k+3<gbNativeObjCount;++k) {
+         const struct GbObj* o=&gbObjs[k];
+@@ -30,11 +28,16 @@
+         for (int off=0;off<0x180;off+=0x40)
+             if (!memcmp(live,source+off,0x40)) known=true;
+         if (!known) continue;
+-        if (slot>=0) return;
++        if (slot>=0) return -1;
+         slot=k;
+-        art=live;
++        *art=live;
+     }
+-    if (slot<0) return;
+-    shell->first=slot;
+-    gbActorContours(shell,art,(gbObjs[slot].attr&0x20)!=0);
++    return slot;
+ }
++
++static void yellowFollowerShell(struct GbActorShell* shell) {
++    const uint8_t* art=NULL;
++    const int first=gbR->sgbBorders ? -1 : yellowFollowerNativePose(&art);
++    shell->first=first;
++    if (first>=0) gbActorContours(shell,art,(gbObjs[first].attr&0x20)!=0);
++}
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -241,11 +241,36 @@
+     view->out[at]=climateMix(view->out[at],color,weight);
+ }
+ 
++/* The leading player and follower occupy adjacent rows already. In the
++ * Forest projection those rows are only twelve screen pixels apart. */
++static int yellowForestNorthTrail(const struct GbSnap* snap, int first) {
++    if (gbGen1BattleCrc!=0x7d527d62u || gbRam(0xd35d)!=51 ||
++        snap->spr1[9]!=4 || gbRam(0xc1f9)!=4) return -1;
++    if (first<0 && gbR->sgbBorders) {
++        // The border option can be set while a native CGB frame has no SGB output.
++        const uint8_t* art=NULL;
++        first=yellowFollowerNativePose(&art);
++    }
++    if (first<4) return -1;
++    const struct GbObj* p=gbObjs;
++    const struct GbObj* f=&gbObjs[first];
++    const int span=f->y-p->y;
++    if (span<14 || span>18 || abs(f->x-p->x)>2 || p->tile>0x88 || (p->tile&3) ||
++        ((p->attr | f->attr)&0x60)) return -1;
++    for (int i=1;i<4;++i)
++        if (p[i].tile!=p->tile+i || p[i].x!=p->x+8*(i&1) ||
++            p[i].y!=p->y+8*(i/2) || (p[i].attr&0x60)) return -1;
++    const uint8_t* art=gbVram+((p->attr&8)?0x2000:0)+p->tile*16;
++    return gbActorSourceOwner(snap,p,gbActorSheetTable(),art,false)==0 ? first : -1;
++}
++
+ static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy,
+                            uint32_t alpha, bool commonActorFoot, bool townMapOnTable, bool route23Wall) {
+     struct GbActorShell shells[10];
+     yellowFollowerShell(&shells[0]);
+     const bool originalFollower=shells[0].first>=0;
++    const int northTrailFirst=yellowForestNorthTrail(snap,shells[0].first);
++    const int northTrailFloor=northTrailFirst>=0 ? voxelY(view,oy+gbObjs[0].y+16,0)+1 : 0;
+     const int count=gbFieldActorShells(snap,shells,originalFollower ? 1 : 0);
+     int actorFeet[GB_MAX_OBJS];
+     if (commonActorFoot) {
+@@ -288,6 +313,15 @@
+             }
+         const int quadrant=shell ? k-shell->first : 0;
+         const bool rounded=shell!=NULL;
++        const bool northTrail=northTrailFirst>=0 && k>=northTrailFirst && k-northTrailFirst<4;
++        int rows=8;
++        if (northTrail) {
++            const int projectedFoot=voxelY(view,foot,0);
++            y0=projectedFoot-6;
++            if (y0<northTrailFloor) y0=northTrailFloor;
++            rows=projectedFoot-y0;
++            if (rows<=0) continue;
++        }
+         int qx=0,qy=0,offsetX[3],offsetY[3];
+         if (rounded) {
+             qx=((quadrant&1)^((o->attr>>5)&1))*8;
+@@ -296,6 +330,8 @@
+                 int back=foot-2*(i+1);
+                 offsetX[i]=voxelX(view,wx,back)-x0;
+                 offsetY[i]=voxelY(view,back,0)-voxelY(view,foot,0);
++                if (northTrail && y0+offsetY[i]<northTrailFloor)
++                    offsetY[i]=northTrailFloor-y0;
+             }
+         }
+ #ifdef PK_GB_ACTOR_WITNESS
+@@ -313,8 +349,9 @@
+         uint32_t base = (uint32_t)(o->tile & 255) * 16;
+         if (gbCgb && (o->attr & 8)) base += 0x2000;
+         if (tall && (o->attr & 0x40)) base ^= 16;
+-        for (int yy = 0; yy < 8; ++yy) {
+-            int row = (o->attr & 0x40) ? 7 - yy : yy;
++        for (int yy = 0; yy < rows; ++yy) {
++            const int sourceRow=northTrail ? ((2*yy+1)*4)/rows : yy;
++            int row = (o->attr & 0x40) ? 7 - sourceRow : sourceRow;
+             for (int xx = 0; xx < 8; ++xx) {
+                 int col = (o->attr & 0x20) ? 7 - xx : xx;
+                 int idx = gbTilePixel(base, col, row);
+@@ -325,7 +362,14 @@
+                 if (!idx) continue;
+                 uint32_t color=gbObjColor((uint8_t)o->attr,idx,alpha);
+                 if (rounded) {
+-                    gbActorReliefPixel(view,shell,x0+xx,y0+yy,foot,k,qx+xx,qy+yy,color,offsetX,offsetY);
++                    gbActorReliefPixel(view,shell,x0+xx,y0+yy,foot,k,qx+xx,qy+sourceRow,color,offsetX,offsetY);
++                } else if (northTrail && y0+yy-3<northTrailFloor) {
++                    const int y=y0+yy;
++                    if (foot>=view->top+4 && y-2>=northTrailFloor)
++                        voxelSpritePixel(view,x0+xx-1,y-2,foot-3,k,voxelShade(color,175));
++                    if (foot>=view->top+4 && y-1>=northTrailFloor)
++                        voxelSpritePixel(view,x0+xx,y-1,foot-2,k,voxelShade(color,213));
++                    voxelSpritePixel(view,x0+xx,y,foot,k,color);
+                 } else {
+                     voxelActorPixel(view,x0+xx,y0+yy,foot,k,color);
+                 }

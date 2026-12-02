@@ -8,8 +8,8 @@
   },
   "planned_expansion": {
     "inventory": "tools/expansion_games.json",
-    "profiles": ["gold-en", "silver-en", "heartgold-en", "soulsilver-en"],
-    "source_families": {"gbc-gen2": ["gold-en", "silver-en"], "nds-hgss": ["heartgold-en", "soulsilver-en"]},
+    "profiles": ["gold-en", "silver-en", "crystal-en", "leafgreen-en", "heartgold-en", "soulsilver-en"],
+    "source_families": {"gbc-gen2": ["gold-en", "silver-en", "crystal-en"], "gba-kanto": ["leafgreen-en"], "nds-hgss": ["heartgold-en", "soulsilver-en"]},
     "renderer_plan": "docs/dramatic-shape-rollout.md",
     "release_count_rule": "Do not include expansion profiles in active-release totals before on-device input, graphics and save fixtures pass."
   },

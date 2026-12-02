@@ -27,11 +27,13 @@ plug-in. Port rendering stages, not the launcher or private ROM data.
 3. **GBA:** Map the sixteen English GBA profiles by shared tileset family.
    Compare FireRed controls and representative exceptions, then run the same
    adapter across all existing games.
-4. **Johto:** Gold and Silver are located and recognized by the GBC companion,
+4. **Johto and LeafGreen:** Gold, Silver and Crystal are located; Gold and
+   Silver are recognized by the GBC companion,
    but the custom Gen 1 voxel gate needs Gen 2 mapping. HeartGold and
    SoulSilver are located and have recognized DS companion support and native
    DS 3D; their custom upgrade requires a separate DS graphics and climate
-   adapter that preserves both screens and touch input. Add these four to the
+   adapter that preserves both screens and touch input. LeafGreen is located
+   and needs a FireRed-family source profile. Add these six to the
    signed release matrix only after an on-device fixture and save round trip.
 
 ## Faster QA, with the release safeguard retained
@@ -51,7 +53,7 @@ artifact clears the release gate.
 ## Dashboard data
 
 The dashboard polls local records every five seconds with no model calls.
-`tools/expansion_games.json` tracks Gold, Silver, HeartGold and SoulSilver
+`tools/expansion_games.json` tracks Gold, Silver, Crystal, LeafGreen, HeartGold and SoulSilver
 separately from the existing 19-game qualification ledger. `qa_progress.py`
 and the signed receipts remain authoritative for the existing games. Move
 the Johto profiles into that ledger only when input, rendering and Thor

@@ -18,7 +18,7 @@ class DashboardTest(unittest.TestCase):
     def test_expansion_inventory_is_separate_from_signed_release_counts(self):
         inventory = json.loads((Path(__file__).parent / "expansion_games.json").read_text(encoding="utf-8"))
         self.assertEqual({game["id"] for game in inventory["games"]},
-                         {"gold-en", "silver-en", "heartgold-en", "soulsilver-en"})
+                         {"gold-en", "silver-en", "crystal-en", "leafgreen-en", "heartgold-en", "soulsilver-en"})
         self.assertTrue(all(game["publication"] == "not published" for game in inventory["games"]))
 
     def test_summary_keeps_historical_evidence_separate_without_http(self):

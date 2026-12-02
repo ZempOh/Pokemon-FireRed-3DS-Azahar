@@ -1,0 +1,38 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8728,6 +8728,15 @@
+             if (safariShadowWeight && conn<0)
+                 safariRtcShadow=scenerySafariFakemonSnowShadow(id,cellX+col-MAP_OFFSET,cellY+row-MAP_OFFSET);
+ #endif
++            // Source-owned Route 1 crown inks, shared by verified stock FireRed and LeafGreen art.
++            // Keep the three native turf inks and trunk browns on their existing climate path.
++            const bool route1CrownCell=conn<0 && s->group==3 && s->num==19 && F.mapHeader &&
++                ((solidRom==0xdaffececu && primary==0x082d4ae4u && secondary==0x082d4afcu &&
++                  r32(F.mapHeader)==0x082e561cu) ||
++                 (solidRom==0xdd88761cu && primary==0x082d4a94u && secondary==0x082d4aacu &&
++                  r32(F.mapHeader)==0x082e55ccu)) &&
++                (id==14 || id==15 || (id>=20 && id<=23) ||
++                 (id>=28 && id<=31) || (id>=36 && id<=39));
+             const uint16_t* leafMask = winterLeafOpacity && conn < 0
+                 ? sceneryWinterLeafMask(solidRom,primary,secondary,id) : NULL;
+             const struct Route17Foliage* route17FoliageProfile=route17FoliageSnow && conn<0
+@@ -8813,7 +8822,17 @@
+                     !holeBuf[sy][sx] && texture[at]==((classicRoute21GrassLightRows[y]&(1u<<x))
+                         ? classicGrassLight : classicTurfInk);
+                 const bool mossPixel=mossCover && (mossCover->terrain[y]&(1u<<x)) && !holeBuf[sy][sx];
+-                if (mossPixel || classicGrassPixel ||
++                const uint32_t sourceInk=native&0x00ffffffu;
++                const bool route1CrownInk=route1CrownCell && !holeBuf[sy][sx] &&
++                    (sourceInk==0x008bffbdu || sourceInk==0x00319439u ||
++                     sourceInk==0x0062d583u || sourceInk==0x00105a39u ||
++                     sourceInk==0x006aa418u);
++                if (route1CrownInk) {
++                    const unsigned exposure=(id==14 || id==15) ? 172u :
++                        (id>=20 && id<=23) ? 140u :
++                        (id>=28 && id<=31) ? 122u : 96u;
++                    texture[at]=climateCanopyColor(native,exposure);
++                } else if (mossPixel || classicGrassPixel ||
+                     (radicalLeaves && (radicalLeaves[y]&(1u<<x)) && !holeBuf[sy][sx])) {
+                     texture[at]=climateSourceFoliage(texture[at],mossPixel ? 2 : climateMaterial);
+                 } else {

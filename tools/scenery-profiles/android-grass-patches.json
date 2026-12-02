@@ -493,5 +493,81 @@
       }
     ],
     "dense_blades": true
+  },
+  {
+    "game": "firered",
+    "rom_crc32": "dd88761c",
+    "rom_sha256": "3d0c79f1627022e18765766f6cb5ea067f6b5bf7dca115552189ad65a5c3a8ac",
+    "primary": "0x082d4a94",
+    "ground": 1,
+    "tiles": [
+      {
+        "id": 13,
+        "rows": [
+          4488,
+          34754,
+          16380,
+          65534,
+          63100,
+          32648,
+          32702,
+          36719,
+          65511,
+          65534,
+          65532,
+          32710,
+          65526,
+          65407,
+          65535,
+          16380
+        ],
+        "native_turf_pixels": 63
+      }
+    ],
+    "floor_contexts": [
+      {
+        "layout": "0x082e55cc",
+        "elevation_mask": 8
+      }
+    ],
+    "dense_blades": true
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x082d4ae4",
+    "ground": 1,
+    "tiles": [
+      {
+        "id": 13,
+        "rows": [
+          4488,
+          34754,
+          16380,
+          65534,
+          63100,
+          32648,
+          32702,
+          36719,
+          65511,
+          65534,
+          65532,
+          32710,
+          65526,
+          65407,
+          65535,
+          16380
+        ],
+        "native_turf_pixels": 63
+      }
+    ],
+    "floor_contexts": [
+      {
+        "layout": "0x082e561c",
+        "elevation_mask": 8
+      }
+    ],
+    "dense_blades": true
   }
 ]

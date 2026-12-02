@@ -50,6 +50,18 @@
     "encounter_grass": ["0x04", 2],
     "acceptance": "Raise the sign with its original live markings. Keep the grass patch distinct from snowy ground. Verify that both sign pages and the return to field remain visible in Gold, Silver and Crystal in Auto and Winter. Preserve the original 2D frame and movement."
   },
+  "route29_connected_ledge": {
+    "patch": 606,
+    "profiles": ["gold-en", "silver-en", "crystal-en"],
+    "map": [24, 3],
+    "palette": 5,
+    "padded_tile_runs": [
+      {"tile": "0x3d", "x": [99, 99], "y": [28, 38]},
+      {"tile": "0x4c", "x": [88, 98], "y": [39, 39]},
+      {"tile": "0x4d", "x": [99, 99], "y": [39, 39]}
+    ],
+    "acceptance": "Keep the original rocky silhouette, exposed face and continuous corner. Snow should dust the top without merging stone into the ground. Preserve the native ledge, actor movement and both sign pages."
+  },
   "unbound_route17_rock_strata": {
     "patch": 601,
     "profile": "unbound",
@@ -76,6 +88,14 @@
     "source_materials": ["upstairs floor", "upstairs wallpaper"],
     "acceptance": "On the Thor, compare the original 1x native display with the 2x GPU render. Confirm that only the upstairs floor and wallpaper receive the added material detail and that first-floor imagery, characters, lower screen, touch, and saves retain native behavior."
   },
+  "hgss_new_bark_outdoor_materials": {
+    "patch": 609,
+    "profiles": ["heartgold-en", "soulsilver-en"],
+    "map": 60,
+    "material_mask": 12,
+    "source_dimensions": [32, 32],
+    "acceptance": "Confirm exact path and turf owners show native-scale material detail across a controlled walking view in 2x mode. Compare the original 1x field, lower screen, shoreline, actors, and indoor controls."
+  },
   "leafgreen_pallet_voxel_pilot": {
     "patches": [598, 599],
     "profile": "leafgreen-en",
@@ -95,6 +115,41 @@
     "tilesets": ["0x082d4c04", "0x082d4cc4"],
     "dimensions": [13, 10],
     "acceptance": "Use the FireRed family parquet and woven exit mat after native entry into the stock player home. Verify matched native pixels, usable thresholds, floor detail, and unobscured furniture."
+  },
+  "leafgreen_route1_south_ledge_caps": {
+    "patch": 608,
+    "profile": "leafgreen-en",
+    "map": [3, 19],
+    "layout": "0x082e561c",
+    "tilesets": ["0x082d4ae4", "0x082d4afc"],
+    "source_tiles": ["0x97", "0xc0", "0xc1", "0xc8", "0xc9"],
+    "path_art": "0xdc",
+    "acceptance": "In Winter the two path strips at the sampled ledges should read as compacted snow above an exposed rock face. Preserve traversal cues, the visible soil and rocks, and native 2D."
+  },
+  "leafgreen_route1_winter_foliage": {
+    "patches": [610, 611],
+    "profile": "leafgreen-en",
+    "map": [3, 19],
+    "layout": "0x082e561c",
+    "tree_sources": [[8, 9], [2, 14]],
+    "grass_tile": "0x00d",
+    "acceptance": "Retain readable raised encounter grass and visibly grounded source-matched tree crowns in the Route 1 snow. Preserve ground snow, actors, signs, fences and native 2D. Check the small tree row above (11,32) and the surrounding crowns at full viewport size."
+  },
+  "leafgreen_rival_battle_detail": {
+    "patch": 612,
+    "profile": "leafgreen-en",
+    "rom_crc32": "0xdaffecec",
+    "front": {"species": 4, "art": "0x21834c26", "palette": "0x5b268c8d", "y": 21},
+    "rear": {"species": 1, "art": "0x5158e478", "palette": "0x52817034", "y": [64, 65]},
+    "acceptance": "Capture the matched native Oak lab rival battle on Thor with the original 240×160 control and the 480×320 detailed battle raster. Require actual source-matched front and rear renders, unchanged combat HUD and normal menu input."
+  },
+  "gen1_route12_west_bank_reflection": {
+    "patch": 607,
+    "profiles": ["red-en", "blue-en", "yellow-en"],
+    "map": "0x17",
+    "dimensions": [10, 54],
+    "source_tiles": {"path": "0x11", "bank": "0x24", "water": "0x14"},
+    "acceptance": "Compare the exact west bank during waves in Auto and Winter. Require a narrow readable reflection, a continuous shore edge, unchanged open water animation, and native 2D parity."
   },
   "yellow_route12_source_materials": {
     "patch": 573,

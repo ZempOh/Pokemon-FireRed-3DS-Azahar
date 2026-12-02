@@ -1,0 +1,120 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6108,6 +6108,8 @@
+ 
+ #include "pk_scenery_route17_coastal_tree.h"
+ 
++static uint32_t solidMaterialPixel(const struct Snap* s,int id,int x,int y,uint32_t alpha);
++
+ static int solidTreesPrepare(const struct Snap* s, struct VoxelView* v, int cx, int cy,
+                              uint32_t* texture, struct SolidTree* trees, int cap, uint32_t alpha,
+                              unsigned winterLeafOpacity) {
+@@ -6117,6 +6119,14 @@
+     if (!snow && !kanto && reviewedGround<0) return solidQuadTreesPrepare(s,v,cx,cy,texture,trees,cap,alpha,winterLeafOpacity);
+     int n=0, cellX=(cx+v->left)/16, cellY=(cy+v->top)/16;
+     int coastalTree=-1;
++    const bool route1Frost=voxelClimate.seasonBlend && voxelClimate.season==3 &&
++        s->group==3 && s->num==19 && F.mapHeader &&
++        ((solidRom==0xdaffececu && s->primary==0x082d4ae4u &&
++          s->secondary==0x082d4afcu && r32(F.mapHeader)==0x082e561cu) ||
++         (solidRom==0xdd88761cu && s->primary==0x082d4a94u &&
++          s->secondary==0x082d4aacu && r32(F.mapHeader)==0x082e55ccu));
++    struct { int id; uint32_t pixels[256]; } sourceArt[24];
++    int sourceCount=0;
+     const bool route17Coast=kanto && sceneryRoute17CoastalTreeMap(s);
+     for(int row=0;row+2<v->rows;row++) for(int col=0;col+1<v->cols;col++) {
+         int ids[6],ok=1;
+@@ -6140,6 +6150,27 @@
+         t->rise=voxelRise(v,col,row+2);
+         for(int y=0;y<48;y++) memcpy(t->art+y*32,texture+(row*16+y)*v->stride+col*16,32*sizeof(uint32_t));
+         for(int y=8;y<24;y++) memcpy(t->art+y*32,texture+(row*16+y+8)*v->stride+col*16,32*sizeof(uint32_t));
++        if (route1Frost) {
++            for (int part=0;part<6;++part) {
++                int source=-1;
++                for (int j=0;j<sourceCount;++j) if (sourceArt[j].id==ids[part]) { source=j; break; }
++                if (source<0 && sourceCount<24) {
++                    source=sourceCount++;
++                    sourceArt[source].id=ids[part];
++                    for (int py=0;py<16;++py) for (int px=0;px<16;++px)
++                        sourceArt[source].pixels[py*16+px]=solidMaterialPixel(s,ids[part],px,py,alpha);
++                }
++                if (source<0) continue;
++                for (int py=0;py<16;++py) for (int px=0;px<16;++px) {
++                    uint32_t native=sourceArt[source].pixels[py*16+px];
++                    unsigned r=native&255u,g=(native>>8)&255u,b=(native>>16)&255u;
++                    if (g<=r+12u || g<=b+12u || b*5u>=g*4u) continue;
++                    int y=part/2*16+py,x=part%2*16+px;
++                    uint32_t* ink=&t->art[y*32+x];
++                    *ink=climateMix(*ink,climateCanopyColor(native,108u),220u);
++                }
++            }
++        }
+     }
+     // Reconstruct the verified ground metatile under the card before projecting it.
+     // Capture every tree first: densely packed rows may share a canopy strip.
+@@ -6422,6 +6453,11 @@
+     const unsigned grassLevels=grassPatches && F.mapHeader
+         ? sceneryGrassPatchElevation(grassPatches,r32(F.mapHeader)) : 0;
+     const bool nativeGrassClimate=grassPatches && grassPatches->nativeClimate;
++    const bool kantoRoute1Grass=grassPatches && s->group==3 && s->num==19 &&
++        F.mapHeader && ((solidRom==0xdaffececu && s->primary==0x082d4ae4u &&
++        s->secondary==0x082d4afcu && r32(F.mapHeader)==0x082e561cu) ||
++        (solidRom==0xdd88761cu && s->primary==0x082d4a94u &&
++        s->secondary==0x082d4aacu && r32(F.mapHeader)==0x082e55ccu));
+     const bool route17GrassRims=sceneryRoute17RimMap(s);
+     const bool victoryGrassEdge=solidRom==0xb9465c5au && s->group==3 && s->num==43 && F.mapHeader &&
+         r32(F.mapHeader)==0x089665c4u && s->primary==0x082d4a94u && s->secondary==0x082d4fd4u &&
+@@ -6620,7 +6656,7 @@
+                 // Keep native leaf contrast at the base of the frosted rim.
+                 static const uint8_t route17SnowExposure[]={146,196,225};
+                 t->art[SOLID_GRASS_INK_Y*32+x]=route17Rim ? climateCanopyColor(ink,route17SnowExposure[i]) :
+-                    (nativeGrassClimate ? ink : climateLeafColor(ink));
++                    (nativeGrassClimate ? ink : kantoRoute1Grass ? climateCanopyColor(ink,170u) : climateLeafColor(ink));
+             }
+             for (int y=0;y<16;++y) {
+                 uint32_t* dst=texture+(row*16+y)*v->stride+col*16;
+diff --git a/app/src/main/cpp/pk_scenery_grass_patches.h b/app/src/main/cpp/pk_scenery_grass_patches.h
+--- a/app/src/main/cpp/pk_scenery_grass_patches.h
++++ b/app/src/main/cpp/pk_scenery_grass_patches.h
+@@ -38,6 +38,10 @@
+             0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff}},
+     {0x208,0x0ff,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,
+             0xffff,0xfffe,0xfffe,0xdfe6,0x1c60,0x1800,0x0000,0x0000}},
++    {0x00d,0x440,{0x1188,0x87c2,0x3ffc,0xfffe,0xf67c,0x7f88,0x7fbe,0x8f6f,
++            0xffe7,0xfffe,0xfffc,0x7fc6,0xfff6,0xff7f,0xffff,0x3ffc}},
++    {0x00d,0x440,{0x1188,0x87c2,0x3ffc,0xfffe,0xf67c,0x7f88,0x7fbe,0x8f6f,
++            0xffe7,0xfffe,0xfffc,0x7fc6,0xfff6,0xff7f,0xffff,0x3ffc}},
+ };
+ static const struct SceneryGrassPatchLevel sceneryGrassPatchLevels[] = {
+     {0x082f8e08,0x0028},
+@@ -63,6 +67,8 @@
+     {0x08af5598,0x0008},
+     {0x089665c4,0x0008},
+     {0x08404924,0x0008},
++    {0x082e55cc,0x0008},
++    {0x082e561c,0x0008},
+ };
+ static const struct SceneryGrassPatchProfile sceneryGrassPatchProfiles[] = {
+     {0x4b3d4957,0x082d4a94,1,0,8,0,16,0,0},
+@@ -71,6 +77,8 @@
+     {0xb9465c5a,0x082d5004,16,11,1,19,2,0,0},
+     {0xb9465c5a,0x082d4a94,751,12,1,21,1,1,0},
+     {0x2be557a3,0x083df704,1,13,2,22,1,0,1},
++    {0xdd88761c,0x082d4a94,1,15,1,23,1,0,1},
++    {0xdaffecec,0x082d4ae4,1,16,1,24,1,0,1},
+ };
+ static const struct SceneryGrassPatchProfile* sceneryGrassPatchProfile(uint32_t rom,uint32_t primary) {
+     for (unsigned i=0;i<sizeof(sceneryGrassPatchProfiles)/sizeof(sceneryGrassPatchProfiles[0]);++i) {
+diff --git a/app/src/main/cpp/pk_scenery_tall_tree_profiles.h b/app/src/main/cpp/pk_scenery_tall_tree_profiles.h
+--- a/app/src/main/cpp/pk_scenery_tall_tree_profiles.h
++++ b/app/src/main/cpp/pk_scenery_tall_tree_profiles.h
+@@ -32,6 +32,8 @@
+     {0xdd88761c,0x82d4a94,{20,21,28,29,36,37},17},
+     {0xdd88761c,0x82d4a94,{22,23,30,31,38,39},17},
+     {0xdd88761c,0x82d4a94,{14,15,30,31,38,39},17},
++    {0xdaffecec,0x82d4ae4,{22,23,30,31,38,39},17},
++    {0xdaffecec,0x82d4ae4,{14,15,30,31,38,39},17},
+ };
+ static int sceneryTallTreeGround(uint32_t rom,uint32_t primary,const int *cells) {
+     for(unsigned i=0;i<sizeof(sceneryTallTrees)/sizeof(sceneryTallTrees[0]);i++) {

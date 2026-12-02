@@ -1,0 +1,202 @@
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -538,14 +538,15 @@
+ 
+-bool newBarkBedroom(NDS& nds, const PkNdsFieldGame* profile)
+-{
+-    if (!profile) return false;
++u32 newBarkScene(NDS& nds, const PkNdsFieldGame* profile)
++{
++    if (!profile) return 0;
+     const u32 fs = roomRead(nds, profile->fieldSystemPtr);
+-    if (!fs || !roomRead(nds, fs + profile->offRunningFieldMap)) return false;
++    if (!fs || !roomRead(nds, fs + profile->offRunningFieldMap)) return 0;
+     const u32 parents = roomRead(nds, fs + profile->offProcessManager);
+-    if (!parents || !roomRead(nds, parents) || roomRead(nds, parents + 4)) return false;
++    if (!parents || !roomRead(nds, parents) || roomRead(nds, parents + 4)) return 0;
+     const u32 location = roomRead(nds, fs + profile->offLocation);
+-    return location && roomRead(nds, location) == 64;
+-}
+-
+-u32 newBarkMaterialContent(const GPU& gpu)
++    const u32 map = roomRead(nds, location);
++    return map == 60 || map == 64 ? map : 0;
++}
++
++u32 newBarkMaterialContent(const GPU& gpu, u32 map)
+ {
+@@ -567,8 +568,19 @@
+ 
+-    // Whole 16x16 tile + its palette, at the same VRAM locations used by the DS polygons.
+-    const bool floor = crc32(0, tex + 0x28 * 8, 128) == 0x5417ab0fu &&
+-                       crc32(0, pal + 4 * 16, 32) == 0xbd356fadu;
+-    const bool wall = crc32(0, tex + 0xA8 * 8, 64) == 0x0e1be2f6u &&
+-                      crc32(0, pal + 0x20 * 8, 8) == 0xfc3aeaa0u;
+-    return static_cast<u32>(floor) | (static_cast<u32>(wall) << 1);
++    struct MaterialFingerprint {
++        u32 map, mask, texture, textureBytes, textureCrc, palette, paletteBytes, paletteCrc;
++    };
++    // Complete tiles and palettes measured in verified Europe revision 10 field scenes. Offsets use byte addresses in VRAM slot 0.
++    static constexpr MaterialFingerprint owned[] = {
++        {64, 1, 0x28*8, 128, 0x5417ab0f, 4*16,     32, 0xbd356fad}, // bedroom plank
++        {64, 2, 0xa8*8,  64, 0x0e1be2f6, 0x20*8,   8, 0xfc3aeaa0}, // bedroom wallpaper
++        {60, 4, 0x758*8, 512, 0x66f1a5a8, 0x24*16, 32, 0xc973732c}, // outdoor dirt
++        {60, 8, 0x6c0*8, 512, 0x5e131b7a, 0x1e*16, 32, 0x78a46f12}, // outdoor turf
++    };
++    u32 mask=0;
++    for (const auto& m : owned) {
++        if (map == m.map && crc32(0, tex + m.texture, m.textureBytes) == m.textureCrc &&
++                             crc32(0, pal + m.palette, m.paletteBytes) == m.paletteCrc)
++            mask |= m.mask;
++    }
++    return mask;
+ }
+@@ -577,6 +589,10 @@
+ {
+-    const auto mask = newBarkBedroom(*static_cast<NDS*>(context), gl.roomField) ?
+-                      newBarkMaterialContent(gpu) : 0;
++    const u32 map = newBarkScene(*static_cast<NDS*>(context), gl.roomField);
++    const u32 mask = map ? newBarkMaterialContent(gpu, map) : 0;
+     if (mask != gl.roomMaterials) {
+         gl.roomMaterials = mask;
++        if (mask && map == 60) {
++            LOGI("DS New Bark terrain crc=%08x map=60 mask=%u source=32x32", gl.roomCartCrc, mask);
++            return mask;
++        }
+         if (mask)
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -752,7 +752,7 @@
+  };
+  }
+ diff --git a/src/GPU3D_OpenGL_shaders.h b/src/GPU3D_OpenGL_shaders.h
+-index ab9985ce..29bec259 100644
++index ab9985ce..3ae2e4c2 100644
+ --- a/src/GPU3D_OpenGL_shaders.h
+ +++ b/src/GPU3D_OpenGL_shaders.h
+ @@ -49,9 +49,9 @@ void main()
+@@ -962,11 +962,24 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -591,6 +602,31 @@ vec4 TextureLookup_Linear(vec2 texcoord)
++@@ -591,6 +602,60 @@ vec4 TextureLookup_Linear(vec2 texcoord)
+      return ret;
+  }
+  
+ +// Shape-aware relief on admitted native opaque surfaces, before the 2D/3D layers mix.
+++float PokeDaisyTerrainNoise(vec2 grid, ivec2 wrap)
+++{
+++    const ivec4 offsets = ivec4(0, 1, 0, 1);
+++    ivec2 i = ivec2(grid - fract(grid));
+++    uvec4 x = uvec4((ivec4(i.x) + offsets) & wrap.x);
+++    uvec4 y = uvec4((ivec4(i.y) + offsets.xxyy) & wrap.y);
+++    uvec4 h = x * 747796405u ^ y * 2891336453u;
+++    h = (h ^ (h >> 12u)) * 1597334677u;
+++    vec4 value = vec4((h >> 16u) & 255u) / 255.0;
+++    vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(grid));
+++    return mix(mix(value.x, value.y, f.x), mix(value.z, value.w, f.x), f.y);
+++}
+++
+ +vec4 PokeDaisyFieldMaterial(vec4 color, float depth)
+ +{
+ +    if (uFieldMaterial == 0) return color;
+@@ -974,9 +987,25 @@
+ +    uint palette = uint(fPolygonAttr.z);
+ +    bool floor = (uFieldMaterial & 1) != 0 && tex == 0x0c930028u && palette == 4u;
+ +    bool wall = (uFieldMaterial & 2) != 0 && tex == 0x089300a8u && palette == 0x20u;
+-+    if (color.a >= 30.5/31.0 && (uDispCnt & 1) != 0 && (floor || wall))
+++    bool path = (uFieldMaterial & 4) != 0 && tex == 0x0d230758u && palette == 0x24u;
+++    bool turf = (uFieldMaterial & 8) != 0 && tex == 0x0d2306c0u && palette == 0x1eu;
+++    if (color.a >= 30.5/31.0 && (uDispCnt & 1) != 0 && (floor || wall || path || turf))
+ +    {
+ +        vec2 uv = fTexcoord;
+++        if (path || turf)
+++        {
+++            // Seamlessly repeat at the native tile edge and suppress fine relief at grazing angles.
+++            vec2 grid = uv * (path ? vec2(0.25) : vec2(0.25, 0.5));
+++            ivec2 wrap = path ? ivec2(7) : ivec2(7, 15);
+++            float fine = PokeDaisyTerrainNoise(grid, wrap);
+++            float broad = PokeDaisyTerrainNoise(uv * 0.125, ivec2(3));
+++            float detail = mix(broad, fine, path ? 0.62 : 0.48) - 0.50;
+++            float footprint = 1.0 - smoothstep(0.32, 1.12, max(fwidth(grid.x), fwidth(grid.y)));
+++            vec2 slope = vec2(dFdx(depth), dFdy(depth));
+++            float light = clamp(dot(slope, vec2(-0.53, 0.83)) * 670.0, -0.035, 0.027);
+++            color.rgb = clamp(color.rgb * (1.0 + light + detail * footprint * (path ? 0.19 : 0.22)), 0.0, 1.0);
+++            return color;
+++        }
+ +        float phase = floor ? uv.y*2.02 + sin(uv.x*0.19)*0.71 :
+ +                             uv.x*1.44 + sin(uv.y*0.52)*0.94;
+ +        // UV derivatives remove detail as it shrinks below a render texel.
+@@ -994,7 +1023,7 @@
+  vec4 FinalColor()
+  {
+      vec4 col;
+-@@ -602,7 +638,7 @@ vec4 FinalColor()
++@@ -602,7 +667,7 @@ vec4 FinalColor()
+          if ((uDispCnt & (1<<1)) == 0)
+          {
+              // toon
+@@ -1003,7 +1032,7 @@
+              vcol.rgb = tooncolor;
+          }
+          else
+-@@ -639,7 +675,7 @@ vec4 FinalColor()
++@@ -639,7 +704,7 @@ vec4 FinalColor()
+      {
+          if ((uDispCnt & (1<<1)) != 0)
+          {
+@@ -1012,7 +1041,7 @@
+              col.rgb = min(col.rgb + tooncolor, 1.0);
+          }
+      }
+-@@ -700,13 +736,13 @@ const char* kRenderFS_ZO = R"(
++@@ -700,13 +765,13 @@ const char* kRenderFS_ZO = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1030,7 +1059,7 @@
+  }
+  )";
+  
+-@@ -717,13 +753,13 @@ smooth in float fZ;
++@@ -717,13 +782,13 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1048,7 +1077,7 @@
+      gl_FragDepth = fZ;
+  }
+  )";
+-@@ -733,10 +769,10 @@ const char* kRenderFS_ZE = R"(
++@@ -733,10 +798,10 @@ const char* kRenderFS_ZE = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1062,7 +1091,7 @@
+  }
+  )";
+  
+-@@ -747,10 +783,10 @@ smooth in float fZ;
++@@ -747,10 +812,10 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1076,7 +1105,7 @@
+      gl_FragDepth = fZ;
+  }
+  )";
+-@@ -760,12 +796,12 @@ const char* kRenderFS_ZT = R"(
++@@ -760,12 +825,12 @@ const char* kRenderFS_ZT = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1093,7 +1122,7 @@
+  }
+  )";
+  
+-@@ -776,12 +812,12 @@ smooth in float fZ;
++@@ -776,12 +841,12 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();

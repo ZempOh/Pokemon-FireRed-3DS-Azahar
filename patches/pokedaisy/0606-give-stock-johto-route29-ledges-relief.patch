@@ -1,0 +1,92 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1590,6 +1590,57 @@
+     }
+ }
+ 
++
++enum { ROUTE29_LEDGE_EAST=0x3d, ROUTE29_LEDGE_SOUTH=0x4c, ROUTE29_LEDGE_CORNER=0x4d };
++
++static bool route29LedgeAt(int tx,int ty,int tile,int attr) {
++    if (attr!=5) return false;
++    // Exact Route 29 run in the common stock map buffer, including its three-block margin.
++    if (tile==ROUTE29_LEDGE_EAST) return tx==99 && ty>=28 && ty<39;
++    if (tile==ROUTE29_LEDGE_SOUTH) return ty==39 && tx>=88 && tx<99;
++    return tile==ROUTE29_LEDGE_CORNER && tx==99 && ty==39;
++}
++
++static uint32_t route29LedgeInk(const uint32_t rock[4],int ink) {
++    if (!ink) return climateMix(rock[1],rock[2],156);
++    return climateMix(rock[ink],rock[2],ink==3 ? 88u : 24u);
++}
++
++static void route29LedgeDraw(const struct VoxelView* view,int wx,int wy,int tile,
++                             const uint32_t rock[4],unsigned frost) {
++    static const uint8_t slope[8]={ 1,2,3,5,6,6,5,4 };
++    static const uint8_t contour[8]={ 1,1,0,0,0,1,1,1 };
++    const bool east=tile==ROUTE29_LEDGE_EAST;
++    const bool corner=tile==ROUTE29_LEDGE_CORNER;
++    const unsigned rockArt=gbBgTileBase(corner ? ROUTE29_LEDGE_CORNER : ROUTE29_LEDGE_SOUTH,5);
++    const unsigned variation=voxelGroundGrain((unsigned)(wx/8),(unsigned)(wy/8));
++    // Use the native rounded rock art along both faces, with the east section rotated.
++    for (int y=0;y<8;++y) {
++        for (int x=0;x<8;++x) {
++            const int across=east ? x : y;
++            const int along=east ? y : x;
++            const int offset=(along+(int)(variation&3u))&7;
++            const int ink=gbTilePixel(rockArt,along,east ? 7-across : across);
++            int height=slope[across];
++            if (corner && slope[x]>height) height=slope[x];
++            if (height>3 && (contour[offset] || ink==3)) --height;
++            if (across==7 && ((offset==1 && (variation&4u)) || ink==0)) height=2;
++            const int depth=wy+y;
++            const int sx=voxelX(view,wx+x,depth);
++            const int ground=voxelY(view,depth,0);
++            for (int z=0;z<height;++z) {
++                const int facet=gbTilePixel(rockArt,along,7-z*6/height);
++                const unsigned light=166u+62u*(unsigned)z/(unsigned)height;
++                voxelPixel(view,sx,ground-z,depth,voxelShade(route29LedgeInk(rock,facet),light));
++            }
++            const uint32_t cap=route29LedgeInk(rock,ink);
++            const unsigned exposure=height>=4 && across<7 && ink<3 ? (ink==1 ? 212u : 150u) : 24u;
++            voxelPixel(view,sx,ground-height,depth,climateMix(cap,0x00eee6dfu,exposure*frost/256u));
++        }
++    }
++}
++
++
+ static void crystalFoliageInk(struct SolidTree* tree,uint32_t base,uint32_t light,
+                               unsigned frost) {
+     for (unsigned row=0; row<48; ++row) {
+@@ -1661,6 +1712,11 @@
+             const int tx=(left+x)/8, ty=(top+y)/8;
+             const int tile=gbTile(snap,tx,ty), attr=gbAttrAt(snap,tx,ty,tile);
+             const int at=y*w+x;
++            if (route29LedgeAt(tx,ty,tile,attr)) {
++                for (int iy=0;iy<8;++iy)
++                    memcpy(floor+at+iy*w,meadow+iy*8,8*sizeof(*floor));
++                continue;
++            }
+             if (tile==0x4e && x+16<=w && y+16<=h && route29SignAt(snap,tx,ty)) {
+                 for (int iy=0;iy<16;++iy) {
+                     memcpy(floor+at+iy*w,meadow+(iy&7)*8,8*sizeof(*floor));
+@@ -1699,6 +1755,10 @@
+     blades.art[0]=climateCanopyColor(climateMix(groundInk[2],groundInk[1],36),90);
+     blades.art[1]=climateCanopyColor(climateMix(groundInk[2],groundInk[1],82),155);
+     const unsigned frost=climateFlowerFrostBlend();
++    const uint32_t rock[4]={
++        gbOpaque(gbWorldColor(20),alpha), gbOpaque(gbWorldColor(21),alpha),
++        gbOpaque(gbWorldColor(22),alpha), gbOpaque(gbWorldColor(23),alpha)
++    };
+     for (int y=0; y<h; y+=8) {
+         for (int x=0; x<w; x+=8) {
+             const int height=trees[(y/8)*(w/8)+x/8];
+@@ -1717,6 +1777,8 @@
+             const int tx=(left+x)/8, ty=(top+y)/8;
+             const int tile=gbTile(snap,tx,ty);
+             const int attr=gbAttrAt(snap,tx,ty,tile);
++            if (route29LedgeAt(tx,ty,tile,attr))
++                route29LedgeDraw(&view,left+x,top+y,tile,rock,frost);
+             if (tile==0x4e && x+16<=w && y+16<=h && route29SignAt(snap,tx,ty))
+                 route29SignDraw(&view,left+x,top+y,alpha);
+             if (tile!=4 || attr!=2) continue;

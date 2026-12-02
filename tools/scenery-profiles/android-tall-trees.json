@@ -688,5 +688,61 @@
     "reviewed": true,
     "thor_qualified": false,
     "review_note": "Complete own-source pattern and map instances reviewed; geometry uses shared tall-tree renderer. Diagnostic device review pending."
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x82d4ae4",
+    "cells": [
+      22,
+      23,
+      30,
+      31,
+      38,
+      39
+    ],
+    "ground": 17,
+    "source_art_sha256": "1b74593a350336d93f47f3a3092489784798825dbc181019b1e4360e2e1d0f14",
+    "instances": 1,
+    "examples": [
+      {
+        "group": 3,
+        "map": 19,
+        "x": 8,
+        "y": 9
+      }
+    ],
+    "reviewed": true,
+    "thor_qualified": false,
+    "review_note": "Exact stock rev1 source art and map words match FireRed for used Route 1 metatiles; host/Thor review pending."
+  },
+  {
+    "game": "leafgreen",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x82d4ae4",
+    "cells": [
+      14,
+      15,
+      30,
+      31,
+      38,
+      39
+    ],
+    "ground": 17,
+    "source_art_sha256": "e9f72d4909212dea2f638a3a8dac856ad2ae0319cd25fbe3c9ec81b7910c9100",
+    "instances": 1,
+    "examples": [
+      {
+        "group": 3,
+        "map": 19,
+        "x": 2,
+        "y": 14
+      }
+    ],
+    "reviewed": true,
+    "thor_qualified": false,
+    "review_note": "Exact stock rev1 source art and map words match FireRed for used Route 1 metatiles; host/Thor review pending."
   }
 ]

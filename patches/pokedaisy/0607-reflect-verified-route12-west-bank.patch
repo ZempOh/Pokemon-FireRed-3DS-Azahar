@@ -1,0 +1,53 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1854,6 +1854,20 @@
+     return climateMix(stone,wet,shore<2 ? (unsigned)shore*38u : (unsigned)(shore-1)*59u);
+ }
+ 
++/* A short, broken reflection of Route 12's owned west bank.
++ * Keep the two native contact pixels and the open-water wave plane. */
++static uint32_t redRoute12WestReflection(const uint32_t* floor,int width,int left,int top,
++                                         int x,int y,uint32_t live,uint32_t surface) {
++    static const uint8_t fade[8]={0,0,84,108,95,72,41,17};
++    const int reflectedX=left-x-1;
++    if (reflectedX<0) return surface;
++    const unsigned crest=((live&255u)+((live>>8)&255u))>>5;
++    const int reflectedY=top+(y<7 && (crest&1u) ? y+1 : y);
++    const uint32_t bank=floor[reflectedY*width+reflectedX];
++    const uint32_t reflection=climateMix(bank,live,112);
++    return climateMix(surface,reflection,fade[x]);
++}
++
+ static void gbSurfaceWater(const struct GbSnap* snap, const struct VoxelView* view,
+                            const uint32_t* art, uint32_t* floor, int width, int height,
+                            bool nativeLayout,bool islandRim) {
+@@ -1862,6 +1876,9 @@
+     if (nativeLayout) waterbed=voxelWaterbedTexture();
+     unsigned samples=0;
+ #endif
++    const bool reflectRoute12=nativeLayout &&
++        (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u) &&
++        gbRam(gbCfg[GB_YCOORD]-3)==0x17 && snap->tileset==0 && snap->w==10 && snap->h==54;
+     // Exact English Yellow Route 12 only: reveal sediment through shallow water.
+     // This is a submerged color layer below the animated surface, not bank geometry.
+     const bool yellowRoute12Bed=gbGen1BattleCrc==0x7d527d62u &&
+@@ -1891,6 +1908,10 @@
+         while(west<4 && gbSurfaceWaterTile(snap,tx-west,ty,nativeLayout)) ++west;
+         while(north<4 && gbSurfaceWaterTile(snap,tx,ty-north,nativeLayout)) ++north;
+         while(south<4 && gbSurfaceWaterTile(snap,tx,ty+south,nativeLayout)) ++south;
++        const bool reflectWest=reflectRoute12 && tx==20 && west==1 &&
++            gbVoxelSignature(snap,8,ty/2)==0x11111111u &&
++            gbVoxelSignature(snap,9,ty/2)==0x24242424u &&
++            gbVoxelSignature(snap,10,ty/2)==0x14141414u;
+         for(int y=0;y<8;++y) for(int x=0;x<8;++x) {
+             int bank=(north-1)*8+y;
+             int edge=waterNearer(waterNearer(west*8-8+x,east*8-1-x),
+@@ -1899,6 +1920,8 @@
+             uint32_t reflected=(unsigned)mirror<(unsigned)height ? art[mirror*width+left+x] : 0x00aaaaaau;
+             uint32_t water=nativeLayout ? redTint(art[at],&redStyles[RED_WATER]) : floor[at];
+             floor[at]=waterSurfacePixel(water,reflected,tx*8+x,ty*8+y,edge,bank);
++            if (reflectWest && edge==x && x>=2)
++                floor[at]=redRoute12WestReflection(floor,width,left,top,x,y,water,floor[at]);
+ #if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
+             if (waterbed && edge>=3 && edge<16) {
+                 const int wx=tx*8+x,wy=ty*8+y;

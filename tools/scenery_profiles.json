@@ -21,6 +21,19 @@
     ],
     "acceptance": "In full Winter, frost the two source-owned foliage remnants with no other surface changes. Preserve stone, paths, actor occlusion, matched native 2D and Auto, and the 53,10 to 52,10 return walk. Exact signed Thor review is required."
   },
+  "unbound_route17_water_plane": {
+    "patch": 556,
+    "game": "unbound",
+    "rom_crc32": "0x4b3d4957",
+    "map": [3, 10],
+    "layout": "0x0831e8d4",
+    "tilesets": ["0x082d4a94", "0x082d4b9c"],
+    "dimensions": [118, 33],
+    "fixture": [53, 10],
+    "source_water_metatile": "0x12b",
+    "source_elevation_words": ["0x012b", "0x052b", "0x112b"],
+    "acceptance": "Remove the rectangular dark-blue water walls under the western floating rocks in exact signed Auto and Winter views. Match native 2D, keep the animated water surface, and preserve nearby shore, rock and land elevations. Check full-size stills and motion before pacing."
+  },
   "lazarus_woods_native_weather_ground": {
     "patch": 550,
     "game": "lazarus",

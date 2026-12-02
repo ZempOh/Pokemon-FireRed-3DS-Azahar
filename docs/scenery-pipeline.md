@@ -3300,3 +3300,21 @@ to an uncached cell instead of stopping the water pass. The private matched
 host views preserve native 2D pixels, and independent visual review found
 no dock seam. Three 130-frame host runs measured about 3.5% extra time;
 the exact signed Thor visual and pacing gates remain required.
+
+## Unbound Route 17 water elevation
+
+Exact signed build `16c6a1c` passed independent scoped review of patch
+0555's two source-owned Winter foliage remnants at `(56,19)` and `(57,21)`.
+Its matched Route 17 water still failed: Auto and Winter show rectangular
+dark-blue walls under western floating rocks that native 2D lacks. The same
+walls appear in the prior signed `443cbfe` capture, so patch 0555 did not
+introduce them. Preserve the failed captures and keep the build rejected.
+
+The private source census for Unbound ROM `0x4b3d4957`, map `3/10`, layout
+`0x0831e8d4`, found native water metatile `0x12b` on one continuous plane
+with both elevation-0 and elevation-1 words. Generic `terrainRise` lifts
+elevation-0 water by eight pixels, creating false walls where it meets
+elevation-1 water. Patch 0556 normalizes only this exact map's resolved
+elevation-0 water cells. A source check must preserve nearby shore, rock,
+and land elevations; exact signed 2D/Auto/Winter full-size and motion review
+remain required before any release credit.

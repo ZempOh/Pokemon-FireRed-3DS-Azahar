@@ -437,11 +437,12 @@ class Progress:
                 if scoped_batch.get("seaglass_source_correction"):
                     corrected.append("Seaglass Route 104 matches its earlier scoped passing view")
                 summary["blocker"] = (
-                    f"The latest exact build has {len(holds)} remaining scoped visual holds: "
+                    f"The prior exact build has {len(holds)} remaining scoped visual holds: "
                     + "; ".join(holds) + ". " + "; ".join(corrected) + ". "
-                    "Whole-game qualification remains open."
+                    "The new source has no signed Thor result yet."
                 )
-                summary["next_action"] = scoped_batch.get("next", summary["next_action"])
+                if candidate_build == source_head:
+                    summary["next_action"] = scoped_batch.get("next", summary["next_action"])
         ci = live.get("ci") or {}
         ci_status = " · ".join(str(x) for x in (ci.get("status"), ci.get("run"), ci.get("detail")) if x)
         restore = self.qa / "restored-apk.json"

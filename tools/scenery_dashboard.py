@@ -58,6 +58,46 @@ def commit_of(value):
     return value.get("commit") if isinstance(value, dict) else None
 
 
+def exact_sample_counts(qa, candidate, selected):
+    commit, apk = candidate.get("commit", ""), candidate.get("sha256", "")
+    path = qa / f"sampled-asset-milestones-{commit[:12]}.json"
+    if not commit or not apk or not path.is_file():
+        return {"passed": 0, "held": 0}
+    cohort = read(path)
+    if (cohort.get("commit"), cohort.get("apk_sha256")) != (commit, apk):
+        return {"passed": 0, "held": 0}
+    result = {"passed": set(), "held": set()}
+    for entry in cohort.get("entries", []):
+        pair = (entry.get("profile"), entry.get("family"))
+        status = entry.get("status")
+        if pair not in selected or status not in ("sampled_pass", "sampled_hold"):
+            continue
+        ref = entry.get("review") or {}
+        try:
+            review_path = relocated_path(ref["path"])
+            digest = hashlib.sha256(review_path.read_bytes()).hexdigest()
+            if digest != ref["sha256"]:
+                continue
+            review = read(review_path)
+        except (KeyError, OSError, ValueError):
+            continue
+        observed = (review.get("families") or {}).get(pair[1], {}).get("observed")
+        if (pair == ("seaglass", "shore_waterbeds")
+                and review.get("verdict") == "scoped_visual_pass"
+                and review.get("reviewer") == "independent_visual_review_agent"
+                and review.get("profile") == "seaglass"
+                and "Route104 east bank" in review.get("scope", "")):
+            observed = "pass"
+        if (review.get("commit"), review.get("apk_sha256"), review.get("device")) != (
+                commit, apk, cohort.get("device")):
+            continue
+        if status == "sampled_pass" and observed == "pass":
+            result["passed"].add(pair)
+        elif status == "sampled_hold" and observed == "hold" and entry.get("reason"):
+            result["held"].add(pair)
+    return {"passed": len(result["passed"]), "held": len(result["held"])}
+
+
 def ledger_asset(name, item):
     evidence = item.get("existing_evidence", [])
     status = item.get("status", "open")
@@ -206,6 +246,7 @@ class Progress:
             (dirty.get("commit"), dirty.get("apk_sha256"))
         ):
             candidate = prepared
+        sample_counts = exact_sample_counts(self.qa, candidate, selected)
         warnings = []
         candidate_build = candidate.get("commit")
         if not candidate_build:
@@ -291,8 +332,21 @@ class Progress:
             "total_profile_asset_pairs": len(platform_profiles) * len(families),
             "selected_open": selected_open,
             "inferred": assets["inferred"],
+            "sampled_pass": sample_counts["passed"],
+            "sampled_hold": sample_counts["held"],
+            "selected_remaining_after_sampled": len(selected) - sample_counts["passed"],
             "policy_sha256": hashlib.sha256(policy_path.read_bytes()).hexdigest(),
         }
+        sample_remaining = max(0, len(selected) - sample_counts["passed"])
+        profile_remaining = max(0, len(profiles) - len(receipts))
+        published = min(counts["upgrade_published_games"], len(titles))
+        estimate_percent = round(
+            10 * min(counts["hd_games_verified_on_thor"], counts["pokemon_hd_games_verified_on_thor"]) / max(1, len(titles))
+            + 50 * sample_counts["passed"] / max(1, len(selected))
+            + 30 * len(receipts) / max(1, len(profiles))
+            + 10 * published / max(1, len(titles)), 1)
+        hours_low = round(sample_remaining * 0.75 + profile_remaining * 2)
+        hours_high = round(sample_remaining * 1.5 + profile_remaining * 4)
         metrics = [
             {"label": label, "value": value, "total": total, "note": note}
             for label, value, total, note in (
@@ -305,9 +359,19 @@ class Progress:
                 ("Documented absences", assets["not_applicable"], sum(assets.values()), "Profile and family checks"),
                 ("Unresolved asset checks", applicable - assets["passed"], applicable, "Applicable profile and family checks"),
                 ("Sampled asset checks open", selected_open, len(selected), "Deterministic QA sample; inferred variants shown separately"),
+                ("Scoped samples passed", sample_counts["passed"], len(selected), "Independent visual pass on the exact signed build; not full coverage"),
+                ("Scoped samples held", sample_counts["held"], len(selected), "Known visual holds on the exact signed build"),
                 ("Inferred asset checks", assets["inferred"], len(platform_profiles) * len(families), "Unsampled variants, never individually verified"),
             )
         ]
+        metrics.extend([
+            {"label": "Estimated overall progress", "value": estimate_percent, "total": 100,
+             "display": f"{estimate_percent:g}%",
+             "note": "Planning estimate: 10% HD evidence, 50% exact-build samples, 30% Thor qualification, 10% publication."},
+            {"label": "Estimated work remaining", "value": None, "total": None,
+             "display": f"{hours_low}–{hours_high} hours",
+             "note": "Planning range: 0.75–1.5 hours per remaining sample plus 2–4 hours per unqualified profile; fixes may take longer."},
+        ])
         ci = live.get("ci") or {}
         ci_status = " · ".join(str(x) for x in (ci.get("status"), ci.get("run"), ci.get("detail")) if x)
         restore = self.qa / "restored-apk.json"

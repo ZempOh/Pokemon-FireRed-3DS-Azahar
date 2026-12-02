@@ -22,6 +22,10 @@ class DashboardTest(unittest.TestCase):
             ledger_dir.mkdir()
             qa = completion / "all16-thor"
             qa.mkdir()
+            (qa / "asset_sampling_policy.json").write_text(json.dumps({
+                "seed": "dashboard-test", "source_groups": {"test-cartridge": "test"},
+                "outlier_pairs": [], "known_holds": [],
+            }), encoding="utf-8")
             checkpoint_path = completion / "checkpoint.json"
             ledger = {
                 "required_asset_families": ["grass"],
@@ -66,6 +70,10 @@ class DashboardTest(unittest.TestCase):
                     self.assertTrue(any("different APK" in warning for warning in snapshot["warnings"]))
                     self.assertEqual(next(row for row in snapshot["metrics"]
                                           if row["label"] == "Thor qualified")["value"], 0)
+                    self.assertEqual(next(row for row in snapshot["metrics"]
+                                          if row["label"] == "Scoped samples passed")["value"], 0)
+                    self.assertEqual(next(row for row in snapshot["metrics"]
+                                          if row["label"] == "Estimated overall progress")["display"], "0%")
                     profile = snapshot["profiles"][0]
                     self.assertEqual(profile["scoped_reviews"][0]["note"], "Three grass tufts reviewed")
                     self.assertEqual(profile["assets"][0]["status"], "open")

@@ -277,7 +277,7 @@
       const cards = data.metrics.map(metric => {
         const tone = { "Unresolved asset checks": "unresolved", "Documented absences": "absent" }[metric.label] || "";
         const card = make("article", "metric " + tone);
-        card.append(make("h2", "", metric.label), make("strong", "", fraction(metric.value, metric.total)));
+        card.append(make("h2", "", metric.label), make("strong", "", metric.display || fraction(metric.value, metric.total)));
         const bar = progress(metric.value, metric.total, metric.label);
         if (bar) card.append(bar);
         if (metric.note) card.append(make("p", "small", metric.note));

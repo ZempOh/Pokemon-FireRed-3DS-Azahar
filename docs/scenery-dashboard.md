@@ -19,6 +19,14 @@ scenery and HD Pokémon counts show the historical representative milestones.
 Each metric shows its denominator. A documented absence is excluded from the
 applicable asset denominator.
 
+The dashboard also shows exact-build scoped sample passes separately from
+complete asset coverage. It checks the independent review file hash and exact
+APK identity before counting a sample. The overall percentage is a planning
+estimate weighted 10% for representative HD evidence, 50% for selected asset
+samples, 30% for per-profile Thor qualification, and 10% for publication.
+Remaining hours are a rough range based on 0.75–1.5 hours per remaining sample
+and 2–4 hours per unqualified profile. New defects can increase that range.
+
 Record a batch and CI state with the existing checkpoint helper:
 
 ```powershell

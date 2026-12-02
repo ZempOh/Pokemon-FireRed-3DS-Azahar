@@ -34,6 +34,27 @@
     "source_elevation_words": ["0x012b", "0x052b", "0x112b"],
     "acceptance": "Remove the rectangular dark-blue water walls under the western floating rocks in exact signed Auto and Winter views. Match native 2D, keep the animated water surface, and preserve nearby shore, rock and land elevations. Check full-size stills and motion before pacing."
   },
+  "unbound_route17_wet_rocks": {
+    "patch": 557,
+    "game": "unbound",
+    "rom_crc32": "0x4b3d4957",
+    "map": [3, 10],
+    "layout": "0x0831e8d4",
+    "tilesets": ["0x082d4a94", "0x082d4b9c"],
+    "dimensions": [118, 33],
+    "border": "0x0831cc70",
+    "source_wet_rock_words": ["0x0510", "0x0511", "0x0518", "0x0519", "0x0538", "0x0596", "0x0597", "0x059e", "0x059f"],
+    "acceptance": "Keep blue water level under the exact native rock cards and at the upper border, without the dark rectangular walls seen in signed build 762833f. Preserve separate rock silhouettes and shore elevation, then review 2D/Auto/Winter full-size and temporal frames on the Thor. Rock volume remains a separate asset check."
+  },
+  "frlgplus_pallet_source_flowers": {
+    "patch": 558,
+    "game": "frlgplus",
+    "rom_crc32": "0x964763c0",
+    "source_metatile": 4,
+    "ground_metatile": 17,
+    "source_silhouette_pixels": 164,
+    "acceptance": "In matched Pallet native 2D, Auto, and Winter Thor views, preserve both source blossoms and their palette while showing shaded side depth. Keep neighboring ground, movement, and non-FRLG+ flowers unchanged. Review full-size stills and motion before asset credit."
+  },
   "lazarus_woods_native_weather_ground": {
     "patch": 550,
     "game": "lazarus",

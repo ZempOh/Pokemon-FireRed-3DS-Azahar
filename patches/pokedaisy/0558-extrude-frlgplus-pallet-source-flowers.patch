@@ -1,0 +1,89 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6679,22 +6679,28 @@
+         struct SolidProp* p=&props[count++];p->kind=kind;
+         if (kind==4 && groundProp && groundProp->nativeCollision) p->kind=SOLID_LAYERED_SHRUB;
+         struct SolidTree* t=&p->surface;
+         t->x=v->left+col*16;t->y=v->top+row*16;t->rise=voxelRise(v,col,row);
+-        const uint32_t* plantMaterial=(groundProp&&(kind==1||kind==4))
++        const uint32_t* plantMaterial=(groundProp&&(kind==1||kind==4||(kind==13&&solidRom==0x964763c0u)))
+             ?sceneryMaterialTile(&materials,id,solidCachedMaterialSample,&materialContext):NULL;
+-        for(int y=0;y<48;y++)for(int x=0;x<32;x++)
++        for(int y=0;y<48;y++)for(int x=0;x<32;x++) {
++            uint32_t c=plantMaterial ? plantMaterial[(y/3)*16+(x&15)] :
++                texture[(row*16+(y/3))*v->stride+col*16+(x&15)];
++            unsigned r=c&255,g=(c>>8)&255;
+             t->art[y*32+x]=plantMaterial
+-                ?climateLeafColor(plantMaterial[(y/3)*16+(x&15)])
+-                :texture[(row*16+(y/3))*v->stride+col*16+(x&15)];
++                ? (kind==13 && solidRom==0x964763c0u && r>g+30
++                    ? climateBloomColor(c) : climateLeafColor(c))
++                : c;
++        }
+         if (p->kind==SOLID_LAYERED_SHRUB) {
+             for (int ink=0;ink<3;++ink) {
+                 uint32_t source=solidMaterialPixel(s,id,groundProp->ink[ink*2],groundProp->ink[ink*2+1],alpha);
+                 t->art[ink]=climateLeafColor(source);
+             }
+             t->art[3]=climateFlowerFrostMaterial(t->art[2],climateFlowerFrostBlend());
+             p->materialRom=solidRom;
+         }
++        if(groundProp&&kind==13) p->materialRom=solidRom;
+         if(groundProp&&kind==13)for(int ink=0;ink<3;ink++) {
+             // An animated source tile can swap petal pixels for foliage at
+             // the reviewed coordinates. Stable slots still use the live palette.
+             uint8_t slot=groundProp->paletteInk[ink];
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -341,8 +341,30 @@
+     (void)sampled;
+ #endif
+ }
+ 
++#include "pk_scenery_frlg_flower_extrude.h"
++
++// Preserve the source sprite's 164 authored pixels while giving each outline
++// pixel a shallow shaded return. The front/back faces use its live palette.
++static void flowerSourceExtrude(const struct VoxelView* v,const struct SolidTree* t) {
++    const float front=t->y+12.0f,back=front-3.0f;
++    for (int sy=0;sy<16;++sy) for (int sx=0;sx<16;++sx) {
++        if (!(frlgFlowerMask[sy]&(1u<<sx))) continue;
++        float l=t->x+sx,r=l+1,z=t->rise+(15-sy)*.78f,Z=z+.78f;
++        float u=16.5f+sx,w=sy*3+1.5f;
++        struct SolidVertex a={l,front,z,u,w},b={r,front,z,u,w};
++        struct SolidVertex c={r,front,Z,u,w},d={l,front,Z,u,w};
++        struct SolidVertex A={l,back,z,u,w},B={r,back,z,u,w};
++        struct SolidVertex C={r,back,Z,u,w},D={l,back,Z,u,w};
++        propFace(v,t,a,b,c,d,245);propFace(v,t,B,A,D,C,190);
++        if (!sx || !(frlgFlowerMask[sy]&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,180);
++        if (sx==15 || !(frlgFlowerMask[sy]&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,200);
++        if (!sy || !(frlgFlowerMask[sy-1]&(1u<<sx))) propFace(v,t,d,c,C,D,225);
++        if (sy==15 || !(frlgFlowerMask[sy+1]&(1u<<sx))) propFace(v,t,A,B,b,a,150);
++    }
++}
++
+ static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
+     if (p->kind==SOLID_LAYERED_SHRUB) {
+         solidLayeredShrubDraw(v,p);
+         return;
+@@ -383,10 +405,13 @@
+         propBlade(v,t,rootX+1,rootY-1,z,6.3f,1.1f,2,0);
+         return;
+     }
+     if(p->kind==13) {
+-        flowerBloomScaled(v,t,x-4,y-2,z,0,1.0f);
+-        flowerBloomScaled(v,t,x+4,y+2,z,1,1.0f);
++        if (p->materialRom==0x964763c0u) flowerSourceExtrude(v,t);
++        else {
++            flowerBloomScaled(v,t,x-4,y-2,z,0,1.0f);
++            flowerBloomScaled(v,t,x+4,y+2,z,1,1.0f);
++        }
+         return;
+     }
+     if(p->kind==12) {
+         // The Let's Go movable slot is a metal bin, with a closed lid and body.
+--- a/app/src/main/cpp/pk_scenery_frlg_flower_extrude.h
++++ b/app/src/main/cpp/pk_scenery_frlg_flower_extrude.h
+@@ -0,0 +1,2 @@
++/* Verified source silhouette: FRLG+ metatile 4 versus ground 17. */
++static const uint16_t frlgFlowerMask[16]={0x0000,0x04e0,0x25f8,0x11fc,0x1bfc,0x3ffe,0x7ffe,0x7ffe,0x7ffc,0x7ffc,0x3ffa,0x7ff6,0xffbc,0xdf5c,0x6fb0,0x3fe0};

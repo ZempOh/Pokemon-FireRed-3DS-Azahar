@@ -3318,3 +3318,24 @@ elevation-1 water. Patch 0556 normalizes only this exact map's resolved
 elevation-0 water cells. A source check must preserve nearby shore, rock,
 and land elevations; exact signed 2D/Auto/Winter full-size and motion review
 remain required before any release credit.
+
+Exact signed `762833f` reduced the central water walls, but independent
+full-size Thor review still found rectangular blue faces beneath the western
+rocks and along the upper border through all eight temporal frames. Its
+native 2D control lacks these faces, so the candidate is rejected. A second
+source census identified nine water-backed rock words with elevation zero:
+their entire blue background was lifted by the generic fallback. The exact
+four-cell water border was also raised outside the owned map. Patch 0557
+levels only those source-confirmed cards and border water within this one
+ROM/map/layout. The source census and compiled `terrainRise` assertions pass;
+rock volume, exact Thor visual review, and whole-game qualification remain
+open.
+
+FRLG+ Pallet's source flower is a distinct two-blossom, 164-pixel silhouette
+from metatile 4 against ground 17. The previous shared bloom volume collapsed
+the pale heads in 3D. Patch 0558 gives the authored outline shallow front,
+back, and exposed-edge faces with the live flower palette, scoped to ROM
+`0x964763c0`. A prior analogous host replay showed native 2D parity, and the
+current C++ stack passed syntax and source-projection checks. The current
+patch still requires exact signed Pallet 2D/Auto/Winter Thor visual and motion
+review; no whole-game flower credit follows from the host checks.

@@ -1,0 +1,41 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5949,14 +5949,30 @@
+     if (solidRom==0x4b3d4957u && s->group==3 && s->num==10 &&
+         F.mapHeader && r32(F.mapHeader)==0x0831e8d4u &&
+         s->primary==0x082d4a94u && s->secondary==0x082d4b9cu &&
+-        s->width==118 && s->height==33 &&
+-        (unsigned)(x-MAP_OFFSET)<(unsigned)s->width &&
+-        (unsigned)(y-MAP_OFFSET)<(unsigned)s->height) {
+-        const uint16_t word=s->vmap[y*s->vw+x];
++        s->width==118 && s->height==33) {
++        const bool own=(unsigned)(x-MAP_OFFSET)<(unsigned)s->width &&
++                       (unsigned)(y-MAP_OFFSET)<(unsigned)s->height;
+         int conn;
+-        if ((word&0xf3ffu)==0x012bu &&
+-            blockIn(s,x,y,&conn,false)==0x12b && conn<0)
+-            return 0;
++        const int resolved=blockIn(s,x,y,&conn,false);
++        if (conn<0) {
++            if (!own) {
++                // The exact 2x2 native border is all 0x012b water. Its default
++                // rise made the straight blue wall at the top of the view.
++                if (s->border==0x0831cc70u && resolved==0x12b) return 0;
++            } else {
++                const uint16_t word=s->vmap[y*s->vw+x];
++                if ((word&0xf3ffu)==0x012bu && resolved==0x12b) return 0;
++                // These exact native rock cards have a blue water background.
++                // Elevating the whole card extruded that water under each rock.
++                // The rock silhouette remains in its own source pixels.
++                if (resolved==(word&0x3ffu)) switch (word) {
++                    case 0x0510u: case 0x0511u: case 0x0518u: case 0x0519u:
++                    case 0x0538u: case 0x0596u: case 0x0597u:
++                    case 0x059eu: case 0x059fu:
++                        return 0;
++                }
++            }
++        }
+     }
+     // The FireRed map cell's upper nibble is its elevation. 0 (any) and 15 (bridge) are
+     // special movement layers. Keep these and the border at the ordinary ground level.

@@ -1,0 +1,765 @@
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -247,6 +247,7 @@
+     u32 roomCartCrc = 0;
+     u32 roomMaterials = 0;
+     u32 roomClimate = 0;
++    u32 battleMaterials = 0;
+     int shownColor = 0;               // the colour texture the frame now ending shows (recorded at its VBlank)
+     GLRenderer::View shownView {};
+ 
+@@ -550,22 +551,33 @@
+     return map == 60 || map == 64 ? map : 0;
+ }
+ 
++struct NativeMaterialBanks {
++    const u8* texture;
++    const u8* palette;
++};
++
++NativeMaterialBanks nativeMaterialBanks(const GPU& gpu)
++{
++    // Match GLRenderer's bank uploads. Reject unmapped or multiply mapped slots.
++    const u8* texture = nullptr;
++    switch (gpu.VRAMMap_Texture[0]) {
++    case 1: texture = gpu.VRAM_A; break;
++    case 2: texture = gpu.VRAM_B; break;
++    case 4: texture = gpu.VRAM_C; break;
++    case 8: texture = gpu.VRAM_D; break;
++    }
++    const u8* palette = nullptr;
++    switch (gpu.VRAMMap_TexPal[0]) {
++    case 16: palette = gpu.VRAM_E; break;
++    case 32: palette = gpu.VRAM_F; break;
++    case 64: palette = gpu.VRAM_G; break;
++    }
++    return {texture, palette};
++}
++
+ u32 newBarkMaterialContent(const GPU& gpu, u32 map)
+ {
+-    // Match GLRenderer's bank uploads. Reject unmapped or multiply mapped slots.
+-    const u8* tex = nullptr;
+-    switch (gpu.VRAMMap_Texture[0]) {
+-    case 1: tex = gpu.VRAM_A; break;
+-    case 2: tex = gpu.VRAM_B; break;
+-    case 4: tex = gpu.VRAM_C; break;
+-    case 8: tex = gpu.VRAM_D; break;
+-    }
+-    const u8* pal = nullptr;
+-    switch (gpu.VRAMMap_TexPal[0]) {
+-    case 16: pal = gpu.VRAM_E; break;
+-    case 32: pal = gpu.VRAM_F; break;
+-    case 64: pal = gpu.VRAM_G; break;
+-    }
++    const auto [tex, pal] = nativeMaterialBanks(gpu);
+     if (!tex || !pal) return 0;
+ 
+     struct MaterialFingerprint {
+@@ -621,6 +633,39 @@
+     return cachedClimate;
+ }
+ 
++bool nativeRoute29Battle(NDS& nds, const PkNdsFieldGame* profile)
++{
++    if (!profile) return 0;
++    const u32 field = roomRead(nds, profile->fieldSystemPtr);
++    if (!field || roomRead(nds, roomRead(nds, field + profile->offLocation)) != 33) return 0;
++    const u32 processes = roomRead(nds, field + profile->offProcessManager);
++    const u32 child = processes ? roomRead(nds, processes + 4) : 0;
++    const u32 init = roomRead(nds, profile->battleTemplate);
++    return child && init && roomRead(nds, child) == init;
++}
++
++u32 nativeBattleMaterialContent(const GPU& gpu)
++{
++    const auto [texture, palette] = nativeMaterialBanks(gpu);
++    if (!texture || !palette) return 0;
++
++    // Complete live I4 cell and palette witnessed in both English revision-10
++    // cartridges during the native Route 29 encounter and Tackle animation.
++    struct Pose { u32 cell, palette; };
++    constexpr Pose owners[] = {{0xe58bc954u, 0x647df7a8u}, {0xad510123u, 0x2aa15517u}};
++    for (u32 pose = 0; pose < 2; ++pose) {
++        u32 cellHash = 2166136261u, paletteHash = 2166136261u;
++        for (u32 y = 0; y < 80; ++y)
++            for (u32 x = 0; x < 40; ++x)
++                cellHash = (cellHash ^ texture[(pose * 80 + y) * 128 + x]) * 16777619u;
++        for (u32 i = 0; i < 32; ++i)
++            paletteHash = (paletteHash ^ palette[pose * 32 + i]) * 16777619u;
++        if (cellHash != owners[pose].cell || paletteHash != owners[pose].palette) return 0;
++    }
++    auto* renderer = gl.renderer;
++    return renderer && renderer->PrepareBattleDetail(texture) ? 3u << 28 : 0;
++}
++
+ u32 onFieldMaterial(const GPU& gpu, void* context)
+ {
+     auto& nds = *static_cast<NDS*>(context);
+@@ -646,7 +691,14 @@
+             LOGI("DS calendar inactive crc=%08x", gl.roomCartCrc);
+         }
+     }
+-    return mask | climate;
++    const u32 battle = nativeRoute29Battle(nds, gl.roomField) ? nativeBattleMaterialContent(gpu) : 0;
++    if (battle != gl.battleMaterials) {
++        gl.battleMaterials = battle;
++        if (battle) LOGI("DS battle body crc=%08x map=33 roles=3 source=%dx%d pose=80x80",
++                         gl.roomCartCrc, GLRenderer::BattleDetailSize, GLRenderer::BattleDetailSize);
++        else LOGI("DS battle body inactive crc=%08x", gl.roomCartCrc);
++    }
++    return mask | climate | battle;
+ }
+ 
+ void onBlit(const GPU&, GLRenderer& renderer, void*)
+@@ -690,6 +742,7 @@
+             static_cast<SoftRenderer&>(nds->GPU.GetRenderer3D()).SetThreaded(true, nds->GPU);   // as pk_nds_init
+             gl.renderer = nullptr;
+             gl.roomMaterials = 0;
++            gl.battleMaterials = 0;
+             pk_nds_wide_gpu(false, 1, gl.maxTexture);
+             LOGI("DS 3D back on the CPU");
+         }
+@@ -735,6 +788,7 @@
+ {
+     gl.roomField = nullptr;
+     gl.roomMaterials = 0;
++    gl.battleMaterials = 0;
+     gl.roomCartCrc = 0;
+     if (gl.ctx == EGL_NO_CONTEXT) return;
+     bool current = makeCurrent();
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -182,29 +182,32 @@
+  
+  class Renderer3D
+ diff --git a/src/GPU3D_OpenGL.cpp b/src/GPU3D_OpenGL.cpp
+-index 706c75e2..221ad35e 100644
++index 706c75e2..aa5369d7 100644
+ --- a/src/GPU3D_OpenGL.cpp
+ +++ b/src/GPU3D_OpenGL.cpp
+-@@ -18,6 +18,9 @@
++@@ -18,6 +18,10 @@
+  
+  #include "GPU3D_OpenGL.h"
+  
+ +#include <algorithm>
+++#include <array>
+ +#include <cmath>
+ +#include <new>
+  #include <assert.h>
+  #include <stdio.h>
+  #include <string.h>
+-@@ -63,6 +66,8 @@ bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::
++@@ -63,6 +67,10 @@ bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::
+      glUniform1i(uni_id, 0);
+      uni_id = glGetUniformLocation(prog, "TexPalMem");
+      glUniform1i(uni_id, 1);
+ +    uni_id = glGetUniformLocation(prog, "PokeDaisyFieldDetail");
+ +    glUniform1i(uni_id, 2);
+++    uni_id = glGetUniformLocation(prog, "PokeDaisyBattleDetail");
+++    glUniform1i(uni_id, 3);
+  
+      RenderShader[flags] = prog;
+  
+-@@ -110,8 +115,13 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -110,8 +118,13 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
+      glEnable(GL_DEPTH_TEST);
+      glEnable(GL_STENCIL_TEST);
+  
+@@ -218,7 +221,7 @@
+  
+      if (!OpenGL::CompileVertexFragmentProgram(result->ClearShaderPlain,
+              kClearVS, kClearFS,
+-@@ -234,10 +244,12 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -234,10 +247,12 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
+  
+      glGenFramebuffers(1, &result->MainFramebuffer);
+      glGenFramebuffers(1, &result->DownscaleFramebuffer);
+@@ -233,7 +236,7 @@
+  
+      // depth/stencil buffer
+      glGenTextures(1, &result->DepthBufferTex);
+-@@ -253,7 +265,7 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -253,7 +268,7 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
+      // downscale framebuffer for display capture (always 256x192)
+      glGenTextures(1, &result->DownScaleBufferTex);
+      SetupDefaultTexParams(result->DownScaleBufferTex);
+@@ -242,7 +245,7 @@
+  
+      glEnable(GL_BLEND);
+      glBlendEquationSeparate(GL_FUNC_ADD, GL_MAX);
+-@@ -276,7 +288,8 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -276,7 +291,8 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+@@ -252,11 +255,12 @@
+  
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  
+-@@ -289,10 +302,14 @@ GLRenderer::~GLRenderer()
++@@ -289,10 +305,15 @@ GLRenderer::~GLRenderer()
+  
+      glDeleteTextures(1, &TexMemID);
+      glDeleteTextures(1, &TexPalMemID);
+ +    glDeleteTextures(1, &FieldDetailTexture);
+++    glDeleteTextures(1, &BattleDetailTexture);
+  
+      glDeleteFramebuffers(1, &MainFramebuffer);
+      glDeleteFramebuffers(1, &DownscaleFramebuffer);
+@@ -268,7 +272,7 @@
+      glDeleteTextures(1, &DepthBufferTex);
+      glDeleteTextures(1, &AttrBufferTex);
+      glDeleteTextures(1, &DownScaleBufferTex);
+-@@ -311,6 +328,92 @@ GLRenderer::~GLRenderer()
++@@ -311,6 +332,181 @@ GLRenderer::~GLRenderer()
+      }
+  }
+  
+@@ -327,7 +331,96 @@
+ +        }
+ +    }
+ +}
+++// Native serialised I4 battle atlas: two independent 80x80 body owners.
+++constexpr int kBattlePoseSize = 80;
+++constexpr int kBattleDistanceSpan = kBattlePoseSize + 2;
+++
+++void buildBattleDetail(u8* pixels, int extent, const u8* texture)
+++{
+++    using DistanceGrid = std::array<int, kBattleDistanceSpan * kBattleDistanceSpan>;
+++    DistanceGrid distance{};
+++    const auto encode = [](float value) {
+++        return static_cast<u8>(std::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
+++    };
+++    for (int layer = 0; layer < 2; ++layer)
+++    {
+++        distance.fill(0);
+++        auto at = [&](int x, int y) -> int& { return distance[y * kBattleDistanceSpan + x]; };
+++        for (int y = 0; y < kBattlePoseSize; ++y)
+++        {
+++            for (int x = 0; x < kBattlePoseSize; ++x)
+++            {
+++                const u8 packed = texture[(layer * kBattlePoseSize + y) * 128 + x / 2];
+++                if ((packed >> (4 * (x & 1))) & 15u) at(x + 1, y + 1) = 1024;
+++            }
+++        }
+++
+++        // Interior chamfer distance uses the native visible outline without resampling its alpha.
+++        for (int y = 1; y <= kBattlePoseSize; ++y)
+++            for (int x = 1; x <= kBattlePoseSize; ++x)
+++                at(x,y) = std::min({at(x,y), at(x-1,y)+3, at(x,y-1)+3,
+++                                    at(x-1,y-1)+4, at(x+1,y-1)+4});
+++        for (int y = kBattlePoseSize; y >= 1; --y)
+++            for (int x = kBattlePoseSize; x >= 1; --x)
+++                at(x,y) = std::min({at(x,y), at(x+1,y)+3, at(x,y+1)+3,
+++                                    at(x+1,y+1)+4, at(x-1,y+1)+4});
+++
+++        for (int y = 0; y < extent; ++y)
+++        {
+++            for (int x = 0; x < extent; ++x)
+++            {
+++                const float u = (x + 0.5f) / extent, v = (y + 0.5f) / extent;
+++                const float sx = u * kBattlePoseSize + 0.5f, sy = v * kBattlePoseSize + 0.5f;
+++                const int ix = static_cast<int>(sx), iy = static_cast<int>(sy);
+++                const float dx = sx - ix, dy = sy - iy;
+++                const float a = at(ix,iy) * (1.0f-dx) + at(ix+1,iy) * dx;
+++                const float b = at(ix,iy+1) * (1.0f-dx) + at(ix+1,iy+1) * dx;
+++                const float inset = std::clamp((a * (1.0f-dy) + b * dy) / 42.0f, 0.0f, 1.0f);
+++                const float broadRelief = inset * (2.0f - inset);
+++                // Original material patterns distinguish leaf and down inside the native color regions.
+++                const unsigned grainWidth = layer == 0 ? 15 : 30;
+++                const unsigned grainHeight = layer == 0 ? 34 : 21;
+++                const u32 seed = 0x892adc03u + 0x67ab9a55u * static_cast<u32>(layer);
+++                const float grain = detailNoise(u, v, grainWidth, grainHeight, seed);
+++                const float fiber = detailNoise(u, v, 77, 51, seed ^ 0xd7630c29u);
+++                *pixels++ = encode(0.5f + 0.7f * grain + 0.3f * fiber);
+++                *pixels++ = encode(broadRelief * (0.88f + 0.12f * grain));
+++            }
+++        }
+++    }
+++}
+ +} // namespace
+++
+++bool GLRenderer::PrepareBattleDetail(const u8* texture) noexcept
+++{
+++    if (BattleDetailTexture) return true;
+++    if (!texture || BattleDetailAttempted) return false;
+++    BattleDetailAttempted = true;
+++    constexpr int extent = BattleDetailSize;
+++    constexpr int layers = 2;
+++    std::unique_ptr<u8[]> pixels(new (std::nothrow) u8[extent * extent * 2 * layers]);
+++    if (!pixels) return false;
+++    buildBattleDetail(pixels.get(), extent, texture);
+++
+++    glActiveTexture(GL_TEXTURE3);
+++    glGenTextures(1, &BattleDetailTexture);
+++    glBindTexture(GL_TEXTURE_2D_ARRAY, BattleDetailTexture);
+++    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+++    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+++    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+++    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+++    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RG8, extent, extent, layers,
+++                 0, GL_RG, GL_UNSIGNED_BYTE, pixels.get());
+++    glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+++    const bool ready = glGetError() == GL_NO_ERROR;
+++    glActiveTexture(GL_TEXTURE1);
+++    if (!ready)
+++    {
+++        glDeleteTextures(1, &BattleDetailTexture);
+++        BattleDetailTexture = 0;
+++    }
+++    return ready && BattleDetailTexture != 0;
+++}
+ +
+ +bool GLRenderer::PrepareFieldDetail() noexcept
+ +{
+@@ -361,7 +454,7 @@
+  void GLRenderer::Reset(GPU& gpu)
+  {
+      // This is where the compositor's Reset() method would be called,
+-@@ -339,28 +442,15 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
++@@ -339,28 +535,15 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
+  
+      ScreenW = 256 * scale;
+      ScreenH = 192 * scale;
+@@ -393,7 +486,7 @@
+  
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  
+-@@ -369,6 +459,68 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
++@@ -369,6 +552,68 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
+  }
+  
+  
+@@ -462,7 +555,7 @@
+  void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon) const
+  {
+      rp->PolyData = polygon;
+-@@ -427,10 +579,10 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
++@@ -427,10 +672,10 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
+      while (z > 0xFFFF) { z >>= 1; zshift++; }
+  
+      u32 x, y;
+@@ -476,7 +569,7 @@
+      }
+      else
+      {
+-@@ -476,6 +628,45 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
++@@ -476,6 +721,45 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
+      return vptr;
+  }
+  
+@@ -522,7 +615,7 @@
+  void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys)
+  {
+      u32* vptr = &VertexBuffer[0];
+-@@ -489,6 +680,15 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
++@@ -489,6 +773,15 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
+          RendererPolygon* rp = &polygons[i];
+          Polygon* poly = rp->PolyData;
+  
+@@ -538,7 +631,7 @@
+          rp->IndicesOffset = iidx;
+          rp->NumIndices = 0;
+  
+-@@ -625,8 +825,8 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
++@@ -625,8 +918,8 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
+                  cS *= cW;
+                  cT *= cW;
+  
+@@ -549,7 +642,7 @@
+  
+                  u32 w = (u32)cW;
+  
+-@@ -677,6 +877,14 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
++@@ -677,6 +970,14 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
+              }
+          }
+  
+@@ -564,7 +657,7 @@
+          rp->EdgeIndicesOffset = eidx;
+          rp->NumEdgeIndices = 0;
+  
+-@@ -752,9 +960,9 @@ int GLRenderer::RenderPolygonEdgeBatch(int i) const
++@@ -752,9 +1053,9 @@ int GLRenderer::RenderPolygonEdgeBatch(int i) const
+  void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+  {
+      u32 flags = 0;
+@@ -576,7 +669,7 @@
+  
+      GLboolean fogenable = (gpu3d.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;
+  
+-@@ -1054,6 +1262,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
++@@ -1054,6 +1355,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+  
+      if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
+      {
+@@ -584,7 +677,7 @@
+          glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+          glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+  
+-@@ -1115,14 +1324,41 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
++@@ -1115,14 +1417,41 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+  
+  void GLRenderer::RenderFrame(GPU& gpu)
+  {
+@@ -628,7 +721,7 @@
+  
+      for (int i = 0; i < 32; i++)
+      {
+-@@ -1171,9 +1407,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1171,9 +1500,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
+      ShaderConfig.uFogShift = gpu.GPU3D.RenderFogShift;
+  
+      glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
+@@ -639,7 +732,7 @@
+  
+      // SUCKY!!!!!!!!!!!!!!!!!!
+      // TODO: detect when VRAM blocks are modified!
+-@@ -1204,14 +1438,21 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1204,14 +1531,28 @@ void GLRenderer::RenderFrame(GPU& gpu)
+          else if (mask & (1<<5)) vram = gpu.VRAM_F;
+          else if (mask & (1<<6)) vram = gpu.VRAM_G;
+  
+@@ -647,11 +740,18 @@
+ +        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*8, 1024, 8, GL_RED_INTEGER, GL_UNSIGNED_SHORT, vram);
+ +    }
+ +
+-+    if (ShaderConfig.uFieldMaterial)
+++    if ((ShaderConfig.uFieldMaterial & 63u) != 0)
+ +    {
+ +        glActiveTexture(GL_TEXTURE2);
+ +        glBindTexture(GL_TEXTURE_2D_ARRAY, FieldDetailTexture);
+ +        glActiveTexture(GL_TEXTURE1);
+++    }
+++
+++    if ((ShaderConfig.uFieldMaterial & (3u << 28)) != 0)
+++    {
+++        glActiveTexture(GL_TEXTURE3);
+++        glBindTexture(GL_TEXTURE_2D_ARRAY, BattleDetailTexture);
+++        glActiveTexture(GL_TEXTURE1);
+      }
+  
+      glDisable(GL_SCISSOR_TEST);
+@@ -663,7 +763,7 @@
+  
+      glDisable(GL_BLEND);
+      glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+-@@ -1252,20 +1493,17 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1252,20 +1593,17 @@ void GLRenderer::RenderFrame(GPU& gpu)
+          glDrawArrays(GL_TRIANGLES, 0, 2*3);
+      }
+  
+@@ -689,7 +789,7 @@
+                  firsttrans = npolys;
+  
+              npolys++;
+-@@ -1282,7 +1520,8 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1282,7 +1620,8 @@ void GLRenderer::RenderFrame(GPU& gpu)
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
+  
+@@ -699,7 +799,7 @@
+      }
+  }
+  
+-@@ -1296,16 +1535,30 @@ void GLRenderer::PrepareCaptureFrame()
++@@ -1296,16 +1635,30 @@ void GLRenderer::PrepareCaptureFrame()
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+      glReadBuffer(GL_COLOR_ATTACHMENT0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+@@ -732,7 +832,7 @@
+      CurGLCompositor.RenderFrame(gpu, *this);
+  }
+  
+-@@ -1321,9 +1574,24 @@ u32* GLRenderer::GetLine(int line)
++@@ -1321,9 +1674,24 @@ u32* GLRenderer::GetLine(int line)
+      if (line == 0)
+      {
+          glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+@@ -757,7 +857,7 @@
+      }
+  
+      u64* ptr = (u64*)&Framebuffer[stride * line];
+-@@ -1340,7 +1608,7 @@ u32* GLRenderer::GetLine(int line)
++@@ -1340,7 +1708,7 @@ u32* GLRenderer::GetLine(int line)
+  
+  void GLRenderer::SetupAccelFrame()
+  {
+@@ -767,10 +867,10 @@
+  
+  }
+ diff --git a/src/GPU3D_OpenGL.h b/src/GPU3D_OpenGL.h
+-index b7805223..576f2971 100644
++index b7805223..12771e4b 100644
+ --- a/src/GPU3D_OpenGL.h
+ +++ b/src/GPU3D_OpenGL.h
+-@@ -51,6 +51,29 @@ public:
++@@ -51,6 +51,31 @@ public:
+      void BindOutputTexture(int buffer) override;
+  
+      static std::unique_ptr<GLRenderer> New() noexcept;
+@@ -797,15 +897,19 @@
+ +    void* FieldMaterialUser = nullptr;
+ +    static constexpr int FieldDetailSize = 128;
+ +    bool PrepareFieldDetail() noexcept;
+++    static constexpr int BattleDetailSize = 256;
+++    bool PrepareBattleDetail(const u8* texture) noexcept;
+  private:
+      // Used by New()
+      GLRenderer(GLCompositor&& compositor) noexcept;
+-@@ -74,7 +97,11 @@ private:
++@@ -74,7 +99,13 @@ private:
+      };
+  
+      GLCompositor CurGLCompositor;
+ -    RendererPolygon PolygonList[2048] {};
+ +    GLuint FieldDetailTexture = 0;
+++    GLuint BattleDetailTexture = 0;
+++    bool BattleDetailAttempted = false;
+ +    // PokeDaisy: room for EXPAND's list too (the game's is 2048 polygons, 6144 vertices at most).
+ +    static constexpr int MaxPolygons = 4096;
+ +    static constexpr u32 MaxVertices = 24576;
+@@ -813,7 +917,7 @@
+  
+      bool BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs);
+      void UseRenderShader(u32 flags);
+-@@ -108,7 +135,7 @@ private:
++@@ -108,7 +139,7 @@ private:
+      {
+          float uScreenSize[2];       // vec2       0 / 2
+          u32 uDispCnt;               // int        2 / 1
+@@ -822,7 +926,7 @@
+          float uToonColors[32][4];   // vec4[32]   4 / 128
+          float uEdgeColors[8][4];    // vec4[8]    132 / 32
+          float uFogColor[4];         // vec4       164 / 4
+-@@ -137,15 +164,15 @@ private:
++@@ -137,15 +168,15 @@ private:
+      // * bit9: W-buffering (?)
+  
+      GLuint VertexBufferID {};
+@@ -841,7 +945,7 @@
+  
+      GLuint TexMemID {};
+      GLuint TexPalMemID {};
+-@@ -153,12 +180,24 @@ private:
++@@ -153,12 +184,24 @@ private:
+      int ScaleFactor {};
+      bool BetterPolygons {};
+      int ScreenW {}, ScreenH {};
+@@ -869,7 +973,7 @@
+  };
+  }
+ diff --git a/src/GPU3D_OpenGL_shaders.h b/src/GPU3D_OpenGL_shaders.h
+-index ab9985ce..a06261df 100644
++index ab9985ce..892370d8 100644
+ --- a/src/GPU3D_OpenGL_shaders.h
+ +++ b/src/GPU3D_OpenGL_shaders.h
+ @@ -49,9 +49,9 @@ void main()
+@@ -935,7 +1039,7 @@
+      vec4 uToonColors[32];
+      vec4 uEdgeColors[8];
+      vec4 uFogColor;
+-@@ -243,12 +246,17 @@ flat out ivec3 fPolygonAttr;
++@@ -243,12 +246,18 @@ flat out ivec3 fPolygonAttr;
+  const char* kRenderFSCommon = R"(
+  
+  uniform usampler2D TexMem;
+@@ -945,6 +1049,7 @@
+ +precision mediump sampler2DArray;
+ +#endif
+ +uniform sampler2DArray PokeDaisyFieldDetail;
+++uniform sampler2DArray PokeDaisyBattleDetail;
+  
+  layout(std140) uniform uConfig
+  {
+@@ -954,7 +1059,7 @@
+      vec4 uToonColors[32];
+      vec4 uEdgeColors[8];
+      vec4 uFogColor;
+-@@ -264,6 +272,13 @@ flat in ivec3 fPolygonAttr;
++@@ -264,6 +273,13 @@ flat in ivec3 fPolygonAttr;
+  out vec4 oColor;
+  out vec4 oAttr;
+  
+@@ -968,7 +1073,7 @@
+  int TexcoordWrap(int c, int maxc, int mode)
+  {
+      if ((mode & (1<<0)) != 0)
+-@@ -290,7 +305,7 @@ vec4 TextureFetch_A3I5(ivec2 addr, ivec4 st, int wrapmode)
++@@ -290,7 +306,7 @@ vec4 TextureFetch_A3I5(ivec2 addr, ivec4 st, int wrapmode)
+      pixel.r &= 0x1F;
+  
+      addr.y = (addr.y << 3) + pixel.r;
+@@ -977,7 +1082,7 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -306,9 +321,9 @@ vec4 TextureFetch_I2(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
++@@ -306,9 +322,9 @@ vec4 TextureFetch_I2(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+      pixel.r &= 0x03;
+  
+      addr.y = (addr.y << 2) + pixel.r;
+@@ -989,7 +1094,7 @@
+  }
+  
+  vec4 TextureFetch_I4(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+-@@ -322,9 +337,9 @@ vec4 TextureFetch_I4(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
++@@ -322,9 +338,9 @@ vec4 TextureFetch_I4(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+      else                 pixel.r &= 0x0F;
+  
+      addr.y = (addr.y << 3) + pixel.r;
+@@ -1001,7 +1106,7 @@
+  }
+  
+  vec4 TextureFetch_I8(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+-@@ -336,9 +351,9 @@ vec4 TextureFetch_I8(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
++@@ -336,9 +352,9 @@ vec4 TextureFetch_I8(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+      ivec4 pixel = ivec4(texelFetch(TexMem, ivec2(addr.x&0x3FF, addr.x>>10), 0));
+  
+      addr.y = (addr.y << 3) + pixel.r;
+@@ -1013,7 +1118,7 @@
+  }
+  
+  vec4 TextureFetch_Compressed(ivec2 addr, ivec4 st, int wrapmode)
+-@@ -365,35 +380,35 @@ vec4 TextureFetch_Compressed(ivec2 addr, ivec4 st, int wrapmode)
++@@ -365,35 +381,35 @@ vec4 TextureFetch_Compressed(ivec2 addr, ivec4 st, int wrapmode)
+  
+      if (val == 0)
+      {
+@@ -1056,7 +1161,7 @@
+              return vec4(color.rgb, 1.0);
+          }
+      }
+-@@ -402,14 +417,14 @@ vec4 TextureFetch_Compressed(ivec2 addr, ivec4 st, int wrapmode)
++@@ -402,14 +418,14 @@ vec4 TextureFetch_Compressed(ivec2 addr, ivec4 st, int wrapmode)
+          if (palinfo == 2)
+          {
+              addr.y += 3;
+@@ -1074,7 +1179,7 @@
+              return vec4((color0.rgb*3.0 + color1.rgb*5.0) / 8.0, 1.0);
+          }
+          else
+-@@ -431,7 +446,7 @@ vec4 TextureFetch_A5I3(ivec2 addr, ivec4 st, int wrapmode)
++@@ -431,7 +447,7 @@ vec4 TextureFetch_A5I3(ivec2 addr, ivec4 st, int wrapmode)
+      pixel.r &= 0x07;
+  
+      addr.y = (addr.y << 3) + pixel.r;
+@@ -1083,11 +1188,27 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -591,6 +606,95 @@ vec4 TextureLookup_Linear(vec2 texcoord)
++@@ -591,6 +607,120 @@ vec4 TextureLookup_Linear(vec2 texcoord)
+      return ret;
+  }
+  
+ +// Shape-aware relief on admitted native opaque surfaces, before the 2D/3D layers mix.
+++vec3 PokeDaisyBattleLight(vec3 base, uint palette)
+++{
+++    float layer = palette == 0u ? 0.0 : 1.0;
+++    vec2 uv = vec2(fTexcoord.x, fTexcoord.y - layer * 80.0) / 80.0;
+++    vec2 dx = dFdx(fTexcoord) / 80.0;
+++    vec2 dy = dFdy(fTexcoord) / 80.0;
+++    vec2 detail = textureGrad(PokeDaisyBattleDetail, vec3(uv, layer), dx, dy).rg;
+++    float heightX = textureGrad(PokeDaisyBattleDetail, vec3(uv + vec2(0.022, 0.0), layer), dx, dy).g;
+++    float heightY = textureGrad(PokeDaisyBattleDetail, vec3(uv + vec2(0.0, 0.022), layer), dx, dy).g;
+++    float normalLight = clamp(dot(vec2(heightX, heightY) - detail.yy, vec2(0.68, 0.95)), -0.24, 0.23);
+++    float pigment = (detail.x - 0.5) * 0.19;
+++    float light = 0.91 + 0.265 * detail.y + normalLight + pigment;
+++    // Keep the native color ratios and exact geometry. Deep authored ink remains anchored.
+++    return clamp(base * mix(1.0, light, smoothstep(0.04, 0.23, max(base.r, max(base.g, base.b)))),
+++                 0.0, 1.0);
+++}
+ +float PokeDaisySoilWeightAt(ivec2 p)
+ +{
+ +    // The fingerprinted 32px join repeats in each direction. The original
+@@ -1144,6 +1265,15 @@
+ +    if (uFieldMaterial == 0) return color;
+ +    uint tex = uint(fPolygonAttr.y);
+ +    uint palette = uint(fPolygonAttr.z);
+++    if ((uDispCnt & 1) != 0 && tex == 0x6ed00000u)
+++    {
+++        uint attr = uint(fPolygonAttr.x) & 0x1f00c8f0u;
+++        bool rear = (uFieldMaterial & (1 << 28)) != 0 && palette == 0u && attr == 0x000000c0u &&
+++                    fTexcoord.x >= 0.0 && fTexcoord.x < 80.0 && fTexcoord.y >= 0.0 && fTexcoord.y < 80.0;
+++        bool front = (uFieldMaterial & (1 << 29)) != 0 && palette == 2u && attr == 0x010000c0u &&
+++                     fTexcoord.x >= 0.0 && fTexcoord.x < 80.0 && fTexcoord.y >= 80.0 && fTexcoord.y < 160.0;
+++        if (rear || front) return vec4(PokeDaisyBattleLight(color.rgb, palette), color.a);
+++    }
+ +    bool floor = (uFieldMaterial & 1) != 0 && tex == 0x0c930028u && palette == 4u;
+ +    bool wall = (uFieldMaterial & 2) != 0 && tex == 0x089300a8u && palette == 0x20u;
+ +    bool path = (uFieldMaterial & 4) != 0 && tex == 0x0d230758u && palette == 0x24u;
+@@ -1179,7 +1309,7 @@
+  vec4 FinalColor()
+  {
+      vec4 col;
+-@@ -602,7 +706,7 @@ vec4 FinalColor()
++@@ -602,7 +732,7 @@ vec4 FinalColor()
+          if ((uDispCnt & (1<<1)) == 0)
+          {
+              // toon
+@@ -1188,7 +1318,7 @@
+              vcol.rgb = tooncolor;
+          }
+          else
+-@@ -639,7 +743,7 @@ vec4 FinalColor()
++@@ -639,7 +769,7 @@ vec4 FinalColor()
+      {
+          if ((uDispCnt & (1<<1)) != 0)
+          {
+@@ -1197,7 +1327,7 @@
+              col.rgb = min(col.rgb + tooncolor, 1.0);
+          }
+      }
+-@@ -700,13 +804,13 @@ const char* kRenderFS_ZO = R"(
++@@ -700,13 +830,13 @@ const char* kRenderFS_ZO = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1215,7 +1345,7 @@
+  }
+  )";
+  
+-@@ -717,13 +821,13 @@ smooth in float fZ;
++@@ -717,13 +847,13 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1233,7 +1363,7 @@
+      gl_FragDepth = fZ;
+  }
+  )";
+-@@ -733,10 +837,10 @@ const char* kRenderFS_ZE = R"(
++@@ -733,10 +863,10 @@ const char* kRenderFS_ZE = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1247,7 +1377,7 @@
+  }
+  )";
+  
+-@@ -747,10 +851,10 @@ smooth in float fZ;
++@@ -747,10 +877,10 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1261,7 +1391,7 @@
+      gl_FragDepth = fZ;
+  }
+  )";
+-@@ -760,12 +864,12 @@ const char* kRenderFS_ZT = R"(
++@@ -760,12 +890,12 @@ const char* kRenderFS_ZT = R"(
+  void main()
+  {
+      vec4 col = FinalColor();
+@@ -1278,7 +1408,7 @@
+  }
+  )";
+  
+-@@ -776,12 +880,12 @@ smooth in float fZ;
++@@ -776,12 +906,12 @@ smooth in float fZ;
+  void main()
+  {
+      vec4 col = FinalColor();

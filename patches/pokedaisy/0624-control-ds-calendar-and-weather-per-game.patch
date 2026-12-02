@@ -1,0 +1,155 @@
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -276,6 +276,7 @@
+ };
+ 
+ Gl gl;
++int fieldClimateConfig = 1; // Writing and sampling both occur on the emulation thread.
+ 
+ const char* eglErr() {
+     static char buf[16];
+@@ -520,7 +521,7 @@
+ void admitRoomCart(const u8* bytes, u32 size)
+ {
+     gl.roomField = nullptr;
+-    gl.roomCartCrc = 0;
++    gl.roomCartCrc = gl.roomMaterials = gl.roomClimate = 0;
+     if (!bytes || size != 128u * 1024 * 1024) return;
+     if (bytes[0x1E] != 10) return;
+     const bool gold = memcmp(bytes + 0x0C, "IPKE", 4) == 0;
+@@ -608,6 +609,13 @@
+     // The material flags occupy bits 0–5. The calendar uses the next fields
+     // in the same draw configuration. Game speed never enters this clock.
+     constexpr u32 active = 1u << 27;
++    const unsigned mode = unsigned(fieldClimateConfig) & 3u;
++    if (mode == 2) {
++        const unsigned season = (unsigned(fieldClimateConfig) >> 2) & 3u;
++        const unsigned weather = (unsigned(fieldClimateConfig) >> 4) & 7u;
++        return active | (season << 6) | ((weather <= 4u ? weather : 0u) << 16) | (255u << 19);
++    }
++    if (mode != 1) return 0;
+     static time_t cachedSecond = -1;
+     static u32 cachedClimate = 0;
+     const time_t now = time(nullptr);
+@@ -673,6 +681,11 @@
+ }
+ 
+ } // namespace
++
++extern "C" void pk_nds_set_visual_climate(int config)
++{
++    fieldClimateConfig = config;
++}
+ 
+ void pk_nds_gl_admit_room_cart(const uint8_t* rom, uint32_t size)
+ {
+--- a/app/src/main/cpp/nds/pk_nds.h
++++ b/app/src/main/cpp/nds/pk_nds.h
+@@ -125,6 +125,8 @@
+ // DS RESOLUTION (pk_nds_gl.h): the 3D at [scale] times the DS's (2-8, on the GPU) or the DS's own (1, the software
+ // renderer, pixel for pixel). Taken before the next frame runs. Emu thread.
+ void pk_nds_set_scale(int scale);
++// Shared Original/Automatic/Manual visual climate preset. No effect in native 1x. Emu thread.
++void pk_nds_set_visual_climate(int config);
+ // The scale in effect (1: software - asked for, or the GPU path isn't available).
+ int pk_nds_scale(void);
+ // Whether the GPU path can run here: -1 not tried yet, 0 no, 1 yes.
+--- a/app/src/main/cpp/pokedaisy_jni.c
++++ b/app/src/main/cpp/pokedaisy_jni.c
+@@ -1725,6 +1725,11 @@
+     if (pk_nds_active()) pk_nds_set_scale(scale);
+ }
+ 
++JNIEXPORT void JNICALL
++Java_com_pokedaisy_app_MgbaCore_pkNdsSetVisualClimate(JNIEnv* env, jobject thiz, jint config) {
++    if (pk_nds_active()) pk_nds_set_visual_climate(config);
++}
++
+ // The scale in effect (1: software), and whether the GPU path can run here (-1 not tried yet, 0 no, 1 yes).
+ JNIEXPORT jint JNICALL
+ Java_com_pokedaisy_app_MgbaCore_pkNdsScale(JNIEnv* env, jobject thiz) {
+--- a/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
+@@ -298,6 +298,8 @@
+     /** DS RESOLUTION (nds/pk_nds_gl.h): the 3D at [scale] times the DS's on the GPU (2-8), or the DS's own on the CPU
+      * (1). Taken before the next frame. Emu thread. */
+     external fun pkNdsSetScale(scale: Int)
++    /** Updates only the visual climate of supported DS GPU field scenes. Emu thread. */
++    external fun pkNdsSetVisualClimate(config: Int)
+     /** The scale in effect: 1 = the CPU's (asked for, or the GPU path isn't available here). */
+     external fun pkNdsScale(): Int
+     /** Whether the GPU path can run here: -1 not tried yet, 0 no (no OpenGL ES 3.2), 1 yes. Any thread. */
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -1098,6 +1098,7 @@
+             return
+         }
+         ndsScaleSet = -1
++        var ndsClimateApplied = -1
+         MgbaCore.pkNdsSetCore(ndsCore)
+         if (!MgbaCore.pkInit(rom.absolutePath, save.absolutePath)) {
+             loadError = "mGBA could not load ${rom.name}"
+@@ -1472,6 +1473,11 @@
+             if (dsHeld) keys = 0
+             MgbaCore.pkSetKeys(keys)
+             if (nds) {
++                val desiredClimate = voxelClimateConfig
++                if (desiredClimate != ndsClimateApplied) {
++                    MgbaCore.pkNdsSetVisualClimate(desiredClimate)
++                    ndsClimateApplied = desiredClimate
++                }
+                 if (ndsScale != ndsScaleSet) {
+                     MgbaCore.pkNdsSetScale(ndsScale)
+                     ndsScaleSet = ndsScale
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/CompanionSettings.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/CompanionSettings.kt
+@@ -444,6 +444,7 @@
+ 
+     /** Whether WIDE knows the running game (WideScreen.gameFor); it shows as ORIGINAL otherwise. */
+     val wideSupported: Boolean get() = false
++    val visualClimateSupported: Boolean get() = voxelFieldSupported
+     val voxelClimate: Int get() = 0
+     fun setVoxelClimate(value: Int) {}
+     val voxelFieldSupported: Boolean get() = false
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -2433,7 +2433,9 @@
+             runOnUiThread { syncGameScreen() }
+         }
+         override val wideSupported get() = wideGame != WideScreen.OFF
+-        override val voxelClimate get() = Prefs(this@PokeDaisyActivity).voxelClimateFor(romKey, voxelFieldSupported)
++        override val visualClimateSupported get() = voxelFieldSupported ||
++            (romIsNds && (romKey == "b64a5efb" || romKey == "968cde08"))
++        override val voxelClimate get() = Prefs(this@PokeDaisyActivity).voxelClimateFor(romKey, visualClimateSupported)
+         override fun setVoxelClimate(value: Int) {
+             Prefs(this@PokeDaisyActivity).setVoxelClimateFor(romKey, value)
+             runOnUiThread { syncGameScreen() }
+@@ -4581,7 +4583,7 @@
+         if (::engine.isInitialized) {
+             engine.wideGame = if (aspect == GameAspect.WIDE) wideGame else WideScreen.OFF
+             val voxelSupported = companionSettings.voxelFieldSupported
+-            engine.voxelClimateConfig = prefs.voxelClimateFor(romKey, voxelSupported)
++            engine.voxelClimateConfig = prefs.voxelClimateFor(romKey, companionSettings.visualClimateSupported)
+             engine.pokemonDetail = companionSettings.pokemonDetailSupported && companionSettings.pokemonDetail &&
+                 prefs.smoothing == Smoothing.OFF && prefs.screenFilter == ScreenFilter.NONE && !prefs.unlitScreen
+             engine.voxelNativeClock = voxelSupported
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
+@@ -796,14 +796,14 @@
+             "POKÉMON DETAIL", if (s.pokemonDetail) "HD" else "Standard",
+             subtitle = "HD artwork uses nearest display filtering",
+         ) { s.setPokemonDetail(!s.pokemonDetail); changed() } else null,
+-        if (s.voxelFieldSupported) SettingRow(
++        if (s.visualClimateSupported) SettingRow(
+             "VISUAL CLIMATE", listOf("Original", "Automatic", "Manual").getOrElse(s.voxelClimate and 3) { "Original" },
+             subtitle = "Automatic: calendar seasons and changing weather",
+         ) { s.setVoxelClimate((s.voxelClimate and 3.inv()) or (((s.voxelClimate and 3) + 1) % 3)); changed() } else null,
+-        if (s.voxelFieldSupported && (s.voxelClimate and 3) == 2) SettingRow(
++        if (s.visualClimateSupported && (s.voxelClimate and 3) == 2) SettingRow(
+             "SEASON", listOf("Spring", "Summer", "Autumn", "Winter")[(s.voxelClimate shr 2) and 3],
+         ) { s.setVoxelClimate((s.voxelClimate and 12.inv()) or ((((s.voxelClimate shr 2) + 1) and 3) shl 2)); changed() } else null,
+-        if (s.voxelFieldSupported && (s.voxelClimate and 3) == 2) SettingRow(
++        if (s.visualClimateSupported && (s.voxelClimate and 3) == 2) SettingRow(
+             "WEATHER", listOf("Original", "Clear", "Rain", "Snow", "Fog").getOrElse((s.voxelClimate shr 4) and 7) { "Original" },
+             subtitle = "Indoor maps and native weather take precedence",
+         ) { s.setVoxelClimate((s.voxelClimate and 112.inv()) or (((((s.voxelClimate shr 4) and 7) + 1) % 5) shl 4)); changed() } else null,

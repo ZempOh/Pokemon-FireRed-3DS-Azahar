@@ -1,0 +1,60 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1932,10 +1932,19 @@
+                     const unsigned u=((unsigned)wx*7u&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
+                     const unsigned v=((unsigned)wy*5u&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
+                     const unsigned grit=waterbed[v*VOXEL_WATERBED_TEXTURE_SIZE+u];
+-                    const uint32_t bed=(floor[at]&0xff000000u)|
+-                        RED_COLOR(91u+grit/2u,125u+grit/3u,112u+grit/4u);
+-                    const unsigned reveal=edge<6 ? 124u : edge<10 ? 94u : 48u;
+-                    floor[at]=climateMix(floor[at],bed,reveal);
++                    const bool westShelf=reflectWest && edge==x;
++                    unsigned reach=edge<6 ? 124u : edge<10 ? 94u : 48u;
++                    uint32_t bed=RED_COLOR(91u+grit/2u,125u+grit/3u,112u+grit/4u);
++                    if (westShelf) {
++                        // A continuous pale stone shelf along the owned bank. Change its
++                        // depth gently along the shore and retain the live wave layer.
++                        const unsigned run=(unsigned)wy&15u;
++                        const unsigned taper=run<8u ? run : 15u-run;
++                        reach=181u-(unsigned)(x-3)*29u+taper*3u;
++                        const unsigned pigment=grit/3u;
++                        bed=RED_COLOR(139u+pigment,147u+pigment,128u+pigment);
++                    }
++                    floor[at]=climateMix(floor[at],(floor[at]&0xff000000u)|bed,reach);
+                 }
+                 const int screenX=voxelX(view,wx,wy),screenY=voxelY(view,wy,0);
+                 if ((unsigned)screenX<(unsigned)view->width && (unsigned)screenY<(unsigned)view->height)
+@@ -2278,8 +2287,8 @@
+                  eastSig==0x14143131u || eastSig==0x3b3a2b2au);
+             // Only the authored bank beside source-water 0x14 rises over the bed.
+             // Deck contacts and mixed gate tiles keep their original level.
+-            if (yellowRoute12Depth && route12WestEdge && eastSig==0x14141414u)
+-                yellowRoute12BankRises[y*cols+x]=3;
++            if (yellowRoute12Depth && route12WestEdge)
++                yellowRoute12BankRises[y*cols+x]=eastSig==0x14141414u ? 5 : 3;
+             if (route23Border && !mapCell && redRoute23BorderShrub(snap,route23Joins,left+x,top+y,signature))
+                 material=RED_PLATEAU_BORDER_SHRUB;
+             for (int i=0; i<houseCount; ++i) {
+@@ -2461,7 +2470,21 @@
+                     }
+                     else if (route12WestEdge) {
+                         const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
+-                        if (r+g+b<300u) floor[at+dx]=color; // native dark lattice
++                        if (yellowRoute12Depth) {
++                            // This exact native lattice is the impassable west rock bank.
++                            // Keep its ink contrast while lining the raised water-facing edge.
++                            const int wx=(left+x)*16+dx,wy=(top+y)*16+dy;
++                            const uint8_t* atlas=voxelGroundTexture();
++                            const unsigned grain=atlas[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
++                                                       voxelGroundTexel(wx*4)];
++                            const unsigned course=((unsigned)wy+(unsigned)wx/3u)&15u;
++                            const unsigned tone=(r+g+b<300u ? 63u : 92u)+grain/10u;
++                            const unsigned strata=course<3u ? 19u : course<12u ? 8u : 0u;
++                            const unsigned edge=dx>=12 ? (unsigned)(dx-11)*3u : 0u;
++                            const uint32_t stone=alpha|RED_COLOR(tone+strata-edge,tone+strata-edge-5u,
++                                                               tone+strata-edge-13u);
++                            floor[at+dx]=climateMix(stone,climateGround(stone,CLIMATE_GROUND_PACKED_SNOW),147);
++                        } else if (r+g+b<300u) floor[at+dx]=color;
+                         else {
+                             const struct RedMaterialStyle bank={0,151,144,126};
+                             const int wx=(left+x)*16+dx,wy=(top+y)*16+dy;

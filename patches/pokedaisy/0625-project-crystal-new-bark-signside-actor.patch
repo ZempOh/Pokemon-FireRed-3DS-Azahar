@@ -1,0 +1,15 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -275,6 +275,11 @@
+         if (foot < view->top || foot >= view->top + view->rows * VOXEL_TILE) continue;
+         int x0 = voxelX(view, wx, foot);
+         int y0 = voxelY(view, foot, foot - oy - o->y);
++        // Crystal New Bark: keep this source-owned NPC above the adjacent sign. The
++        // stock wide 2D scene has an eight-pixel clearance at this exact OAM pose.
++        if (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==24 && gbRam(0xdcb6)==4 &&
++            k>=12 && k<=15 && o->tile>=116 && o->tile<=119 &&
++            o->x>=48 && o->x<=56 && o->y>=-52 && o->y<=-44) y0-=8;
+         const struct GbActorShell* shell=NULL;
+         for (int i=0;i<count;++i)
+             if (k>=shells[i].first && k-shells[i].first<4) {

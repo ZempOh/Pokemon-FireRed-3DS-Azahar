@@ -1,0 +1,88 @@
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1968,7 +1968,8 @@
+         : s->tileset==5 && s->blockset==0xdd600u && s->palMap==0x4c1c5u;
+ }
+ 
+-static void gbJohtoHouseFloor(const struct GbSnap* s,int ox,int oy,struct PkWideView v,uint32_t* out) {
++static unsigned gbJohtoHouseFloor(const struct GbSnap* s, int ox, int oy,
++                                  struct PkWideView v, uint32_t* out) {
+     // Tile 01, CGB palette 1, is the common woven floor in both authenticated
+     // house tilesets. The 4x4 interior begins after the native 3-block margin.
+     enum { ROOM_ORIGIN=96, ROOM_PIXELS=128 };
+@@ -1978,9 +1979,14 @@
+     const int top=gbClamp(ROOM_ORIGIN-y0,0,v.h);
+     const int bottom=gbClamp(ROOM_ORIGIN+ROOM_PIXELS-y0,top,v.h);
+     const unsigned art=gbBgTileBase(1,1);
++    // The shared relief repeats in world space, independently of the camera.
++    const uint8_t* atlas = voxelGroundTexture();
++    enum { ATLAS_SIZE = VOXEL_GROUND_TEXTURE_SIZE };
++    unsigned samples = 0;
+     for (int y=top; y<bottom; ++y) {
+         const int wy=y0+y, localY=wy-ROOM_ORIGIN;
+         const int ty=wy/8, fy=wy&7;
++        const uint8_t* relief = atlas + voxelGroundTexel(localY * 4 + 2) * ATLAS_SIZE;
+         for (int x=left; x<right;) {
+             const int wx=x0+x, tx=wx/8, fx=wx&7;
+             const int remaining=8-fx;
+@@ -1989,7 +1995,6 @@
+                 x+=count;
+                 continue;
+             }
+-            const int cellVariation=voxelGroundGrain((unsigned)tx,(unsigned)ty)%7;
+             for (int i=0; i<count; ++i) {
+                 const int at=y*v.w+x+i;
+                 // A matching source ink and mGBA's composed OAM mask are
+@@ -1997,8 +2002,9 @@
+                 const int ink=gbTilePixel(art,fx+i,fy);
+                 const uint32_t color=out[at];
+                 if (gbObjMask[at] || (color&0xffffffu)!=(gbLive(4+ink)&0xffffffu)) continue;
+-                unsigned light=240u+(unsigned)cellVariation+(fy<2 ? 9u : 0u);
+                 const int localX=wx+i-ROOM_ORIGIN;
++                unsigned light = relief[voxelGroundTexel(localX * 4 + 2)];
++                ++samples;
+                 // Soft contact into the exposed floor below the static table.
+                 if (localY>=80 && localY<92 && localX>=46 && localX<83) {
+                     const int core=localX>=49 && localX<80 ? 1 : 0;
+@@ -2009,6 +2015,7 @@
+             x+=count;
+         }
+     }
++    return samples;
+ }
+ 
+ int pk_wide_gb_view(struct mCore* core, const uint32_t* frame, uint32_t* out,
+@@ -2253,12 +2260,13 @@
+         if (!valid || !gbFillSet) gbBackgroundRows(frame);   // fading in again from a menu: from its bars
+     } else if (gbMix < 256) gbAmbientPrepare(frame);
+     else gbEdgeAccOk = false;   // the glow starts from the edges as they are when it is next needed
++    unsigned houseSamples = 0;
+     if (voxelRendered) {
+         memcpy(out, gbRaw, (size_t)v.w * (size_t)v.h * sizeof(*out));
+         gbMix = 256;
+     } else {
+         gbCompose(frame, out, v, alpha, valid && gbLastScene == PK_WIDE_SCENE_FIELD);
+-        if (houseFloor) gbJohtoHouseFloor(match,houseOx,houseOy,v,out);
++        if (houseFloor) houseSamples = gbJohtoHouseFloor(match,houseOx,houseOy,v,out);
+         if (gbGen1BattleArmed && battle && !valid && !centre) gbGen1BattleVolume(frame,out,v);
+         if (voxel && battle && !valid && !centre) gbJohtoBattleVolume(frame);
+ #ifdef PK_BATTLE_BACK_DETAIL
+@@ -2272,7 +2280,16 @@
+             "gb scene crc=%08x scene=%d score=%d battle=%d voxel=%d rendered=%d tile=%d pos=%d,%d",
+             gbGen1BattleCrc, gbLastScene, gbLastScore, battle, voxel, voxelRendered,
+             now->tileset, now->px, now->py);
+-    }
++        if (houseSamples) {
++            __android_log_print(ANDROID_LOG_INFO, "pokedaisy",
++                "gb room material crc=%08x map=24/8 tile=%d pos=%d,%d "
++                "atlas=%dx%d target=%dx%d samples=%u",
++                gbGen1BattleCrc, now->tileset, now->px, now->py,
++                VOXEL_GROUND_TEXTURE_SIZE, VOXEL_GROUND_TEXTURE_SIZE, v.w, v.h, houseSamples);
++        }
++    }
++#else
++    (void)houseSamples;
+ #endif
+     gbPrev = cur;
+     return gbMix;

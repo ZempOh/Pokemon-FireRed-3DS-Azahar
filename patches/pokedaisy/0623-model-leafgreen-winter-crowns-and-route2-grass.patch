@@ -1,0 +1,64 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6461,6 +6461,14 @@
+         s->secondary==0x082d4afcu && r32(F.mapHeader)==0x082e561cu) ||
+         (solidRom==0xdd88761cu && s->primary==0x082d4a94u &&
+         s->secondary==0x082d4aacu && r32(F.mapHeader)==0x082e55ccu));
++    // Original LeafGreen Viridian and Route 2 use the same verified Kanto
++    // crown and encounter-grass art as Route 1. Admit only their exact maps.
++    const bool leafGreenForestWinter=grassPatches && solidRom==0xdaffececu &&
++        s->group==3 && s->primary==0x082d4ae4u &&
++        s->secondary==0x082d4b14u && F.mapHeader &&
++        ((s->num==1 && s->width==48 && s->height==40 && r32(F.mapHeader)==0x082de434u) ||
++         (s->num==20 && s->width==24 && s->height==80 && r32(F.mapHeader)==0x082e6540u));
++    const bool kantoWinterGrass=kantoRoute1Grass || leafGreenForestWinter;
+     const bool route17GrassRims=sceneryRoute17RimMap(s);
+     const bool victoryGrassEdge=solidRom==0xb9465c5au && s->group==3 && s->num==43 && F.mapHeader &&
+         r32(F.mapHeader)==0x089665c4u && s->primary==0x082d4a94u && s->secondary==0x082d4fd4u &&
+@@ -6659,7 +6667,7 @@
+                 // Keep native leaf contrast at the base of the frosted rim.
+                 static const uint8_t route17SnowExposure[]={146,196,225};
+                 t->art[SOLID_GRASS_INK_Y*32+x]=route17Rim ? climateCanopyColor(ink,route17SnowExposure[i]) :
+-                    (nativeGrassClimate ? ink : kantoRoute1Grass ? climateCanopyColor(ink,170u) : climateLeafColor(ink));
++                    (nativeGrassClimate ? ink : kantoWinterGrass ? climateCanopyColor(ink,170u) : climateLeafColor(ink));
+             }
+             for (int y=0;y<16;++y) {
+                 uint32_t* dst=texture+(row*16+y)*v->stride+col*16;
+@@ -8733,11 +8741,16 @@
+ #endif
+             // Source-owned Route 1 crown inks, shared by verified stock FireRed and LeafGreen art.
+             // Keep the three native turf inks and trunk browns on their existing climate path.
+-            const bool route1CrownCell=conn<0 && s->group==3 && s->num==19 && F.mapHeader &&
++            const bool route1CrownCell=conn<0 && F.mapHeader &&
++                ((solidRom==0xdaffececu && s->group==3 && primary==0x082d4ae4u &&
++                 secondary==0x082d4b14u &&
++                 ((s->num==1 && s->width==48 && s->height==40 && r32(F.mapHeader)==0x082de434u) ||
++                  (s->num==20 && s->width==24 && s->height==80 && r32(F.mapHeader)==0x082e6540u))) ||
++                (s->group==3 && s->num==19 &&
+                 ((solidRom==0xdaffececu && primary==0x082d4ae4u && secondary==0x082d4afcu &&
+                   r32(F.mapHeader)==0x082e561cu) ||
+                  (solidRom==0xdd88761cu && primary==0x082d4a94u && secondary==0x082d4aacu &&
+-                  r32(F.mapHeader)==0x082e55ccu)) &&
++                  r32(F.mapHeader)==0x082e55ccu)))) &&
+                 (id==14 || id==15 || (id>=20 && id<=23) ||
+                  (id>=28 && id<=31) || (id>=36 && id<=39));
+             const uint16_t* leafMask = winterLeafOpacity && conn < 0
+--- a/app/src/main/cpp/pk_scenery_grass_patches.h
++++ b/app/src/main/cpp/pk_scenery_grass_patches.h
+@@ -69,6 +69,7 @@
+     {0x08404924,0x0008},
+     {0x082e55cc,0x0008},
+     {0x082e561c,0x0008},
++    {0x082e6540,0x0008},
+ };
+ static const struct SceneryGrassPatchProfile sceneryGrassPatchProfiles[] = {
+     {0x4b3d4957,0x082d4a94,1,0,8,0,16,0,0},
+@@ -78,7 +79,7 @@
+     {0xb9465c5a,0x082d4a94,751,12,1,21,1,1,0},
+     {0x2be557a3,0x083df704,1,13,2,22,1,0,1},
+     {0xdd88761c,0x082d4a94,1,15,1,23,1,0,1},
+-    {0xdaffecec,0x082d4ae4,1,16,1,24,1,0,1},
++    {0xdaffecec,0x082d4ae4,1,16,1,24,2,0,1},
+ };
+ static const struct SceneryGrassPatchProfile* sceneryGrassPatchProfile(uint32_t rom,uint32_t primary) {
+     for (unsigned i=0;i<sizeof(sceneryGrassPatchProfiles)/sizeof(sceneryGrassPatchProfiles[0]);++i) {

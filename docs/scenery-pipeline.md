@@ -3678,3 +3678,25 @@ reports stable clear weather. It uses the shared civil date and wall-clock
 weather slots. Native 1×, the lower screen, and the disposable save matched in
 host comparisons. Full seasons, fast-forward, battles, and device performance
 remain open for these cartridges.
+
+The same visual climate setting also controls the sampled DS ground materials.
+Original preserves the native colors at 2×. Automatic follows the local
+calendar and wall-clock weather slots. Manual supplies the selected season and
+weather for an admitted outdoor scene. Local host comparisons cover the native
+1× display, the lower screen, and the saved game. Snow coverage in mixed turf
+around building and tree bases still needs source-specific review.
+
+### Matching field fixtures to source art
+
+LeafGreen Route 2 shares 132 used metatiles with FireRed. The tree and fence
+definitions can be reused with the verified LeafGreen source identities. Its
+84 encounter-grass cells require the Route 2 layout and elevation in the grass
+registry. Use the southern fixture for fences and the north fixture for grass.
+Compare Viridian's frosted crowns against Route 1 under the same forced Winter
+setting so a local correction preserves the earlier route's appearance.
+
+Yellow Route 12 uses the native west bank signature to keep the stone material
+continuous beside both water and docks. A shallow shelf varies the underwater
+tone in the owned water strip. The host check compares the native position and
+frame through the same short walk in Red, Blue, and Yellow. Use the matched
+Thor viewport for the final edge and water review.

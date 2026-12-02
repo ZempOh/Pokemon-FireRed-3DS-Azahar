@@ -19,6 +19,18 @@ cartridge dump.
 **[Project website](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/)**
 · **[Game builder](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/build.html)**
 
+## Graphics work in progress
+
+Pokédaisy is adapting [Dramatic Shape Voxel Mod](https://github.com/scottcandy34/DramaticShapeVoxelMod-latest)
+with the author's permission. The first source-art silhouette recipe and a
+shared plan for all 34 recorded asset families are in
+[the rollout notes](docs/dramatic-shape-rollout.md). This is development code;
+it is not in a released Android build yet.
+
+Pokémon Gold, Silver, HeartGold and SoulSilver have been found as local inputs
+and added to the onboarding dashboard. Their enhanced graphics and Thor checks
+are pending. The web builder below currently builds FireRed from your own ROM.
+
 ## Install and update
 
 ### One-file cartridge for Azahar

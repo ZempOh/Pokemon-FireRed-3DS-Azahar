@@ -19,6 +19,7 @@ from scenery_batch_plan import build_plan
 TOOLS = Path(__file__).resolve().parent
 COMPLETION = TOOLS.parents[1] / "scenery-completion"
 PAGE = TOOLS / "scenery-dashboard" / "index.html"
+EXPANSION = TOOLS / "expansion_games.json"
 QUEUE_CHECK = {
     "rooms": "full_size_visual_and_motion_review",
     "phases": "field_and_battle_pacing",
@@ -341,16 +342,6 @@ class Progress:
             "selected_remaining_after_sampled": len(selected) - sample_counts["passed"],
             "policy_sha256": hashlib.sha256(policy_path.read_bytes()).hexdigest(),
         }
-        sample_remaining = max(0, len(selected) - sample_counts["passed"])
-        profile_remaining = max(0, len(profiles) - len(receipts))
-        published = min(counts["upgrade_published_games"], len(titles))
-        estimate_percent = round(
-            10 * min(counts["hd_games_verified_on_thor"], counts["pokemon_hd_games_verified_on_thor"]) / max(1, len(titles))
-            + 50 * sample_counts["passed"] / max(1, len(selected))
-            + 30 * len(receipts) / max(1, len(profiles))
-            + 10 * published / max(1, len(titles)), 1)
-        hours_low = round(sample_remaining * 0.75 + profile_remaining * 2)
-        hours_high = round(sample_remaining * 1.5 + profile_remaining * 4)
         reviewed_scenes = 0
         current_commit = checkpoint.get("android_live", {}).get("candidate", {}).get("commit")
         scene_batch = next(
@@ -380,7 +371,7 @@ class Progress:
             for label, value, total, note in (
                 ("HD scenery", counts["hd_games_verified_on_thor"], len(titles), "Representative Thor evidence"),
                 ("HD Pokémon", counts["pokemon_hd_games_verified_on_thor"], len(titles), "Representative Thor evidence"),
-                ("Field scenes reviewed", reviewed_scenes, len(titles), "Hash-checked scoped stills on exact APK; not full game passes"),
+                ("Field scenes reviewed", reviewed_scenes, len(titles), "Hash-checked scoped stills from the retained scene-review build; not current APK qualification"),
                 ("Complete 3D coverage", counts["games_with_complete_asset_coverage"], len(titles), "Games with all required families resolved"),
                 ("Thor qualified", len(receipts), len(profiles), "Profiles on the exact candidate APK"),
                 ("Published", counts["upgrade_published_games"], len(titles), "Games in a verified published upgrade"),
@@ -394,14 +385,38 @@ class Progress:
                 ("Inferred asset checks", assets["inferred"], len(platform_profiles) * len(families), "Unsampled variants, never individually verified"),
             )
         ]
-        metrics.extend([
-            {"label": "Estimated overall progress", "value": estimate_percent, "total": 100,
-             "display": f"{estimate_percent:g}%",
-             "note": "Planning estimate: 10% HD evidence, 50% exact-build samples, 30% Thor qualification, 10% publication."},
-            {"label": "Estimated work remaining", "value": None, "total": None,
-             "display": f"{hours_low}–{hours_high} hours",
-             "note": "Planning range: 0.75–1.5 hours per remaining sample plus 2–4 hours per unqualified profile; fixes may take longer."},
-        ])
+        retained = historical_samples["passed"]
+        selected_total = len(selected)
+        summary = {
+            "headline": "Rendering is demonstrated; coverage and release validation remain open.",
+            "stages": [
+                {"label": "Rendering demonstrated", "value": f"{min(counts['hd_games_verified_on_thor'], counts['pokemon_hd_games_verified_on_thor'])}/{len(titles)} games",
+                 "detail": "Representative scenery and Pokémon Thor evidence exists. This does not establish every map or variant."},
+                {"label": "Retained sample evidence", "value": f"{retained}/{selected_total} checks",
+                 "detail": f"{round(100 * retained / max(1, selected_total), 1)}% of the selected sample set has a retained pass across {historical_samples['builds']} non-rejected signed builds. Earlier evidence must be revalidated for the release APK."},
+                {"label": "Whole families closed", "value": f"{assets['passed']}/{applicable} checks",
+                 "detail": "Each check is one game × asset family, potentially spanning many variants and maps. Open does not mean unimplemented."},
+                {"label": "Current APK qualified", "value": f"{len(receipts)}/{len(profiles)} games",
+                 "detail": f"{sample_counts['passed']} selected sample passes count for this candidate. Release approval requires exact-build runtime, visual, interaction and restoration evidence."},
+            ],
+            "blocker": rejection.get("reason") or (
+                "Source has moved beyond the signed candidate; new source needs its own signed Thor evidence."
+                if candidate_build != source_head else
+                "No complete exact-build qualification receipt is available." if not receipts else
+                "Review unresolved families and remaining game qualification checks."),
+            "next_action": live.get("next") or "Review unresolved asset-family coverage.",
+            "first_family": {
+                "status": "No whole-family pass is recorded." if not assets['passed'] else f"{assets['passed']} whole-family passes are recorded.",
+                "remaining": [
+                    "Choose a bounded family and enumerate its source variants and map contexts.",
+                    "Match existing scene evidence to that inventory and list the uncovered cases.",
+                    "Review missing cases on one exact signed Thor build, including applicable seasons, motion, native 2D and interactions.",
+                    "Attach hash-bound evidence and independent review; close the family only when its acceptance criteria are met.",
+                ],
+                "confidence": "Distance to the next full-family pass is not yet measurable: no complete checked-versus-remaining variant inventory is recorded here. A sample pass alone cannot close it.",
+            },
+            "interpretation": f"{len(platform_profiles)} games × {len(families)} families = {sum(assets.values())} checks; {assets['not_applicable']} documented absences leave {applicable} applicable. These measures overlap and must not be added. No defensible overall completion percentage or delivery estimate is available.",
+        }
         ci = live.get("ci") or {}
         ci_status = " · ".join(str(x) for x in (ci.get("status"), ci.get("run"), ci.get("detail")) if x)
         restore = self.qa / "restored-apk.json"
@@ -429,7 +444,8 @@ class Progress:
         return {
             "updated_at": now.isoformat(), "sources_updated_at": timestamp(source_epoch),
             "warnings": warnings, "metrics": metrics, "profiles": profiles,
-            "asset_sampling": sampling,
+            "expansion": read(EXPANSION) if EXPANSION.is_file() else {"games": []},
+            "asset_sampling": sampling, "progress_summary": summary,
             "work": {
                 "active": live.get("next"), "active_batch": live.get("active_batch"),
                 "ci": ci_status or "Current CI status unavailable",

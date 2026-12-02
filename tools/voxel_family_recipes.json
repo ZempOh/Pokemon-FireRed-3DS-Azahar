@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "generator": "scenery_shape_volume.py",
+  "status": "starter recipes; not integrated or Thor verified",
+  "profiles": {
+    "surface_relief": ["terrain", "paths", "winter_ground", "terrain_steps_slopes_and_ledges", "terrain_material_transitions", "interiors", "caves", "doorway_thresholds"],
+    "recessed_water": ["water_edges", "shore_waterbeds"],
+    "connected_structure": ["buildings", "bridges", "fences", "indoor_walls", "cliffs"],
+    "source_silhouette_volume": ["grass", "flowers", "shrubs", "trees", "indoor_plants", "static_rocks", "stumps", "signs", "small_outdoor_props", "indoor_props"],
+    "interactive_volume": ["movable_rocks", "breakable_rocks", "cut_trees", "interactive_objects"],
+    "pose_aware_volume": ["player", "npcs", "followers", "trainers", "battle_pokemon"]
+  },
+  "controls": ["source fingerprint", "native palette", "original 2D toggle", "actor depth", "texture UV", "geometry budget", "real-time climate"],
+  "adapters": {
+    "gb-gen1": "existing Gen 1 ROM decoder and wide voxel renderer",
+    "gbc-gen2": "pending decoded Gen 2 tile and actor roles",
+    "gba-kanto": "existing FireRed-family source profiles and renderer",
+    "gba-emerald": "existing Emerald-family source profiles and renderer",
+    "nds-hgss": "pending DS-specific render bridge; preserve two screens and touch"
+  }
+}

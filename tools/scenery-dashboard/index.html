@@ -132,9 +132,13 @@
     <h1>Graphics upgrade progress</h1>
     <p class="lead" id="scope">English library</p>
     <div class="alert" id="alert" role="status" aria-live="polite"></div>
+    <section class="panel secondary" aria-labelledby="actual-heading">
+      <div class="panel-head"><h2 id="actual-heading">Actual progress</h2></div>
+      <div class="status-content" id="actual-progress"><p>Reading evidence.</p></div>
+    </section>
     <section class="panel recent" id="recent" aria-labelledby="recent-heading" hidden>
       <div class="panel-head">
-        <h2 id="recent-heading">Latest Thor passes</h2>
+        <h2 id="recent-heading">Retained scoped scene reviews</h2>
         <p class="recent-total" id="recent-total" role="status"></p>
       </div>
       <div class="recent-body">
@@ -142,8 +146,15 @@
         <ul class="recent-list" id="recent-list"></ul>
       </div>
     </section>
-    <section class="metrics" id="metrics" aria-label="Overall milestones"></section>
+    <details class="secondary">
+      <summary>Detailed QA counters and evidence levels</summary>
+      <section class="metrics" id="metrics" aria-label="Detailed QA counters"></section>
+    </details>
     <p class="small" id="coverage-detail"></p>
+    <section class="panel secondary" aria-labelledby="expansion-heading">
+      <div class="panel-head"><h2 id="expansion-heading">New game onboarding</h2><span class="small" id="expansion-count"></span></div>
+      <div class="status-content" id="expansion"><p class="small">Waiting for local records.</p></div>
+    </section>
     <div class="split">
       <section class="panel" aria-labelledby="games-heading">
         <div class="panel-head">
@@ -160,7 +171,7 @@
             </select></label>
           </div>
         </div>
-        <div class="table-head" aria-hidden="true"><span>Game</span><span>Assets verified</span><span>Thor gate</span></div>
+        <div class="table-head" aria-hidden="true"><span>Game</span><span>Families closed</span><span>Thor gate</span></div>
         <div id="games" aria-label="Game progress"><p class="empty">Waiting for local records.</p></div>
       </section>
       <aside aria-label="Current work">
@@ -178,7 +189,7 @@
   <script>
     "use strict";
     const elements = Object.fromEntries(
-      ["sync", "scope", "alert", "recent", "recent-total", "recent-build", "recent-list", "metrics", "coverage-detail", "games", "search", "filter", "status", "queue-count", "queue"]
+      ["sync", "scope", "alert", "actual-progress", "recent", "recent-total", "recent-build", "recent-list", "metrics", "coverage-detail", "expansion", "expansion-count", "games", "search", "filter", "status", "queue-count", "queue"]
         .map(id => [id, document.getElementById(id)])
     );
     const statusLabels = {
@@ -238,6 +249,30 @@
       return { passed, absent, unresolved, total: passed + unresolved };
     }
 
+    function renderActual(summary) {
+      const box = elements["actual-progress"];
+      if (!summary) { box.replaceChildren(make("p", "small", "Progress summary unavailable.")); return; }
+      const stages = make("div", "metrics");
+      for (const stage of summary.stages) {
+        const card = make("article", "metric");
+        card.append(make("h3", "", stage.label), make("strong", "", stage.value), make("p", "small", stage.detail));
+        stages.append(card);
+      }
+      const facts = make("dl");
+      for (const [label, value] of [["Current blocker", summary.blocker], ["Next action", summary.next_action]]) {
+        const fact = make("div", "fact");
+        fact.append(make("dt", "", label), make("dd", "", value));
+        facts.append(fact);
+      }
+      const steps = make("ol", "recent-list");
+      for (const step of summary.first_family.remaining) steps.append(make("li", "", step));
+      box.replaceChildren(make("p", "", summary.headline), stages, facts,
+        make("h3", "secondary", "What remains before the first whole-family pass"),
+        make("p", "small secondary", summary.first_family.status), steps,
+        make("p", "small secondary", summary.first_family.confidence),
+        make("p", "small secondary", summary.interpretation));
+    }
+
     function latestThorReviews(profiles) {
       const builds = new Map();
       for (const profile of profiles) {
@@ -290,6 +325,21 @@
         : "";
       elements.scope.textContent = new Set(data.profiles.map(profile => profile.title_key || profile.title)).size
         + " games across " + data.profiles.length + " cartridge profiles";
+    }
+
+    function renderExpansion(expansion) {
+      const games = Array.isArray(expansion?.games) ? expansion.games : [];
+      const published = games.filter(game => game.publication === "published").length;
+      elements["expansion-count"].textContent = published + " / " + games.length + " published";
+      const list = make("ul", "queue");
+      for (const game of games) {
+        const item = make("li");
+        item.append(make("strong", "", game.title + " · " + game.platform.toUpperCase()),
+          make("span", "small", [game.input, game.emulator, game.graphics, game.thor, game.publication].join(" · ")));
+        list.append(item);
+      }
+      const bar = progress(published, games.length, "New games published");
+      elements.expansion.replaceChildren(...(bar ? [bar, list] : [list]));
     }
 
     function renderCheckList(label, items) {
@@ -458,12 +508,14 @@
         if (!Array.isArray(data.metrics) || !Array.isArray(data.profiles) || !Array.isArray(data.work?.batches)) {
           throw new Error("Local progress records are incomplete.");
         }
-        const signature = JSON.stringify([data.metrics, data.profiles, data.work]);
+        const signature = JSON.stringify([data.metrics, data.profiles, data.work, data.progress_summary, data.expansion]);
         if (signature !== rendered) {
           saveOpenStates();
           model = data;
+          renderActual(data.progress_summary);
           renderRecent(data.profiles);
           metrics(data);
+          renderExpansion(data.expansion);
           renderGames();
           renderWork(data.work);
           rendered = signature;

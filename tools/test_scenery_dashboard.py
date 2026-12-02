@@ -15,6 +15,45 @@ from scenery_dashboard import Progress, handler_for
 
 
 class DashboardTest(unittest.TestCase):
+    def test_expansion_inventory_is_separate_from_signed_release_counts(self):
+        inventory = json.loads((Path(__file__).parent / "expansion_games.json").read_text(encoding="utf-8"))
+        self.assertEqual({game["id"] for game in inventory["games"]},
+                         {"gold-en", "silver-en", "heartgold-en", "soulsilver-en"})
+        self.assertTrue(all(game["publication"] == "not published" for game in inventory["games"]))
+
+    def test_summary_keeps_historical_evidence_separate_without_http(self):
+        with tempfile.TemporaryDirectory() as root:
+            completion = Path(root)
+            (completion / "fidelity-pilot").mkdir()
+            qa = completion / "all16-thor"
+            qa.mkdir()
+            ledger = {
+                "required_asset_families": ["flowers"], "required_release_checks": [],
+                "counts": {"hd_games_verified_on_thor": 1, "pokemon_hd_games_verified_on_thor": 1,
+                           "games_with_complete_asset_coverage": 0, "upgrade_published_games": 0},
+                "profiles": [{"profile": "test", "title": "Test", "title_key": "test",
+                              "platform": "gba", "input_verified": True,
+                              "assets": {"work_items": {"flowers": {"status": "open"}}}}],
+            }
+            def write(path, value):
+                path.write_text(json.dumps(value), encoding="utf-8")
+            write(completion / "fidelity-pilot/library-ledger.json", ledger)
+            write(qa / "asset_sampling_policy.json", {"seed": "test", "source_groups": {"test": "test"},
+                                                     "outlier_pairs": [], "known_holds": []})
+            commit, apk = "a" * 40, "b" * 64
+            write(completion / "checkpoint.json", {"android_live": {
+                "source_head": commit, "candidate": {"commit": commit, "sha256": apk}, "next": "Retest pond"}})
+            write(qa / "rejected-candidates.json", {commit: {"apk_sha256": apk, "reason": "Pond depth hold"}})
+            with unittest.mock.patch("scenery_dashboard.historical_sampled_passes", return_value={"passed": 1, "builds": 1}):
+                snapshot = Progress(completion).snapshot()
+            summary = snapshot["progress_summary"]
+            self.assertEqual([row["value"] for row in summary["stages"]],
+                             ["1/1 games", "1/1 checks", "0/1 checks", "0/1 games"])
+            self.assertEqual(summary["blocker"], "Pond depth hold")
+            self.assertEqual(summary["next_action"], "Retest pond")
+            self.assertIn("not yet measurable", summary["first_family"]["confidence"])
+            self.assertFalse(any(row["label"].startswith("Estimated") for row in snapshot["metrics"]))
+
     def test_refresh_bad_records_and_previous_candidate(self):
         with tempfile.TemporaryDirectory() as root:
             completion = Path(root)
@@ -93,8 +132,14 @@ class DashboardTest(unittest.TestCase):
                     }), encoding="utf-8")
                     self.assertEqual(get()["asset_sampling"]["historical_sampled_pass"], 0)
                     (qa / "rejected-candidates.json").unlink()
-                    self.assertEqual(next(row for row in snapshot["metrics"]
-                                          if row["label"] == "Estimated overall progress")["display"], "0%")
+                    self.assertFalse(any(row["label"].startswith("Estimated") for row in snapshot["metrics"]))
+                    summary = get()["progress_summary"]
+                    self.assertEqual(summary["stages"][1]["value"], "1/1 checks")
+                    self.assertEqual(summary["stages"][2]["value"], "0/1 checks")
+                    self.assertEqual(summary["stages"][3]["value"], "0/1 games")
+                    self.assertIn("not yet measurable", summary["first_family"]["confidence"])
+                    # Historical evidence must never close a family or qualify a new APK.
+                    self.assertEqual(get()["profiles"][0]["assets"][0]["status"], "open")
                     profile = snapshot["profiles"][0]
                     self.assertEqual(profile["scoped_reviews"][0]["note"], "Three grass tufts reviewed")
                     self.assertEqual(profile["assets"][0]["status"], "open")

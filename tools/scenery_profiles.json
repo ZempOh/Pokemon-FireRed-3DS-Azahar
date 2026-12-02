@@ -55,8 +55,22 @@
     "source_silhouette_pixels": 164,
     "acceptance": "In matched Pallet native 2D, Auto, and Winter Thor views, preserve both source blossoms and their palette while showing shaded side depth. Keep neighboring ground, movement, and non-FRLG+ flowers unchanged. Review full-size stills and motion before asset credit."
   },
+  "gaia_celanto_source_flowers": {
+    "patch": 565,
+    "game": "gaia",
+    "rom_crc32": "0xb9465c5a",
+    "map": [3, 0],
+    "layout": "0x088ae42c",
+    "tilesets": ["0x082d4a94", "0x082d4aac"],
+    "fixture": [21, 12],
+    "variants": [
+      {"metatile": "0x004", "petal_layer": "upper", "mask_pixels": 48, "color": "blue"},
+      {"metatile": "0x280", "petal_layer": "lower", "mask_pixels": 48, "color": "pink"}
+    ],
+    "acceptance": "Matched exact signed Celanto 2D, Auto, and Winter full-size Thor stills preserve blue and pink palettes, grounded stems and neighboring terrain, while showing visible petal volume and no floating or flat cups. Inspect motion and measure field pacing before asset credit."
+  },
   "modern_emerald_rusturf_native_fog": {
-      "patches": [562, 563, 564],
+    "patches": [562, 563, 564],
     "game": "modern-emerald",
     "rom_crc32": "0x263a1187",
     "map": [24, 4],
@@ -78,6 +92,7 @@
     "dimensions": [34, 38],
     "native_weather": 3,
     "fixture": [24, 14],
+      "winter_visible_control": {"map": [0, 65], "scene": "Acrisia Mountains", "fixture": [27, 29], "native_weather": 0, "status": "exact 30b5a39 scoped Thor visible-snow pass; Woods map 0/99 remains scripted-weather control"},
     "acceptance": "Native 2D remains identical. The projected stone path and small-fixture floor keep their authored gray material in Winter; native scripted weather and the log and stump silhouettes remain readable. Exact signed Thor review is still required."
   },
   "terrain_and_small_prop_rollout": {

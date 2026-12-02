@@ -2131,6 +2131,16 @@ inscription pixels as the front of its deeper wings, body, and plinth. Check
 both the near approach and the loop around the blocked footprint. Native 2D,
 state parity, Thor visual review, and timing are distinct checks.
 
+The later Dragon's Den Celadon source census resolves layout `0x0886af10`
+on map `1/6` to primary/secondary tilesets `0x087c0e10`/`0x087c1368`.
+The horizontal steel rail is metatile `0xe7` (including x46–51 at y23),
+with left/right corners `0xec`/`0xed`. Cells `(52,23)` and `(53,23)` are
+tree-tip overlays `0xd6`/`0xd7`, not fence. The existing shared registry
+covers the rail and corner source signatures; a host source/registry check
+passed. The wider fence registry has 414 recognition rows across 13 GBA
+games. This census does not establish an exact-APK Thor pass or certify all
+fence variants.
+
 Ash Gray's canal mouth contains two live Cut objects. Use the recognized
 image table and local event IDs before reducing winter exposure on the
 lower faces of those crowns. Keep their original terrain, removal behavior,
@@ -3371,6 +3381,17 @@ timing in 2D, Auto, and Winter at 59.7 FPS with no audio drops or late waits.
 The independent flower review records only the Pallet sample; complete
 flower-family and cartridge release gates remain open.
 
+Gaia Celanto's blue and pink flowers share three bloom positions but place
+their visible pixels in different source layers. On exact map `3/0`, blue
+metatile `0x004` owns its petals in the upper layer; pink `0x280` owns the
+palette variant in the lower layer. Each has 48 source-owned petal texels.
+Patch 0565 uses separate masks, live palette material, three grounded stalks,
+and shallow shaded sides, guarded by the ROM, map, layout and tileset pair.
+The NDK syntax and exact-source checks pass. Local matched rendering is
+unavailable after toolchain cleanup, so the new profile remains a visual
+candidate until signed Thor 2D/Auto/Winter and motion review. Do not credit
+Gaia flower coverage from the source patch alone.
+
 Modern Emerald's Rusturf Tunnel native weather 6 normally fogs green source
 wall/border metatile `0x211`. The 3D path skips the weather sprites after
 sampling geometry, leaving bright green margins and an overbright cave
@@ -3399,3 +3420,15 @@ pass and restores one native weather sprite per pixel for the exact Rusturf
 profile. The exact source fixture and Android syntax checks pass. A new signed
 Thor cave review must confirm continuous fog and readable center geometry;
 `282305e` remains rejected and cannot qualify for release.
+
+Exact signed `30b5a39` restored one-sprite fog arbitration in Rusturf's wide
+margins. Independent 2D/Auto/Winter full-size and motion review passed this
+scoped cave scene, including entry and return coordinates; complete Modern
+Emerald cave and cartridge gates remain open. The same build passed limited
+Seaglass Route 104 waterbed and Lazarus Woods stump reviews. Woods map `0/99`
+has scripted native weather `3`, so Auto and forced Winter correctly produced
+identical frames (`native=1`, seasonal overlay hidden). For visible snow use
+Lazarus Acrisia Mountains map `0/65` at `(27,29)`: an exact signed Thor
+2D/Auto/Winter review passed snow coverage around the sampled trees, cliff
+rims and steps while preserving readable actors and signs. Other maps and
+climate timing remain unverified.

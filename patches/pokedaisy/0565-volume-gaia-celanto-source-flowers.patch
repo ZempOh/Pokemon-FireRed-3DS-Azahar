@@ -1,0 +1,72 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6728,6 +6728,14 @@
+             p->materialRom=solidRom;
+         }
+         if(groundProp&&kind==13) p->materialRom=solidRom;
++        if (kind==13 && solidRom==0xb9465c5au) p->plantProfile=0;
++        // Gaia Celanto has the same three authored blossom positions in two
++        // distinct source layers; bind the exact tile for layer-aware volume.
++        if (groundProp && kind==13 && solidRom==0xb9465c5au &&
++            s->group==3 && s->num==0 && F.mapHeader && r32(F.mapHeader)==0x088ae42cu &&
++            s->primary==0x082d4a94u &&
++            s->secondary==0x082d4aacu && (id==4 || id==0x280))
++            p->plantProfile=id;
+         if(groundProp&&kind==13)for(int ink=0;ink<3;ink++) {
+             // An animated source tile can swap petal pixels for foliage at
+             // the reviewed coordinates. Stable slots still use the live palette.
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -364,6 +364,34 @@
+     }
+ }
+ 
++#include "pk_scenery_gaia_flower_heads.h"
++
++/* Gaia Celanto: only the 48 authored petal texels get shallow side volume.
++ * Native stems, source palette, and the 2D renderer remain source-owned. */
++static void gaiaSourceFlowerDraw(const struct VoxelView* v,const struct SolidProp* p) {
++    const struct SolidTree* t=&p->surface;
++    const uint16_t* mask=p->plantProfile==4 ? gaiaBlueFlowerPetals : gaiaPinkFlowerPetals;
++    const int roots[3]={7,3,11};
++    for (int n=0;n<3;++n)
++        propBlade(v,t,t->x+roots[n]+.5f,t->y+12.0f,t->rise,
++                  n?6.4f:9.4f,0.0f,0,0);
++    const float front=t->y+12.0f,back=front-2.8f;
++    for (int sy=2;sy<=10;++sy) for (int sx=0;sx<16;++sx) {
++        if (!(mask[sy]&(1u<<sx))) continue;
++        float l=t->x+sx,r=l+1,z=t->rise+(15-sy)*.78f,Z=z+.78f;
++        float u=sx+.5f,w=sy*3+1.5f;
++        struct SolidVertex a={l,front,z,u,w},b={r,front,z,u,w};
++        struct SolidVertex c={r,front,Z,u,w},d={l,front,Z,u,w};
++        struct SolidVertex A={l,back,z,u,w},B={r,back,z,u,w};
++        struct SolidVertex C={r,back,Z,u,w},D={l,back,Z,u,w};
++        propFace(v,t,a,b,c,d,255);propFace(v,t,B,A,D,C,184);
++        if (!sx || !(mask[sy]&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,181);
++        if (sx==15 || !(mask[sy]&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,205);
++        if (!(mask[sy-1]&(1u<<sx))) propFace(v,t,d,c,C,D,235);
++        if (!(mask[sy+1]&(1u<<sx))) propFace(v,t,A,B,b,a,160);
++    }
++}
++
+ static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
+     if (p->kind==SOLID_LAYERED_SHRUB) {
+         solidLayeredShrubDraw(v,p);
+@@ -406,7 +434,9 @@
+         return;
+     }
+     if(p->kind==13) {
+-        if (p->materialRom==0x964763c0u) flowerSourceExtrude(v,t);
++        if (p->materialRom==0xb9465c5au && (p->plantProfile==4 || p->plantProfile==0x280))
++            gaiaSourceFlowerDraw(v,p);
++        else if (p->materialRom==0x964763c0u) flowerSourceExtrude(v,t);
+         else {
+             flowerBloomScaled(v,t,x-4,y-2,z,0,1.0f);
+             flowerBloomScaled(v,t,x+4,y+2,z,1,1.0f);
+--- /dev/null
++++ b/app/src/main/cpp/pk_scenery_gaia_flower_heads.h
+@@ -0,0 +1,4 @@
++/* Gaia Celanto map 3/0. Each 16x16 layer decodes to the same 48 petal texels.
++ * Blue: metatile 0x004 upper; pink: metatile 0x280 lower. Background is excluded. */
++static const uint16_t gaiaBlueFlowerPetals[16]={0x0000,0x0000,0x0180,0x07e0,0x07e0,0x0180,0x0c00,0x3f18,0x3f7e,0x0c7e,0x0018,0x0000,0x0000,0x0000,0x0000,0x0000};
++static const uint16_t gaiaPinkFlowerPetals[16]={0x0000,0x0000,0x0180,0x07e0,0x07e0,0x0180,0x0c00,0x3f18,0x3f7e,0x0c7e,0x0018,0x0000,0x0000,0x0000,0x0000,0x0000};

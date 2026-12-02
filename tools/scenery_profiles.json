@@ -316,6 +316,7 @@
         "scene": "Celadon City",
         "apartment_roof_origin": [44,17],
         "player_checkpoints": [[51,13],[51,14],[51,17],[51,16],[50,17]],
+        "native_street_roof_depth": {"patch": "patches/pokedaisy/0583-celadon-native-roof-depth.patch", "rom_crc32": "0xcec21496", "map": [1,6], "source_rear_street_px": 16, "method": "Reproject the registered apartment roof from the collision-backed rear street line, with shallow roof height increasing toward the front facade; use ordinary per-pixel depth for actors and preserve source UVs", "host_proof": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/celadon-be5d-depth-redesign/celadon-roof-review.json", "independent_host_review": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/celadon-be5d-depth-redesign/independent-celadon-be5d-native-street-host-review.json", "qualification": "Host pass only; exact signed Thor moving review pending"},
         "roof_actor_mask_depth_occlusion": {
           "rom_crc32": "0xcec21496",
           "runtime_patch": "patches/pokedaisy/0435-celadon-roof-mask-depth-occlusion.patch",
@@ -335,7 +336,7 @@
           "status": "0438 exact signed 0e586ef Thor HOLD: matched 2D, Auto, and Winter north and west routes completed. Torso is readable at y14. The actor reads as standing on the roof at y15 and the west segment still obscures the body. FireRed control passed the scoped check.",
           "rejected_ground_patches": ["patches/pokedaisy/0430-celadon-ground-contact.patch", "patches/pokedaisy/0434-celadon-foot-pavement-contact.patch"]
         },
-        "acceptance": "Repeat the exact walk in native 2D, Auto, and Winter through (51,17), (51,16), (51,15), (51,14), (51,13), and return; include the west step to (50,17). At (51,14), depth-fade only the exact mask-covered actor pixels so the torso remains legible behind the roof; at (51,13), avoid an abrupt visibility pop. Keep roof pixels and depth unchanged, preserve continuous movement and the native 2D comparison, and confirm non-Celadon profiles are unchanged."
+        "acceptance": "Repeat the exact walk in native 2D, Auto, and Winter through (51,17), (51,16), (51,15), (51,14), (51,13), and return; include the west step to (50,17) and the previously held (46,16). Keep the actor readable on the native street at each step, retain an opaque continuous roof lip and source facade detail, avoid abrupt pops, preserve movement and the native 2D comparison, and confirm non-Celadon profiles are unchanged."
       },
       "seaglass": {"scene": "Littleroot", "foreground_crown_origin": [16, 18], "occlusion": "Use the regular actor depth test"},
       "acceptance": "Review exact signed contacts and optional moving-water frames, preserve native 2D, and track unrelated terrain and actor overlap separately."

@@ -33,6 +33,18 @@ and battle Pokémon alongside environmental scenery.
 
 ## Shared geometry rules
 
+Dragon's Den Celadon's apartment roof has a native street along the rear 16
+source pixels. Exact signed `be5d580` still hid the actor at (46,16), so the
+old whole-roof transparency treatment is a rejected route. Patch 0583 instead
+anchors the registered roof to that street's collision line and tapers its
+projected height toward the front facade. It keeps source UVs and lets the
+ordinary per-pixel depth buffer order the opaque roof and moving actor. The
+private host A/B covers eight matched fixtures and unchanged off-target
+controls; independent host review passed. This is not a Thor result. Run the
+exact signed 2D/Auto/Winter movement route through (46,16), (51,17), and the
+north/west checkpoints, then inspect the actor, roof lip, facade, and motion at
+full size before clearing the visual hold.
+
 Yellow Route 12 uses the same `0x11` path, `0x3c` deck, `0x24` bank and `0x14`
 water source signatures as Red, but CRC `0x7d527d62` has a native lime/cyan
 palette. Patch 0573 admits only that CRC and the exact 10×54 Route 12 map to

@@ -351,11 +351,28 @@ class Progress:
             + 10 * published / max(1, len(titles)), 1)
         hours_low = round(sample_remaining * 0.75 + profile_remaining * 2)
         hours_high = round(sample_remaining * 1.5 + profile_remaining * 4)
+        reviewed_scenes = 0
+        scene_batch = checkpoint.get("after_be5d580_batch", {})
+        scene_path = scene_batch.get("independent_scene_index")
+        scene_digest = scene_batch.get("independent_scene_index_sha256")
+        if scene_path and scene_digest:
+            try:
+                source = relocated_path(scene_path)
+                with source.open("rb") as stream:
+                    verified = hashlib.file_digest(stream, "sha256").hexdigest() == scene_digest
+                if verified:
+                    scene_index = read(source)
+                    if (scene_index.get("exact_commit") == scene_batch.get("exact_commit") and
+                            scene_index.get("exact_apk_sha256") == scene_batch.get("apk_sha256")):
+                        reviewed_scenes = min(len(titles), scene_index["counts"]["games_indexed"])
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
         metrics = [
             {"label": label, "value": value, "total": total, "note": note}
             for label, value, total, note in (
                 ("HD scenery", counts["hd_games_verified_on_thor"], len(titles), "Representative Thor evidence"),
                 ("HD Pokémon", counts["pokemon_hd_games_verified_on_thor"], len(titles), "Representative Thor evidence"),
+                ("Field scenes reviewed", reviewed_scenes, len(titles), "Hash-checked scoped stills; historical rejected build"),
                 ("Complete 3D coverage", counts["games_with_complete_asset_coverage"], len(titles), "Games with all required families resolved"),
                 ("Thor qualified", len(receipts), len(profiles), "Profiles on the exact candidate APK"),
                 ("Published", counts["upgrade_published_games"], len(titles), "Games in a verified published upgrade"),

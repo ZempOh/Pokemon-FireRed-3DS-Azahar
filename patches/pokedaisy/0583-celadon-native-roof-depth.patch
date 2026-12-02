@@ -1,0 +1,127 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6936,48 +6936,6 @@
+     return count;
+ }
+ 
+-static float celadonRoofSmooth(float x) {
+-    x=fminf(1.f,fmaxf(0.f,x));
+-    return x*x*(3.f-2.f*x);
+-}
+-
+-/* Test the current native actor against the exact flat roof plane. The live
+- * OAM anchor and interpolated map scroll supply sub-tile movement. */
+-static unsigned celadonRoofRevealWeight(const struct VoxelView* view,const struct SolidBuilding* building,
+-                                       const struct Piece* piece) {
+-    const SceneryBuildingShape* shape=&building->profile->shape;
+-    if (shape->roofKind!=1) return 0;
+-    const int foot=piece->y+piece->h-1, x=piece->x+piece->w/2;
+-    const int ground=voxelRiseAt(view,x,foot);
+-    const float roofBack=building->y+shape->back,roofFront=building->y+shape->depth;
+-    if (roofFront<=foot) return 0;
+-    const float dz=building->rise+shape->wallHeight-ground;
+-    const float rear=(roofBack-foot)*.75f-dz,front=(roofFront-foot)*.75f-dz;
+-    const float overlapStart=fmaxf(4.f-piece->h,rear),overlapEnd=fminf(0.f,front);
+-    const float overlap=overlapEnd-overlapStart;
+-    if (overlap<=1.f) return 0;
+-    const float roofY=fmaxf(roofBack,fminf(roofFront,foot+((overlapStart+overlapEnd)*.5f+dz)/.75f));
+-    const float roofX=x-(roofY-foot)*.25f-building->x;
+-    const float nearEdge=fminf(roofX,shape->width-roofX)+piece->w*.25f;
+-    const float reveal=celadonRoofSmooth((overlap-1.f)/13.f)*celadonRoofSmooth(nearEdge/10.f)*
+-        celadonRoofSmooth((roofFront-foot)/9.f);
+-    return (unsigned)(213.f*reveal+.5f);
+-}
+-
+-static void celadonCompositeRoof(const struct VoxelView* view,const struct SolidBuilding* building,unsigned weight) {
+-    static uint32_t colors[640*480],depths[640*480];
+-    const int pixels=view->width*view->height;
+-    memset(depths,0,(size_t)pixels*sizeof(*depths));
+-    struct VoxelView roof=*view;
+-    roof.out=colors;
+-    roof.depth=depths;
+-    roof.actorCoverage=NULL;
+-    solidBuildingDrawSurfaces(&roof,building,SOLID_SURFACES_ROOF);
+-    for (int i=0;i<pixels;++i)
+-        if (depths[i] && depths[i]>=view->depth[i])
+-            view->out[i]=voxelBlendActorUnderRoof(colors[i],view->out[i],weight);
+-}
+-
+ /* Per-line scroll effects can put pixels from another cell under a map mask.
+  * Keep the native source art in that case. */
+ static bool solidGroundAligned(int href, int vref) {
+@@ -8954,7 +8912,7 @@
+     for (int i=0;i<buildingCount;++i) revealRoof|=buildings[i].nativeActorRoofReveal;
+     const struct NativeRoofActorRevealProfile* actorReveal=nativeRoofActorRevealProfile(solidRom,s->posX,s->posY);
+     const bool celadonRoof=actorReveal && actorReveal->occlusionSilhouette;
+-    revealRoof=revealRoof && actorReveal;
++    revealRoof=revealRoof && actorReveal && !celadonRoof;
+     float revealCanopyHeight=1.f;
+     const struct SolidTree* revealCanopy=sceneryNativeCueCanopy(s,&voxel,cellX,cellY,trees,treeCount,
+                                                                &revealCanopyHeight);
+@@ -8977,27 +8935,7 @@
+             break;
+         }
+     }
+-    const struct SolidBuilding* fadedRoof=NULL;
+-    unsigned roofWeight=0;
+-    const int pixels=voxel.width*voxel.height;
+-    if (solidRom==0xcec21496u && s->group==1 && s->num==6 && pixels<=640*480) {
+-        for (int i=0;i<npieces[shown];++i) {
+-            const struct Piece* player=&pieces[shown][i];
+-            if (!nativeRoofReadablePlayer(player)) continue;
+-            for (int b=0;b<buildingCount;++b) {
+-                if (!buildings[b].nativeActorRoofReveal) continue;
+-                roofWeight=celadonRoofRevealWeight(&voxel,&buildings[b],player);
+-                if (roofWeight) fadedRoof=&buildings[b];
+-                break;
+-            }
+-            break;
+-        }
+-    }
+-    for (int i=0;i<buildingCount;++i) {
+-        const struct SolidBuilding* building=&buildings[i];
+-        if (building==fadedRoof) solidBuildingDrawSurfaces(&voxel,building,SOLID_SURFACES_WALLS);
+-        else solidBuildingDraw(&voxel,building);
+-    }
++    for (int i=0;i<buildingCount;++i) solidBuildingDraw(&voxel,&buildings[i]);
+     for (int i=0;i<treeCount;++i) {
+         // Keep the authored tree stable through dialogue, movement and pickup.
+         if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],revealCanopyHeight);
+@@ -9056,7 +8994,6 @@
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);
+     drawObjects(s, cx, cy, left, top, right, bottom, texture, w, alpha, &voxel);
+-    if (fadedRoof) celadonCompositeRoof(&voxel,fadedRoof,roofWeight);
+     // Reviewed unspawned pickups use the same terrain depth as live objects.
+     if (scenerySeaglassRoute104PickupMap(s)
+ #if SCENERY_GAIA_MARINE_ROCKS
+--- a/app/src/main/cpp/pk_wide_buildings.h
++++ b/app/src/main/cpp/pk_wide_buildings.h
+@@ -72,10 +72,25 @@
+     struct SolidBuildingContext* ctx=opaque;
+     const struct VoxelView* view=ctx->view;const struct SolidBuilding* building=ctx->building;
+     const SceneryBuildingVertex* p[3]={a,b,c};float sx[3],sy[3],wy[3];
++    const SceneryBuildingShape* shape=&building->profile->shape;
++    const bool celadonStreet=building->nativeActorRoofReveal && building->profile->crc==0xcec21496u &&
++        shape->roofKind==1 && shape->depth==80.f;
+     for(int i=0;i<3;i++) {
+-        float wx=building->x+p[i]->x;wy[i]=building->y+p[i]->z;
++        float depth=p[i]->z,height=p[i]->y;
++        if (celadonStreet) {
++            // The native street occupies the rear 16px of the source rectangle.
++            // Anchor the roof's rear edge at the real collision line. Scale the
++            // building's projected height toward its front facade, retaining
++            // source UVs and keeping the native street in front of the roof's
++            // back edge at every frame.
++            const float rear=16.f, front=shape->depth;
++            depth=fmaxf(rear,depth);
++            const float progress=(depth-rear)/(front-rear);
++            height*=.17f+.55f*progress;
++        }
++        float wx=building->x+p[i]->x;wy[i]=building->y+depth;
+         sx[i]=view->width*.5f+wx-view->centreX+(wy[i]-view->centreY)*.25f;
+-        sy[i]=view->height*.5f+(wy[i]-view->centreY)*.75f-building->rise-p[i]->y;
++        sy[i]=view->height*.5f+(wy[i]-view->centreY)*.75f-building->rise-height;
+     }
+     float den=(sy[1]-sy[2])*(sx[0]-sx[2])+(sx[2]-sx[1])*(sy[0]-sy[2]);
+     if(fabsf(den)<.001f)return;

@@ -1,0 +1,114 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7483,6 +7483,28 @@
+     return false;
+ }
+ 
++static bool scenerySeaglassMixedWater(int id) {
++    switch (id) {
++    case 0x0b1: case 0x0b8: case 0x0c0:
++    case 0x333: case 0x334: case 0x3a0:
++    case 0x3a1: case 0x3a8: case 0x3b0:
++        return true;
++    default:
++        return false;
++    }
++}
++
++static int scenerySeaglassWaterReach(const struct Snap* s, int x, int y,
++                                     int dx, int dy, int waterMetatile) {
++    int step;
++    for (step=1; step<5; ++step) {
++        int connection=-1;
++        const int id=blockIn(s,x+step*dx,y+step*dy,&connection,false);
++        if (connection>=0 || (id!=waterMetatile && !scenerySeaglassMixedWater(id))) break;
++    }
++    return step;
++}
++
+ /* Exact Ash Gray Pallet pond: the lower layer is water; the upper layer
+  * owns the rocky shore. Each bit is a transparent upper-layer source pixel.
+  * Generated from the SHA-bound source ROM, not from screenshot colors. */
+@@ -7521,30 +7543,13 @@
+     struct WaterDeepTint deep[128]={0};
+     struct SeaglassWaterMask { int id; uint8_t bits[256]; } sourceMasks[12];
+     unsigned sourceMaskCount=0;
+-    static uint8_t waterPattern[512u*512u];
+-    static bool waterPatternReady;
+-    if (solidRom==0x14465a33u && s->group==0 && s->num==19 && !waterPatternReady) {
+-        for(unsigned wy=0;wy<512u;++wy)for(unsigned wx=0;wx<512u;++wx){
+-            const unsigned gx=wx>>5,gy=wy>>5,fx=wx&31u,fy=wy&31u;
+-            const unsigned h00=((gx*17u+gy*31u)^(gx*gy*7u))&15u;
+-            const unsigned h10=(((gx+1u)*17u+gy*31u)^((gx+1u)*gy*7u))&15u;
+-            const unsigned h01=((gx*17u+(gy+1u)*31u)^(gx*(gy+1u)*7u))&15u;
+-            const unsigned h11=(((gx+1u)*17u+(gy+1u)*31u)^((gx+1u)*(gy+1u)*7u))&15u;
+-            waterPattern[wy*512u+wx]=(uint8_t)((h00*(32u-fx)*(32u-fy)+h10*fx*(32u-fy)
+-                +h01*(32u-fx)*fy+h11*fx*fy+512u)>>10);
+-        }
+-        waterPatternReady=true;
+-    }
+     for (int row=0;row<view->rows;++row) for (int col=0;col<view->cols;++col) {
+         int x=cellX+col,y=cellY+row;
+         const bool seaglass=solidRom==0x14465a33u && s->group==0 && s->num==19;
+         const bool ashPond=ashPalletPond(s);
+         int sourceConn=-1;
+         const int sourceId=seaglass ? blockIn(s,x,y,&sourceConn,false) : -1;
+-        const bool mixed=seaglass && sourceConn<0 &&
+-            (sourceId==0x0b1 || sourceId==0x0b8 || sourceId==0x0c0 ||
+-             sourceId==0x333 || sourceId==0x334 || sourceId==0x3a0 ||
+-             sourceId==0x3a1 || sourceId==0x3a8 || sourceId==0x3b0);
++        const bool mixed=seaglass && sourceConn<0 && scenerySeaglassMixedWater(sourceId);
+         const int ashId=ashPond ? blockIn(s,x,y,&sourceConn,false) : -1;
+         const bool ashOwn=sourceConn<0 || (sourceConn<s->nconn &&
+             s->conn[sourceConn].header==0x08350960u &&
+@@ -7572,22 +7577,42 @@
+                     targetMask[py*16+px]=scenerySeaglassWaterPixel(s,sourceId,px,py);
+                 sourceMask=targetMask;
+             }
++            // Measure the native bank in world coordinates. Mixed bridge tiles
++            // keep the bed continuous beneath their transparent upper pixels.
++            const int west=scenerySeaglassWaterReach(s,x,y,-1,0,waterMetatile);
++            const int east=scenerySeaglassWaterReach(s,x,y,1,0,waterMetatile);
++            const int north=scenerySeaglassWaterReach(s,x,y,0,-1,waterMetatile);
++            const int south=scenerySeaglassWaterReach(s,x,y,0,1,waterMetatile);
+             for (int py=0;py<16;++py)for(int px=0;px<16;++px) {
+                 const int sx=col*16+px,sy=row*16+py;
+                 if (!sourceMask[py*16+px])continue;
+                 ++sourceWater;
+                 if (holeBuf[sy][sx]){++holePixels;continue;}
++                const int edge=waterNearer(waterNearer((west-1)*16+px,east*16-1-px),
++                                           waterNearer((north-1)*16+py,south*16-1-py));
++                const unsigned depth=(unsigned)waterNearer(edge,48);
++                const unsigned weight=52u+depth*3u;
++                int grain=0;
++#if VOXEL_WATERBED_TEXTURE_SIZE
+                 const unsigned wx=(unsigned)(x*16+px),wy=(unsigned)(y*16+py);
+-                const unsigned noise=waterPattern[(wy&511u)*512u+(wx&511u)];
++                const unsigned drift=wy/3u&31u;
++                const unsigned bend=drift<16u ? drift : 31u-drift;
++                const unsigned u=((wx*5u+bend*2u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++                const unsigned v=((wy*3u+bend)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++                const int silt=(int)waterbed[v*VOXEL_WATERBED_TEXTURE_SIZE+u]-28;
++                grain=silt*(56-(int)depth)/112;
++#ifdef __ANDROID__
++                ++sampled;
++#endif
++#endif
+                 uint32_t* pixel=&texture[sy*view->stride+sx];
+                 const uint32_t live=*pixel;
+-                // Reveal the submerged silt at Thor pixel scale while leaving
+-                // native wave phase, bank edges, deck ink and source ownership intact.
+-                const int detail=((int)noise-7)*3;
+-                const unsigned r=waterMix(live&255u,102u,88u)+(detail/2);
+-                const unsigned g=waterMix((live>>8)&255u,160u,88u)+detail;
+-                const unsigned b=waterMix((live>>16)&255u,166u,88u)+detail;
+-                *pixel=(live&0xff000000u)|r|(g<<8)|(b<<16);
++                // Keep the native wave and glass-green palette around the shelf.
++                // The deeper bed absorbs more red; its silt stays world-locked.
++                const int r=(int)waterMix(live&255u,76u,weight)+grain/3;
++                const int g=(int)waterMix((live>>8)&255u,142u,weight)+grain;
++                const int b=(int)waterMix((live>>16)&255u,153u,weight)+grain;
++                *pixel=(live&0xff000000u)|(unsigned)r|((unsigned)g<<8)|((unsigned)b<<16);
+             }
+             static unsigned printed;
+             const int mx=x-MAP_OFFSET,my=y-MAP_OFFSET;

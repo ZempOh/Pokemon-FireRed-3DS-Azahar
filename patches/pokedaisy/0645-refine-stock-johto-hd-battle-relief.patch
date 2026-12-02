@@ -1,0 +1,1319 @@
+diff --git a/third_party/patches/melonds-pokedaisy.patch b/third_party/patches/melonds-pokedaisy.patch
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -1,8 +1,7 @@
+ diff --git a/src/GPU.cpp b/src/GPU.cpp
+-index e1c7ddc..95a6b4e 100644
+ --- a/src/GPU.cpp
+ +++ b/src/GPU.cpp
+-@@ -884,14 +884,16 @@ void GPU::StartHBlank(u32 line) noexcept
++@@ -884,14 +884,16 @@
+      {
+          // draw
+          // note: this should start 48 cycles after the scanline start
+@@ -21,7 +20,7 @@
+          {
+              GPU2D_Renderer->DrawSprites(line+1, &GPU2D_A);
+              GPU2D_Renderer->DrawSprites(line+1, &GPU2D_B);
+-@@ -901,9 +903,10 @@ void GPU::StartHBlank(u32 line) noexcept
++@@ -901,9 +903,10 @@
+      }
+      else if (VCount == 215)
+      {
+@@ -33,7 +32,7 @@
+      {
+          GPU2D_Renderer->DrawSprites(0, &GPU2D_A);
+          GPU2D_Renderer->DrawSprites(0, &GPU2D_B);
+-@@ -1014,6 +1017,10 @@ void GPU::StartScanline(u32 line) noexcept
++@@ -1014,6 +1017,10 @@
+      {
+          if (VCount == 192)
+          {
+@@ -45,10 +44,9 @@
+              // and games might already start to modify texture memory.
+              // That doesn't matter for us because we cache the entire
+ diff --git a/src/GPU.h b/src/GPU.h
+-index fd5ad82..0dd4f3c 100644
+ --- a/src/GPU.h
+ +++ b/src/GPU.h
+-@@ -698,6 +698,23 @@ private:
++@@ -698,6 +698,23 @@
+  
+      bool RunFIFO = false;
+  
+@@ -73,10 +71,9 @@
+  
+      std::unique_ptr<GPU2D::Renderer2D> GPU2D_Renderer = nullptr;
+ diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
+-index 1204741..89b0692 100644
+ --- a/src/GPU3D.cpp
+ +++ b/src/GPU3D.cpp
+-@@ -942,6 +942,11 @@ int ClipPolygon(GPU3D& gpu, Vertex* vertices, int nverts, int clipstart)
++@@ -942,6 +942,11 @@
+      return nverts;
+  }
+  
+@@ -88,18 +85,18 @@
+  bool ClipCoordsEqual(Vertex* a, Vertex* b)
+  {
+      return a->Position[0] == b->Position[0] &&
+-@@ -1081,6 +1086,10 @@ void GPU3D::SubmitPolygon() noexcept
++@@ -1080,6 +1085,10 @@
++     {
+          // TODO
+      }
+- 
+++
+ +    // PokeDaisy: EXPAND's copies of the polygon (the hook clips its own; nothing here changes)
+ +    if (WideSubmitHook)
+ +        WideSubmitHook(*this, TempVertexBuffer, PolygonMode & 0x1 ? 4 : 3, facingview, polytype, WideHookUser);
+-+
++ 
+      // clipping
+  
+-     nverts = ClipPolygon<true>(*this, clippedvertices, nverts, clipstart);
+-@@ -1552,6 +1561,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
++@@ -1552,6 +1561,7 @@
+      Vertex cube[8];
+      Vertex face[10];
+      int res;
+@@ -107,7 +104,7 @@
+  
+      AddCycles(254);
+      GXStat &= ~(1<<1);
+-@@ -1589,6 +1599,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
++@@ -1589,6 +1599,7 @@
+          cube[i].Position[3] = ((s64)x*ClipMatrix[3] + (s64)y*ClipMatrix[7] + (s64)z*ClipMatrix[11] + (s64)0x1000*ClipMatrix[15]) >> 12;
+      }
+  
+@@ -115,10 +112,11 @@
+      // front face (-Z)
+      face[0] = cube[0]; face[1] = cube[1]; face[2] = cube[2]; face[3] = cube[3];
+      res = ClipPolygon<false>(*this, face, 4, 0);
+-@@ -1642,6 +1653,14 @@ void GPU3D::BoxTest(const u32* params) noexcept
++@@ -1641,6 +1652,14 @@
++     {
+          GXStat |= (1<<1);
+          return;
+-     }
+++    }
+ +
+ +    // PokeDaisy: missed the screen - tried once more in EXPAND's wider view (the hook maps it onto clip space), so the
+ +    // game draws the models past the screen's edges that its slices show
+@@ -126,11 +124,10 @@
+ +    {
+ +        wideRetried = true;
+ +        goto retest;
+-+    }
++     }
+  }
+  
+- void GPU3D::PosTest() noexcept
+-@@ -2520,6 +2539,10 @@ void GPU3D::VBlank() noexcept
++@@ -2520,6 +2539,10 @@
+  
+          if (FlushRequest)
+          {
+@@ -142,10 +139,9 @@
+              CurVertexRAM = &VertexRAM[CurRAMBank ? 6144 : 0];
+              CurPolygonRAM = &PolygonRAM[CurRAMBank ? 2048 : 0];
+ diff --git a/src/GPU3D.h b/src/GPU3D.h
+-index 08c2208..6819ede 100644
+ --- a/src/GPU3D.h
+ +++ b/src/GPU3D.h
+-@@ -327,6 +327,35 @@ public:
++@@ -327,6 +327,35 @@
+      u32 FlushRequest = 0;
+      u32 FlushAttributes = 0;
+      u32 ScrolledLine[256]; // not part of the hardware state, don't serialize
+@@ -182,7 +178,6 @@
+  
+  class Renderer3D
+ diff --git a/src/GPU3D_OpenGL.cpp b/src/GPU3D_OpenGL.cpp
+-index 706c75e..a3adddf 100644
+ --- a/src/GPU3D_OpenGL.cpp
+ +++ b/src/GPU3D_OpenGL.cpp
+ @@ -18,6 +18,10 @@
+@@ -196,7 +191,7 @@
+  #include <assert.h>
+  #include <stdio.h>
+  #include <string.h>
+-@@ -63,6 +67,10 @@ bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::
++@@ -63,6 +67,10 @@
+      glUniform1i(uni_id, 0);
+      uni_id = glGetUniformLocation(prog, "TexPalMem");
+      glUniform1i(uni_id, 1);
+@@ -207,7 +202,7 @@
+  
+      RenderShader[flags] = prog;
+  
+-@@ -110,8 +118,13 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -110,8 +118,13 @@
+      glEnable(GL_DEPTH_TEST);
+      glEnable(GL_STENCIL_TEST);
+  
+@@ -221,7 +216,7 @@
+  
+      if (!OpenGL::CompileVertexFragmentProgram(result->ClearShaderPlain,
+              kClearVS, kClearFS,
+-@@ -234,10 +247,12 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -234,10 +247,12 @@
+  
+      glGenFramebuffers(1, &result->MainFramebuffer);
+      glGenFramebuffers(1, &result->DownscaleFramebuffer);
+@@ -236,7 +231,7 @@
+  
+      // depth/stencil buffer
+      glGenTextures(1, &result->DepthBufferTex);
+-@@ -253,7 +268,7 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -253,7 +268,7 @@
+      // downscale framebuffer for display capture (always 256x192)
+      glGenTextures(1, &result->DownScaleBufferTex);
+      SetupDefaultTexParams(result->DownScaleBufferTex);
+@@ -245,7 +240,7 @@
+  
+      glEnable(GL_BLEND);
+      glBlendEquationSeparate(GL_FUNC_ADD, GL_MAX);
+-@@ -276,7 +291,8 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -276,7 +291,8 @@
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+@@ -255,7 +250,7 @@
+  
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  
+-@@ -289,10 +305,15 @@ GLRenderer::~GLRenderer()
++@@ -289,10 +305,15 @@
+  
+      glDeleteTextures(1, &TexMemID);
+      glDeleteTextures(1, &TexPalMemID);
+@@ -272,7 +267,7 @@
+      glDeleteTextures(1, &DepthBufferTex);
+      glDeleteTextures(1, &AttrBufferTex);
+      glDeleteTextures(1, &DownScaleBufferTex);
+-@@ -311,6 +332,187 @@ GLRenderer::~GLRenderer()
++@@ -311,6 +332,189 @@
+      }
+  }
+  
+@@ -383,8 +378,10 @@
+ +                const u32 seed = 0x892adc03u + 0x67ab9a55u * static_cast<u32>(layer);
+ +                const float grain = detailNoise(u, v, grainWidth, grainHeight, seed);
+ +                const float fiber = detailNoise(u, v, 77, 51, seed ^ 0xd7630c29u);
+-+                *pixels++ = encode(0.5f + 0.7f * grain + 0.3f * fiber);
+-+                *pixels++ = encode(broadRelief * (0.88f + 0.12f * grain));
+++                *pixels++ = encode(0.5f + (extent == kBattlePoseSize ? 0.7f : (layer == 0 ? 1.45f : 0.78f)) * grain +
+++                                             (extent == kBattlePoseSize ? 0.3f : (layer == 0 ? 0.55f : 0.18f)) * fiber);
+++                *pixels++ = encode(broadRelief * (extent == kBattlePoseSize ? 0.88f + 0.12f * grain :
+++                                                 layer == 0 ? 0.84f + 0.22f * grain + 0.08f * fiber : 0.94f));
+ +            }
+ +        }
+ +    }
+@@ -460,7 +457,7 @@
+  void GLRenderer::Reset(GPU& gpu)
+  {
+      // This is where the compositor's Reset() method would be called,
+-@@ -339,28 +541,15 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
++@@ -339,28 +543,15 @@
+  
+      ScreenW = 256 * scale;
+      ScreenH = 192 * scale;
+@@ -492,10 +489,11 @@
+  
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  
+-@@ -369,6 +558,68 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
++@@ -368,6 +559,68 @@
++     //glLineWidth(1.5);
+  }
+  
+- 
+++
+ +// PokeDaisy: the depth / attribute textures and this frame's colour texture at least w x h (EXPAND's views come and go
+ +// with the camera): grown to fit with room to spare, shrunk only when far too big. The other colour texture keeps its
+ +// size and picture - the frame shown draws from it.
+@@ -557,25 +555,25 @@
+ +    glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, ColorBufferTex[CurColor], 0);
+ +    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+ +}
+-+
++ 
+  void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon) const
+  {
+-     rp->PolyData = polygon;
+-@@ -427,10 +678,10 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
++@@ -427,10 +680,10 @@
+      while (z > 0xFFFF) { z >>= 1; zshift++; }
+  
+      u32 x, y;
+ -    if (ScaleFactor > 1)
+-+    if (CurScale > 1)
+-     {
++-    {
+ -        x = (vtx->HiresPosition[0] * ScaleFactor) >> 4;
+ -        y = (vtx->HiresPosition[1] * ScaleFactor) >> 4;
+++    if (CurScale > 1)
+++    {
+ +        x = (vtx->HiresPosition[0] * CurScale) >> 4;
+ +        y = (vtx->HiresPosition[1] * CurScale) >> 4;
+      }
+      else
+      {
+-@@ -476,6 +727,45 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
++@@ -476,6 +729,45 @@
+      return vptr;
+  }
+  
+@@ -621,10 +619,11 @@
+  void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys)
+  {
+      u32* vptr = &VertexBuffer[0];
+-@@ -489,6 +779,15 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
++@@ -488,6 +780,15 @@
++     {
+          RendererPolygon* rp = &polygons[i];
+          Polygon* poly = rp->PolyData;
+- 
+++
+ +        // PokeDaisy: no room for another polygon's vertices (one more for 'better' splitting's centre): the rest
+ +        // are left out.
+ +        if (vidx + poly->NumVertices + 1 > MaxVertices)
+@@ -633,11 +632,10 @@
+ +            if (NumOpaqueFinalPolys >= i) NumOpaqueFinalPolys = -1;
+ +            break;
+ +        }
+-+
++ 
+          rp->IndicesOffset = iidx;
+          rp->NumIndices = 0;
+- 
+-@@ -625,8 +924,8 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
++@@ -625,8 +926,8 @@
+                  cS *= cW;
+                  cT *= cW;
+  
+@@ -648,7 +646,7 @@
+  
+                  u32 w = (u32)cW;
+  
+-@@ -677,6 +976,14 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
++@@ -677,6 +978,14 @@
+              }
+          }
+  
+@@ -663,19 +661,20 @@
+          rp->EdgeIndicesOffset = eidx;
+          rp->NumEdgeIndices = 0;
+  
+-@@ -752,9 +1059,9 @@ int GLRenderer::RenderPolygonEdgeBatch(int i) const
++@@ -752,9 +1061,9 @@
+  void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+  {
+      u32 flags = 0;
+ -    if (gpu3d.RenderPolygonRAM[0]->WBuffer) flags |= RenderFlag_WBuffer;
++-
++-    if (h != 192) glScissor(0, y<<ScaleFactor, 256<<ScaleFactor, h<<ScaleFactor);
+ +    if (PolygonList[0].PolyData->WBuffer) flags |= RenderFlag_WBuffer;
+- 
+--    if (h != 192) glScissor(0, y<<ScaleFactor, 256<<ScaleFactor, h<<ScaleFactor);
+++
+ +    if (h != 192) glScissor(0, y*CurScale, ScreenW, h*CurScale);
+  
+      GLboolean fogenable = (gpu3d.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;
+  
+-@@ -1054,6 +1361,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
++@@ -1054,6 +1363,7 @@
+  
+      if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
+      {
+@@ -683,7 +682,7 @@
+          glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+          glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+  
+-@@ -1115,14 +1423,41 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
++@@ -1115,14 +1425,41 @@
+  
+  void GLRenderer::RenderFrame(GPU& gpu)
+  {
+@@ -692,7 +691,7 @@
+ +        return;
+ +
+      CurShaderID = -1;
+- 
+++
+ +    // PokeDaisy: EXPAND's list and view, else the game's own.
+ +    const WidePolygonList* wide = (Wide && Wide->Active) ? Wide : nullptr;
+ +    Polygon* const* polygonRAM = wide ? wide->Polygons : gpu.GPU3D.RenderPolygonRAM.data();
+@@ -714,7 +713,7 @@
+ +    ScreenW = view.ViewW * CurScale;
+ +    ScreenH = view.ViewH * CurScale;
+ +    EnsureTarget(ScreenW, ScreenH);
+-+
++ 
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MainFramebuffer);
+  
+@@ -727,7 +726,7 @@
+  
+      for (int i = 0; i < 32; i++)
+      {
+-@@ -1171,9 +1506,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1171,9 +1508,7 @@
+      ShaderConfig.uFogShift = gpu.GPU3D.RenderFogShift;
+  
+      glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
+@@ -738,7 +737,7 @@
+  
+      // SUCKY!!!!!!!!!!!!!!!!!!
+      // TODO: detect when VRAM blocks are modified!
+-@@ -1204,14 +1537,28 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1204,14 +1539,28 @@
+          else if (mask & (1<<5)) vram = gpu.VRAM_F;
+          else if (mask & (1<<6)) vram = gpu.VRAM_G;
+  
+@@ -769,7 +768,7 @@
+  
+      glDisable(GL_BLEND);
+      glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+-@@ -1252,20 +1599,17 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1252,20 +1601,17 @@
+          glDrawArrays(GL_TRIANGLES, 0, 2*3);
+      }
+  
+@@ -783,19 +782,21 @@
+          int npolys = 0;
+          int firsttrans = -1;
+ -        for (u32 i = 0; i < gpu.GPU3D.RenderNumPolygons; i++)
+-+        for (u32 i = 0; i < numPolygons; i++)
+-         {
++-        {
+ -            if (gpu.GPU3D.RenderPolygonRAM[i]->Degenerate) continue;
+-+            if (polygonRAM[i]->Degenerate) continue;
+- 
++-
+ -            SetupPolygon(&PolygonList[npolys], gpu.GPU3D.RenderPolygonRAM[i]);
+ -            if (firsttrans < 0 && gpu.GPU3D.RenderPolygonRAM[i]->Translucent)
+++        for (u32 i = 0; i < numPolygons; i++)
+++        {
+++            if (polygonRAM[i]->Degenerate) continue;
+++
+ +            SetupPolygon(&PolygonList[npolys], polygonRAM[i]);
+ +            if (firsttrans < 0 && polygonRAM[i]->Translucent)
+                  firsttrans = npolys;
+  
+              npolys++;
+-@@ -1282,7 +1626,8 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1282,7 +1628,8 @@
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
+  
+@@ -805,7 +806,7 @@
+      }
+  }
+  
+-@@ -1296,16 +1641,30 @@ void GLRenderer::PrepareCaptureFrame()
++@@ -1296,16 +1643,30 @@
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+      glReadBuffer(GL_COLOR_ATTACHMENT0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+@@ -838,7 +839,7 @@
+      CurGLCompositor.RenderFrame(gpu, *this);
+  }
+  
+-@@ -1321,9 +1680,24 @@ u32* GLRenderer::GetLine(int line)
++@@ -1321,9 +1682,24 @@
+      if (line == 0)
+      {
+          glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+@@ -863,20 +864,22 @@
+      }
+  
+      u64* ptr = (u64*)&Framebuffer[stride * line];
+-@@ -1340,7 +1714,7 @@ u32* GLRenderer::GetLine(int line)
++@@ -1340,7 +1716,7 @@
+  
+  void GLRenderer::SetupAccelFrame()
+  {
+ -    glBindTexture(GL_TEXTURE_2D, ColorBufferTex);
++-}
++-
++-}
+ +    glBindTexture(GL_TEXTURE_2D, ColorBufferTex[CurColor]);
+- }
+- 
+- }
+++}
+++
+++}
+ diff --git a/src/GPU3D_OpenGL.h b/src/GPU3D_OpenGL.h
+-index b780522..53e696f 100644
+ --- a/src/GPU3D_OpenGL.h
+ +++ b/src/GPU3D_OpenGL.h
+-@@ -51,6 +51,31 @@ public:
++@@ -51,6 +51,31 @@
+      void BindOutputTexture(int buffer) override;
+  
+      static std::unique_ptr<GLRenderer> New() noexcept;
+@@ -908,7 +911,7 @@
+  private:
+      // Used by New()
+      GLRenderer(GLCompositor&& compositor) noexcept;
+-@@ -74,7 +99,14 @@ private:
++@@ -74,7 +99,14 @@
+      };
+  
+      GLCompositor CurGLCompositor;
+@@ -924,7 +927,7 @@
+  
+      bool BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs);
+      void UseRenderShader(u32 flags);
+-@@ -108,7 +140,7 @@ private:
++@@ -108,7 +140,7 @@
+      {
+          float uScreenSize[2];       // vec2       0 / 2
+          u32 uDispCnt;               // int        2 / 1
+@@ -933,7 +936,7 @@
+          float uToonColors[32][4];   // vec4[32]   4 / 128
+          float uEdgeColors[8][4];    // vec4[8]    132 / 32
+          float uFogColor[4];         // vec4       164 / 4
+-@@ -137,15 +169,15 @@ private:
++@@ -137,15 +169,15 @@
+      // * bit9: W-buffering (?)
+  
+      GLuint VertexBufferID {};
+@@ -952,7 +955,7 @@
+  
+      GLuint TexMemID {};
+      GLuint TexPalMemID {};
+-@@ -153,12 +185,24 @@ private:
++@@ -153,12 +185,24 @@
+      int ScaleFactor {};
+      bool BetterPolygons {};
+      int ScreenW {}, ScreenH {};
+@@ -980,10 +983,9 @@
+  };
+  }
+ diff --git a/src/GPU3D_OpenGL_shaders.h b/src/GPU3D_OpenGL_shaders.h
+-index ab9985c..87da7e9 100644
+ --- a/src/GPU3D_OpenGL_shaders.h
+ +++ b/src/GPU3D_OpenGL_shaders.h
+-@@ -49,9 +49,9 @@ void main()
++@@ -49,9 +49,9 @@
+  {
+      oColor = vec4(uColor).bgra / 31.0;
+      oAttr.r = float(uOpaquePolyID) / 63.0;
+@@ -995,7 +997,7 @@
+  }
+  )";
+  
+-@@ -77,6 +77,7 @@ layout(std140) uniform uConfig
++@@ -77,6 +77,7 @@
+  {
+      vec2 uScreenSize;
+      int uDispCnt;
+@@ -1003,7 +1005,7 @@
+      vec4 uToonColors[32];
+      vec4 uEdgeColors[8];
+      vec4 uFogColor;
+-@@ -118,7 +119,7 @@ void main()
++@@ -118,7 +119,7 @@
+  
+      int polyid = int(attr.r * 63.0);
+  
+@@ -1012,7 +1014,7 @@
+      {
+          vec4 depthU = texelFetch(DepthBuffer, coord + ivec2(0,-scale), 0);
+          vec4 attrU = texelFetch(AttrBuffer, coord + ivec2(0,-scale), 0);
+-@@ -142,7 +143,7 @@ void main()
++@@ -142,7 +143,7 @@
+              if ((uDispCnt & (1<<4)) != 0)
+                  ret.a = 0.5;
+              else
+@@ -1021,7 +1023,7 @@
+          }
+      }
+  
+-@@ -159,6 +160,7 @@ layout(std140) uniform uConfig
++@@ -159,6 +160,7 @@
+  {
+      vec2 uScreenSize;
+      int uDispCnt;
+@@ -1029,7 +1031,7 @@
+      vec4 uToonColors[32];
+      vec4 uEdgeColors[8];
+      vec4 uFogColor;
+-@@ -208,7 +210,7 @@ void main()
++@@ -208,7 +210,7 @@
+      vec4 depth = texelFetch(DepthBuffer, coord, 0);
+      vec4 attr = texelFetch(AttrBuffer, coord, 0);
+  
+@@ -1038,7 +1040,7 @@
+  
+      oColor = ret;
+  }
+-@@ -222,6 +224,7 @@ layout(std140) uniform uConfig
++@@ -222,6 +224,7 @@
+  {
+      vec2 uScreenSize;
+      int uDispCnt;
+@@ -1046,7 +1048,7 @@
+      vec4 uToonColors[32];
+      vec4 uEdgeColors[8];
+      vec4 uFogColor;
+-@@ -243,12 +246,18 @@ flat out ivec3 fPolygonAttr;
++@@ -243,12 +246,18 @@
+  const char* kRenderFSCommon = R"(
+  
+  uniform usampler2D TexMem;
+@@ -1066,7 +1068,7 @@
+      vec4 uToonColors[32];
+      vec4 uEdgeColors[8];
+      vec4 uFogColor;
+-@@ -264,6 +273,13 @@ flat in ivec3 fPolygonAttr;
++@@ -264,6 +273,13 @@
+  out vec4 oColor;
+  out vec4 oAttr;
+  
+@@ -1080,7 +1082,7 @@
+  int TexcoordWrap(int c, int maxc, int mode)
+  {
+      if ((mode & (1<<0)) != 0)
+-@@ -290,7 +306,7 @@ vec4 TextureFetch_A3I5(ivec2 addr, ivec4 st, int wrapmode)
++@@ -290,7 +306,7 @@
+      pixel.r &= 0x1F;
+  
+      addr.y = (addr.y << 3) + pixel.r;
+@@ -1089,43 +1091,46 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -306,9 +322,9 @@ vec4 TextureFetch_I2(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
++@@ -306,9 +322,9 @@
+      pixel.r &= 0x03;
+  
+      addr.y = (addr.y << 2) + pixel.r;
+ -    vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++-
++-    return vec4(color.rgb, (pixel.r>0)?1:alpha0);
+ +    vec4 color = PalFetch(ivec2(addr.y&0x3FF, addr.y>>10), 0);
+- 
+--    return vec4(color.rgb, (pixel.r>0)?1:alpha0);
+++
+ +    return vec4(color.rgb, (pixel.r>0)?1.0:alpha0);
+  }
+  
+  vec4 TextureFetch_I4(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+-@@ -322,9 +338,9 @@ vec4 TextureFetch_I4(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
++@@ -322,9 +338,9 @@
+      else                 pixel.r &= 0x0F;
+  
+      addr.y = (addr.y << 3) + pixel.r;
+ -    vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++-
++-    return vec4(color.rgb, (pixel.r>0)?1:alpha0);
+ +    vec4 color = PalFetch(ivec2(addr.y&0x3FF, addr.y>>10), 0);
+- 
+--    return vec4(color.rgb, (pixel.r>0)?1:alpha0);
+++
+ +    return vec4(color.rgb, (pixel.r>0)?1.0:alpha0);
+  }
+  
+  vec4 TextureFetch_I8(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+-@@ -336,9 +352,9 @@ vec4 TextureFetch_I8(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
++@@ -336,9 +352,9 @@
+      ivec4 pixel = ivec4(texelFetch(TexMem, ivec2(addr.x&0x3FF, addr.x>>10), 0));
+  
+      addr.y = (addr.y << 3) + pixel.r;
+ -    vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++-
++-    return vec4(color.rgb, (pixel.r>0)?1:alpha0);
+ +    vec4 color = PalFetch(ivec2(addr.y&0x3FF, addr.y>>10), 0);
+- 
+--    return vec4(color.rgb, (pixel.r>0)?1:alpha0);
+++
+ +    return vec4(color.rgb, (pixel.r>0)?1.0:alpha0);
+  }
+  
+  vec4 TextureFetch_Compressed(ivec2 addr, ivec4 st, int wrapmode)
+-@@ -365,35 +381,35 @@ vec4 TextureFetch_Compressed(ivec2 addr, ivec4 st, int wrapmode)
++@@ -365,35 +381,35 @@
+  
+      if (val == 0)
+      {
+@@ -1168,7 +1173,7 @@
+              return vec4(color.rgb, 1.0);
+          }
+      }
+-@@ -402,14 +418,14 @@ vec4 TextureFetch_Compressed(ivec2 addr, ivec4 st, int wrapmode)
++@@ -402,14 +418,14 @@
+          if (palinfo == 2)
+          {
+              addr.y += 3;
+@@ -1186,7 +1191,7 @@
+              return vec4((color0.rgb*3.0 + color1.rgb*5.0) / 8.0, 1.0);
+          }
+          else
+-@@ -431,7 +447,7 @@ vec4 TextureFetch_A5I3(ivec2 addr, ivec4 st, int wrapmode)
++@@ -431,7 +447,7 @@
+      pixel.r &= 0x07;
+  
+      addr.y = (addr.y << 3) + pixel.r;
+@@ -1195,7 +1200,7 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -591,6 +607,148 @@ vec4 TextureLookup_Linear(vec2 texcoord)
++@@ -591,6 +607,149 @@
+      return ret;
+  }
+  
+@@ -1210,8 +1215,9 @@
+ +    float heightX = textureGrad(PokeDaisyBattleDetail, vec3(uv + vec2(0.022, 0.0), layer), dx, dy).g;
+ +    float heightY = textureGrad(PokeDaisyBattleDetail, vec3(uv + vec2(0.0, 0.022), layer), dx, dy).g;
+ +    float normalLight = clamp(dot(vec2(heightX, heightY) - detail.yy, vec2(0.68, 0.95)), -0.24, 0.23);
+-+    float pigment = (detail.x - 0.5) * 0.19;
+-+    float light = 0.91 + 0.265 * detail.y + normalLight + pigment;
+++    float pigment = (detail.x - 0.5) * (textureSize(PokeDaisyBattleDetail, 0).x > 80 && layer < 0.5 ? 0.32 : 0.19);
+++    float light = (textureSize(PokeDaisyBattleDetail, 0).x > 80 && layer > 0.5 ? 0.84 : 0.91) +
+++                  (textureSize(PokeDaisyBattleDetail, 0).x > 80 && layer > 0.5 ? 0.28 : 0.265) * detail.y + normalLight + pigment;
+ +    // Keep the native color ratios and exact geometry. Deep authored ink remains anchored.
+ +    return clamp(base * mix(1.0, light, smoothstep(0.04, 0.23, max(base.r, max(base.g, base.b)))),
+ +                 0.0, 1.0);
+@@ -1344,7 +1350,7 @@
+  vec4 FinalColor()
+  {
+      vec4 col;
+-@@ -602,7 +760,7 @@ vec4 FinalColor()
++@@ -602,7 +761,7 @@
+          if ((uDispCnt & (1<<1)) == 0)
+          {
+              // toon
+@@ -1353,7 +1359,7 @@
+              vcol.rgb = tooncolor;
+          }
+          else
+-@@ -639,7 +797,7 @@ vec4 FinalColor()
++@@ -639,7 +798,7 @@
+      {
+          if ((uDispCnt & (1<<1)) != 0)
+          {
+@@ -1362,97 +1368,160 @@
+              col.rgb = min(col.rgb + tooncolor, 1.0);
+          }
+      }
+-@@ -700,13 +858,13 @@ const char* kRenderFS_ZO = R"(
++@@ -700,88 +859,88 @@
+  void main()
+  {
+      vec4 col = FinalColor();
+ -    if (col.a < 30.5/31) discard;
+ +    if (col.a < 30.5/31.0) discard;
+- 
+--    oColor = col;
+++
+ +    oColor = PokeDaisyFieldMaterial(col, gl_FragCoord.z);
+-     oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
+++    oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
+++    oAttr.g = 0.0;
+++    oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
+++    oAttr.a = 1.0;
+++}
+++)";
+++
+++const char* kRenderFS_WO = R"(
+++
+++smooth in float fZ;
+++
+++void main()
+++{
+++    vec4 col = FinalColor();
+++    if (col.a < 30.5/31.0) discard;
+++
+++    oColor = PokeDaisyFieldMaterial(col, fZ);
+++    oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
+++    oAttr.g = 0.0;
+++    oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
+++    oAttr.a = 1.0;
+++    gl_FragDepth = fZ;
+++}
+++)";
+++
+++const char* kRenderFS_ZE = R"(
+++
+++void main()
+++{
+++    vec4 col = FinalColor();
+++    if (col.a < 30.5/31.0) discard;
+++
+++    oAttr.g = 1.0;
+++    oAttr.a = 1.0;
+++}
+++)";
+++
+++const char* kRenderFS_WE = R"(
+++
+++smooth in float fZ;
+++
+++void main()
+++{
+++    vec4 col = FinalColor();
+++    if (col.a < 30.5/31.0) discard;
+++
+++    oAttr.g = 1.0;
+++    oAttr.a = 1.0;
+++    gl_FragDepth = fZ;
+++}
+++)";
+++
+++const char* kRenderFS_ZT = R"(
+++
+++void main()
+++{
+++    vec4 col = FinalColor();
+++    if (col.a < 0.5/31.0) discard;
+++    if (col.a >= 30.5/31.0) discard;
++ 
++     oColor = col;
++-    oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
+ -    oAttr.g = 0;
+-+    oAttr.g = 0.0;
+-     oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
++-    oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
+ -    oAttr.a = 1;
++-}
++-)";
++-
++-const char* kRenderFS_WO = R"(
+++    oAttr.b = 0.0;
+ +    oAttr.a = 1.0;
+- }
+- )";
+- 
+-@@ -717,13 +875,13 @@ smooth in float fZ;
+++}
+++)";
+++
+++const char* kRenderFS_WT = R"(
++ 
++ smooth in float fZ;
++ 
+  void main()
+  {
+      vec4 col = FinalColor();
+ -    if (col.a < 30.5/31) discard;
+-+    if (col.a < 30.5/31.0) discard;
+- 
+--    oColor = col;
+-+    oColor = PokeDaisyFieldMaterial(col, fZ);
+-     oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
+++    if (col.a < 0.5/31.0) discard;
+++    if (col.a >= 30.5/31.0) discard;
++ 
++     oColor = col;
++-    oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
+ -    oAttr.g = 0;
+-+    oAttr.g = 0.0;
+-     oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
++-    oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
+ -    oAttr.a = 1;
+-+    oAttr.a = 1.0;
+-     gl_FragDepth = fZ;
+- }
+- )";
+-@@ -733,10 +891,10 @@ const char* kRenderFS_ZE = R"(
+- void main()
+- {
+-     vec4 col = FinalColor();
++-    gl_FragDepth = fZ;
++-}
++-)";
++-
++-const char* kRenderFS_ZE = R"(
++-
++-void main()
++-{
++-    vec4 col = FinalColor();
+ -    if (col.a < 30.5/31) discard;
+-+    if (col.a < 30.5/31.0) discard;
+- 
++-
+ -    oAttr.g = 1;
+ -    oAttr.a = 1;
+-+    oAttr.g = 1.0;
+-+    oAttr.a = 1.0;
+- }
+- )";
+- 
+-@@ -747,10 +905,10 @@ smooth in float fZ;
+- void main()
+- {
+-     vec4 col = FinalColor();
++-}
++-)";
++-
++-const char* kRenderFS_WE = R"(
++-
++-smooth in float fZ;
++-
++-void main()
++-{
++-    vec4 col = FinalColor();
+ -    if (col.a < 30.5/31) discard;
+-+    if (col.a < 30.5/31.0) discard;
+- 
++-
+ -    oAttr.g = 1;
+ -    oAttr.a = 1;
+-+    oAttr.g = 1.0;
+-+    oAttr.a = 1.0;
+-     gl_FragDepth = fZ;
+- }
+- )";
+-@@ -760,12 +918,12 @@ const char* kRenderFS_ZT = R"(
+- void main()
+- {
+-     vec4 col = FinalColor();
++-    gl_FragDepth = fZ;
++-}
++-)";
++-
++-const char* kRenderFS_ZT = R"(
++-
++-void main()
++-{
++-    vec4 col = FinalColor();
+ -    if (col.a < 0.5/31) discard;
+ -    if (col.a >= 30.5/31) discard;
+-+    if (col.a < 0.5/31.0) discard;
+-+    if (col.a >= 30.5/31.0) discard;
+- 
+-     oColor = col;
++-
++-    oColor = col;
+ -    oAttr.b = 0;
+ -    oAttr.a = 1;
+-+    oAttr.b = 0.0;
+-+    oAttr.a = 1.0;
+- }
+- )";
+- 
+-@@ -776,12 +934,12 @@ smooth in float fZ;
+- void main()
+- {
+-     vec4 col = FinalColor();
++-}
++-)";
++-
++-const char* kRenderFS_WT = R"(
++-
++-smooth in float fZ;
++-
++-void main()
++-{
++-    vec4 col = FinalColor();
+ -    if (col.a < 0.5/31) discard;
+ -    if (col.a >= 30.5/31) discard;
+-+    if (col.a < 0.5/31.0) discard;
+-+    if (col.a >= 30.5/31.0) discard;
+- 
+-     oColor = col;
++-
++-    oColor = col;
+ -    oAttr.b = 0;
+ -    oAttr.a = 1;
+ +    oAttr.b = 0.0;
+@@ -1461,10 +1530,9 @@
+  }
+  )";
+ diff --git a/src/GPU3D_Soft.cpp b/src/GPU3D_Soft.cpp
+-index 9f6e2d7..cc2f503 100644
+ --- a/src/GPU3D_Soft.cpp
+ +++ b/src/GPU3D_Soft.cpp
+-@@ -89,6 +89,15 @@ void SoftRenderer::SetupRenderThread(GPU& gpu)
++@@ -89,6 +89,15 @@
+  
+  void SoftRenderer::EnableRenderThread()
+  {
+@@ -1480,7 +1548,7 @@
+      if (Threaded && Sema_RenderStart)
+      {
+          Platform::Semaphore_Post(Sema_RenderStart);
+-@@ -843,7 +852,7 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
++@@ -843,7 +852,7 @@
+      s32 x = xstart;
+      Interpolator<0> interpX(xstart, xend+1, wl, wr, polygon->WBuffer);
+  
+@@ -1489,7 +1557,7 @@
+      s32 xlimit;
+  
+      // for shadow masks: set stencil bits where the depth test fails.
+-@@ -853,7 +862,7 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
++@@ -853,7 +862,7 @@
+      edge = yedge | 0x1;
+      xlimit = xstart+l_edgelen;
+      if (xlimit > xend+1) xlimit = xend+1;
+@@ -1498,7 +1566,7 @@
+  
+      if (!l_filledge) x = xlimit;
+      else
+-@@ -878,10 +887,11 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
++@@ -878,10 +887,11 @@
+      }
+  
+      // part 2: polygon inside
+@@ -1511,7 +1579,7 @@
+      if (wireframe && !edge) x = std::max(x, xlimit);
+      else for (; x < xlimit; x++)
+      {
+-@@ -906,7 +916,7 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
++@@ -906,7 +916,7 @@
+      // part 3: right edge
+      edge = yedge | 0x2;
+      xlimit = xend+1;
+@@ -1520,7 +1588,7 @@
+  
+      if (r_filledge)
+      for (; x < xlimit; x++)
+-@@ -1093,7 +1103,7 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
++@@ -1093,7 +1103,7 @@
+      s32 x = xstart;
+      Interpolator<0> interpX(xstart, xend+1, wl, wr, polygon->WBuffer);
+  
+@@ -1529,7 +1597,7 @@
+      s32 xlimit;
+  
+      s32 xcov = 0;
+-@@ -1102,7 +1112,7 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
++@@ -1102,7 +1112,7 @@
+      edge = yedge | 0x1;
+      xlimit = xstart+l_edgelen;
+      if (xlimit > xend+1) xlimit = xend+1;
+@@ -1538,7 +1606,7 @@
+      if (l_edgecov & (1<<31))
+      {
+          xcov = (l_edgecov >> 12) & 0x3FF;
+-@@ -1200,10 +1210,11 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
++@@ -1200,10 +1210,11 @@
+      }
+  
+      // part 2: polygon inside
+@@ -1551,7 +1619,7 @@
+  
+      if (wireframe && !edge) x = std::max(x, xlimit);
+      else
+-@@ -1291,7 +1302,7 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
++@@ -1291,7 +1302,7 @@
+      // part 3: right edge
+      edge = yedge | 0x2;
+      xlimit = xend+1;
+@@ -1560,7 +1628,7 @@
+      if (r_edgecov & (1<<31))
+      {
+          xcov = (r_edgecov >> 12) & 0x3FF;
+-@@ -1408,6 +1419,60 @@ void SoftRenderer::RenderScanline(const GPU& gpu, s32 y, int npolys)
++@@ -1408,6 +1419,60 @@
+      }
+  }
+  
+@@ -1621,7 +1689,7 @@
+  u32 SoftRenderer::CalculateFogDensity(const GPU3D& gpu3d, u32 pixeladdr) const
+  {
+      u32 z = DepthBuffer[pixeladdr];
+-@@ -1458,7 +1523,7 @@ void SoftRenderer::ScanlineFinalPass(const GPU3D& gpu3d, s32 y)
++@@ -1458,7 +1523,7 @@
+          // edge marking
+          // only applied to topmost pixels
+  
+@@ -1630,7 +1698,7 @@
+          {
+              u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
+  
+-@@ -1506,7 +1571,7 @@ void SoftRenderer::ScanlineFinalPass(const GPU3D& gpu3d, s32 y)
++@@ -1506,7 +1571,7 @@
+          u32 fogB = (gpu3d.RenderFogColor >> 9) & 0x3E; if (fogB) fogB++;
+          u32 fogA = (gpu3d.RenderFogColor >> 16) & 0x1F;
+  
+@@ -1639,7 +1707,7 @@
+          {
+              u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
+              u32 density, srccolor, srcR, srcG, srcB, srcA;
+-@@ -1571,7 +1636,7 @@ void SoftRenderer::ScanlineFinalPass(const GPU3D& gpu3d, s32 y)
++@@ -1571,7 +1636,7 @@
+          // edges were flagged and their coverages calculated during rendering
+          // this is where such edge pixels are blended with the pixels underneath
+  
+@@ -1648,7 +1716,7 @@
+          {
+              u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
+  
+-@@ -1649,15 +1714,20 @@ void SoftRenderer::ClearBuffers(const GPU& gpu)
++@@ -1649,15 +1714,20 @@
+      }
+  
+      // clear the screen
+@@ -1660,30 +1728,33 @@
+      {
+          u8 xoff = (gpu.GPU3D.RenderClearAttr2 >> 16) & 0xFF;
+          u8 yoff = (gpu.GPU3D.RenderClearAttr2 >> 24) & 0xFF;
++-
++-        for (int y = 0; y < ScanlineWidth*192; y+=ScanlineWidth)
++-        {
++-            for (int x = 0; x < 256; x++)
+ +        yoff += clearY0; // PokeDaisy: the rows and columns this renderer draws
+- 
+--        for (int y = 0; y < ScanlineWidth*192; y+=ScanlineWidth)
+++
+ +        for (int y = clearY0*ScanlineWidth; y < ScanlineWidth*clearY1; y+=ScanlineWidth)
+-         {
+--            for (int x = 0; x < 256; x++)
+++        {
+ +            xoff = ((gpu.GPU3D.RenderClearAttr2 >> 16) & 0xFF) + clearX0;
+ +            for (int x = clearX0; x < clearX1; x++)
+              {
+                  u16 val2 = gpu.ReadVRAMFlat_Texture<u16>(0x40000 + (yoff << 9) + (xoff << 1));
+                  u16 val3 = gpu.ReadVRAMFlat_Texture<u16>(0x60000 + (yoff << 9) + (xoff << 1));
+-@@ -1693,9 +1763,9 @@ void SoftRenderer::ClearBuffers(const GPU& gpu)
++@@ -1693,9 +1763,9 @@
+  
+          polyid |= (gpu.GPU3D.RenderClearAttr1 & 0x8000);
+  
+ -        for (int y = 0; y < ScanlineWidth*192; y+=ScanlineWidth)
++-        {
++-            for (int x = 0; x < 256; x++)
+ +        for (int y = clearY0*ScanlineWidth; y < ScanlineWidth*clearY1; y+=ScanlineWidth)
+-         {
+--            for (int x = 0; x < 256; x++)
+++        {
+ +            for (int x = clearX0; x < clearX1; x++)
+              {
+                  u32 pixeladdr = FirstPixelOffset + y + x;
+                  ColorBuffer[pixeladdr] = color;
+-@@ -1736,22 +1806,45 @@ void SoftRenderer::RenderPolygons(const GPU& gpu, bool threaded, Polygon** polyg
++@@ -1736,22 +1806,45 @@
+  
+  void SoftRenderer::VCount144(GPU& gpu)
+  {
+@@ -1730,7 +1801,7 @@
+          // "Render thread, you're up! Get moving."
+          Platform::Semaphore_Post(Sema_RenderStart);
+      }
+-@@ -1803,7 +1896,7 @@ void SoftRenderer::RenderThreadFunc(GPU& gpu)
++@@ -1803,7 +1896,7 @@
+  
+  u32* SoftRenderer::GetLine(int line)
+  {
+@@ -1740,24 +1811,23 @@
+          if (line < 192)
+              // We need a scanline, so let's wait for the render thread to finish it.
+ diff --git a/src/GPU3D_Soft.h b/src/GPU3D_Soft.h
+-index a201c6a..b48d1e8 100644
+ --- a/src/GPU3D_Soft.h
+ +++ b/src/GPU3D_Soft.h
+-@@ -41,6 +41,13 @@ public:
++@@ -40,6 +40,13 @@
++     void RenderFrame(GPU& gpu) override;
+      void RestartFrame(GPU& gpu) override;
+      u32* GetLine(int line) override;
+- 
+++
+ +    // PokeDaisy (EXPAND): draws this list into this renderer's own buffers, now, on the calling thread - for a second,
+ +    // unthreaded renderer; leaves the VRAM dirty tracking alone (RenderFrame's), so the main renderer keeps it.
+ +    // Only columns [ColumnMin, ColumnMax) of rows [RowMin, RowMax) are cleared, rasterized and finished (the whole
+ +    // screen unless set); the rest of the buffer is left as it was.
+ +    int ColumnMin = 0, ColumnMax = 256, RowMin = 0, RowMax = 192;
+ +    void RenderPolygonList(GPU& gpu, Polygon** polygons, int npolys);
+-+
++ 
+      void SetupRenderThread(GPU& gpu);
+      void EnableRenderThread();
+-     void StopRenderThread();
+-@@ -447,6 +454,7 @@ private:
++@@ -447,6 +454,7 @@
+      void RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon* rp, s32 y);
+      void RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s32 y);
+      void RenderScanline(const GPU& gpu, s32 y, int npolys);
+@@ -1765,7 +1835,7 @@
+      u32 CalculateFogDensity(const GPU3D& gpu3d, u32 pixeladdr) const;
+      void ScanlineFinalPass(const GPU3D& gpu3d, s32 y);
+      void ClearBuffers(const GPU& gpu);
+-@@ -484,6 +492,8 @@ private:
++@@ -484,6 +492,8 @@
+      bool Enabled;
+  
+      bool FrameIdentical;
+@@ -1775,10 +1845,9 @@
+      // threading
+  
+ diff --git a/src/GPU_OpenGL_shaders.h b/src/GPU_OpenGL_shaders.h
+-index 04af221..2f12af4 100644
+ --- a/src/GPU_OpenGL_shaders.h
+ +++ b/src/GPU_OpenGL_shaders.h
+-@@ -76,8 +76,8 @@ void main()
++@@ -76,8 +76,8 @@
+              // 3D on top, blending
+  
+              float xpos = fTexcoord.x + _3dxpos;
+@@ -1789,7 +1858,7 @@
+                           * vec4(63,63,63,31));
+  
+              if (_3dpix.a > 0)
+-@@ -96,8 +96,8 @@ void main()
++@@ -96,8 +96,8 @@
+              // 3D on bottom, blending
+  
+              float xpos = fTexcoord.x + _3dxpos;
+@@ -1800,7 +1869,7 @@
+                           * vec4(63,63,63,31));
+  
+              if (_3dpix.a > 0)
+-@@ -116,8 +116,8 @@ void main()
++@@ -116,8 +116,8 @@
+              // 3D on top, normal/fade
+  
+              float xpos = fTexcoord.x + _3dxpos;
+@@ -1812,10 +1881,9 @@
+  
+              if (_3dpix.a > 0)
+ diff --git a/src/NDS.cpp b/src/NDS.cpp
+-index f45051e..9c4e998 100644
+ --- a/src/NDS.cpp
+ +++ b/src/NDS.cpp
+-@@ -74,7 +74,7 @@ const s32 kIterationCycleMargin = 8;
++@@ -74,7 +74,7 @@
+  //
+  // timings for GBA slot and wifi are set up at runtime
+  
+@@ -1824,7 +1892,7 @@
+  
+  NDS::NDS() noexcept :
+      NDS(
+-@@ -719,7 +719,10 @@ bool NDS::DoSavestate(Savestate* file)
++@@ -719,7 +719,10 @@
+      file->VarArray(KeyCnt, 2*sizeof(u16));
+      file->Var16(&RCnt);
+  
+@@ -1836,7 +1904,7 @@
+  
+      file->Bool32(&RunningGame);
+  
+-@@ -727,7 +730,7 @@ bool NDS::DoSavestate(Savestate* file)
++@@ -727,7 +730,7 @@
+      {
+          // 'dept of redundancy dept'
+          // but we do need to update the mappings
+@@ -1846,10 +1914,9 @@
+          InitTimings();
+          SetGBASlotTimings();
+ diff --git a/src/NDS.h b/src/NDS.h
+-index 17e656e..9cc810a 100644
+ --- a/src/NDS.h
+ +++ b/src/NDS.h
+-@@ -555,7 +555,10 @@ public:
++@@ -555,7 +555,10 @@
+      NDS(NDS&&) = delete;
+      NDS& operator=(NDS&&) = delete;
+  
+@@ -1862,39 +1929,32 @@
+      explicit NDS(NDSArgs&& args, int type, void* userdata) noexcept;
+      virtual u32 GetSavestateConfig();
+ diff --git a/src/OpenGLSupport.cpp b/src/OpenGLSupport.cpp
+-index 4cdff2c..f383894 100644
+ --- a/src/OpenGLSupport.cpp
+ +++ b/src/OpenGLSupport.cpp
+-@@ -35,6 +35,10 @@ using Platform::LogLevel;
++@@ -34,6 +34,10 @@
++ 
+  namespace OpenGL
+  {
+- 
+++
+ +#ifdef MELONDS_GLES
+ +PFNGLCOLORMASKIPROC ColorMaski = nullptr;
+ +#endif
+-+
++ 
+  struct ShaderCacheEntry
+  {
+-     u32 Length;
+-@@ -185,15 +189,41 @@ writeError:
++@@ -185,15 +189,41 @@
+      NewShaders.clear();
+  }
+  
+--bool CompilerShader(GLuint& id, const std::string& source, const std::string& name, const std::string& type)
+ +#ifdef MELONDS_GLES
+ +// PokeDaisy: the shaders are written for desktop GLSL 1.40; OpenGL ES 3 takes them with its own version line, default
+ +// precisions, and the fragment outputs' locations in the source (ES has no glBindFragDataLocation).
+ +static std::string ToGLES(const std::string& source, const std::initializer_list<AttributeTarget>& fragmentOutAttrs)
+- {
+--    int res;
+--
+--    if (!glCreateShader)
+++{
+ +    std::string out = source;
+ +    size_t v = out.find("#version");
+ +    if (v != std::string::npos)
+-     {
+--        Log(LogLevel::Error, "OpenGL: Cannot build shader program, OpenGL hasn't been loaded\n");
+--        return false;
+++    {
+ +        size_t eol = out.find('\n', v);
+ +        out.replace(v, eol == std::string::npos ? std::string::npos : eol - v,
+ +            "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
+@@ -1913,18 +1973,24 @@
+ +            out.insert(lineStart, layout);
+ +            break;
+ +        }
+-     }
+++    }
+ +    return out;
+ +}
+ +#endif
+ +
+-+bool CompilerShader(GLuint& id, const std::string& source, const std::string& name, const std::string& type)
+-+{
+-+    int res;
++ bool CompilerShader(GLuint& id, const std::string& source, const std::string& name, const std::string& type)
++ {
++     int res;
++-
++-    if (!glCreateShader)
++-    {
++-        Log(LogLevel::Error, "OpenGL: Cannot build shader program, OpenGL hasn't been loaded\n");
++-        return false;
++-    }
+  
+      const char* sourceC = source.c_str();
+      int len = source.length();
+-@@ -224,12 +254,6 @@ bool LinkProgram(GLuint& result, GLuint* ids, int numIds)
++@@ -224,12 +254,6 @@
+  {
+      int res;
+  
+@@ -1937,7 +2003,7 @@
+      for (int i = 0; i < numIds; i++)
+      {
+          glAttachShader(result, ids[i]);
+-@@ -282,9 +306,6 @@ bool CompileComputeProgram(GLuint& result, const std::string& source, const std:
++@@ -282,9 +306,6 @@
+      GLuint shader;
+      bool linkingSucess = false;
+  
+@@ -1947,7 +2013,7 @@
+      shader = glCreateShader(GL_COMPUTE_SHADER);
+  
+      if (!CompilerShader(shader, source, name, "compute"))
+-@@ -330,21 +351,31 @@ bool CompileVertexFragmentProgram(GLuint& result,
++@@ -330,21 +351,31 @@
+  
+      bool linkingSucess = false;
+  
+@@ -1980,7 +2046,6 @@
+      linkingSucess = LinkProgram(result, shaders, 2);
+  
+ diff --git a/src/OpenGLSupport.h b/src/OpenGLSupport.h
+-index add3130..a6b6876 100644
+ --- a/src/OpenGLSupport.h
+ +++ b/src/OpenGLSupport.h
+ @@ -25,6 +25,15 @@

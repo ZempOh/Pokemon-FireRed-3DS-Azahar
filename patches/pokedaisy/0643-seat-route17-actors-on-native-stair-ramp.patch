@@ -1,0 +1,54 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2304,6 +2304,10 @@
+ 
+ static uint32_t solidMaterialPixel(const struct Snap* s,int id,int x,int y,uint32_t alpha);
+ 
++
++static int route17StairActorRise(const struct Snap* s,const struct VoxelView* view,
++                                int cx,int cy,int center,int foot,int fallback);
++
+ // The PPU's OBJ layer: per pixel the first opaque piece in OAM order wins among sprites,
+ // then shows if its priority is <= the front BG's.
+ static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, int x1, int y1, uint32_t* dst, int stride,
+@@ -2355,7 +2359,10 @@
+         struct FieldActorShell shell;
+         int vx = 0, vy = 0;
+         if (voxel && p[i].world) {
+-            int z = voxelRiseAt(voxel, p[i].x + bw / 2, foot);
++            const int center=p[i].x+bw/2;
++            int z=voxelRiseAt(voxel,center,foot);
++            if (solidActor && solidRom==0x4b3d4957u)
++                z=route17StairActorRise(s,voxel,cx,cy,center,foot,z);
+             vx = voxelX(voxel, p[i].x, foot);
+             vy = voxelY(voxel, foot, z) - bh + 1;
+             if (roundActor) fieldActorShell(&p[i],voxel,vram,foot,z,&shell);
+@@ -6043,6 +6050,28 @@
+     return NULL;
+ }
+ 
++
++static int route17StairActorRise(const struct Snap* s,const struct VoxelView* view,
++                                int cx,int cy,int center,int foot,int fallback) {
++    if (s->group!=3 || s->num!=10 || !F.mapHeader || r32(F.mapHeader)!=0x0831e8d4u ||
++        s->width!=118 || s->height!=33 || s->primary!=0x082d4a94u || s->secondary!=0x082d4b9cu)
++        return fallback;
++    const int column=(cx+center)/16, top=MAP_OFFSET+12;
++    const int along=cy+foot-top*16;
++    if (column<MAP_OFFSET+51 || column>MAP_OFFSET+52 || (unsigned)along>=32u)
++        return fallback;
++    const uint16_t tread=(column==MAP_OFFSET+51) ? 0x0235u : 0x0237u;
++    const uint16_t* native=s->vmap+top*s->vw+column;
++    if (native[-s->vw]!=0x3008u || native[0]!=tread ||
++        native[s->vw]!=tread || native[2*s->vw]!=0x5008u) return fallback;
++    // These elevation-zero passes allow either native layer. Place the actor
++    // on the slope between the authored landing elevations through the step.
++    const int row=along/16;
++    const int upper=voxelRiseAt(view,center,foot-16*(row+1));
++    const int lower=voxelRiseAt(view,center,foot+16*(2-row));
++    return (upper*(32-along)+lower*along+16)/32;
++}
++
+ static int terrainRise(const struct Snap* s, int x, int y) {
+     // Route 17 stores one continuous native water plane as both 0x012b/0x052b
+     // (elevation 0) and 0x112b (elevation 1). The generic elevation-0 fallback

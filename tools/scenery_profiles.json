@@ -56,7 +56,7 @@
     "acceptance": "In matched Pallet native 2D, Auto, and Winter Thor views, preserve both source blossoms and their palette while showing shaded side depth. Keep neighboring ground, movement, and non-FRLG+ flowers unchanged. Review full-size stills and motion before asset credit."
   },
   "modern_emerald_rusturf_native_fog": {
-    "patch": 562,
+    "patches": [562, 563],
     "game": "modern-emerald",
     "rom_crc32": "0x263a1187",
     "map": [24, 4],

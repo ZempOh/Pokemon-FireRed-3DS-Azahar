@@ -3379,3 +3379,13 @@ finished 3D frame. The source guard, patch application, and Android syntax
 checks pass; the visual effect is experimental until exact signed Thor
 2D/Auto/Winter entry, return, fog-motion, and pacing review. Other maps
 must retain their original weather behavior.
+
+Exact signed `d60ad05` cave entry/return motion matched native 2D in all
+three modes, but independent full-size review rejected the fog image. The
+weather replay reached the original 240x160 frame twice, washing out the
+player, rock, stair treads, and strata; bright side panels also remained.
+The renderer's ground-only pass had `frameTaken=false`, so that flag alone
+could not protect the native frame. Patch 0563 restores ordinary weather
+handling and limits the exact Rusturf replay to widened margins, regardless
+of `frameTaken`. Source branch truth-table and Android syntax checks pass.
+Exact signed cave color, motion, cue and pacing review remains open.

@@ -1,0 +1,30 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2307,17 +2307,15 @@
+     const uint8_t* vram = (const uint8_t*) G->video.vram;
+     const uint16_t* oam = G->video.oam.raw;
+     const struct Piece* p = pieces[shown];
+-    const bool deferFogToFinishedGeometry=voxel && modernRusturfNativeFog(s);
+     for (int i = 0; i < npieces[shown]; i++) {
+         if (p[i].mode == 2) continue;   // an OBJ window shape, not drawn
+         if (nativeWeatherOverlayPass && !p[i].nativeWeatherSprite) continue;
+-        if (deferFogToFinishedGeometry && p[i].nativeWeatherSprite) continue;
+         if (voxel && p[i].copy) continue;
+         int sw = p[i].w, sh = p[i].h;
+         int bw = p[i].rot == 3 ? 2 * sw : sw, bh = p[i].rot == 3 ? 2 * sh : sh;   // the box it covers on screen
+         if (p[i].x + bw <= x0 || p[i].x >= x1 || p[i].y + bh <= y0 || p[i].y >= y1) continue;
+         // Wholly on the frame: nothing of it reaches the margins (Route 113's ash is dozens of these, a 3DS's whole frame).
+-        if (!nativeWeatherOverlayPass && frameTaken && p[i].x >= 0 && p[i].y >= 0 && p[i].x + bw <= PK_WIDE_W && p[i].y + bh <= PK_WIDE_H) continue;
++        if ((frameTaken || nativeWeatherOverlayPass) && p[i].x >= 0 && p[i].y >= 0 && p[i].x + bw <= PK_WIDE_W && p[i].y + bh <= PK_WIDE_H) continue;
+         int m = p[i].mat;   // an affine sprite's matrix: the frame's OAM affineParams from entry 4 * m
+         int pa = (int16_t) oam[(4 * m) * 4 + 3], pb = (int16_t) oam[(4 * m + 1) * 4 + 3];
+         int pc = (int16_t) oam[(4 * m + 2) * 4 + 3], pd = (int16_t) oam[(4 * m + 3) * 4 + 3];
+@@ -2449,7 +2447,7 @@
+             for (int xx = x0 > p[i].x ? x0 - p[i].x : 0; xx < bw; xx++) {
+                 int X = p[i].x + xx - x0;
+                 if (X >= w) break;
+-                if (!nativeWeatherOverlayPass && frameTaken && onFrame(p[i].x + xx, Y)) {
++                if ((frameTaken || nativeWeatherOverlayPass) && onFrame(p[i].x + xx, Y)) {
+                     xx = PK_WIDE_W - p[i].x - 1;   // on past the frame
+                     continue;
+                 }

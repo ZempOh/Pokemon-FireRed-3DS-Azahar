@@ -1,0 +1,32 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1776,6 +1776,11 @@
+     if (nativeLayout) waterbed=voxelWaterbedTexture();
+     unsigned samples=0;
+ #endif
++    // Exact English Yellow Route 12 only: reveal sediment through shallow water.
++    // This is a submerged color layer below the animated surface, not bank geometry.
++    const bool yellowRoute12Bed=gbGen1BattleCrc==0x7d527d62u &&
++        gbRam(gbCfg[GB_YCOORD]-3)==0x17 && snap->tileset==0 &&
++        snap->w==10 && snap->h==54;
+     uint32_t shoreWave[64];
+     if (islandRim) {
+         redLiveTile(shoreWave,0x14,art[0]&0xff000000u);
+@@ -1812,6 +1817,17 @@
+             if (waterbed && edge>=3 && edge<16) {
+                 const int wx=tx*8+x,wy=ty*8+y;
+                 floor[at]=voxelWaterbedPixel(waterbed,floor[at],wx,wy,edge);
++                if (yellowRoute12Bed && edge<14) {
++                    // Preserve surface waves while exposing an original, atlas-grained
++                    // sediment bed. The overlay fades with depth toward open water.
++                    const unsigned u=((unsigned)wx*7u&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++                    const unsigned v=((unsigned)wy*5u&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++                    const unsigned grit=waterbed[v*VOXEL_WATERBED_TEXTURE_SIZE+u];
++                    const uint32_t bed=(floor[at]&0xff000000u)|
++                        RED_COLOR(91u+grit/2u,125u+grit/3u,112u+grit/4u);
++                    const unsigned reveal=edge<6 ? 124u : edge<10 ? 94u : 48u;
++                    floor[at]=climateMix(floor[at],bed,reveal);
++                }
+                 const int screenX=voxelX(view,wx,wy),screenY=voxelY(view,wy,0);
+                 if ((unsigned)screenX<(unsigned)view->width && (unsigned)screenY<(unsigned)view->height)
+                     ++samples;

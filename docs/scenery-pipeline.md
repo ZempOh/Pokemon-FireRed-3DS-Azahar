@@ -40,16 +40,35 @@ the authored deck/path/bank underlay and avoids a second deck shade. Keep the
 bright native 2D control; inspect full-size Auto/Winter bank joins and waterbed
 depth on a signed Thor build before crediting the new 3D material. The prior
 exact-7e Yellow water-edge and waterbed samples remain holds.
+Exact signed `4af12a2` Thor A/B passed the center path/deck material but still
+exposed bright upper bank and bridge-contact strips in Auto/Winter. Its `0x14`
+waterbed atlas was sampled, yet submerged depth was not visible. Treat the path
+as a scoped visual pass and the water edge/bed as separate holds; the candidate
+is rejected for release. Independent hash-bound review:
+`%LOCALAPPDATA%/Codex-Pokedaisy-Private/thor-rollout/independent-4af-targeted-yellow-better-red-visual-review.json`.
+The bounded follow-up chain raises 11 west `0x24` bank cells beside `0x14`
+water by three projected pixels (0574), exposes atlas-grained sediment through
+near-shore animated water (0575), and styles 15 dry upper-bank and 12 mixed
+bridge-fascia cells by exact source words (0576). Water stays at baseline
+elevation; 0574 creates a shallow relative lip, not a submerged mesh. The
+source profile is `yellow_route12_bank_waterbed_followup`. Keep these changes
+untested until an exact signed Thor A/B confirms a clean shoreline, visible
+depth, native 2D equivalence, interaction, and pacing.
 
 Better Emerald 2 Route 219 (`0x2be557a3`, map 0/35) has generated tree sides
 that can remain saturated green against fully snowy ground. Patch 0572 raises
 snow exposure on those nontrunk side voxels; its ground, top canopy, autumn,
 and native 2D paths are unchanged by source. Verify the tree bases in a full-size
 Winter Thor view and measure field pacing before counting the visual improvement.
+Exact signed `4af12a2` full-size Thor A/B passed this Route 219 underside only;
+other winter tree variants and pacing remain open.
 
 Red Route 12's left checker strip is source shoreline art, not a fence. Native
 block `0x29` repeats tile `0x11` on the left and tile `0x24` at the water edge.
 Use a separate actual fence fixture for Red's selected fence-family sample.
+Exact signed `4af12a2` Pallet actual-post fixture passed scoped connected rails,
+openings and snow at the base in matched Auto/Winter views. Other fence
+variants and interactions remain open.
 
 Unbound Route 17 has two distinct foliage remnants in Winter. At (56,19),
 the native lower tile contains a shrub. At (57,21), foliage occupies the two

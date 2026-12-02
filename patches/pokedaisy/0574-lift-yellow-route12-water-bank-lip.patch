@@ -1,0 +1,41 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1886,6 +1886,7 @@
+     static uint8_t cavernFaces[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t materials[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t groundCells[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t yellowRoute12BankRises[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t flowerMasks[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t extraGrassMasks[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t forestProps[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+@@ -1913,6 +1914,9 @@
+     uint32_t cutTreeFloor[64];
+     bool cutTreeFloorReady=false;
+     int map=gbRam(gbCfg[GB_YCOORD]-3);
++    const bool yellowRoute12Depth=gbGen1BattleCrc==0x7d527d62u && map==0x17 &&
++        snap->tileset==0 && snap->w==10 && snap->h==54;
++    if (yellowRoute12Depth) memset(yellowRoute12BankRises,0,sizeof(yellowRoute12BankRises));
+     const enum RedExtraGrass exposedFloor=redExposedFloorMap(extraGrass,map);
+     // Safari uses the same authored boards and ground as the Forest, on its own maps.
+     const bool safariBoards=extraGrass==RED_GRASS_FOREST && (unsigned)(map-0xd9)<4u && snap->bgBlock==0x00;
+@@ -2111,6 +2115,10 @@
+                 gbVoxelSignature(snap,left+x-1,top+y)==0x11111111u &&
+                 (eastSig==0x14141414u || eastSig==0x3c3c3c3cu ||
+                  eastSig==0x14143131u || eastSig==0x3b3a2b2au);
++            // Only the authored bank beside source-water 0x14 rises over the bed.
++            // Deck contacts and mixed gate tiles keep their original level.
++            if (yellowRoute12Depth && route12WestEdge && eastSig==0x14141414u)
++                yellowRoute12BankRises[y*cols+x]=3;
+             if (route23Border && !mapCell && redRoute23BorderShrub(snap,route23Joins,left+x,top+y,signature))
+                 material=RED_PLATEAU_BORDER_SHRUB;
+             for (int i=0; i<houseCount; ++i) {
+@@ -2288,7 +2296,8 @@
+     const bool boardwalkVolume=boardwalkCount && redBoardwalkVolumeKnown();
+     if (boardwalkVolume) for (unsigned i=0;i<boardwalkCount;++i)
+         redBoardwalkDeck(&view,boardwalks[i],floor);
+-    if (route23Wall) view.texture=floor;
++    if (route23Wall || yellowRoute12Depth) view.texture=floor;
++    if (yellowRoute12Depth) view.rises=yellowRoute12BankRises;
+     voxelTerrainWithGround(&view, floor, classicTiles || cavern ? &groundMaterial : 0);
+     for (unsigned i=0;i<boardwalkCount;++i) {
+         const struct Gen1Boardwalk* b=boardwalks[i];

@@ -64,6 +64,12 @@ static void inspectRoomEdge(void *ctx,const SceneryPlantVertex *a,
 }
 
 int main(void){
+ /* Exact Oldale room: native rightmost x=9 is VMap x=16 after offset 7. */
+ assert(SceneryPlant_IsRightmostNativeColumn(16,10,7));
+ assert(!SceneryPlant_IsRightmostNativeColumn(9,10,7));
+ assert(!SceneryPlant_IsRightmostNativeColumn(15,10,7));
+ assert(!SceneryPlant_IsRightmostNativeColumn(17,10,7));
+ assert(!SceneryPlant_IsRightmostNativeColumn(16,0,7));
  SceneryPlant_Emit(NULL,emit,28,16);
  for(int i=0;i<used;i++)assert(edges[i].count==2);
  assert(volume>0&&triangles<=160);

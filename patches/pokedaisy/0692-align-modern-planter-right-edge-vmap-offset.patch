@@ -1,0 +1,24 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6717,7 +6717,7 @@
+             struct SolidProp *p=&props[count++];p->kind=11;p->plantProfile=profile;
+             // Profile-specific room-edge canopy warp; pot and native tile stay put.
+             p->plantRightEdge=solidRom==0x263a1187u && model->rom==solidRom &&
+-                              cellX+col==s->width-1;
++                              SceneryPlant_IsRightmostNativeColumn(cellX+col,s->width,MAP_OFFSET);
+             struct SolidTree *t=&p->surface;
+             t->x=v->left+col*16;t->y=v->top+row*16;
+             t->rise=voxelRise(v,col,row+(extension?2:1));
+--- a/app/src/main/cpp/scenery_plant_geometry.h
++++ b/app/src/main/cpp/scenery_plant_geometry.h
+@@ -12,6 +12,10 @@
+     float projected=x+depth*.25f;
+     float excess=projected-3.5f;
+     return excess>0 ? x-excess*.85f : x;
++}
++/* Native map positions are stored in the VMap after its border offset. */
++static int SceneryPlant_IsRightmostNativeColumn(int vmapX,int mapWidth,int mapOffset) {
++    return mapWidth>0 && vmapX==mapOffset+mapWidth-1;
+ }
+ static SceneryPlantVertex SceneryPlant_Point(float x,float y,float z,int ink,int shade) {
+     return (SceneryPlantVertex){x,y,z,(unsigned char)ink,(unsigned char)shade};

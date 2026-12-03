@@ -5,6 +5,10 @@
 #define SCENERY_PLANT_GEOMETRY_H
 typedef struct {float x,y,z;unsigned char ink,shade;} SceneryPlantVertex;
 typedef void (*SceneryPlantTriangle)(void*,const SceneryPlantVertex*,const SceneryPlantVertex*,const SceneryPlantVertex*);
+/* Native map positions are stored in the VMap after its border offset. */
+static int SceneryPlant_IsRightmostNativeColumn(int vmapX,int mapWidth,int mapOffset) {
+    return mapWidth>0 && vmapX==mapOffset+mapWidth-1;
+}
 /* Correct only the outward side of a right-wall crown in projected space.
  * The canopy retains its inward reach and the source pot/stem never moves. */
 static float SceneryPlant_InwardRoomEdgeX(float x,float depth,int rightEdge) {

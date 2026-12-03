@@ -1,0 +1,102 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -466,7 +466,8 @@
+ };
+ 
+ static void redPalletRearLane(const struct VoxelView* view,
+-                              struct RedPalletRearLane* lane, bool restore) {
++                              struct RedPalletRearLane* lane, bool restore,
++                              int contactRow, unsigned fade) {
+     for (int row=0;row<RED_PALLET_LANE_ROWS;++row) {
+         const int y=lane->roof.y+row;
+         if ((unsigned)y>=(unsigned)view->height) continue;
+@@ -482,17 +483,18 @@
+             if (!lane->roof.pixels[row][col]) continue;
+             // The open end meets the rear edge. Bevel the sides and the
+             // last few pixels in front of the player's native contact point.
+-            const int taper=row>12 ? (row-12)/3 : 0;
+-            const int fromSide=16-taper-abs(col-16-(row-22)/8);
++            const int aboveContact=contactRow-row;
++            const int taper=aboveContact<12 ? (12-aboveContact)/3 : 0;
++            const int fromSide=16-taper-abs(col-16-(2-aboveContact)/8);
+             const int fromFront=RED_PALLET_LANE_ROWS-row;
+             const int clear=fromSide<fromFront ? fromSide : fromFront;
+-            if (clear>=3) {
+-                view->out[at]=lane->color[row][col];
+-                view->depth[at]=lane->depth[row][col];
+-            } else if (clear>0) {
+-                view->out[at]=voxelBlendActorUnderRoof(view->out[at],lane->color[row][col],
+-                                                       (unsigned)clear*85u);
+-            }
++            if (clear<=0) continue;
++            const unsigned weight=clear>=3 ? fade : fade*(unsigned)clear/3u;
++            view->out[at]=weight==255u ? lane->color[row][col]
++                : voxelBlendActorUnderRoof(view->out[at],lane->color[row][col],weight);
++            // In the aperture's center the player already occupies the
++            // street plane, even while the foreground material is fading.
++            if (clear>=3) view->depth[at]=lane->depth[row][col];
+         }
+     }
+ }
+@@ -2647,17 +2649,35 @@
+         if (boardwalkVolume) redBoardwalkRail(&view,b,alpha);
+     }
+     const int border=96;
++    const int labX=border+160, labY=border+128, labWidth=96;
+     struct RedPalletRearLane palletLane;
+-    bool openPalletRearEave=false;
+-    if (pallet && map==0 && redStockEnglish() && (unsigned)(snap->px-10)<6u &&
+-        (snap->py==6 || snap->py==7) && redStockOverworldPlayerPose(snap)) {
++    int contactRow=0;
++    unsigned eaveFade=0;
++    if (pallet && map==0 && redStockEnglish() && redStockOverworldPlayerPose(snap)) {
+         const struct GbObj* player=&gbObjs[0];
+         const int left=player->x-((player->attr&0x20)?8:0);
+         const int foot=oy+player->y+16;
+-        memset(&palletLane.roof,0,sizeof(palletLane.roof));
+-        palletLane.roof.x=voxelX(&view,ox+left,foot)-8;
+-        palletLane.roof.y=voxelY(&view,foot,0)-RED_PALLET_LANE_FOOT_ROW;
+-        openPalletRearEave=true;
++        const int center=ox+left+8;
++        // Source OAM and the live scroll give contact within each native
++        // step. Start fading at the shoulder of the lab, before a tile
++        // coordinate changes, and close as the actor leaves the rear lane.
++        const int west=center-labX+8, east=labX+labWidth+8-center;
++        const int south=3*(labY-foot), north=foot-(labY-36);
++        int margin=west<east ? west : east;
++        if (south<margin) margin=south;
++        if (north<margin) margin=north;
++        if (margin>0) {
++            memset(&palletLane.roof,0,sizeof(palletLane.roof));
++            palletLane.roof.x=voxelX(&view,center,foot)-16;
++            const int contactY=voxelY(&view,foot,0);
++            // Reach the first roof step itself so a separated shingle row
++            // cannot remain hanging above the opening while the camera moves.
++            const int eaveY=voxelY(&view,labY-2,26);
++            const int defaultY=contactY-RED_PALLET_LANE_FOOT_ROW;
++            palletLane.roof.y=eaveY<defaultY ? eaveY : defaultY;
++            contactRow=contactY-palletLane.roof.y;
++            eaveFade=margin>=12 ? 255u : (unsigned)margin*255u/12u;
++        }
+     }
+     const uint8_t* roofTexture = pallet || houseCount ? voxelRoofTexture() : 0;
+     if (pallet) {
+@@ -2669,13 +2689,13 @@
+         }
+         redHouse(&view,art,border+64,border+48,64,48,20,alpha,roofTexture,false);
+         redHouse(&view,art,border+192,border+48,64,48,20,alpha,roofTexture,false);
+-        if (openPalletRearEave) {
+-            redPalletRearLane(&view,&palletLane,false);
++        if (eaveFade) {
++            redPalletRearLane(&view,&palletLane,false,contactRow,eaveFade);
+             view.actorCoverage=&palletLane.roof;
+         }
+-        redHouse(&view,art,border+160,border+128,96,64,24,alpha,roofTexture,openPalletRearEave);
+-        if (openPalletRearEave) {
+-            redPalletRearLane(&view,&palletLane,true);
++        redHouse(&view,art,labX,labY,labWidth,64,24,alpha,roofTexture,eaveFade!=0);
++        if (eaveFade) {
++            redPalletRearLane(&view,&palletLane,true,contactRow,eaveFade);
+             view.actorCoverage=NULL;
+         }
+     }

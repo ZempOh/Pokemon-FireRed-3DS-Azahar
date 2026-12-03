@@ -1,0 +1,142 @@
+diff --git a/app/src/main/cpp/pk_scenery_route17_tree_wings.h b/app/src/main/cpp/pk_scenery_route17_tree_wings.h
+--- a/app/src/main/cpp/pk_scenery_route17_tree_wings.h
++++ b/app/src/main/cpp/pk_scenery_route17_tree_wings.h
+@@ -48,9 +48,10 @@
+         r32(F.mapHeader)!=0x0831e8d4u || s->width!=118 || s->height!=33 ||
+         s->primary!=0x082d4a94u || s->secondary!=0x082d4b9cu) return;
+     sceneryRoute17LowerTreeWings(s,v,trees,count,cellX,cellY,texture,ground,alpha);
+-    static const struct { uint8_t x,y; uint16_t left,right; } owners[] = {
+-        {55,15,0x500eu,0x500fu},
+-        {57,17,0x0414u,0x0415u},
++    static const struct { uint8_t x,y; uint16_t wing,left,right; } owners[] = {
++        {55,15,0x5018u,0x500eu,0x500fu},
++        {57,17,0x5018u,0x0414u,0x0415u},
++        {54,21,0x5007u,0x500eu,0x500fu},
+     };
+     for (unsigned i=0;i<sizeof(owners)/sizeof(*owners);++i) {
+         const int x=owners[i].x+MAP_OFFSET,y=owners[i].y+MAP_OFFSET;
+@@ -59,14 +60,19 @@
+         const uint16_t* p=s->vmap+y*s->vw+x;
+         const uint16_t* hi=p-s->vw;
+         const uint16_t* base=p+s->vw;
+-        if (*p!=0x5018u || hi[1]!=owners[i].left || hi[2]!=owners[i].right ||
++        if (*p!=owners[i].wing || hi[1]!=owners[i].left || hi[2]!=owners[i].right ||
+             p[1]!=0x041eu || p[2]!=0x041fu || base[1]!=0x0426u || base[2]!=0x0427u) continue;
+         bool drawn=false;
+         for (int n=0;n<count;++n)
+             if (trees[n].x==v->left+(col+1)*16 && trees[n].y==v->top+(row-1)*16) { drawn=true; break; }
+         if (!drawn) continue;
+         for (int y=0;y<16;++y) for (int x=0;x<16;++x)
+-            if (route17TreeWingFootprint[0][y]&(1u<<x))
+-                texture[(row*16+y)*v->stride+col*16+x]=ground[y*16+x];
++            if (route17TreeWingFootprint[0][y]&(1u<<x)) {
++                const int tile=owners[i].wing&1023;
++                const uint32_t turf=tile==7
++                    ? climateGround(solidPlantGroundPixel(s,tile,x,y,alpha,1),2)
++                    : ground[y*16+x];
++                texture[(row*16+y)*v->stride+col*16+x]=turf;
++            }
+     }
+ }
+diff --git a/app/src/main/cpp/pk_scenery_route17_grass_shelf.h b/app/src/main/cpp/pk_scenery_route17_grass_shelf.h
+--- a/app/src/main/cpp/pk_scenery_route17_grass_shelf.h
++++ b/app/src/main/cpp/pk_scenery_route17_grass_shelf.h
+@@ -33,29 +33,31 @@
+ static void sceneryRoute17LowerGroundJoins(const struct Snap* s,const struct VoxelView* v,
+                                            int cellX,int cellY) {
+     if (!sceneryRoute17GrassShelfMap(s)) return;
+-    static const struct { uint8_t x,y; uint16_t north,south; } joins[] = {
+-        {48,20,0x4008u,0x00d4u},
+-        {47,21,0x40d3u,0x00e3u},
++    static const struct { uint8_t x,y,rise; uint16_t north,south; } joins[] = {
++        {48,20,12,0x4008u,0x00d4u}, {47,21,12,0x40d3u,0x00e3u},
++        {48,17,16,0x500eu,0x041eu}, {49,17,16,0x500fu,0x041fu},
++        {55,20,16,0x500eu,0x041eu}, {56,20,16,0x500fu,0x041fu},
+     };
+-    enum { NORTH_RISE=12, SOUTH_RISE=8, FACE_HEIGHT=NORTH_RISE-SOUTH_RISE };
++    enum { SOUTH_RISE=8 };
+     for (unsigned i=0;i<sizeof(joins)/sizeof(*joins);++i) {
+         const int mx=MAP_OFFSET+joins[i].x,my=MAP_OFFSET+joins[i].y;
+-        const int col=mx-cellX,row=my-cellY;
++        const int col=mx-cellX,row=my-cellY,rise=joins[i].rise;
++        const int faceHeight=rise-SOUTH_RISE;
+         if ((unsigned)col>=(unsigned)v->cols || row<0 || row+1>=v->rows ||
+-            mx>=s->vw || my+1>=s->vh || voxelRise(v,col,row)!=NORTH_RISE ||
++            mx>=s->vw || my+1>=s->vh || voxelRise(v,col,row)!=rise ||
+             voxelRise(v,col,row+1)!=SOUTH_RISE || !sceneryCellVisible(col,row) ||
+             !sceneryCellVisible(col,row+1)) continue;
+         const uint16_t* source=s->vmap+my*s->vw+mx;
+         if (source[0]!=joins[i].north || source[s->vw]!=joins[i].south) continue;
+         const int wx=v->left+col*16, wy=v->top+(row+1)*16;
+-        const int sx=voxelX(v,wx,wy), sy=voxelY(v,wy,NORTH_RISE);
++        const int sx=voxelX(v,wx,wy), sy=voxelY(v,wy,rise);
+         const uint32_t depth=(unsigned)(wy-v->top+1)*512u;
+         const uint32_t* top=v->texture+((row+1)*16-1)*v->stride+col*16;
+         const uint32_t* front=top+v->stride;
+-        for (int dy=0;dy<FACE_HEIGHT;++dy) {
++        for (int dy=0;dy<faceHeight;++dy) {
+             const int y=sy+dy;
+             if ((unsigned)y>=(unsigned)v->height) continue;
+-            const unsigned weight=(unsigned)(dy+1)*256u/(FACE_HEIGHT+1u);
++            const unsigned weight=(unsigned)(dy+1)*256u/(faceHeight+1u);
+             for (int tx=0;tx<16;++tx) {
+                 const int x=sx+tx;
+                 if ((unsigned)x>=(unsigned)v->width) continue;
+@@ -66,3 +68,42 @@
+         }
+     }
+ }
++
++/* The modeled forest's outer turf meets continuous native grass here.
++ * Nearby sand tiles form the same kind of continuous native terrain join.
++ * Carry both live textures across the exact synthetic depth strips. */
++static void sceneryRoute17TurfAtForestFeet(const struct Snap* s,const struct VoxelView* v,
++                                          int cellX,int cellY) {
++    if (!sceneryRoute17GrassShelfMap(s)) return;
++    static const struct { uint8_t x,y; uint16_t west,east; } joins[] = {
++        {50,19,0x0427u,0x5210u}, {50,20,0x0008u,0x5205u},
++        {49,21,0x00d4u,0x50d5u}, {48,22,0x00e3u,0x50e4u},
++    };
++    for (unsigned i=0;i<sizeof(joins)/sizeof(*joins);++i) {
++        const int mx=MAP_OFFSET+joins[i].x,my=MAP_OFFSET+joins[i].y;
++        const int col=mx-cellX,row=my-cellY;
++        if (col<=0 || col>=v->cols || row<0 || row>=v->rows || mx>=s->vw || my>=s->vh ||
++            voxelRise(v,col,row)!=16 || voxelRise(v,col-1,row)!=8 ||
++            !sceneryCellVisible(col,row) || !sceneryCellVisible(col-1,row)) continue;
++        const uint16_t* pair=s->vmap+my*s->vw+mx;
++        if (pair[-1]!=joins[i].west || pair[0]!=joins[i].east) continue;
++        const int wx=v->left+col*16,wy=v->top+row*16;
++        const int firstX=voxelX(v,wx,wy),lastX=voxelX(v,wx,wy+15);
++        for (int x=firstX;x<=lastX;++x) {
++            if ((unsigned)x>=(unsigned)v->width) continue;
++            const int start=v->centreY+4*(x-(v->width/2+wx-v->centreX));
++            const int end=start+3<wy+15 ? start+3 : wy+15;
++            const int top=voxelY(v,start>wy?start:wy,16),bottom=voxelY(v,end,8);
++            const uint32_t depth=(unsigned)(end-v->top+1)*512u;
++            const uint32_t* edge=v->texture+(end-v->top)*v->stride+col*16;
++            const uint32_t shaded=voxelShade(edge[0],155u);
++            for (int y=top;y<=bottom;++y) {
++                if ((unsigned)y>=(unsigned)v->height) continue;
++                const int at=y*v->width+x;
++                if (v->depth[at]!=depth || v->out[at]!=shaded) continue;
++                const unsigned mix=(unsigned)(y-top+1)*256u/(unsigned)(bottom-top+2);
++                v->out[at]=voxelShade(climateMix(edge[0],edge[-1],mix),246u);
++            }
++        }
++    }
++}
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9229,7 +9229,10 @@
+         const struct VoxelGroundMaterial groundMaterial = {groundCells,cx,cy};
+         voxelTerrainSurfaces(&voxel,texture,&groundMaterial,span,coast);
+     } else voxelTerrainSurfaces(&voxel,texture,NULL,span,coast);
+-    if (solidGroundAligned(href,vref)) sceneryRoute17LowerGroundJoins(s,&voxel,cellX,cellY);
++    if (solidGroundAligned(href,vref)) {
++        sceneryRoute17LowerGroundJoins(s,&voxel,cellX,cellY);
++        sceneryRoute17TurfAtForestFeet(s,&voxel,cellX,cellY);
++    }
+     route17WallVolumeDraw(&voxel,&route17WallVolume);
+     if (redwoodAligned) sceneryRedwoodMossRelief(s,&voxel,cellX,cellY,texture);
+     if (outdoor && !nativeWeather && solidGroundAligned(href,vref))

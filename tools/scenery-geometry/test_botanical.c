@@ -49,6 +49,20 @@ static void emitUrn(void *ctx, const SceneryPlantVertex *a,
     ++check->triangles;
 }
 
+static float roomEdgeMax,roomEdgeMin;
+static void inspectRoomEdge(void *ctx,const SceneryPlantVertex *a,
+                            const SceneryPlantVertex *b,const SceneryPlantVertex *c) {
+ (void)ctx;
+ const SceneryPlantVertex *v[3]={a,b,c};
+ for(int i=0;i<3;i++)if(v[i]->ink<2) {
+  float before=v[i]->x+v[i]->z*.25f;
+  float after=SceneryPlant_InwardRoomEdgeX(v[i]->x,v[i]->z,1)+v[i]->z*.25f;
+  if(before<=3.5f)assert(fabsf(after-before)<.0001f);
+  if(after>roomEdgeMax)roomEdgeMax=after;
+  if(after<roomEdgeMin)roomEdgeMin=after;
+ }
+}
+
 int main(void){
  SceneryPlant_Emit(NULL,emit,28,16);
  for(int i=0;i<used;i++)assert(edges[i].count==2);
@@ -68,6 +82,13 @@ int main(void){
  assert(triangles==64&&fabs(volume)>1);
  assert(maxX<=7.6f&&maxX-3.0f<=4.6f); /* right-wall leaf lean, pot stays put */
  printf("Modern dense leaves: %d triangles, %d closed edges; 16 px bounds passed\n",triangles,used);
+ roomEdgeMax=roomEdgeMin=0;
+ SceneryPlant_EmitStyle(NULL,inspectRoomEdge,28,16,0);
+ SceneryPlant_EmitModernDenseLeaves(NULL,inspectRoomEdge,28,16);
+ assert(roomEdgeMax<=4.6f&&roomEdgeMin<=-7.5f);
+ assert(SceneryPlant_InwardRoomEdgeX(7.5f,7.5f,0)==7.5f);
+ printf("Modern right-wall canopy: projected right %.2f, inward reach %.2f; native mode preserved\n",
+        roomEdgeMax,roomEdgeMin);
  UrnCheck urn = {0};
  SceneryPlant_EmitUrn(&urn, emitUrn, 28, 16);
  assert(urn.triangles == 192 && urn.inks == 0xff);

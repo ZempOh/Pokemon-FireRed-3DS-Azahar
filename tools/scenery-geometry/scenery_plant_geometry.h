@@ -5,6 +5,14 @@
 #define SCENERY_PLANT_GEOMETRY_H
 typedef struct {float x,y,z;unsigned char ink,shade;} SceneryPlantVertex;
 typedef void (*SceneryPlantTriangle)(void*,const SceneryPlantVertex*,const SceneryPlantVertex*,const SceneryPlantVertex*);
+/* Correct only the outward side of a right-wall crown in projected space.
+ * The canopy retains its inward reach and the source pot/stem never moves. */
+static float SceneryPlant_InwardRoomEdgeX(float x,float depth,int rightEdge) {
+    if(!rightEdge) return x;
+    float projected=x+depth*.25f;
+    float excess=projected-3.5f;
+    return excess>0 ? x-excess*.85f : x;
+}
 static SceneryPlantVertex SceneryPlant_Point(float x,float y,float z,int ink,int shade) {
     return (SceneryPlantVertex){x,y,z,(unsigned char)ink,(unsigned char)shade};
 }

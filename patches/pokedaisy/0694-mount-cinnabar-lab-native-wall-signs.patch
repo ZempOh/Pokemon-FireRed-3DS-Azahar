@@ -1,0 +1,67 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1014,7 +1014,8 @@
+ enum RedTerrainDetail { RED_DETAIL_NONE, RED_DETAIL_DOOR, RED_LEDGE_SOUTH, RED_LEDGE_WEST, RED_LEDGE_EAST,
+                         RED_STAIR_UP, RED_STAIR_DOWN, RED_CAVE_MOUTH, RED_PLATEAU_BOULDER,
+                         RED_ROUTE23_CROWN, RED_ROUTE23_PEDESTAL,
+-    RED_MART_WALL_PLAQUE, RED_MART_WALL_POSTER, RED_MUSEUM_EXHIBIT_PLAQUE, RED_MART_END_DIRECTORY
++    RED_MART_WALL_PLAQUE, RED_MART_WALL_POSTER, RED_MUSEUM_EXHIBIT_PLAQUE, RED_MART_END_DIRECTORY,
++    RED_LAB_WALL_SIGN
+ };
+ 
+ /* Only native Overworld jump signatures with a matching approach get relief.
+@@ -1074,6 +1075,18 @@
+     if (!((x==11 && y==2 && signature==0x33325958u) ||
+           (x==2 && y==5 && signature==0x33323f53u))) return false;
+     return gbVoxelSignature(snap,cx,cy+1)==0x11010111u;
++}
++
++/* Three Cinnabar Lab door labels share one authored face.  The north wall
++ * and south aisle distinguish them from ordinary free-standing boards. */
++static bool redLabWallSign(const struct GbSnap* snap, int map, int cx, int cy,
++                           uint32_t signature) {
++    if (!redStockEnglish() || map!=167 || snap->tileset!=20 ||
++        cy-6!=4 || signature!=0x22221918u) return false;
++    const int x=cx-6;
++    return (x==9 || x==13 || x==17) &&
++        gbVoxelSignature(snap,cx,cy-1)==0x36363636u &&
++        gbVoxelSignature(snap,cx,cy+1)==0x01262601u;
+ }
+ 
+ static void redMuseumPlaqueDraw(const struct VoxelView* view, const uint32_t* art,
+@@ -2298,7 +2311,9 @@
+         const bool celadonMartWallRow=celadonMartSigns && top+y==7;
+         for (int x = 0; x < cols; ++x) {
+             uint32_t signature=classicTiles || cavern || unlitTunnelBoard || commercialFloor ||
+-                celadonMartWallRow || (map==122 && snap->tileset==18 && top+y==10) || (map==53 && snap->tileset==10) || extraGrass!=RED_GRASS_NONE ?
++                celadonMartWallRow || (map==122 && snap->tileset==18 && top+y==10) ||
++                (map==53 && snap->tileset==10) || (map==167 && snap->tileset==20 && top+y==10) ||
++                extraGrass!=RED_GRASS_NONE ?
+                 gbVoxelSignature(snap,left+x,top+y) : 0;
+             if (cavern) {
+                 // Source rock mass and freestanding divider. Keep native
+@@ -2452,6 +2467,8 @@
+                 detail=RED_MART_END_DIRECTORY;
+             if (mapCell && redMuseumPlaque(snap,map,left+x,top+y,signature))
+                 detail=RED_MUSEUM_EXHIBIT_PLAQUE;
++            if (mapCell && redLabWallSign(snap,map,left+x,top+y,signature))
++                detail=RED_LAB_WALL_SIGN;
+             if (mapCell && route23Wall && signature==0x1d222b2au)
+                 detail=RED_PLATEAU_BOULDER;
+             if (pedestalRise) detail=raisedPedestal ? RED_ROUTE23_PEDESTAL : RED_ROUTE23_CROWN;
+@@ -2787,11 +2804,14 @@
+                 redCeladonWallSignDraw(&view,art,x,y,detail==RED_MART_WALL_PLAQUE ? 8 : 13,celadonSignWall);
+             else if (detail==RED_MUSEUM_EXHIBIT_PLAQUE)
+                 redMuseumPlaqueDraw(&view,art,x,y);
++            else if (detail==RED_LAB_WALL_SIGN)
++                redMuseumPlaqueDraw(&view,art,x,y);
+             else if (detail==RED_MART_END_DIRECTORY)
+                 redMartEndDirectoryDraw(&view,art,x,y);
+             else if (detail!=RED_DETAIL_NONE && detail!=RED_ROUTE23_CROWN)
+                 redLedgeRiser(&view,floor,x,y,detail);
+-            if (material==RED_SIGN && detail!=RED_MART_END_DIRECTORY) redLiveSign(&view,art,x,y,alpha);
++            if (material==RED_SIGN && detail!=RED_MART_END_DIRECTORY &&
++                detail!=RED_LAB_WALL_SIGN) redLiveSign(&view,art,x,y,alpha);
+             if (material==RED_CUT_TREE) redCutTree(&view,x,y,alpha);
+             if (material==RED_TREE) redTree(&view,x+8,y+8,alpha);
+             if (material==RED_ROUND_TREE) redRoundTree(&view,x+8,y+8,alpha);

@@ -892,6 +892,18 @@
     "media_review",
     "device_restored"
   ],
+  "gen1_cinnabar_lab_wall_signs": {
+    "patch": "patches/pokedaisy/0694-mount-cinnabar-lab-native-wall-signs.patch",
+    "profiles": ["red-en", "blue-en", "yellow-en"],
+    "map": 167,
+    "tileset": 20,
+    "native_positions": [[9, 4], [13, 4], [17, 4]],
+    "source_signature": "0x22221918",
+    "north_support": "0x36363636",
+    "south_aisle": "0x01262601",
+    "source_census": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/gen1-sign-family-audit/mounted-sign-context-census.json",
+    "acceptance": "From the same native state in Red, Blue, and Yellow, compare 2D, Auto and Winter at full size. Require readable relief on all three lab door labels, intact adjacent wall and exhibits, unchanged native dialogue/dismissal, and preserved actor visibility. Host source matching alone is not a Thor pass."
+  },
   "projected_source_bounds": {
     "output_max": [
       481,

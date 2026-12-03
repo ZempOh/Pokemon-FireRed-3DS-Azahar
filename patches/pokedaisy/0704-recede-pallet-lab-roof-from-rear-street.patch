@@ -1,0 +1,13 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2709,7 +2709,9 @@
+         redHouse(&view,art,border+64,border+48,64,48,20,alpha,roofTexture,false);
+         redHouse(&view,art,border+192,border+48,64,48,20,alpha,roofTexture,false);
+         if (behindPalletEave) view.actorCoverage=&palletRoof;
+-        redHouse(&view,art,labX,labY,labWidth,64,20,alpha,roofTexture,behindPalletEave);
++        // Leave the native rear street behind the lab's roof. The fixed front
++        // plane and fascia keep the entrance and roof volume connected.
++        redHouse(&view,art,labX,labY+32,labWidth,32,20,alpha,roofTexture,behindPalletEave);
+     }
+     for (int i=0; i<houseCount; ++i) {
+         const struct GbVoxelHouse* h=&houses[i];

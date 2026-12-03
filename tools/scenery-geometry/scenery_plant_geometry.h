@@ -93,6 +93,34 @@ static void SceneryPlant_EmitStyle(void *ctx,SceneryPlantTriangle emit,float hei
         }
     }
 }
+/* Modern Emerald's source-shaped leaves need a second, staggered crown at
+ * the 286x160 field target. Closed lenses retain visible side and underside
+ * facets; the pot and stem remain anchored to the native tile. */
+static void SceneryPlant_EmitModernDenseLeaves(void *ctx,SceneryPlantTriangle emit,float height,float width) {
+    static const float dx[8]={.924f,.383f,-.383f,-.924f,-.924f,-.383f,.383f,.924f};
+    static const float dz[8]={.383f,.924f,.924f,.383f,-.383f,-.924f,-.924f,-.383f};
+    for(int leaf=0;leaf<8;leaf++) {
+        const float x=dx[leaf],z=dz[leaf];
+        const float reach=(leaf&1)?.55f:.61f;
+        const float tip=(leaf&1)?.69f:.88f;
+        const float shoulder=(leaf&1)?.61f:.72f;
+        const float wide=.20f;
+        SceneryPlantVertex rim[4]={
+            SceneryPlant_Point(0,height*.49f,0,0,185),
+            SceneryPlant_Point(width*(x*reach*.55f-z*wide),height*shoulder,width*(z*reach*.55f+x*wide),0,195),
+            SceneryPlant_Point(width*x*reach,height*tip,width*z*reach,0,210),
+            SceneryPlant_Point(width*(x*reach*.55f+z*wide),height*shoulder,width*(z*reach*.55f-x*wide),0,195)};
+        SceneryPlantVertex crown=SceneryPlant_Point(width*x*reach*.52f,height*(shoulder+.075f),width*z*reach*.52f,leaf&1,245);
+        SceneryPlantVertex underside=SceneryPlant_Point(width*x*reach*.52f,height*(shoulder-.07f),width*z*reach*.52f,0,160);
+        for(int edge=0;edge<4;edge++) {
+            SceneryPlantVertex a=rim[edge],b=rim[(edge+1)&3];
+            a.ink=b.ink=crown.ink;a.shade=b.shade=crown.shade;
+            emit(ctx,&a,&b,&crown);
+            a.ink=b.ink=underside.ink;a.shade=b.shade=underside.shade;
+            emit(ctx,&b,&a,&underside);
+        }
+    }
+}
 /* A thick stoneware urn and independently shaded foliage around the trunk.
  * Ink 6 is the lower foliage shadow; ink 7 is the upper foliage midtone. */
 static void SceneryPlant_UrnBand(void *ctx,SceneryPlantTriangle emit,float width,float height,

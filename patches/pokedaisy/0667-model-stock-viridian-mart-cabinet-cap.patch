@@ -1,0 +1,61 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -931,13 +931,28 @@
+ }
+ 
+ static void redFurnitureCabinet(const struct VoxelView* view, int x, int y, uint32_t wood,
+-                                const struct RedFurnitureProfile* prop) {
++                                const struct RedFurnitureProfile* prop, bool viridianMart) {
+     const int front=y+(prop->height==1 ? 13 : 25);
+     const int width=prop->width*VOXEL_TILE-2;
+     const int height=prop->height==1 ? 12 : prop->tileset==2 && prop->y==0 ? 24 : 20;
+     uint32_t tone=redFurnitureInk(view,x+3,y+7,wood,true);
+     const uint8_t* grain=voxelBoardTexture();
+     redBoxMaterial(view,x+1,front-10,width,10,0,height,tone,NULL,0,0,grain);
++    if (viridianMart && prop->y==0) {
++        // The cap is a new surface. Use the native upper trim instead of the
++        // dark panel ink already used by the vertical shell and front.
++        const uint32_t cap=redFurnitureInk(view,x+3,y+1,wood,true);
++        for (int row=0; row<10; ++row) {
++            const int depth=front-10+row;
++            if (depth<view->top || depth>=view->top+view->rows*VOXEL_TILE) continue;
++            const int left=voxelX(view,x+1,depth), sy=voxelY(view,depth,height);
++            for (int col=0; col<width; ++col) {
++                const unsigned texture=grain ? voxelFacadeSample(grain,col*8+4,row*8+4) : 128;
++                const unsigned shade=146u+(unsigned)row*2u+texture/24u;
++                voxelPixel(view,left+col,sy,depth,voxelShade(cap,shade));
++            }
++        }
++    }
+     if (front<view->top || front>=view->top+view->rows*VOXEL_TILE) return;
+     const int left=voxelX(view,x+2,front);
+     for (int row=0; row<height-2; ++row) {
+@@ -977,7 +992,7 @@
+ }
+ 
+ static void redRenderFurniture(const struct VoxelView* view, const struct RedFurnitureProfile* prop,
+-                               uint32_t alpha, bool walkableSeat) {
++                               uint32_t alpha, bool walkableSeat, bool viridianMart) {
+     int x=(6+prop->x)*VOXEL_TILE, y=(6+prop->y)*VOXEL_TILE;
+     uint32_t wood=alpha|RED_COLOR(115,86,63);
+     switch (prop->kind) {
+@@ -991,7 +1006,7 @@
+     case RED_FURNITURE_TV_CONSOLE: redFurnitureTvConsole(view,x,y,wood); break;
+     case RED_FURNITURE_WINDOW:
+     case RED_FURNITURE_ART_FRAME: redFurnitureWindow(view,x,y,alpha); break;
+-    case RED_FURNITURE_CABINET: redFurnitureCabinet(view,x,y,wood,prop); break;
++    case RED_FURNITURE_CABINET: redFurnitureCabinet(view,x,y,wood,prop,viridianMart); break;
+     case RED_FURNITURE_CENTER_COUNTER: redFurnitureCenterCounter(view,x,y,16*prop->width,wood); break;
+     }
+ }
+@@ -2829,7 +2844,9 @@
+     else if (stockHouseRear || windows==(map==37?3u:2u))
+         redFurnitureRearWall(&view,snap->w*2*VOXEL_TILE,17,0,alpha);
+     const bool homeSeating=(map==37 || stockHouseRear) && chairs==4 && redStockEnglish();
+-    for (int i=0; i<furnitureCount; ++i) redRenderFurniture(&view,furniture[i],alpha,homeSeating);
++    const bool viridianMart=stockMart && map==42;
++    for (int i=0; i<furnitureCount; ++i)
++        redRenderFurniture(&view,furniture[i],alpha,homeSeating,viridianMart);
+     for (int i=0; i<planterCount; ++i) redDrawPlanter(&view,planters[i],alpha);
+     redVoxelActors(snap, &view, ox, oy, alpha, homeSeating || stockMart,
+                    map==39 && stockHouseRear && homeSeating, route23Wall);

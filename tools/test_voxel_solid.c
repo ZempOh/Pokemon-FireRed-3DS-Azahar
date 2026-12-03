@@ -154,6 +154,7 @@ int main(void) {
         {0xcec21496,0x087c14a0,{15,11,9}},
         {0xe4deb9be,0x084ad600,{15,11,9}},
         {0x964763c0,0x08316a4c,{15,11,9}},
+        {0xdaffecec,0x082d4ae4,{15,11,9}},
         {0xdd88761c,0x082d4a94,{15,11,9}},
         {0x5e704d77,0x082d4a94,{15,11,9}},
         {0x63478921,0x082d4a94,{4,11,9}},
@@ -194,6 +195,8 @@ int main(void) {
             expected=stockFlowers;
             ++sharedStockCount;
         }
+        if (p->rom==0xdaffececu && p->primary==0x082d4ae4u && p->id==4)
+            assert(p->kind==13 && p->ground==8);
         assert(!memcmp(p->paletteInk,expected,sizeof(p->paletteInk)));
     }
     assert(stableCount==sizeof(stableFlowers)/sizeof(stableFlowers[0]));

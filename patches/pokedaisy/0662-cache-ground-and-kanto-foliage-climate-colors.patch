@@ -1,0 +1,87 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8852,6 +8852,11 @@
+         (voxelClimate.season==0 && voxelClimate.seasonTransition)) && sceneryFuchsiaTurf(s);
+     if (voxelClimate.seasonBlend) {
+         struct ClimateGroundEntry groundColors[CLIMATE_GROUND_CACHE_SLOTS]={0};
++        static const uint32_t kantoCrownInk[]={0x008bffbdu,0x00319439u,0x0062d583u,0x00105a39u,0x006aa418u};
++        static const unsigned kantoCrownExposure[]={172u,140u,122u,96u};
++        uint32_t kantoCrownPalette[4][5];
++        bool kantoCrownPaletteReady=false;
++        const bool keepLazarusGround=nativeWeather && sceneryLazarusWoodsNativeWeather(s);
+         uint32_t safariRootSeamInk=0;
+         unsigned safariShadowWeight=0;
+         uint32_t safariShadowInk=0;
+@@ -9025,6 +9030,39 @@
+                 safariCapRows[row*cols+col]=tintStart;
+             }
+ #endif
++            const uint32_t* canopy=NULL;
++            if (kantoCrownCell) {
++                if (!kantoCrownPaletteReady) {
++                    for (unsigned band=0;band<4;++band) for (unsigned ink=0;ink<5;++ink)
++                        kantoCrownPalette[band][ink]=climateCanopyColor(kantoCrownInk[ink],kantoCrownExposure[band]);
++                    kantoCrownPaletteReady=true;
++                }
++                const unsigned band=(id==14 || id==15) ? 0u : (id>=20 && id<=23) ? 1u
++                                  : (id>=28 && id<=31) ? 2u : 3u;
++                canopy=kantoCrownPalette[band];
++            }
++            bool plainGround=!canopy && !leafMask && !drySnow && !safariRtcInk && !safariRootSeamRows &&
++                !safariFenceGround && !safariRtcShadow && !classicTurf && !redwoodPad && !redwoodMask &&
++                !redwoodPuddle && !keepLazarusGround && !pavingRows && !classicGrass && !mossCover &&
++                !radicalLeaves && !route17FoliageProfile && !(route17FoliageSnow && conn<0) &&
++                !classicCrown && !pondWet;
++#if SCENERY_SAFARI_CANOPY
++            plainGround &= safariWest==NULL;
++#endif
++            if (plainGround) {
++                for (int y=0;y<16;++y) {
++                    uint32_t* dst=texture+(size_t)(row*16+y)*w+col*16;
++                    const unsigned turf=y<capRows ? 0xffffu : landMask ? landMask[y] : 0u;
++                    if (!turf || turf==0xffffu) {
++                        const uint8_t material=turf ? 2 : path;
++                        for (int x=0;x<16;++x) dst[x]=climateGroundCached(groundColors,dst[x],material);
++                    } else {
++                        for (int x=0;x<16;++x)
++                            dst[x]=climateGroundCached(groundColors,dst[x],turf&(1u<<x) ? 2 : path);
++                    }
++                }
++                continue;
++            }
+             for(int y=0;y<16;y++)for(int x=0;x<16;x++) {
+                 int sy = row*16+y, sx = col*16+x;
+                 size_t at=(size_t)sy*w+sx;
+@@ -9059,7 +9097,7 @@
+                 // Wanderer's Woods has native scripted weather (header weather 3).
+                 // Keep source ground colors instead of laying calendar snow on
+                 // its stone path and log; native effects and foliage remain live.
+-                if (nativeWeather && sceneryLazarusWoodsNativeWeather(s))
++                if (keepLazarusGround)
+                     climateMaterial=CLIMATE_GROUND_NATIVE_SNOW;
+                 if (pavingRows && (pavingRows[y]&(1u<<x)) && !holeBuf[sy][sx])
+                     climateMaterial=paving->winterMaterial;
+@@ -9072,15 +9110,13 @@
+                         ? classicGrassLight : classicTurfInk);
+                 const bool mossPixel=mossCover && (mossCover->terrain[y]&(1u<<x)) && !holeBuf[sy][sx];
+                 const uint32_t sourceInk=native&0x00ffffffu;
+-                const bool kantoCrownInk=kantoCrownCell && !holeBuf[sy][sx] &&
+-                    (sourceInk==0x008bffbdu || sourceInk==0x00319439u ||
+-                     sourceInk==0x0062d583u || sourceInk==0x00105a39u ||
+-                     sourceInk==0x006aa418u);
+-                if (kantoCrownInk) {
+-                    const unsigned exposure=(id==14 || id==15) ? 172u :
+-                        (id>=20 && id<=23) ? 140u :
+-                        (id>=28 && id<=31) ? 122u : 96u;
+-                    texture[at]=climateCanopyColor(native,exposure);
++                int crownInk=-1;
++                if (canopy && !holeBuf[sy][sx]) {
++                    for (int ink=0;ink<5;++ink)
++                        if (sourceInk==kantoCrownInk[ink]) { crownInk=ink; break; }
++                }
++                if (crownInk>=0) {
++                    texture[at]=canopy[crownInk]|(native&0xff000000u);
+                 } else if (mossPixel || classicGrassPixel ||
+                     (radicalLeaves && (radicalLeaves[y]&(1u<<x)) && !holeBuf[sy][sx])) {
+                     texture[at]=climateSourceFoliage(texture[at],mossPixel ? 2 : climateMaterial);

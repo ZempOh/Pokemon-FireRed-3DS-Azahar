@@ -1,0 +1,78 @@
+diff --git a/app/src/main/cpp/pk_scenery_route17_grass_shelf.h b/app/src/main/cpp/pk_scenery_route17_grass_shelf.h
+--- a/app/src/main/cpp/pk_scenery_route17_grass_shelf.h
++++ b/app/src/main/cpp/pk_scenery_route17_grass_shelf.h
+@@ -1,12 +1,16 @@
+ #pragma once
++
++static bool sceneryRoute17GrassShelfMap(const struct Snap* s) {
++    return solidRom==0x4b3d4957u && s->group==3 && s->num==10 && F.mapHeader &&
++        r32(F.mapHeader)==0x0831e8d4u && s->width==118 && s->height==33 &&
++        s->primary==0x082d4a94u && s->secondary==0x082d4b9cu;
++}
+ 
+ /* The west grass lane changes native movement elevation on identical turf.
+  * Its oak-colored vertical strip is an extrusion artifact, with no authored cliff. */
+ static void sceneryRoute17GrassShelfPrepare(const struct Snap* s,const struct VoxelView* view,
+                                              int cellX,int cellY,uint8_t* rises) {
+-    if (solidRom!=0x4b3d4957u || s->group!=3 || s->num!=10 || !F.mapHeader ||
+-        r32(F.mapHeader)!=0x0831e8d4u || s->width!=118 || s->height!=33 ||
+-        s->primary!=0x082d4a94u || s->secondary!=0x082d4b9cu) return;
++    if (!sceneryRoute17GrassShelfMap(s)) return;
+     const int x=48+MAP_OFFSET,y=8+MAP_OFFSET;
+     const int row=y-cellY;
+     if ((unsigned)row>=(unsigned)view->rows || x+3>=s->vw || y+1>=s->vh) return;
+@@ -22,3 +26,43 @@
+         if ((unsigned)col<(unsigned)view->cols) rises[row*view->cols+col]=8;
+     }
+ }
++
++/* These two southern movement elevations connect authored ground across the
++ * tile edge. Carry the live turf/sand across that narrow projection strip,
++ * preserving the native height used by actor contact and surrounding cliffs. */
++static void sceneryRoute17LowerGroundJoins(const struct Snap* s,const struct VoxelView* v,
++                                           int cellX,int cellY) {
++    if (!sceneryRoute17GrassShelfMap(s)) return;
++    static const struct { uint8_t x,y; uint16_t north,south; } joins[] = {
++        {48,20,0x4008u,0x00d4u},
++        {47,21,0x40d3u,0x00e3u},
++    };
++    enum { NORTH_RISE=12, SOUTH_RISE=8, FACE_HEIGHT=NORTH_RISE-SOUTH_RISE };
++    for (unsigned i=0;i<sizeof(joins)/sizeof(*joins);++i) {
++        const int mx=MAP_OFFSET+joins[i].x,my=MAP_OFFSET+joins[i].y;
++        const int col=mx-cellX,row=my-cellY;
++        if ((unsigned)col>=(unsigned)v->cols || row<0 || row+1>=v->rows ||
++            mx>=s->vw || my+1>=s->vh || voxelRise(v,col,row)!=NORTH_RISE ||
++            voxelRise(v,col,row+1)!=SOUTH_RISE || !sceneryCellVisible(col,row) ||
++            !sceneryCellVisible(col,row+1)) continue;
++        const uint16_t* source=s->vmap+my*s->vw+mx;
++        if (source[0]!=joins[i].north || source[s->vw]!=joins[i].south) continue;
++        const int wx=v->left+col*16, wy=v->top+(row+1)*16;
++        const int sx=voxelX(v,wx,wy), sy=voxelY(v,wy,NORTH_RISE);
++        const uint32_t depth=(unsigned)(wy-v->top+1)*512u;
++        const uint32_t* top=v->texture+((row+1)*16-1)*v->stride+col*16;
++        const uint32_t* front=top+v->stride;
++        for (int dy=0;dy<FACE_HEIGHT;++dy) {
++            const int y=sy+dy;
++            if ((unsigned)y>=(unsigned)v->height) continue;
++            const unsigned weight=(unsigned)(dy+1)*256u/(FACE_HEIGHT+1u);
++            for (int tx=0;tx<16;++tx) {
++                const int x=sx+tx;
++                if ((unsigned)x>=(unsigned)v->width) continue;
++                const int at=y*v->width+x;
++                if (v->depth[at]!=depth || v->out[at]!=voxelShade(top[tx],192u)) continue;
++                v->out[at]=climateMix(top[tx],front[tx],weight);
++            }
++        }
++    }
++}
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9229,6 +9229,7 @@
+         const struct VoxelGroundMaterial groundMaterial = {groundCells,cx,cy};
+         voxelTerrainSurfaces(&voxel,texture,&groundMaterial,span,coast);
+     } else voxelTerrainSurfaces(&voxel,texture,NULL,span,coast);
++    if (solidGroundAligned(href,vref)) sceneryRoute17LowerGroundJoins(s,&voxel,cellX,cellY);
+     route17WallVolumeDraw(&voxel,&route17WallVolume);
+     if (redwoodAligned) sceneryRedwoodMossRelief(s,&voxel,cellX,cellY,texture);
+     if (outdoor && !nativeWeather && solidGroundAligned(href,vref))

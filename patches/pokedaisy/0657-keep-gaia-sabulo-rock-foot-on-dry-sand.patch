@@ -1,0 +1,55 @@
+--- a/app/src/main/cpp/pk_scenery_marine_cluster.h
++++ b/app/src/main/cpp/pk_scenery_marine_cluster.h
+@@ -198,7 +198,7 @@
+             /* Taper the native sand's corner while keeping the eastern connection level. */
+             const int cut=shoulder ? (u<8 ? 4-u/2 : (u>=13 ? (u-11)/2 : 0))
+                 : (edge==MARINE_SAND_PEBBLE_BEVEL && u<4 ? 2-u/2 : 0);
+-            if (dy>=8-cut) {
++            if (!shoulder && dy>=8-cut) {
+                 const int phase=voxelWorldY(v,y,0);
+                 const int shift=x-voxelX(v,wx,phase);
+                 v->out[at]=south[((phase-wy)&15)*v->stride+(shift&15)];
+@@ -211,14 +211,9 @@
+ #endif
+                 uint32_t ink=voxelShade(source,shade);
+                 if (shoulder) {
+-                    const unsigned distance=(unsigned)(7-cut-dy);
+-                    if (distance<4u) {
+-                        const int phase=voxelWorldY(v,y,0);
+-                        const int shift=x-voxelX(v,wx,phase);
+-                        /* The paired 11fb tile's source rows 4–7 are its sand-to-foam lip. */
+-                        const uint32_t lip=south[(7-distance)*v->stride+(shift&15)];
+-                        ink=climateMix(ink,lip,192u-44u*distance);
+-                    }
++                    const int falloff=dy+cut-3;
++                    if (falloff>0)
++                        ink=climateMix(ink,sand[15*v->stride+u],(unsigned)falloff*24u);
+                 } else if (apron) {
+                     const int distance=7-voxelSouthBevelCut(taper,col,u)-dy;
+                     if ((unsigned)distance<2u) {
+@@ -249,7 +244,7 @@
+             if (v->depth[at]!=key || v->out[at]!=base) continue;
+             const int cut=shoulder ? (u>=8 ? 1+(u-8)/3 : 0)
+                 : (edge==MARINE_SAND_PEBBLE_BEVEL && u>=12 ? 2 : 0);
+-            if (y>bottom-cut) {
++            if (!shoulder && y>bottom-cut) {
+                 const int phase=voxelWorldY(v,y,0);
+                 const int shift=x-voxelX(v,wx-16,phase);
+                 v->out[at]=west[((phase-wy)&15)*v->stride+(shift&15)];
+@@ -262,13 +257,9 @@
+                 shade=voxelLedgeFaceShade(atlas,materialU+48u+u,step+1,shade);
+ #endif
+                 uint32_t ink=voxelShade(source,shade);
+-                const unsigned distance=(unsigned)(bottom-y-cut);
+-                if (shoulder && distance<3u) {
+-                    const int phase=voxelWorldY(v,y,0);
+-                    const int shift=x-voxelX(v,wx-16,phase);
+-                    const uint32_t water=west[((phase-wy)&15)*v->stride+(shift&15)];
+-                    ink=climateMix(ink,water,188u-58u*distance);
+-                }
++                const int falloff=y+cut+3-bottom;
++                if (shoulder && falloff>0)
++                    ink=climateMix(ink,sand[u*v->stride+15],(unsigned)falloff*36u);
+                 v->out[at]=ink;
+             }
+         }

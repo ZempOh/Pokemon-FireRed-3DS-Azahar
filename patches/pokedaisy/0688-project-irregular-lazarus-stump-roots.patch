@@ -1,0 +1,39 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -212,20 +212,25 @@
+             voxelPropBoxMaterial(view,foot-2,y-1,4,4,z,7,sides,metal);
+             voxelPropBoxMaterial(view,foot-1,y,2,2,z+7,1,cap,NULL);
+         } else {
+-            // This Woods stump has a narrow trunk and four exposed roots in
+-            // its native silhouette. A solid rectangular pedestal hides the
+-            // authored ground and reads as a brown tile at field scale.
++            // The Woods stump has exposed roots and an uneven cut surface in
++            // its native art. Front-facing roots must reach nearer the camera
++            // than the trunk or depth testing hides them as one brown card.
+ #if VOXEL_STUMP_TEXTURE_SIZE
+             if (prop->stumpCrc==0x558ae42fu && profile->posts==1 &&
+                 (profile->tile==0x28bu || profile->tile==0x28fu || profile->tile==0x2f5u)) {
+-                voxelPropBoxMaterial(view,foot-2,y-2,4,4,z+1,5,sides,NULL);
+-                voxelPropBoxMaterial(view,foot-3,y-1,1,2,z,2,sides,NULL);
+-                voxelPropBoxMaterial(view,foot+2,y-1,1,2,z,2,sides,NULL);
+-                voxelPropBoxMaterial(view,foot-1,y-3,2,1,z,2,sides,NULL);
+-                voxelPropBoxMaterial(view,foot-1,y+2,2,1,z,2,sides,NULL);
+-                voxelPropBoxMaterial(view,foot-2,y-1,4,2,z+6,1,cap,NULL);
+-                voxelPropBoxMaterial(view,foot-1,y-2,2,4,z+6,1,cap,NULL);
+-                voxelPropBoxMaterial(view,foot-1,y-1,2,2,z+7,1,voxelShade(cap,224),NULL);
++                const uint32_t barkDark=voxelShade(sides,188);
++                const uint32_t barkLight=voxelShade(sides,230);
++                voxelPropBoxMaterial(view,foot-2,y-2,4,4,z+2,5,sides,NULL);
++                // Three unequal buttresses project beyond the front face.
++                voxelPropBoxMaterial(view,foot-4,y+1,2,4,z,3,barkDark,NULL);
++                voxelPropBoxMaterial(view,foot-1,y+1,2,5,z,4,sides,NULL);
++                voxelPropBoxMaterial(view,foot+2,y+1,2,3,z,2,barkLight,NULL);
++                voxelPropBoxMaterial(view,foot-3,y-3,2,2,z,3,barkDark,NULL);
++                // An offset bark ridge interrupts the uninterrupted face.
++                voxelPropBoxMaterial(view,foot+1,y+1,1,2,z+3,4,barkLight,NULL);
++                voxelPropBoxMaterial(view,foot-2,y-1,4,2,z+7,1,cap,NULL);
++                voxelPropBoxMaterial(view,foot-1,y-2,2,4,z+7,1,cap,NULL);
++                voxelPropBoxMaterial(view,foot-1,y-1,2,2,z+8,1,voxelShade(cap,224),NULL);
+                 continue;
+             }
+ #endif

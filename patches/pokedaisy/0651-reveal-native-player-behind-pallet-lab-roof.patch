@@ -1,0 +1,99 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -203,8 +203,8 @@
+ static uint32_t gbVoxelSignature(const struct GbSnap* s,int cx,int cy);
+ 
+ /* The stock player owns the first four reserved 8x8 OAM tiles. Verify
+- * its current live pose before using those pixels through a terrain lip. */
+-static bool redRoute23PlayerPose(const struct GbSnap* snap) {
++ * its current live pose before using those pixels through foreground scenery. */
++static bool redStockOverworldPlayerPose(const struct GbSnap* snap) {
+     if (snap->battle || snap->text || gbWinPart || (gbLcdc&6)!=2 ||
+         gbNativeObjCount<4 || snap->spr1[0]!=1 || snap->spr1[2]>=0xa0) return false;
+     const struct GbObj* p=gbObjs;
+@@ -280,7 +280,7 @@
+         memset(actorFeet,0,sizeof(actorFeet));
+         redIndoorActorFeet(actorFeet,oy);
+     }
+-    const bool revealPlayer=route23Wall && redRoute23PlayerPose(snap);
++    const bool revealPlayer=route23Wall && redStockOverworldPlayerPose(snap);
+     const int playerFoot=revealPlayer ? oy+gbObjs[0].y+16 : 0;
+     for (int k = 0; k < gbNObjs; ++k) {
+         const struct GbObj* o = &gbObjs[k];
+@@ -388,6 +388,14 @@
+                 }
+                 if (revealPlayer && k<4)
+                     redRoute23PlayerThroughShoulder(snap,view,x0+xx,y0+yy,playerFoot,color);
++                const int px=x0+xx,py=y0+yy;
++                if (k<4 && voxelSurfaceCoversActor(view,px,py)) {
++                    const int at=py*view->width+px;
++                    const uint32_t actorDepth=(uint32_t)(foot-view->top+1)*512u+511u-(unsigned)k;
++                    // Keep the roof dominant so this reads as an occluded player.
++                    if ((view->depth[at]&511u)==0 && actorDepth<view->depth[at])
++                        view->out[at]=voxelBlendActorUnderRoof(view->out[at],color,132u);
++                }
+             }
+         }
+     }
+@@ -453,7 +461,8 @@
+ 
+ 
+ static void redHouse(const struct VoxelView* v, const uint32_t* art, int x, int y,
+-                     int w, int h, int height, uint32_t alpha, const uint8_t* roofTexture) {
++                     int w, int h, int height, uint32_t alpha, const uint8_t* roofTexture,
++                     bool markForegroundRoof) {
+     int front=y+h;
+     if (front < v->top || y >= v->top+v->rows*VOXEL_TILE) return;
+     redBoxMaterial(v,x,y,w,h,0,height,alpha|RED_COLOR(218,191,149),0,0,0,voxelBoardTexture());
+@@ -470,11 +479,13 @@
+         }
+     }
+     uint32_t roof=alpha|(w>70 ? RED_COLOR(104,143,156) : redCartridgeRoof(RED_COLOR(195,110,93)));
++    if (markForegroundRoof) v->actorCoverage->drawingOccluder=true;
+     for (int step=0; step<5; ++step) {
+         int inset=step*3;
+         redBoxMaterial(v,x-2+step,y-2+inset,w+4-2*step,h+4-2*inset,height+step*2,2,
+                        voxelShade(roof,228+step*7),roofTexture,x-2,y-2,0);
+     }
++    if (markForegroundRoof) v->actorCoverage->drawingOccluder=false;
+ }
+ 
+ static void redTree(const struct VoxelView* v, int x, int y, uint32_t alpha) {
+@@ -2599,6 +2610,18 @@
+         if (boardwalkVolume) redBoardwalkRail(&view,b,alpha);
+     }
+     const int border=96;
++    struct VoxelActorCoverage palletLab;
++    // The stock rival's approach crosses the native lane behind the lab.
++    // Reveal source-owned player pixels through the projected roof only.
++    if (pallet && map==0 && redStockEnglish() && (unsigned)(snap->px-10)<6u &&
++        (snap->py==6 || snap->py==7) && redStockOverworldPlayerPose(snap)) {
++        const struct GbObj* p=&gbObjs[0];
++        const int left=p->x-((p->attr&0x20)?8:0),foot=oy+p->y+16;
++        memset(&palletLab,0,sizeof(palletLab));
++        palletLab.x=voxelX(&view,ox+left,foot)-8;
++        palletLab.y=voxelY(&view,foot,0)-24;
++        view.actorCoverage=&palletLab;
++    }
+     const uint8_t* roofTexture = pallet || houseCount ? voxelRoofTexture() : 0;
+     if (pallet) {
+         bool winter=voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition);
+@@ -2607,14 +2630,14 @@
+             redHouseContactShadow(snap,&view,materials,terrainDetails,border+192,border+48,48);
+             redHouseContactShadow(snap,&view,materials,terrainDetails,border+160,border+128,64);
+         }
+-        redHouse(&view,art,border+64,border+48,64,48,20,alpha,roofTexture);
+-        redHouse(&view,art,border+192,border+48,64,48,20,alpha,roofTexture);
+-        redHouse(&view,art,border+160,border+128,96,64,24,alpha,roofTexture);
++        redHouse(&view,art,border+64,border+48,64,48,20,alpha,roofTexture,false);
++        redHouse(&view,art,border+192,border+48,64,48,20,alpha,roofTexture,false);
++        redHouse(&view,art,border+160,border+128,96,64,24,alpha,roofTexture,view.actorCoverage!=NULL);
+     }
+     for (int i=0; i<houseCount; ++i) {
+         const struct GbVoxelHouse* h=&houses[i];
+         redHouse(&view,art,h->x*16,h->y*16,h->width*16,h->rows*16,
+-                 h->rows==4 ? 24 : 20,alpha,roofTexture);
++                 h->rows==4 ? 24 : 20,alpha,roofTexture,false);
+     }
+ #if SCENERY_GEN1_VOLUME_BLOOMS
+     const uint32_t crc=gbGen1BattleCrc;

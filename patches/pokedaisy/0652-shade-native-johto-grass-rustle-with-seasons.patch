@@ -1,0 +1,19 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -284,6 +284,8 @@
+     const int playerFoot=revealPlayer ? oy+gbObjs[0].y+16 : 0;
+     for (int k = 0; k < gbNObjs; ++k) {
+         const struct GbObj* o = &gbObjs[k];
++        // Stock Johto ShakeGrass uses the native tile FE and tree palette 6.
++        const bool grassRustle=gbGen==2 && k<gbNativeObjCount && o->tile==0xfe && (o->attr&7)==6;
+         const uint8_t* paper=townMapOnTable ? redHouseMapArt(snap,k) : NULL;
+         if (paper) {
+             redHouseMapOnTable(view,paper,o->attr,alpha);
+@@ -374,6 +376,7 @@
+                         continue;
+                 }
+                 uint32_t color=gbObjColor((uint8_t)o->attr,idx,alpha);
++                if (grassRustle) color=climateCanopyColor(color,idx==3 ? 90u : 155u);
+                 if (rounded) {
+                     gbActorReliefPixel(view,shell,x0+xx,y0+yy,foot,k,qx+xx,qy+sourceRow,color,offsetX,offsetY);
+                 } else if (northTrail && y0+yy-3<northTrailFloor) {

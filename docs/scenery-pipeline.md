@@ -3723,3 +3723,14 @@ the visible Oldale connection. Match the Route 101 layout and its exact tile
 masks before applying packed snow. The host comparison preserves the exposed
 ledge faces and standalone Oldale views. Review the Route 101 middle and
 northern views on the signed APK.
+
+### Source-specific battle and flower depth
+
+Gold, Silver and Crystal use native-resolution battle relief in Standard mode
+for the verified Sentret and Pidgey art. The shared source masks keep the
+original silhouettes and command menu intact. Compare Original, Standard,
+and HD against the same Route 29 battle state on the Thor.
+
+Gaia's Celanto petal and leaf faces share geometry at their material boundary.
+Check the six source-matched blossoms in the close view and after the short
+native walk in Automatic and Winter.

@@ -1,0 +1,66 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1514,8 +1514,36 @@
+     }
+ }
+ 
+-static void gbJohtoBattleVolume(const uint32_t* frame) {
+-    if (!gbJohtoBattleProfile || !pk_wide_battle_detail_requested() || !gbCgb ||
++static void gbJohtoBattleStandard(const uint32_t* frame, uint32_t* out, struct PkWideView view,
++                                 const struct GbJohtoBattler* owner, unsigned role,
++                                 const uint8_t art[2048], const uint32_t palette[4]) {
++    static struct BattleVolume mesh[GB_JOHTO_BATTLE_ROLES];
++    static uint32_t cached[GB_JOHTO_BATTLE_ROLES];
++    const uint32_t key = gbJohtoBattleProfile->poses[role];
++    struct BattleVolume* volume = &mesh[role];
++    if (cached[role] != key) {
++        battleVolumeBuild(volume, art, owner->yaw, owner->pitch);
++        cached[role] = key;
++    }
++
++    // Keep the native silhouette and ink-zero markings. Shade only owned native pixels.
++    const int size = owner->tiles * 8;
++    for (int y = 0; y < size; ++y) {
++        const int screenY = owner->ty * 8 + y, row = screenY - view.y;
++        if ((unsigned)row >= (unsigned)view.h) continue;
++        for (int x = 0; x < size; ++x) {
++            const int screenX = owner->tx * 8 + x, col = screenX - view.x;
++            if ((unsigned)col >= (unsigned)view.w || !battleVolumeInk(art, x, y)) continue;
++            const struct BattleVolumePixel* sample = &volume->pixels[y + BATTLE_VOLUME_MARGIN][x + BATTLE_VOLUME_MARGIN];
++            if (!sample->ink) continue;
++            const uint32_t native = frame[screenY * GBW + screenX];
++            out[row * view.w + col] = voxelShade((native & 0xff000000u) | palette[sample->ink], sample->light);
++        }
++    }
++}
++
++static void gbJohtoBattleVolume(const uint32_t* frame, uint32_t* out, struct PkWideView view) {
++    if (!gbJohtoBattleProfile || !gbCgb ||
+         gbLcdc!=0xe3 || gbSrcX || gbSrcY || gbR->hasWindow ||
+         gbRam(gbCfg[GB_IN_BATTLE])!=1) return;
+     // Current wild-battle command menu. A move or party window may overlay a battler.
+@@ -1530,8 +1558,13 @@
+     for (unsigned role=0; role<GB_JOHTO_BATTLE_ROLES; ++role)
+         if (!gbJohtoBattleNativeArt(frame,&gbJohtoBattlers[role],art[role],palette[role],
+                                    gbJohtoBattleProfile->poses[role])) return;
+-    for (unsigned role=0; role<GB_JOHTO_BATTLE_ROLES; ++role)
+-        gbJohtoBattlePaint(frame,&gbJohtoBattlers[role],role,art[role],palette[role]);
++    const bool detailed = pk_wide_battle_detail_requested();
++    for (unsigned role = 0; role < GB_JOHTO_BATTLE_ROLES; ++role) {
++        if (detailed)
++            gbJohtoBattlePaint(frame, &gbJohtoBattlers[role], role, art[role], palette[role]);
++        else
++            gbJohtoBattleStandard(frame, out, view, &gbJohtoBattlers[role], role, art[role], palette[role]);
++    }
+ }
+ 
+ 
+@@ -2417,7 +2450,7 @@
+             }
+         }
+         if (gbGen1BattleArmed && battle && !valid && !centre) gbGen1BattleVolume(frame,out,v);
+-        if (voxel && battle && !valid && !centre) gbJohtoBattleVolume(frame);
++        if (voxel && battle && !valid && !centre) gbJohtoBattleVolume(frame, out, v);
+ #ifdef PK_BATTLE_BACK_DETAIL
+         if (battle && !valid && !centre) gbGen1BackVolume(frame,out,v);
+ #endif

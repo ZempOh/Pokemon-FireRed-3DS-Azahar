@@ -1,0 +1,50 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9161,7 +9161,17 @@
+                                   : (id>=28 && id<=31) ? 2u : 3u;
+                 canopy=kantoCrownPalette[band];
+             }
+-            bool plainGround=!canopy && !leafMask && !drySnow && !safariRtcInk && !safariRootSeamRows &&
++            const bool safariRootContactCell=safariWinterSoil && solidRom==0x5e704d77u && conn<0 &&
++                ((id>=0x2f5 && id<=0x2f7) || (id>=0x305 && id<=0x307) ||
++                 (id>=0x30d && id<=0x30f) || id==0x314 || (id>=0x325 && id<=0x327));
++            const bool safariRootRimCell=safariWinterSoil && solidRom==0x5e704d77u && conn<0 &&
++                ((id>=0x2f5 && id<=0x2f7) || (id>=0x2fd && id<=0x2ff) ||
++                 (id>=0x305 && id<=0x307) || (id>=0x30c && id<=0x30f) ||
++                 id==0x314 || (id>=0x325 && id<=0x327));
++            // Real-night P185/P189/P190 and overlapping primary P13 need their
++            // source tile's winter classification before the plain-ground shortcut.
++            bool plainGround=!safariRootContactCell && !safariRootRimCell &&
++                !canopy && !leafMask && !drySnow && !safariRtcInk && !safariRootSeamRows &&
+                 !safariFenceGround && !safariRtcShadow && !classicTurf && !redwoodPad && !redwoodMask &&
+                 !redwoodPuddle && !keepLazarusGround && !pavingRows && !classicGrass && !mossCover &&
+                 !radicalLeaves && !route17FoliageProfile && !(route17FoliageSnow && conn<0) &&
+@@ -9214,8 +9224,13 @@
+                     !holeBuf[sy][sx];
+                 const bool fenceGround=safariFenceGround && (safariFenceGround[y]&(1u<<x)) &&
+                     !holeBuf[sy][sx] && texture[at]==color(P[31],alpha);
+-                const bool rtcShadow=safariRtcShadow && (safariRtcShadow[y]&(1u<<x)) &&
+-                    !holeBuf[sy][sx] && texture[at]==safariShadowInk;
++                const bool rtcShadow=!holeBuf[sy][sx] &&
++                    ((safariRtcShadow && (safariRtcShadow[y]&(1u<<x)) &&
++                      texture[at]==safariShadowInk) ||
++                     (safariRootContactCell && (texture[at]==safariShadowInk ||
++                                            texture[at]==color(P[13],alpha) ||
++                                            texture[at]==color(P[189],alpha) ||
++                                            texture[at]==color(P[190],alpha))));
+                 const bool classicGround=classicTurf && (classicTurf[y]&(1u<<x)) &&
+                     !holeBuf[sy][sx] && texture[at]==classicTurfInk;
+                 // Puddles retain the native wet center and mud rim. Only exact
+@@ -9285,6 +9300,12 @@
+                     for (unsigned ink=0;ink<sizeof(pond.ink)/sizeof(*pond.ink);++ink)
+                         if (native==pond.ink[ink]) { texture[at]=native; break; }
+                 }
++                // The native dark teal root rim is foliage contact, not open ground.
++                // Frost most of it while leaving the model's contact shadow visible.
++                if (safariRootRimCell && climateMaterial!=2 && !holeBuf[sy][sx] &&
++                    native==color(P[180],alpha))
++                    texture[at]=climateMix(native,climateGround(native,2),
++                                           160u*safariShadowWeight/256u);
+                 // Fakemon's baked Safari root holds olive pigment outside the
+                 // ordinary turf mask. Frost it without erasing its dark rim.
+                 if (safariWinterSoil && solidRom==0x5e704d77u && conn<0 &&

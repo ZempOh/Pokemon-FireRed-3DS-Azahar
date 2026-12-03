@@ -1,0 +1,56 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7133,12 +7133,32 @@
+ #include "pk_scenery_indoor_parquet.h"
+ #include "pk_scenery_indoor_walls.h"
+ 
++static const struct Conn* frlgPlusPalletSouthGround(const struct Snap* s) {
++    if (solidRom!=0x964763c0u || s->group!=3 || s->num!=0 ||
++        !F.mapHeader || r32(F.mapHeader)!=0x0831f520u) return NULL;
++    for (int i=0; i<s->nconn; ++i) {
++        const struct Conn* n=&s->conn[i];
++        if (n->dir==1 && n->degree==1 && n->group==3 && n->num==39 &&
++            n->header && r32(n->header)==0x0833809cu &&
++            n->primary==s->primary && n->secondary==s->secondary) return n;
++    }
++    return NULL;
++}
++
+ static bool solidGroundMaterial(const struct Snap* s, const uint32_t* mask,
+-                                 int x, int y, int col, int row, bool exactFloor) {
+-    if ((unsigned)(x - MAP_OFFSET) >= (unsigned)s->width ||
+-        (unsigned)(y - MAP_OFFSET) >= (unsigned)s->height) return false;
+-    int conn, id = blockIn(s,x,y,&conn,false);
+-    if (conn >= 0 || (!exactFloor && !sceneryGroundSurfaceContains(mask,id))) return false;
++                                 int x, int y, int col, int row, bool exactFloor,
++                                 const struct Conn* groundedNeighbor) {
++    const bool outside=(unsigned)(x-MAP_OFFSET)>=(unsigned)s->width ||
++                       (unsigned)(y-MAP_OFFSET)>=(unsigned)s->height;
++    if (outside && !groundedNeighbor) return false;
++    int conn, id=blockIn(s,x,y,&conn,false);
++    const bool knownFloor=sceneryGroundSurfaceContains(mask,id);
++    if (conn>=0) {
++        const struct Conn* n=&s->conn[conn];
++        // Route 21's north lawn is authored turf; its fence, water and fallback border keep their own art.
++        if (n!=groundedNeighbor || (unsigned)(x-n->ox)>=(unsigned)n->w ||
++            (unsigned)(y-n->oy)>=(unsigned)n->h || (!knownFloor && id!=16)) return false;
++    } else if (outside || (!exactFloor && !knownFloor)) return false;
+     for (int dy = 0; dy < VOXEL_TILE; ++dy)
+         if (memchr(holeBuf[row * VOXEL_TILE + dy] + col * VOXEL_TILE, 1, VOXEL_TILE))
+             return false;
+@@ -9191,13 +9211,14 @@
+ #endif
+     if (groundMask && aligned) {
+         uint8_t groundCells[sizeof(rises)];
++        const struct Conn* groundedNeighbor=frlgPlusPalletSouthGround(s);
+         for (int row=0; row<rows; ++row) {
+             for (int col=0; col<cols; ++col) {
+                 // A wholly owned native turf cell can receive the existing HD ground relief.
+                 const bool fuchsiaFloor=fuchsiaTurf &&
+                     sceneryFuchsiaTurfMask(s,cellX+col,cellY+row)==sceneryFuchsiaTurfRows[0];
+                 groundCells[row*cols+col] = solidGroundMaterial(s,groundMask,cellX+col,cellY+row,
+-                    col,row,fuchsiaFloor);
++                    col,row,fuchsiaFloor,groundedNeighbor);
+             }
+         }
+         for (int k=0;k<benchCount;++k) for (int row=0;row<2;++row) for (int col=0;col<2;++col)

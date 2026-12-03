@@ -1,0 +1,109 @@
+diff --git a/app/src/main/cpp/pk_scenery_marine_cluster.h b/app/src/main/cpp/pk_scenery_marine_cluster.h
+--- a/app/src/main/cpp/pk_scenery_marine_cluster.h
++++ b/app/src/main/cpp/pk_scenery_marine_cluster.h
+@@ -163,9 +163,16 @@
+     }
+ }
+ 
++enum MarineSandEdge {
++    MARINE_SAND_NO_BEVEL,
++    MARINE_SAND_PEBBLE_BEVEL,
++    MARINE_SAND_SHOULDER_BEVEL,
++};
++
+ /* Skin the exact synthetic faces of an elevated native sand tile. */
+ static void marineSandFaces(const struct Snap* s,const struct VoxelView* v,int col,int row,
+-                            int tile,unsigned materialU,bool westFace,bool bevel,uint32_t alpha) {
++                            int tile,unsigned materialU,bool westFace,enum MarineSandEdge edge,uint32_t alpha) {
++    const bool shoulder=edge==MARINE_SAND_SHOULDER_BEVEL;
+     const int wx=v->left+16*col,wy=v->top+16*row;
+ #if VOXEL_LEDGE_TEXTURE_SIZE != 256
+     (void)materialU;
+@@ -188,20 +195,31 @@
+             if ((unsigned)x>=(unsigned)v->width) continue;
+             const int at=y*v->width+x;
+             if (v->depth[at]!=southKey || v->out[at]!=voxelShade(sand[15*v->stride+u],192)) continue;
+-            /* A short bevel exposes the original southwestern wave phase. */
+-            if (bevel && u<4 && dy>=6+(u/2)) {
++            /* Taper the native sand's corner while keeping the eastern connection level. */
++            const int cut=shoulder ? (u<8 ? 4-u/2 : (u>=13 ? (u-11)/2 : 0))
++                : (edge==MARINE_SAND_PEBBLE_BEVEL && u<4 ? 2-u/2 : 0);
++            if (dy>=8-cut) {
+                 const int phase=voxelWorldY(v,y,0);
+                 const int shift=x-voxelX(v,wx,phase);
+                 v->out[at]=south[((phase-wy)&15)*v->stride+(shift&15)];
+                 v->depth[at]=(unsigned)(phase-v->top+1)*512u;
+             } else {
+                 const uint32_t source=solidPlantGroundPixel(s,tile,u,7+dy,alpha,1);
+-                unsigned shade=226u-(unsigned)dy*7u;
++                unsigned shade=shoulder ? 240u-(unsigned)dy*5u : 226u-(unsigned)dy*7u;
+ #if VOXEL_LEDGE_TEXTURE_SIZE == 256
+                 shade=voxelLedgeFaceShade(atlas,materialU+u,dy+1,shade);
+ #endif
+                 uint32_t ink=voxelShade(source,shade);
+-                if (apron) {
++                if (shoulder) {
++                    const unsigned distance=(unsigned)(7-cut-dy);
++                    if (distance<4u) {
++                        const int phase=voxelWorldY(v,y,0);
++                        const int shift=x-voxelX(v,wx,phase);
++                        /* The paired 11fb tile's source rows 4–7 are its sand-to-foam lip. */
++                        const uint32_t lip=south[(7-distance)*v->stride+(shift&15)];
++                        ink=climateMix(ink,lip,192u-44u*distance);
++                    }
++                } else if (apron) {
+                     const int distance=7-voxelSouthBevelCut(taper,col,u)-dy;
+                     if ((unsigned)distance<2u) {
+                         const int phase=voxelWorldY(v,y,0);
+@@ -229,7 +247,9 @@
+             if ((unsigned)y>=(unsigned)v->height) continue;
+             const int at=y*v->width+x;
+             if (v->depth[at]!=key || v->out[at]!=base) continue;
+-            if (bevel && u>=12 && y>=bottom-1) {
++            const int cut=shoulder ? (u>=8 ? 1+(u-8)/3 : 0)
++                : (edge==MARINE_SAND_PEBBLE_BEVEL && u>=12 ? 2 : 0);
++            if (y>bottom-cut) {
+                 const int phase=voxelWorldY(v,y,0);
+                 const int shift=x-voxelX(v,wx-16,phase);
+                 v->out[at]=west[((phase-wy)&15)*v->stride+(shift&15)];
+@@ -237,11 +257,19 @@
+             } else {
+                 const int dy=y-top,step=dy<8?dy:7;
+                 const uint32_t source=solidPlantGroundPixel(s,tile,7+step,u,alpha,1);
+-                unsigned shade=188u-(unsigned)step*5u;
++                unsigned shade=shoulder ? 210u-(unsigned)step*5u : 188u-(unsigned)step*5u;
+ #if VOXEL_LEDGE_TEXTURE_SIZE == 256
+                 shade=voxelLedgeFaceShade(atlas,materialU+48u+u,step+1,shade);
+ #endif
+-                v->out[at]=voxelShade(source,shade);
++                uint32_t ink=voxelShade(source,shade);
++                const unsigned distance=(unsigned)(bottom-y-cut);
++                if (shoulder && distance<3u) {
++                    const int phase=voxelWorldY(v,y,0);
++                    const int shift=x-voxelX(v,wx-16,phase);
++                    const uint32_t water=west[((phase-wy)&15)*v->stride+(shift&15)];
++                    ink=climateMix(ink,water,188u-58u*distance);
++                }
++                v->out[at]=ink;
+             }
+         }
+     }
+@@ -262,7 +290,8 @@
+         !sceneryCellVisible(col,row+1)) return;
+ 
+     const int tile=shorelinePebble ? p->words[0]&1023 : 0x2a0;
+-    marineSandFaces(s,v,col,row,tile,(unsigned)p->x*16u,true,true,alpha);
++    const enum MarineSandEdge edge=shorelinePebble ? MARINE_SAND_PEBBLE_BEVEL : MARINE_SAND_SHOULDER_BEVEL;
++    marineSandFaces(s,v,col,row,tile,(unsigned)p->x*16u,true,edge,alpha);
+ }
+ 
+ /* Exact three-cell sand apron, with unobstructed water on both ends and
+@@ -305,7 +334,7 @@
+         const bool west=x==31;
+         if (p[0]!=0x3115u || p[s->vw]!=0x11fbu || p[-1]!=(west?0x1204u:0x3115u) ||
+             (west && (voxelRise(v,col-1,row)!=0 || !sceneryCellVisible(col-1,row)))) continue;
+-        marineSandFaces(s,v,col,row,p[0]&1023,(unsigned)x*16u,west,false,alpha);
++        marineSandFaces(s,v,col,row,p[0]&1023,(unsigned)x*16u,west,MARINE_SAND_NO_BEVEL,alpha);
+     }
+ }
+ 

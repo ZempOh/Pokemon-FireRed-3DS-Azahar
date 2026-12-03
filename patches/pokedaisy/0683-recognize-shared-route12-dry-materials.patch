@@ -1,0 +1,53 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2360,10 +2360,10 @@
+             // The sparse, walkable sprout owns only the southwest tile.
+             const unsigned propFloor=prop==RED_FOREST_NONE ? 0u : prop==RED_FOREST_TUFT ? 4u : 15u;
+             enum RedMaterial material=gbVoxelMaterial(signature,left+x,top+y,classicTiles,pallet,mapCell,flower);
+-            const bool route12Deck=map==0x17 && (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u) &&
++            const bool route12Deck=map==0x17 && (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u || gbGen1BattleCrc==0xd6da8a1au) &&
+                 snap->tileset==0 && snap->w==10 && snap->h==54 && mapCell &&
+                 signature==0x3c3c3c3cu;
+-            const bool route12Source=map==0x17 && (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u) &&
++            const bool route12Source=map==0x17 && (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u || gbGen1BattleCrc==0xd6da8a1au) &&
+                 snap->tileset==0 && snap->w==10 && snap->h==54 && mapCell;
+             const bool route12Path=route12Source && (unsigned)(left+x-6)<3u &&
+                 signature==0x11111111u;
+@@ -2409,6 +2409,16 @@
+             const bool route12SouthWindowBase=route12Gatehouse && top+y==26 &&
+                 ((left+x==16 && signature==0x4b4b4b0au) ||
+                  (left+x==17 && signature==0x4b4b0a4bu));
++            // The six native cells directly below the facade are the shared
++            // south gatehouse footing. Recolor only bright masonry and retain
++            // the source-dark doorway and blue detail in every English palette.
++            static const uint32_t route12FootingWords[6]={
++                0x1a4e4b0fu,0x1a1a4b4bu,0x1c1b0c0bu,
++                0x1a1a0a0au,0x1a1a4b4bu,0x4f1a1f4bu};
++            const int route12FootingX=left+x-14;
++            const bool route12SouthFooting=route12Gatehouse && top+y==27 &&
++                (unsigned)route12FootingX<6u &&
++                signature==route12FootingWords[route12FootingX];
+             const uint32_t eastSig=route12Source && left+x==9 ?
+                 gbVoxelSignature(snap,left+x+1,top+y) : 0u;
+             const bool route12WestEdge=route12Source && left+x==9 &&
+@@ -2564,6 +2574,20 @@
+                             floor[at+dx]=voxelShade(redTint(color,&plaster),(784u+grain)/4u);
+                         }
+                     }
++                    else if (route12SouthFooting) {
++                        const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
++                        if (r+g+b<300u || b>r+32u) floor[at+dx]=color;
++                        else {
++                            const struct RedMaterialStyle stone={0,158,153,137};
++                            const int wx=(left+x)*16+dx,wy=(top+y)*16+dy;
++                            const uint8_t* atlas=voxelGroundTexture();
++                            const unsigned grain=atlas[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
++                                                       voxelGroundTexel(wx*4)];
++                            const uint32_t masonry=redTint(color,&stone);
++                            floor[at+dx]=voxelShade(climateGround(masonry,CLIMATE_GROUND_PACKED_SNOW),
++                                                    (784u+grain)/4u);
++                        }
++                    }
+                     else if (route12SignApron || route12SouthRoof || yellowNorthCaps) {
+                         const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
+                         // Retain the source-dark sign/roof line work; only

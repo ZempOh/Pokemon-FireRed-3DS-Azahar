@@ -1,0 +1,34 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2367,9 +2367,9 @@
+                 (signature==0x37373737u || signature==0x35243735u ||
+                  signature==0x34372434u || signature==0x37363627u);
+             const bool route12BridgeFascia=yellowRoute12 && signature==0x14143131u;
+-            // Exact Route 12 source cells: the sign apron is not water, the
+-            // south roof is not walkable terrain, and 0x39 fills two north caps.
+-            const bool yellowSignApron=yellowRoute12 &&
++            // Red and Yellow share the three bare timber apron cells beside
++            // the raised sign. Native sign pixels have their own role.
++            const bool route12SignApron=route12Source &&
+                 (unsigned)(left+x-18)<2u && (unsigned)(top+y-18)<2u &&
+                 signature==0x30303030u;
+             const bool yellowSouthRoof=yellowRoute12 &&
+@@ -2545,7 +2545,7 @@
+                             floor[at+dx]=voxelShade(redTint(color,&plaster),(784u+grain)/4u);
+                         }
+                     }
+-                    else if (yellowSignApron || yellowSouthRoof || yellowNorthCaps) {
++                    else if (route12SignApron || yellowSouthRoof || yellowNorthCaps) {
+                         const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
+                         // Retain the source-dark sign/roof line work; only
+                         // the bright palette-bearing planes take 3D materials.
+@@ -2558,7 +2558,7 @@
+                             const uint8_t* atlas=voxelGroundTexture();
+                             const unsigned grain=atlas[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
+                                                        voxelGroundTexel(wx*4)];
+-                            const uint32_t ink=redTint(color,yellowSignApron?&wood:
++                            const uint32_t ink=redTint(color,route12SignApron?&wood:
+                                 yellowSouthRoof?&roof:&stone);
+                             const uint32_t seasonal=climateGround(ink,CLIMATE_GROUND_PACKED_SNOW);
+                             floor[at+dx]=voxelShade(seasonal,(784u+grain)/4u);

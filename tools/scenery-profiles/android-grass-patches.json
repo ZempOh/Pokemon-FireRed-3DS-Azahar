@@ -576,5 +576,44 @@
       }
     ],
     "dense_blades": true
+  },
+  {
+    "game": "radical",
+    "rom_crc32": "fba55dd8",
+    "rom_sha256": "679d112cdfe699c2793d82c7e7999ac9dfca9e222ad5a85d4f8f1e457cd0283f",
+    "primary": "0x082d4a94",
+    "ground": 1,
+    "tiles": [
+      {
+        "id": 13,
+        "rows": [
+          4488,
+          34754,
+          16380,
+          65534,
+          63100,
+          32648,
+          32702,
+          36719,
+          65511,
+          65534,
+          65532,
+          32710,
+          65526,
+          65407,
+          65535,
+          16380
+        ],
+        "native_turf_pixels": 63
+      }
+    ],
+    "floor_contexts": [
+      {
+        "layout": "0x082e55cc",
+        "elevation_mask": 8,
+        "full_blades": true
+      }
+    ],
+    "dense_blades": true
   }
 ]

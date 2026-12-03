@@ -1,0 +1,27 @@
+--- a/app/src/main/cpp/pk_scenery_grass_patches.h
++++ b/app/src/main/cpp/pk_scenery_grass_patches.h
+@@ -42,6 +42,8 @@
+             0xffe7,0xfffe,0xfffc,0x7fc6,0xfff6,0xff7f,0xffff,0x3ffc}},
+     {0x00d,0x440,{0x1188,0x87c2,0x3ffc,0xfffe,0xf67c,0x7f88,0x7fbe,0x8f6f,
+             0xffe7,0xfffe,0xfffc,0x7fc6,0xfff6,0xff7f,0xffff,0x3ffc}},
++    {0x00d,0x440,{0x1188,0x87c2,0x3ffc,0xfffe,0xf67c,0x7f88,0x7fbe,0x8f6f,
++            0xffe7,0xfffe,0xfffc,0x7fc6,0xfff6,0xff7f,0xffff,0x3ffc}},
+ };
+ static const struct SceneryGrassPatchLevel sceneryGrassPatchLevels[] = {
+     {0x082f8e08,0x0028,0},
+@@ -70,6 +72,7 @@
+     {0x082e55cc,0x0008,1},
+     {0x082e561c,0x0008,1},
+     {0x082e6540,0x0008,1},
++    {0x082e55cc,0x0008,1},
+ };
+ static const struct SceneryGrassPatchProfile sceneryGrassPatchProfiles[] = {
+     {0x4b3d4957,0x082d4a94,1,0,8,0,16,0,0},
+@@ -80,6 +83,7 @@
+     {0x2be557a3,0x083df704,1,13,2,22,1,0,1},
+     {0xdd88761c,0x082d4a94,1,15,1,23,1,0,1},
+     {0xdaffecec,0x082d4ae4,1,16,1,24,2,0,1},
++    {0xfba55dd8,0x082d4a94,1,17,1,26,1,0,1},
+ };
+ static const struct SceneryGrassPatchProfile* sceneryGrassPatchProfile(uint32_t rom,uint32_t primary) {
+     for (unsigned i=0;i<sizeof(sceneryGrassPatchProfiles)/sizeof(sceneryGrassPatchProfiles[0]);++i) {

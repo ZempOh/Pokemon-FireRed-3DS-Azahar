@@ -1,0 +1,36 @@
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -337,15 +337,16 @@
+     }
+ }
+ 
+-/* The long northern reef has a rounded west shoulder and two mixed wave
+- * tiles in front. Shape only its extruded wall. Keep their separate buoy art. */
++/* The long northern reef has a rounded west shoulder and a clipped
++ * eastern rock cap. Shape both ends of its extruded wall while retaining
++ * the mixed wave tiles, live water and separate buoy art. */
+ static void scenerySabuloNorthReefShoulder(const struct Snap* s,const struct VoxelView* view,
+                                            int cellX,int cellY,uint32_t alpha) {
+-    enum { SOURCE_X=17, SOURCE_Y=23, REEF_COLUMNS=5 };
++    enum { SOURCE_X=17, SOURCE_Y=23, REEF_COLUMNS=6 };
+     static const uint16_t source[3][REEF_COLUMNS]={
+-        {0x06b0u,0x069eu,0x068au,0x068au,0x068au},
+-        {0x0697u,0x0692u,0x0692u,0x0692u,0x0692u},
+-        {0x05cbu,0x05ccu,0x112bu,0x112bu,0x112bu},
++        {0x06b0u,0x069eu,0x068au,0x068au,0x068au,0x0698u},
++        {0x0697u,0x0692u,0x0692u,0x0692u,0x0692u,0x069fu},
++        {0x05cbu,0x05ccu,0x112bu,0x112bu,0x112bu,0x112bu},
+     };
+     for (int y=0;y<3;++y) for (int x=0;x<REEF_COLUMNS;++x)
+         if (marineAerousReefWord(s,NULL,SOURCE_X+x,SOURCE_Y+y-1)!=source[y][x]) return;
+@@ -366,7 +367,9 @@
+         for (int u=0;u<16;++u) {
+             const int x=sx+u;
+             if ((unsigned)x>=(unsigned)view->width) continue;
+-            const int stoneRows=segment || u>=12 ? 5 : u>=3 ? (u-2)/2 : 0;
++            const int baseRows=segment || u>=12 ? 5 : u>=3 ? (u-2)/2 : 0;
++            const int eastRows=segment==REEF_COLUMNS-1 ? (u>=11 ? 0 : (11-u)/2) : 5;
++            const int stoneRows=baseRows<eastRows ? baseRows : eastRows;
+             const uint32_t oldFace=voxelShade(rock[u],192);
+             for (int dy=0;dy<8;++dy) {
+                 const int y=sy+dy;

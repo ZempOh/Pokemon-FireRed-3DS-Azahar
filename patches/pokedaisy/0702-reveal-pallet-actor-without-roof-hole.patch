@@ -1,0 +1,126 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -391,6 +391,10 @@
+                 }
+                 if (revealPlayer && k<4)
+                     redRoute23PlayerThroughShoulder(snap,view,x0+xx,y0+yy,playerFoot,color);
++                if (k<4 && view->actorCoverage && view->actorCoverage->roofMaskDepthOcclusion) {
++                    const uint32_t actorDepth=(uint32_t)(foot-view->top+1)*512u+511u-(unsigned)k;
++                    voxelRevealOccludedActorPixel(view,x0+xx,y0+yy,actorDepth,color);
++                }
+             }
+         }
+     }
+@@ -455,49 +459,9 @@
+ }
+ 
+ 
+-/* Locally open the lab's rear eave while the native player walks behind it.
+- * Only pixels last written by this roof participate. Save the street's color
+- * and depth so the native actor can draw at the contact plane in the opening. */
+-enum { RED_PALLET_LANE_FOOT_ROW=24, RED_PALLET_LANE_ROWS=28 };
+-struct RedPalletRearLane {
+-    struct VoxelActorCoverage roof;
+-    uint32_t color[RED_PALLET_LANE_ROWS][VOXEL_OCCLUDED_ACTOR_WIDTH];
+-    uint32_t depth[RED_PALLET_LANE_ROWS][VOXEL_OCCLUDED_ACTOR_WIDTH];
+-};
+-
+-static void redPalletRearLane(const struct VoxelView* view,
+-                              struct RedPalletRearLane* lane, bool restore,
+-                              int contactRow, unsigned fade) {
+-    for (int row=0;row<RED_PALLET_LANE_ROWS;++row) {
+-        const int y=lane->roof.y+row;
+-        if ((unsigned)y>=(unsigned)view->height) continue;
+-        for (int col=0;col<VOXEL_OCCLUDED_ACTOR_WIDTH;++col) {
+-            const int x=lane->roof.x+col;
+-            if ((unsigned)x>=(unsigned)view->width) continue;
+-            const int at=y*view->width+x;
+-            if (!restore) {
+-                lane->color[row][col]=view->out[at];
+-                lane->depth[row][col]=view->depth[at];
+-                continue;
+-            }
+-            if (!lane->roof.pixels[row][col]) continue;
+-            // The open end meets the rear edge. Bevel the sides and the
+-            // last few pixels in front of the player's native contact point.
+-            const int aboveContact=contactRow-row;
+-            const int taper=aboveContact<12 ? (12-aboveContact)/3 : 0;
+-            const int fromSide=16-taper-abs(col-16-(2-aboveContact)/8);
+-            const int fromFront=RED_PALLET_LANE_ROWS-row;
+-            const int clear=fromSide<fromFront ? fromSide : fromFront;
+-            if (clear<=0) continue;
+-            const unsigned weight=clear>=3 ? fade : fade*(unsigned)clear/3u;
+-            view->out[at]=weight==255u ? lane->color[row][col]
+-                : voxelBlendActorUnderRoof(view->out[at],lane->color[row][col],weight);
+-            // In the aperture's center the player already occupies the
+-            // street plane, even while the foreground material is fading.
+-            if (clear>=3) view->depth[at]=lane->depth[row][col];
+-        }
+-    }
+-}
++/* The lab roof remains continuous. Mark only roof pixels that overlap the
++ * player's projected body, so the native-owned silhouette can show through
++ * without exposing a strip of street behind the actor. */
+ 
+ static void redHouse(const struct VoxelView* v, const uint32_t* art, int x, int y,
+                      int w, int h, int height, uint32_t alpha, const uint8_t* roofTexture,
+@@ -2713,33 +2677,25 @@
+     }
+     const int border=96;
+     const int labX=border+160, labY=border+128, labWidth=96;
+-    struct RedPalletRearLane palletLane;
+-    int contactRow=0;
+-    unsigned eaveFade=0;
++    struct VoxelActorCoverage palletRoof;
++    bool behindPalletEave=false;
+     if (pallet && map==0 && redStockEnglish() && redStockOverworldPlayerPose(snap)) {
+         const struct GbObj* player=&gbObjs[0];
+         const int left=player->x-((player->attr&0x20)?8:0);
+         const int foot=oy+player->y+16;
+         const int center=ox+left+8;
+-        // Source OAM and the live scroll give contact within each native
+-        // step. Start fading at the shoulder of the lab, before a tile
+-        // coordinate changes, and close as the actor leaves the rear lane.
++        // Source OAM and live scroll track the actor during each native step.
+         const int west=center-labX+8, east=labX+labWidth+8-center;
+         const int south=3*(labY-foot), north=foot-(labY-36);
+         int margin=west<east ? west : east;
+         if (south<margin) margin=south;
+         if (north<margin) margin=north;
+         if (margin>0) {
+-            memset(&palletLane.roof,0,sizeof(palletLane.roof));
+-            palletLane.roof.x=voxelX(&view,center,foot)-16;
+-            const int contactY=voxelY(&view,foot,0);
+-            // Reach the first roof step itself so a separated shingle row
+-            // cannot remain hanging above the opening while the camera moves.
+-            const int eaveY=voxelY(&view,labY-2,22);
+-            const int defaultY=contactY-RED_PALLET_LANE_FOOT_ROW;
+-            palletLane.roof.y=eaveY<defaultY ? eaveY : defaultY;
+-            contactRow=contactY-palletLane.roof.y;
+-            eaveFade=margin>=12 ? 255u : (unsigned)margin*255u/12u;
++            memset(&palletRoof,0,sizeof(palletRoof));
++            palletRoof.x=voxelX(&view,center,foot)-8;
++            palletRoof.y=voxelY(&view,foot,0)-24;
++            palletRoof.roofMaskDepthOcclusion=true;
++            behindPalletEave=true;
+         }
+     }
+     const uint8_t* roofTexture = pallet || houseCount ? voxelRoofTexture() : 0;
+@@ -2752,15 +2708,8 @@
+         }
+         redHouse(&view,art,border+64,border+48,64,48,20,alpha,roofTexture,false);
+         redHouse(&view,art,border+192,border+48,64,48,20,alpha,roofTexture,false);
+-        if (eaveFade) {
+-            redPalletRearLane(&view,&palletLane,false,contactRow,eaveFade);
+-            view.actorCoverage=&palletLane.roof;
+-        }
+-        redHouse(&view,art,labX,labY,labWidth,64,20,alpha,roofTexture,eaveFade!=0);
+-        if (eaveFade) {
+-            redPalletRearLane(&view,&palletLane,true,contactRow,eaveFade);
+-            view.actorCoverage=NULL;
+-        }
++        if (behindPalletEave) view.actorCoverage=&palletRoof;
++        redHouse(&view,art,labX,labY,labWidth,64,20,alpha,roofTexture,behindPalletEave);
+     }
+     for (int i=0; i<houseCount; ++i) {
+         const struct GbVoxelHouse* h=&houses[i];

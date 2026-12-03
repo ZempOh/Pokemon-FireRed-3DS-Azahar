@@ -1,0 +1,45 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -80,8 +80,9 @@
+     const SceneryPlantVertex *source[3]={a,b,c};struct SolidVertex out[3];
+     for(int i=0;i<3;i++) {
+         const SceneryPlantVertex *p=source[i];
+-        out[i]=(struct SolidVertex){t->x+profile->centerX2*.5f+(p->ink<2 ?
+-            SceneryPlant_InwardRoomEdgeX(p->x,p->z,ctx->prop->plantRightEdge) : p->x),
++        out[i]=(struct SolidVertex){t->x+profile->centerX2*.5f+
++            SceneryPlant_InwardRoomEdgeX(p->x,p->z,p->y,profile->height,
++                                         ctx->prop->plantRightEdge,p->ink),
+             t->y+profile->foot-profile->width*.25f+p->z,t->rise+p->y,p->ink+.5f,.5f};
+     }
+ #if VOXEL_PLANT_ATLAS_SIZE > 0
+--- a/app/src/main/cpp/scenery_plant_geometry.h
++++ b/app/src/main/cpp/scenery_plant_geometry.h
+@@ -5,13 +5,21 @@
+ #define SCENERY_PLANT_GEOMETRY_H
+ typedef struct {float x,y,z;unsigned char ink,shade;} SceneryPlantVertex;
+ typedef void (*SceneryPlantTriangle)(void*,const SceneryPlantVertex*,const SceneryPlantVertex*,const SceneryPlantVertex*);
+-/* Correct only the outward side of a right-wall crown in projected space.
+- * The canopy retains its inward reach and the source pot/stem never moves. */
+-static float SceneryPlant_InwardRoomEdgeX(float x,float depth,int rightEdge) {
+-    if(!rightEdge) return x;
+-    float projected=x+depth*.25f;
+-    float excess=projected-3.5f;
+-    return excess>0 ? x-excess*.85f : x;
++/* A right-wall plant grows inward from its anchored pot. Shear stems and
++ * whole leaf lenses together, then fold only any outward projected excess.
++ * The 0.27 height start matches the stem at the soil surface. */
++static float SceneryPlant_InwardRoomEdgeX(float x,float depth,float height,float modelHeight,
++                                          int rightEdge,int ink) {
++    if(!rightEdge || ink>=3 || modelHeight<=0) return x;
++    float rise=height/modelHeight;
++    float t=(rise-.27f)/.43f;
++    if(t<0)t=0;
++    if(t>1)t=1;
++    float lean=-8.5f*t;
++    float projected=x+depth*.25f+lean;
++    float excess=projected-1.5f;
++    if(excess>0)lean-=excess*.85f;
++    return x+lean;
+ }
+ /* Native map positions are stored in the VMap after its border offset. */
+ static int SceneryPlant_IsRightmostNativeColumn(int vmapX,int mapWidth,int mapOffset) {

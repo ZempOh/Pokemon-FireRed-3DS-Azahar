@@ -1,0 +1,40 @@
+--- a/app/src/main/cpp/scenery_plant_geometry.h
++++ b/app/src/main/cpp/scenery_plant_geometry.h
+@@ -5,21 +5,24 @@
+ #define SCENERY_PLANT_GEOMETRY_H
+ typedef struct {float x,y,z;unsigned char ink,shade;} SceneryPlantVertex;
+ typedef void (*SceneryPlantTriangle)(void*,const SceneryPlantVertex*,const SceneryPlantVertex*,const SceneryPlantVertex*);
+-/* A right-wall plant grows inward from its anchored pot. Shear stems and
++/* A right-wall plant shifts its pot inward from the clipped room edge. Shear stems and
+  * whole leaf lenses together, then fold only any outward projected excess.
+  * The 0.27 height start matches the stem at the soil surface. */
+ static float SceneryPlant_InwardRoomEdgeX(float x,float depth,float height,float modelHeight,
+                                           int rightEdge,int ink) {
+-    if(!rightEdge || ink>=3 || modelHeight<=0) return x;
++    if(!rightEdge || modelHeight<=0) return x;
++    /* The pot also needs inset: a crown-only lean cannot clear the room mask. */
++    float anchor=x-6.0f;
++    if(ink>=3) return anchor;
+     float rise=height/modelHeight;
+     float t=(rise-.27f)/.43f;
+     if(t<0)t=0;
+     if(t>1)t=1;
+     float lean=-8.5f*t;
+-    float projected=x+depth*.25f+lean;
++    float projected=anchor+depth*.25f+lean;
+     float excess=projected-1.5f;
+     if(excess>0)lean-=excess*.85f;
+-    return x+lean;
++    return anchor+lean;
+ }
+ /* Native map positions are stored in the VMap after its border offset. */
+ static int SceneryPlant_IsRightmostNativeColumn(int vmapX,int mapWidth,int mapOffset) {
+@@ -116,7 +119,7 @@
+ }
+ /* Modern Emerald's source-shaped leaves need a second, staggered crown at
+  * the 286x160 field target. Closed lenses retain visible side and underside
+- * facets; the pot and stem remain anchored to the native tile. */
++ * facets; the pot and stem stay aligned to the shifted tile anchor. */
+ static void SceneryPlant_EmitModernDenseLeaves(void *ctx,SceneryPlantTriangle emit,float height,float width) {
+     static const float dx[8]={.924f,.383f,-.383f,-.924f,-.924f,-.383f,.383f,.924f};
+     static const float dz[8]={.383f,.924f,.924f,.383f,-.383f,-.924f,-.924f,-.383f};

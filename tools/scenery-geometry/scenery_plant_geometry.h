@@ -9,21 +9,24 @@ typedef void (*SceneryPlantTriangle)(void*,const SceneryPlantVertex*,const Scene
 static int SceneryPlant_IsRightmostNativeColumn(int vmapX,int mapWidth,int mapOffset) {
     return mapWidth>0 && vmapX==mapOffset+mapWidth-1;
 }
-/* A right-wall plant grows inward from its anchored pot. Shear stems and
+/* A right-wall plant shifts its pot inward from the clipped room edge. Shear stems and
  * whole leaf lenses together, then fold only any outward projected excess.
  * The 0.27 height start matches the stem at the soil surface. */
 static float SceneryPlant_InwardRoomEdgeX(float x,float depth,float height,float modelHeight,
                                           int rightEdge,int ink) {
-    if(!rightEdge || ink>=3 || modelHeight<=0) return x;
+    if(!rightEdge || modelHeight<=0) return x;
+    /* The pot also needs inset: a crown-only lean cannot clear the room mask. */
+    float anchor=x-6.0f;
+    if(ink>=3) return anchor;
     float rise=height/modelHeight;
     float t=(rise-.27f)/.43f;
     if(t<0)t=0;
     if(t>1)t=1;
     float lean=-8.5f*t;
-    float projected=x+depth*.25f+lean;
+    float projected=anchor+depth*.25f+lean;
     float excess=projected-1.5f;
     if(excess>0)lean-=excess*.85f;
-    return x+lean;
+    return anchor+lean;
 }
 static SceneryPlantVertex SceneryPlant_Point(float x,float y,float z,int ink,int shade) {
     return (SceneryPlantVertex){x,y,z,(unsigned char)ink,(unsigned char)shade};

@@ -20,7 +20,7 @@ static void emit(void*ctx,const SceneryPlantVertex*a,const SceneryPlantVertex*b,
  (void)ctx;const SceneryPlantVertex*p[]={a,b,c};triangles++;
  for(int i=0;i<3;i++){
   assert(isfinite(p[i]->x)&&isfinite(p[i]->y)&&isfinite(p[i]->z));
-  assert(p[i]->y>=0&&p[i]->y<=28&&fabsf(p[i]->x)<=(trellisMode?17.5f:8.1f)&&fabsf(p[i]->z)<=8.1f);
+ assert(p[i]->y>=0&&p[i]->y<=28&&fabsf(p[i]->x)<=(trellisMode?24.0f:8.1f)&&fabsf(p[i]->z)<=8.1f);
   assert(p[i]->ink<6);
   if(p[i]->x>maxX)maxX=p[i]->x;
  }
@@ -96,11 +96,11 @@ int main(void){
  roomEdgeMax=roomEdgeMin=0;
  SceneryPlant_EmitStyle(NULL,inspectRoomEdge,28,16,0);
  SceneryPlant_EmitModernDenseLeaves(NULL,inspectRoomEdge,28,16);
- assert(roomEdgeMax<=2.5f&&roomEdgeMin<=-14.0f);
- assert(SceneryPlant_InwardRoomEdgeX(0,0,28*.27f,28,1,2)==0);
+ assert(roomEdgeMax<=0.5f&&roomEdgeMin<=-16.0f);
+ assert(fabsf(SceneryPlant_InwardRoomEdgeX(0,0,28*.27f,28,1,2)+6)<.01f);
  assert(SceneryPlant_InwardRoomEdgeX(0,0,28*.70f,28,1,2)<-8);
  assert(SceneryPlant_InwardRoomEdgeX(7.5f,7.5f,28*.7f,28,0,0)==7.5f);
- assert(SceneryPlant_InwardRoomEdgeX(0,0,28*.7f,28,1,3)==0);
+ assert(SceneryPlant_InwardRoomEdgeX(0,0,28*.7f,28,1,3)==-6);
  used=triangles=0;volume=0;trellisMode=1;memset(edges,0,sizeof(edges));memset(component,0,sizeof(component));
  SceneryPlant_EmitStyle(NULL,emitTrellis,28,16,0);
  for(int i=0;i<used;i++)assert(edges[i].count==2);
@@ -110,7 +110,7 @@ int main(void){
  for(int i=0;i<used;i++)assert(edges[i].count==2);
  assert(triangles==64&&fabs(volume)>1);
  trellisMode=0;
- printf("Modern wall-leaning canopy: projected right %.2f, inward reach %.2f; closed volumes and native pot preserved\n",
+ printf("Modern wall-leaning canopy: projected right %.2f, inward reach %.2f; closed volumes and inward pot anchor\n",
         roomEdgeMax,roomEdgeMin);
  UrnCheck urn = {0};
  SceneryPlant_EmitUrn(&urn, emitUrn, 28, 16);

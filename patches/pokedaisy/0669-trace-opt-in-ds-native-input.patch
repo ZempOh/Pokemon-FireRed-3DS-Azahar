@@ -1,0 +1,245 @@
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/NdsBottomScreen.kt b/app/src/main/kotlin/com/pokedaisy/app/NdsBottomScreen.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/NdsBottomScreen.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/NdsBottomScreen.kt
+@@ -7,6 +7,7 @@
+ import android.graphics.Color
+ import android.graphics.Paint
+ import android.graphics.Rect
++import android.util.Log
+ import android.view.MotionEvent
+ import android.view.View
+ import android.widget.FrameLayout
+@@ -32,8 +33,28 @@
+ import com.pokedaisy.app.companion.i18n.tr
+ import com.pokedaisy.app.companion.ui.OptionButton
+ import com.pokedaisy.app.companion.ui.rememberGbaTextMetrics
++import java.io.File
+ import java.nio.ByteBuffer
+ import java.util.concurrent.CopyOnWriteArrayList
++
++/** A launch-local input diagnostic. The file is only read by debug builds. */
++internal object NdsInputTrace {
++    const val TAG = "pokedaisy/ds-input"
++    @Volatile var enabled = false
++        private set
++
++    fun configure(context: Context, nativeDs: Boolean) {
++        if (!BuildConfig.DEBUG) return
++        enabled = nativeDs && File(context.getExternalFilesDir(null) ?: context.filesDir, "debug_ds_input").isFile
++        MgbaCore.pkNdsSetInputTrace(enabled)
++        if (enabled) Log.i(TAG, "app trace enabled")
++    }
++
++    fun touchEdge(event: MotionEvent): Boolean = enabled && when (event.actionMasked) {
++        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
++        else -> false
++    }
++}
+ 
+ /**
+  * A DS game's bottom (touch) screen on the bottom display, where the companion goes for a GBA game: the DS's own
+@@ -219,6 +240,16 @@
+         const val TAB_ALPHA = 0.7f
+     }
+ 
++    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
++        val trace = NdsInputTrace.touchEdge(event)
++        if (trace) Log.i(NdsInputTrace.TAG,
++            "presentation action=${event.actionMasked} display=${display?.displayId} source=${event.source} " +
++                "companion=$showingCompanion x=${event.x.toInt()} y=${event.y.toInt()} downTime=${event.downTime}")
++        val handled = super.dispatchTouchEvent(event)
++        if (trace) Log.i(NdsInputTrace.TAG, "presentation result action=${event.actionMasked} handled=$handled downTime=${event.downTime}")
++        return handled
++    }
++
+     /** Shows the companion ([on]) or the touch screen, and tells [onSwitch] when that's a change. */
+     fun show(on: Boolean) {
+         if (on == showingCompanion) return
+@@ -288,14 +319,22 @@
+ 
+     @SuppressLint("ClickableViewAccessibility")
+     override fun onTouchEvent(event: MotionEvent): Boolean {
+-        if (dst.isEmpty) return false
++        val trace = NdsInputTrace.touchEdge(event)
++        if (dst.isEmpty) {
++            if (trace) Log.i(NdsInputTrace.TAG, "touch route rejected=empty-viewport downTime=${event.downTime}")
++            return false
++        }
+         // A held picture (DS LAYOUT's transition hold): the game behind it isn't what's shown.
+         if (NdsBottomFrame.held) {
++            if (trace) Log.i(NdsInputTrace.TAG, "touch route rejected=transition-held downTime=${event.downTime}")
+             MgbaCore.pkNdsTouch(false, 0, 0)
+             return true
+         }
+         val x = ((event.x - dst.left) * NdsBottomFrame.W / dst.width()).toInt()
+         val y = ((event.y - dst.top) * NdsBottomFrame.H / dst.height()).toInt()
++        if (trace) Log.i(NdsInputTrace.TAG,
++            "touch route action=${event.actionMasked} display=${display?.displayId} srcX=${event.x.toInt()} " +
++                "srcY=${event.y.toInt()} nativeX=$x nativeY=$y viewport=${dst.toShortString()} downTime=${event.downTime}")
+         when (event.actionMasked) {
+             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                 val inside = x in 0 until NdsBottomFrame.W && y in 0 until NdsBottomFrame.H
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -3000,6 +3000,7 @@
+         // A DS cart (melonDS, nds/pk_nds.cpp): none of the GBA scans either, and no Game Boy ones.
+         val nds = RomIdentity.isNds(r)
+         romIsNds = nds
++        NdsInputTrace.configure(this, nds)
+         if (::portraitPanel.isInitialized) portraitPanel.ds = nds
+         val ndsCode = if (nds) RomIdentity.ndsGameCode(r).orEmpty() else ""
+         romOrigin = nds && ndsCode == com.pokedaisy.app.companion.data.OriginHeartGold.CODE &&
+@@ -5824,22 +5825,33 @@
+ 
+     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+         noteKeyDelay(event)
++        val trace = NdsInputTrace.enabled && romIsNds && event.repeatCount == 0 &&
++            (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP)
++        if (trace) Log.i(NdsInputTrace.TAG, "activity key action=${event.action} code=${event.keyCode} " +
++            "source=${event.source} display=${window.decorView.display?.displayId} downTime=${event.downTime}")
+         // The companion's rebind waiting for keys: they're its alone - not the game's, the hotkeys' or BACK's.
+         if (keyCapture.onKey(event)) return true
+         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) {
+             return super.dispatchKeyEvent(event)
+         }
+         val down = event.action == KeyEvent.ACTION_DOWN
+-        bottomFocusTakes(event)?.let { return it }
++        bottomFocusTakes(event)?.let {
++            if (trace) Log.i(NdsInputTrace.TAG, "key route=companion-focus code=${event.keyCode} action=${event.action} handled=$it")
++            return it
++        }
+         // The co-op prompt / waits / battle menu first: with the single-screen companion window open it would otherwise own every key
+         // and the join prompt would time out unanswered.
+         coopOverlayTakes(event)?.let { return it }
+         menuKeyTakes(event)?.let { return it }
+         quickMenuTakes(event)?.let { return it }
+-        dsBattleTakes(event)?.let { return it }
++        dsBattleTakes(event)?.let {
++            if (trace) Log.i(NdsInputTrace.TAG, "key route=battle-overlay code=${event.keyCode} action=${event.action} handled=$it")
++            return it
++        }
+         if (hotkeyTakes(event.keyCode, down)) return true
+         battleSteerTakes(event)?.let { return it }
+         if (input.onKey(event.keyCode, down)) {
++            if (trace) Log.i(NdsInputTrace.TAG, "key route=game code=${event.keyCode} action=${event.action}")
+             if (down && !physicalPadUsed && event.device?.isVirtual == false) {
+                 physicalPadUsed = true
+                 syncTouchControls()
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt b/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
+@@ -265,6 +265,7 @@
+ 
+     /** The stylus on the DS's bottom screen at ([x], [y]) in its pixels, or lifted ([down] false). Any thread. */
+     external fun pkNdsTouch(down: Boolean, x: Int, y: Int)
++    external fun pkNdsSetInputTrace(enabled: Boolean)
+ 
+     /** Whether a DS game's coming frame / the one after are shown (fast-forward shows one of each group): unseen ones
+      * skip their drawing. Emu thread, before [pkRunFrame]. */
+diff --git a/app/src/main/cpp/nds/pk_nds.h b/app/src/main/cpp/nds/pk_nds.h
+--- a/app/src/main/cpp/nds/pk_nds.h
++++ b/app/src/main/cpp/nds/pk_nds.h
+@@ -36,6 +36,8 @@
+ void pk_nds_set_keys(uint32_t keys);
+ // The stylus on the bottom screen at (x, y) in DS pixels, or lifted (down = false).
+ void pk_nds_touch(bool down, int x, int y);
++// Optional debug edge trace in melonDS. It does not change the input state.
++void pk_nds_set_input_trace(bool enabled);
+ void pk_nds_run_frame(void);
+ 
+ // Each screen's last frame, PK_NDS_W x PK_NDS_H, RGBA8888 bytes (mGBA's color_t layout). Emu thread, between frames.
+diff --git a/app/src/main/cpp/pokedaisy_jni.c b/app/src/main/cpp/pokedaisy_jni.c
+--- a/app/src/main/cpp/pokedaisy_jni.c
++++ b/app/src/main/cpp/pokedaisy_jni.c
+@@ -1836,6 +1836,11 @@
+ }
+ 
+ JNIEXPORT void JNICALL
++Java_com_pokedaisy_app_MgbaCore_pkNdsSetInputTrace(JNIEnv* env, jobject thiz, jboolean enabled) {
++    pk_nds_set_input_trace(enabled == JNI_TRUE);
++}
++
++JNIEXPORT void JNICALL
+ Java_com_pokedaisy_app_MgbaCore_pkWideSetClimate(JNIEnv* env, jobject thiz, jint config) {
+     pk_wide_climate(config);
+ }
+diff --git a/app/src/main/cpp/nds/pk_nds.cpp b/app/src/main/cpp/nds/pk_nds.cpp
+--- a/app/src/main/cpp/nds/pk_nds.cpp
++++ b/app/src/main/cpp/nds/pk_nds.cpp
+@@ -63,6 +63,10 @@
+     bool saveDirty = false;
+     int saveQuiet = 0;             // frames since the last write
+     u32 keys = 0;
++#ifndef NDEBUG
++    unsigned inputTraceFrame = 0;
++    u32 lastTracedTouch = 0, lastTracedKeys = 0;
++#endif
+     u32 top[PK_NDS_W * PK_NDS_H] {};
+     u32 bottom[PK_NDS_W * PK_NDS_H] {};
+     std::vector<s16> audio;
+@@ -87,6 +91,10 @@
+ Ds* ds = nullptr;
+ // The stylus, set from any thread (the bottom screen's view): bit 31 = down, x in bits 8-15, y in bits 0-7.
+ std::atomic<u32> touch {0};
++#ifndef NDEBUG
++std::atomic<bool> inputTrace {false};
++constexpr char INPUT_TRACE_TAG[] = "pokedaisy/ds-input";
++#endif
+ 
+ void onSave(PkNdsHost* host, const uint8_t* data, uint32_t len, uint32_t, uint32_t)
+ {
+@@ -289,11 +297,32 @@
+     if (ds) ds->keys = keys & 0xFFF;
+ }
+ 
++void pk_nds_set_input_trace(bool enabled)
++{
++#ifndef NDEBUG
++    inputTrace.store(enabled, std::memory_order_relaxed);
++    if (enabled) __android_log_print(ANDROID_LOG_INFO, INPUT_TRACE_TAG, "melonDS trace enabled");
++#else
++    (void) enabled;
++#endif
++}
++
+ void pk_ndsm_touch(bool down, int x, int y)
+ {
+     u32 cx = x < 0 ? 0 : x > PK_NDS_W - 1 ? PK_NDS_W - 1 : x;
+     u32 cy = y < 0 ? 0 : y > PK_NDS_H - 1 ? PK_NDS_H - 1 : y;
+-    touch.store((down ? 0x80000000u : 0u) | (cx << 8) | cy);
++    const u32 packed = (down ? 0x80000000u : 0u) | (cx << 8) | cy;
++#ifndef NDEBUG
++    const bool trace = inputTrace.load(std::memory_order_relaxed);
++    const u32 previous = trace ? touch.load(std::memory_order_relaxed) : 0;
++#endif
++    touch.store(packed);
++#ifndef NDEBUG
++    if (trace && packed != previous) {
++        __android_log_print(ANDROID_LOG_INFO, INPUT_TRACE_TAG,
++            "melonDS touch queued down=%d x=%u y=%u", down, cx, cy);
++    }
++#endif
+ }
+ 
+ void pk_ndsm_run_frame(void)
+@@ -311,6 +340,19 @@
+     u32 t = touch.load();
+     if (t & 0x80000000u) nds->TouchScreen((u16) ((t >> 8) & 0xFF), (u16) (t & 0xFF));
+     else nds->ReleaseScreen();
++#ifndef NDEBUG
++    if (inputTrace.load(std::memory_order_relaxed)) {
++        const unsigned frame = ++ds->inputTraceFrame;
++        if (t != ds->lastTracedTouch || ds->keys != ds->lastTracedKeys) {
++            __android_log_print(ANDROID_LOG_INFO, INPUT_TRACE_TAG,
++                "melonDS frame=%u keys=0x%03x touch=%d x=%u y=%u field=0x%x",
++                frame, ds->keys, (t & 0x80000000u) != 0,
++                (t >> 8) & 0xffu, t & 0xffu, (unsigned) ds->fieldBits);
++            ds->lastTracedTouch = t;
++            ds->lastTracedKeys = ds->keys;
++        }
++    }
++#endif
+     // A frame no one will see (fast-forward shows one of each group) isn't drawn at all: no 2D lines, no 3D.
+     // drawNext is a promise made a frame ahead (the 3D for this frame was started, or not, at the last one's line 215;
+     // EXPAND's slices for it were drawn, or not, after the last one), and fast-forward can break it: SMART's 1x for a

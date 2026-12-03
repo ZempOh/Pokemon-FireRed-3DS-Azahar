@@ -5,7 +5,7 @@
 #include "scenery_plant_geometry.h"
 typedef struct {long x,y,z;} Point;
 typedef struct {Point a,b;int count;} Edge;
-static Edge edges[1000];static int used,triangles;static double volume;
+static Edge edges[1000];static int used,triangles;static double volume;static float maxX;
 static double component[10];
 static int rounded;
 typedef struct { unsigned inks; int triangles; float rimWidth, leafWidth; } UrnCheck;
@@ -22,6 +22,7 @@ static void emit(void*ctx,const SceneryPlantVertex*a,const SceneryPlantVertex*b,
   assert(isfinite(p[i]->x)&&isfinite(p[i]->y)&&isfinite(p[i]->z));
   assert(p[i]->y>=0&&p[i]->y<=28&&fabsf(p[i]->x)<=8.1f&&fabsf(p[i]->z)<=8.1f);
   assert(p[i]->ink<6);
+  if(p[i]->x>maxX)maxX=p[i]->x;
  }
  edge(point(a),point(b));edge(point(b),point(c));edge(point(c),point(a));
  double part=(a->x*(b->y*c->z-b->z*c->y)+a->y*(b->z*c->x-b->x*c->z)+a->z*(b->x*c->y-b->y*c->x))/6.;
@@ -60,6 +61,13 @@ int main(void){
  for(int i=0;i<3;i++)assert(component[i]>0);
  assert(triangles==128);
  printf("Rounded topiary: %d triangles, %d closed edges; bounds/materials passed\n",triangles,used);
+ used=triangles=0;volume=0;maxX=0;rounded=0;memset(edges,0,sizeof(edges));memset(component,0,sizeof(component));
+ /* The Modern Emerald second crown is tested at its actual 16 px profile. */
+ SceneryPlant_EmitModernDenseLeaves(NULL,emit,28,16);
+ for(int i=0;i<used;i++)assert(edges[i].count==2);
+ assert(triangles==64&&fabs(volume)>1);
+ assert(maxX<=7.6f&&maxX-3.0f<=4.6f); /* right-wall leaf lean, pot stays put */
+ printf("Modern dense leaves: %d triangles, %d closed edges; 16 px bounds passed\n",triangles,used);
  UrnCheck urn = {0};
  SceneryPlant_EmitUrn(&urn, emitUrn, 28, 16);
  assert(urn.triangles == 192 && urn.inks == 0xff);

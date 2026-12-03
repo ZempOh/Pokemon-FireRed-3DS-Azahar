@@ -101,7 +101,8 @@ static void SceneryPlant_EmitModernDenseLeaves(void *ctx,SceneryPlantTriangle em
     static const float dz[8]={.383f,.924f,.924f,.383f,-.383f,-.924f,-.924f,-.383f};
     for(int leaf=0;leaf<8;leaf++) {
         const float x=dx[leaf],z=dz[leaf];
-        const float reach=(leaf&1)?.55f:.61f;
+        /* Stay within one 16 px tile before right-wall canopy lean. */
+        const float reach=(leaf&1)?.48f:.51f;
         const float tip=(leaf&1)?.69f:.88f;
         const float shoulder=(leaf&1)?.61f:.72f;
         const float wide=.20f;

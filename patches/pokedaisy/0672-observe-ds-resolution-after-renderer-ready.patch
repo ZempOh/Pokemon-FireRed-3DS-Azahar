@@ -1,0 +1,168 @@
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -17,6 +17,7 @@
+ #include <zlib.h>
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cstdio>
+ #include <cstring>
+ #include <ctime>
+@@ -237,7 +238,7 @@
+     EGLSurface winSurf = EGL_NO_SURFACE;
+     ANativeWindow* win = nullptr;
+     int winW = 0, winH = 0;   // the buffers' size asked for
+-    int supported = -1;
++    std::atomic<int> supported{-1};  // -1 untried, 2 initializing, 0 unavailable, 1 ready
+     int scale = 1;
+     int maxTexture = 4096;
+     PFNEGLPRESENTATIONTIMEANDROIDPROC presentationTime = nullptr;
+@@ -311,12 +312,18 @@
+ // OES / EXT_draw_buffers_indexed (melonDS's renderer masks its two colour targets apart) - once per process.
+ bool ensureEgl()
+ {
+-    if (gl.ctx != EGL_NO_CONTEXT) return makeCurrent();
+-    if (gl.supported == 0) return false;
+-    gl.supported = 0;
++    if (gl.ctx != EGL_NO_CONTEXT) {
++        gl.supported = 2;
++        if (makeCurrent()) return true;
++        gl.supported = 0;
++        return false;
++    }
++    if (gl.supported == 0 || gl.supported == 2) return false;
++    gl.supported = 2;
+     gl.dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+     if (gl.dpy == EGL_NO_DISPLAY || !eglInitialize(gl.dpy, nullptr, nullptr)) {
+         LOGE("no EGL display: %s", eglErr());
++        gl.supported = 0;
+         return false;
+     }
+     const EGLint attrs[] = {
+@@ -328,6 +335,7 @@
+     EGLint n = 0;
+     if (!eglChooseConfig(gl.dpy, attrs, &gl.cfg, 1, &n) || n < 1) {
+         LOGE("no OpenGL ES 3 config: %s", eglErr());
++        gl.supported = 0;
+         return false;
+     }
+     int minor = 2;
+@@ -337,6 +345,7 @@
+     }
+     if (gl.ctx == EGL_NO_CONTEXT) {
+         LOGI("no OpenGL ES 3 context (%s): the DS's 3D stays on the CPU", eglErr());
++        gl.supported = 0;
+         return false;
+     }
+     const EGLint pbAttrs[] = {EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE};
+@@ -347,6 +356,7 @@
+         eglDestroyContext(gl.dpy, gl.ctx);
+         gl.ctx = EGL_NO_CONTEXT;
+         gl.pbuf = EGL_NO_SURFACE;
++        gl.supported = 0;
+         return false;
+     }
+     // ES 3.2 has glColorMaski; before it, the extension's.
+@@ -363,6 +373,7 @@
+         eglDestroyContext(gl.dpy, gl.ctx);
+         gl.ctx = EGL_NO_CONTEXT;
+         gl.pbuf = EGL_NO_SURFACE;
++        gl.supported = 0;
+         return false;
+     }
+ #ifdef __ANDROID__
+@@ -371,7 +382,6 @@
+     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &gl.maxTexture);
+     LOGI("GPU renderer's context: %s, %s (textures up to %d)", (const char*) glGetString(GL_VERSION),
+         (const char*) glGetString(GL_RENDERER), gl.maxTexture);
+-    gl.supported = 1;
+     return true;
+ }
+ 
+@@ -786,7 +796,11 @@
+         gl.scale = 1;
+         return 1;
+     }
+-    if (!ensureEgl() || !ensureCompositor()) return pk_nds_gl_set_scale(nds, 1);
++    if (!ensureEgl()) return pk_nds_gl_set_scale(nds, 1);
++    if (!ensureCompositor()) {
++        gl.supported = 0;
++        return pk_nds_gl_set_scale(nds, 1);
++    }
+     if (!gl.renderer) {
+         std::unique_ptr<GLRenderer> r = GLRenderer::New();
+         if (!r) {
+@@ -814,6 +828,7 @@
+     gl.shownView = GLRenderer::View();
+     gl.pboFull[0] = gl.pboFull[1] = false;
+     pk_nds_wide_gpu(true, scale, gl.maxTexture);
++    gl.supported = 1;  // EGL, compositor and renderer are all ready.
+     return scale;
+ }
+ 
+@@ -826,7 +841,7 @@
+     gl.battleMaterials = 0;
+ }
+ 
+-int pk_nds_gl_supported() { return gl.supported; }
++int pk_nds_gl_supported() { return gl.supported.load(); }
+ 
+ void pk_nds_gl_end(NDS* nds)
+ {
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -2184,7 +2184,8 @@
+             lastBallOn = on
+         }
+         override val dsResolution get() = if (romIsNds) Prefs(this@PokeDaisyActivity).dsResolutionFor(romKey) else null
+-        override val dsGpuAvailable get() = GlCaps.gles32(this@PokeDaisyActivity) && MgbaCore.pkNdsGpuSupported() != 0
++        override val dsGpuAvailable get() = dsGpuStatus != 0
++        override val dsGpuStatus get() = if (GlCaps.gles32(this@PokeDaisyActivity)) MgbaCore.pkNdsGpuSupported() else 0
+         override val dsMelonDs get() = !dsperate
+         override val dsCore get() = if (romIsNds) Prefs(this@PokeDaisyActivity).dsCore else null
+         override fun setDsCore(core: com.pokedaisy.app.companion.DsCore) {
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/CompanionSettings.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/CompanionSettings.kt
+@@ -140,6 +140,8 @@
+      * [dsGpuAvailable] false = this device can't run the GPU renderer (no OpenGL ES 3.2), so the DS's own it is. */
+     val dsResolution: Int? get() = null
+     val dsGpuAvailable: Boolean get() = true
++    /** -1 untried, 2 initializing, 0 unavailable, 1 ready. */
++    val dsGpuStatus: Int get() = if (dsGpuAvailable) -1 else 0
+     fun setDsResolution(scale: Int) {}
+ 
+     /** DS CORE ([com.pokedaisy.app.Prefs.dsCore]): null when the game isn't a DS one (no row); taken at the game's next
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
+@@ -149,6 +149,17 @@
+             // CO-OP's LINK follows the link: re-read once a second while HOME shows (the retry countdown ticks too).
+             if (settings != null && settings.coopEnabled && settings.coopLiveRefresh && page == Page.HOME) {
+                 LaunchedEffect(settings) { while (true) { kotlinx.coroutines.delay(1000); tick++ } }
++            }
++            // Native GPU readiness changes on the emulator thread, outside Compose state.
++            LaunchedEffect(settings, page) {
++                if (page == Page.DISPLAY && settings?.dsResolution != null) {
++                    var seen = Int.MIN_VALUE
++                    while (true) {
++                        val next = settings.dsGpuStatus
++                        if (next != seen) { seen = next; tick++ }
++                        kotlinx.coroutines.delay(200)
++                    }
++                }
+             }
+             // EDIT LAYOUT saves over the game, outside this page: its revision redraws TOUCH CONTROLS.
+             val touchRevision = settings?.touchRevision ?: 0
+@@ -844,9 +855,10 @@
+         },
+         // A DS game: its 3D at 2x to 8x the DS's own on the GPU, or ORIGINAL (the CPU's, pixel for pixel). melonDS only.
+         s.dsResolution?.let { scale ->
+-            val can = s.dsGpuAvailable && s.dsMelonDs
+-            SettingRow(
+-                tk("DS RESOLUTION"), if (can) dsResolutionLabel(scale) else tk("N/A"), enabled = can,
++            val status = s.dsGpuStatus
++            val can = status != 0 && status != 2 && s.dsMelonDs
++            SettingRow(
++                tk("DS RESOLUTION"), when { can -> dsResolutionLabel(scale); status == 2 -> tk("LOADING…"); else -> tk("N/A") }, enabled = can,
+                 labelBadge = NewFeatures.badge(NewFeatures.DS_RESOLUTION),
+                 subtitle = if (!s.dsMelonDs) "Unavailable on DSPERATE" else null,
+             ) {

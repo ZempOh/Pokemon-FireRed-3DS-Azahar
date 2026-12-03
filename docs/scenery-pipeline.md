@@ -3708,3 +3708,12 @@ continuous beside both water and docks. A shallow shelf varies the underwater
 tone in the owned water strip. The host check compares the native position and
 frame through the same short walk in Red, Blue, and Yellow. Use the matched
 Thor viewport for the final edge and water review.
+
+### DS resolution readiness
+
+The in-game Display menu observes native GPU readiness while it is open.
+Resolution selection becomes available after EGL, the compositor, and the
+renderer finish initializing. A failed setup leaves the original CPU view
+available, and loading a different cartridge gives GPU setup a fresh attempt.
+Verify the renderer transition, the enabled resolution label, both displays,
+and each cartridge's retained preference after relaunch on the Thor.

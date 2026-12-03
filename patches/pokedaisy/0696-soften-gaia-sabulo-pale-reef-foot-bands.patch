@@ -1,0 +1,49 @@
+--- a/app/src/main/cpp/pk_scenery_marine_cluster.h
++++ b/app/src/main/cpp/pk_scenery_marine_cluster.h
+@@ -131,7 +131,29 @@
+ 
+ static uint32_t marineClusterInk(const struct Snap* s,const struct MarineClusterProfile* p,
+                                  int x,int y,uint32_t alpha) {
++    if (p->x==34 && p->y==26 && p->cols==3 && p->rows==2 &&
++        p->words==paleSouthwestWords && y>=14 && y<=20) {
++        const int tileX=x/16;
++        const uint32_t upper=solidMaterialPixel(s,p->words[tileX]&1023,x&15,14,alpha);
++        const uint32_t lower=solidMaterialPixel(s,p->words[p->cols+tileX]&1023,x&15,4,alpha);
++        return climateMix(upper,lower,(unsigned)(y-14)*256u/6u);
++    }
+     return solidMaterialPixel(s,p->words[(y/16)*p->cols+x/16]&1023,x&15,y&15,alpha);
++}
++
++/* Sabulo's isolated pale southwest reef has a low, rounded native foot.
++ * A single near-black z=0 ring reads as parallel stripes on this short wall.
++ * Retain source-art color while easing the contact shade into the side. */
++static void marineClusterPaleSouthwestFoot(const struct VoxelView* v,int wx,int wy,
++                                           unsigned height,unsigned west,unsigned south,
++                                           uint32_t ink) {
++    const unsigned seam=west<south?west:south;
++    const int rx=voxelX(v,wx,wy);
++    for (unsigned z=seam;z<height;++z) {
++        const unsigned shade=188u+(z<4u?z:4u)*4u;
++        voxelPixel(v,rx,voxelY(v,wy,(int)z),wy,voxelShade(ink,shade));
++    }
++    voxelPixel(v,rx,voxelY(v,wy,(int)height),wy,voxelShade(ink,west<height?236u:256u));
+ }
+ 
+ static void marineClusterJoinFaces(const struct Snap* s,const struct VoxelView* view,
+@@ -322,8 +344,14 @@
+             if (!height) continue;
+             int wx=cluster->x+x;
+             if ((unsigned)voxelX(v,wx,wy)>=(unsigned)v->width) continue;
+-            marineRockDrawSample(v,wx,wy,base+height,base+marineClusterHeight(p,x-1,y),
+-                                base+marineClusterHeight(p,x,y+1),marineClusterInk(s,p,x,y,alpha));
++            const unsigned west=base+marineClusterHeight(p,x-1,y);
++            const unsigned south=base+marineClusterHeight(p,x,y+1);
++            const uint32_t ink=marineClusterInk(s,p,x,y,alpha);
++            if (p->x==34 && p->y==26 && p->cols==3 && p->rows==2 &&
++                p->words==paleSouthwestWords)
++                marineClusterPaleSouthwestFoot(v,wx,wy,base+height,west,south,ink);
++            else
++                marineRockDrawSample(v,wx,wy,base+height,west,south,ink);
+         }
+     }
+     marineClusterJoinFaces(s,v,cluster,alpha);

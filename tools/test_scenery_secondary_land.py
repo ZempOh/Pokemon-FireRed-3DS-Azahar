@@ -45,6 +45,13 @@ class SecondaryLandTests(unittest.TestCase):
   for mid in (0x28c,0x293):
    self.assertEqual(cells[mid][:8],[0]*8)
    self.assertEqual(cells[mid][8:],[65535]*8)
+ def test_rocket_forest_path_above_shrub_keeps_its_foliage(self):
+  cap=next(p for p in CAPS if p['game']=='rocket')
+  group=next(g for g in cap['secondary_land_masks'] if int(g['secondary'],16)==0x82d4dc4)
+  rows=next(c['rows'] for c in group['cells'] if c['id']==0x286)
+  self.assertEqual(rows[:10],[65535]*10)
+  self.assertEqual(rows[10:13],[0xf00f,0xc003,0x8001])  # Native path edge curves around the shrub.
+  self.assertEqual(rows[13:],[0]*3)
  def test_ash_winter_covers_details_but_preserves_sign_and_rock(self):
   cap=next(p for p in CAPS if p['game']=='ash-gray')
   land=next(g for g in cap['land'] if int(g['primary'],16)==0x82d4a94)

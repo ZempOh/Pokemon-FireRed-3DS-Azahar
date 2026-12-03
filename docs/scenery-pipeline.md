@@ -1228,6 +1228,14 @@ check compiled lookups against explicit roof/fence/mailbox pixels. Do a targeted
 night-boundary pilot before another full device suite; neither pilot APK is
 qualified by its successful compilation or timing results on an earlier build.
 
+Rocket Edition's Viridian Forest uses secondary tile `0x286` for a dirt path
+curving around a shrub. The two bare patches in the Winter view at `(13,14)`
+come from native placements `(22,25)` and `(25,25)`. The shared ground-mask
+generator uses the palette indices of adjacent native path tiles for the dirt
+and its edge, leaving the shrub's three foliage inks outside the mask. The
+matched host replay preserves native 2D, summer Auto, state, and saves. December
+Auto blends only the same path pixels that receive full coverage in Winter.
+
 Never infer a movable-rock pass from a menu accepting Strength. The retained
 Ash Gray fixture left the target at (13,31), rather than (13,30), in both 3D and
 native 2D on the Thor. Its injected move produced the same stuck field pose.

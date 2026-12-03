@@ -1,0 +1,67 @@
+diff --git a/app/src/main/cpp/pk_scenery_route17_tree_wings.h b/app/src/main/cpp/pk_scenery_route17_tree_wings.h
+--- a/app/src/main/cpp/pk_scenery_route17_tree_wings.h
++++ b/app/src/main/cpp/pk_scenery_route17_tree_wings.h
+@@ -5,12 +5,49 @@
+      0xe000,0xe000,0xf000,0xf000,0xf000,0xe000,0x8000,0x8000},
+ };
+ 
+-/* These left-leaf fragments belong to trees already modeled in this frame. */
++static uint32_t solidPlantGroundPixel(const struct Snap* s,int id,int x,int y,uint32_t alpha,unsigned clearLayers);
++
++/* Only the west wing's grass beneath the native upper leaves receives snow;
++ * its other owned lower pixels are the brown cliff's authored surface. */
++static const uint16_t route17CoastalWingTurf[16]={
++    0x0000,0x8000,0x8000,0x8000,0x8000,0x8000,0xe000,0xc000,
++    0xc000,0xc000,0xc000,0xc000,0xc000,0xe000,0x8000,0x8000,
++};
++
++static void sceneryRoute17LowerTreeWings(const struct Snap* s,const struct VoxelView* v,
++    const struct SolidTree* trees,int count,int cellX,int cellY,uint32_t* texture,
++    const uint32_t* ground,uint32_t alpha) {
++    const int x=48+MAP_OFFSET,y=18+MAP_OFFSET,col=x-cellX,row=y-cellY;
++    if (col<=0 || col+2>=v->cols || row<=0 || row+1>=v->rows || x+2>=s->vw || y+1>=s->vh) return;
++    const uint16_t* mid=s->vmap+y*s->vw+x;
++    const uint16_t* crown=mid-s->vw;
++    const uint16_t* root=mid+s->vw;
++    if (mid[-1]!=0x0709u || mid[2]!=0x5019u || crown[0]!=0x500eu || crown[1]!=0x500fu ||
++        mid[0]!=0x041eu || mid[1]!=0x041fu || root[0]!=0x0426u || root[1]!=0x0427u) return;
++    for (int i=0;i<count;++i) {
++        if (trees[i].x!=v->left+col*16 || trees[i].y!=v->top+(row-1)*16) continue;
++        for (int ty=0;ty<16;++ty) {
++            uint32_t* scan=texture+(row*16+ty)*v->stride;
++            const uint16_t west=route17TreeWingFootprint[0][ty];
++            for (int tx=0;tx<16;++tx) if (west&(1u<<tx)) {
++                const bool turf=(route17CoastalWingTurf[ty]&(1u<<tx))!=0;
++                const uint32_t cliff=solidPlantGroundPixel(s,0x309,tx,ty,alpha,1);
++                scan[(col-1)*16+tx]=climateGround(cliff,turf?2:0);
++                // The right native wing covers the same grass texels as the tree's donor.
++                scan[(col+2)*16+15-tx]=ground[ty*16+15-tx];
++            }
++        }
++        return;
++    }
++}
++
++/* These leaf fragments belong to trees already modeled in this frame. */
+ static void sceneryRoute17TreeWings(const struct Snap* s,const struct VoxelView* v,
+-    const struct SolidTree* trees,int count,int cellX,int cellY,uint32_t* texture,const uint32_t* ground) {
++    const struct SolidTree* trees,int count,int cellX,int cellY,uint32_t* texture,const uint32_t* ground,uint32_t alpha) {
+     if (solidRom!=0x4b3d4957u || s->group!=3 || s->num!=10 || !F.mapHeader ||
+         r32(F.mapHeader)!=0x0831e8d4u || s->width!=118 || s->height!=33 ||
+         s->primary!=0x082d4a94u || s->secondary!=0x082d4b9cu) return;
++    sceneryRoute17LowerTreeWings(s,v,trees,count,cellX,cellY,texture,ground,alpha);
+     static const struct { uint8_t x,y; uint16_t left,right; } owners[] = {
+         {55,15,0x500eu,0x500fu},
+         {57,17,0x0414u,0x0415u},
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6330,7 +6330,7 @@
+         for(int y=snow?16:0;y<48;y++)for(int x=0;x<32;x++)
+             texture[(trees[i].y-v->top+y)*v->stride+trees[i].x-v->left+x]=ground[(y&15)*16+(x&15)];
+     }
+-    if (kanto) sceneryRoute17TreeWings(s,v,trees,n,cellX,cellY,texture,ground);
++    if (kanto) sceneryRoute17TreeWings(s,v,trees,n,cellX,cellY,texture,ground,alpha);
+     if(snow) for(int i=0;i<n;i++) {
+         int tx=(trees[i].x-v->left)/16,ty=(trees[i].y-v->top)/16+1;
+         for(int side=0;side<2;side++) {

@@ -1,0 +1,41 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2768,14 +2768,31 @@
+                 redRoute23BorderShrubDraw(&view,&borderLeaves,x+8,y+8,alpha|RED_COLOR(103,77,53));
+             if (material==RED_POST) {
+                 uint32_t wood=alpha|RED_COLOR(165,126,85);
+-                // Join only horizontally contiguous, recognized fence cells.
+-                // End the rails before openings, paths, and any unknown art.
+-                bool nextPost = col + 1 < cols && materials[row*cols+col+1] == RED_POST;
++                // The same exact native 0e0e5555 cell forms horizontal and
++                // vertical fence runs. Query its source neighbors rather than
++                // the clipped viewport so joins do not change while walking.
++                const int cx=left+col,cy=top+row;
++                const bool right=gbVoxelSignature(snap,cx+1,cy)==0x55550e0eu;
++                const bool down=gbVoxelSignature(snap,cx,cy+1)==0x55550e0eu;
++                const bool horizontal=right || gbVoxelSignature(snap,cx-1,cy)==0x55550e0eu;
++                const bool vertical=down || gbVoxelSignature(snap,cx,cy-1)==0x55550e0eu;
+                 uint32_t rail = voxelShade(wood, 216);
+-                int width = nextPost ? 16 : 8;
+-                voxelPropBox(&view,x+4,y+6,width,2,1,2,rail);
+-                voxelPropBox(&view,x+4,y+6,width,2,4,2,rail);
+-                for (int dx=2; dx<16; dx+=8) {
++                if (horizontal || !vertical) {
++                    const int width=right ? 16 : 8;
++                    voxelPropBox(&view,x+4,y+6,width,2,1,2,rail);
++                    voxelPropBox(&view,x+4,y+6,width,2,4,2,rail);
++                }
++                if (vertical) {
++                    const int length=down ? 16 : 8;
++                    voxelPropBox(&view,x+6,y+4,2,length,1,2,rail);
++                    voxelPropBox(&view,x+6,y+4,2,length,4,2,rail);
++                }
++                if (vertical && !horizontal) {
++                    for (int dy=2;dy<16;dy+=8) {
++                        voxelPropBox(&view,x+5,y+dy,4,4,0,7,wood);
++                        voxelPropBox(&view,x+6,y+dy+1,2,2,7,2,voxelShade(wood,242));
++                    }
++                } else for (int dx=2; dx<16; dx+=8) {
+                     voxelPropBox(&view,x+dx,y+5,4,4,0,7,wood);
+                     voxelPropBox(&view,x+dx+1,y+6,2,2,7,2,voxelShade(wood,242));
+                 }

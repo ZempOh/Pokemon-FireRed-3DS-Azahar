@@ -1,0 +1,66 @@
+diff --git a/app/src/main/cpp/pk_scenery_route17_tree_wings.h b/app/src/main/cpp/pk_scenery_route17_tree_wings.h
+--- a/app/src/main/cpp/pk_scenery_route17_tree_wings.h
++++ b/app/src/main/cpp/pk_scenery_route17_tree_wings.h
+@@ -66,13 +66,18 @@
+         for (int n=0;n<count;++n)
+             if (trees[n].x==v->left+(col+1)*16 && trees[n].y==v->top+(row-1)*16) { drawn=true; break; }
+         if (!drawn) continue;
+-        for (int y=0;y<16;++y) for (int x=0;x<16;++x)
+-            if (route17TreeWingFootprint[0][y]&(1u<<x)) {
+-                const int tile=owners[i].wing&1023;
+-                const uint32_t turf=tile==7
+-                    ? climateGround(solidPlantGroundPixel(s,tile,x,y,alpha,1),2)
+-                    : ground[y*16+x];
+-                texture[(row*16+y)*v->stride+col*16+x]=turf;
+-            }
++        /* Tile 7 carries a second leaf edge in the lower layer. Its other
++         * lower texels are native grass and keep that layer's shading. */
++        static const uint16_t lowerWingRows[16]={0x6000,0x6000,0x6000,0x4000,0xc000,0xc000,0x8000,0xc000,0xc000,0xc000,0x0000,0xc000,0xc000,0xe000,0xe000,0x6000};
++        const int tile=owners[i].wing&1023;
++        for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++            const unsigned bit=1u<<x;
++            const bool lower=tile==7 && (lowerWingRows[y]&bit);
++            if (!lower && !(route17TreeWingFootprint[0][y]&bit)) continue;
++            const uint32_t turf=tile==7 && !lower
++                ? climateGround(solidPlantGroundPixel(s,tile,x,y,alpha,1),2)
++                : ground[y*16+x];
++            texture[(row*16+y)*v->stride+col*16+x]=turf;
++        }
+     }
+ }
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6879,6 +6879,32 @@
+             }
+             continue;
+         }
++        if (route17GrassRims && conn<0 && id==0x1ef && count<cap) {
++            const struct Route17Foliage* owner=sceneryRoute17Foliage(s,cellX+col,cellY+row,id);
++            if (owner && owner->word==0x51efu) {
++                /* Native foliage occupies the lower layer here. Its turf
++                 * texels remain beneath the modeled plant. */
++                static const uint16_t shrubRows[16]={0x08b0,0x1ff8,0x3ffe,0x7fff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x7fff,0xffff,0xffff,0xffff,0xffff,0x7e7c};
++                const uint32_t* turf=sceneryMaterialTile(&materials,1,solidCachedMaterialSample,&materialContext);
++                struct SolidProp* prop=&props[count++];
++                prop->kind=SOLID_LAYERED_SHRUB;
++                prop->materialRom=solidRom;
++                struct SolidTree* shrub=&prop->surface;
++                shrub->x=v->left+col*16; shrub->y=v->top+row*16; shrub->rise=voxelRise(v,col,row);
++                shrub->art[0]=climateCanopyColor(solidMaterialPixel(s,id,4,14,alpha),116u);
++                shrub->art[1]=climateCanopyColor(solidMaterialPixel(s,id,8,5,alpha),164u);
++                shrub->art[2]=climateCanopyColor(solidMaterialPixel(s,id,6,9,alpha),210u);
++                shrub->art[3]=climateFlowerFrostMaterial(shrub->art[2],climateFlowerFrostBlend());
++                for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++                    const int sx=col*16+x,sy=row*16+y;
++                    if (!(shrubRows[y]&(1u<<x)) || holeBuf[sy][sx]) continue;
++                    const uint32_t native=solidMaterialPixel(s,id,x,y,alpha);
++                    if (sceneryRoute17FoliageOwns(s,owner,id,x,y,native,alpha))
++                        texture[sy*v->stride+sx]=climateGround(turf[y*16+x],2);
++                }
++                continue;
++            }
++        }
+         if(groundProp) {
+             ground=groundProp->ground;kind=groundProp->kind;
+         } else if(snow) {

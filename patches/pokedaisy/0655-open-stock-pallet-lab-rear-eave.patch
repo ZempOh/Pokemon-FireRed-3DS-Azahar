@@ -1,0 +1,110 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -391,14 +391,6 @@
+                 }
+                 if (revealPlayer && k<4)
+                     redRoute23PlayerThroughShoulder(snap,view,x0+xx,y0+yy,playerFoot,color);
+-                const int px=x0+xx,py=y0+yy;
+-                if (k<4 && voxelSurfaceCoversActor(view,px,py)) {
+-                    const int at=py*view->width+px;
+-                    const uint32_t actorDepth=(uint32_t)(foot-view->top+1)*512u+511u-(unsigned)k;
+-                    // Keep the roof dominant so this reads as an occluded player.
+-                    if ((view->depth[at]&511u)==0 && actorDepth<view->depth[at])
+-                        view->out[at]=voxelBlendActorUnderRoof(view->out[at],color,132u);
+-                }
+             }
+         }
+     }
+@@ -462,6 +454,48 @@
+     return RED_COLOR(r,g,b);
+ }
+ 
++
++/* Locally open the lab's rear eave while the native player walks behind it.
++ * Only pixels last written by this roof participate. Save the street's color
++ * and depth so the native actor can draw at the contact plane in the opening. */
++enum { RED_PALLET_LANE_FOOT_ROW=24, RED_PALLET_LANE_ROWS=28 };
++struct RedPalletRearLane {
++    struct VoxelActorCoverage roof;
++    uint32_t color[RED_PALLET_LANE_ROWS][VOXEL_OCCLUDED_ACTOR_WIDTH];
++    uint32_t depth[RED_PALLET_LANE_ROWS][VOXEL_OCCLUDED_ACTOR_WIDTH];
++};
++
++static void redPalletRearLane(const struct VoxelView* view,
++                              struct RedPalletRearLane* lane, bool restore) {
++    for (int row=0;row<RED_PALLET_LANE_ROWS;++row) {
++        const int y=lane->roof.y+row;
++        if ((unsigned)y>=(unsigned)view->height) continue;
++        for (int col=0;col<VOXEL_OCCLUDED_ACTOR_WIDTH;++col) {
++            const int x=lane->roof.x+col;
++            if ((unsigned)x>=(unsigned)view->width) continue;
++            const int at=y*view->width+x;
++            if (!restore) {
++                lane->color[row][col]=view->out[at];
++                lane->depth[row][col]=view->depth[at];
++                continue;
++            }
++            if (!lane->roof.pixels[row][col]) continue;
++            // The open end meets the rear edge. Bevel the sides and the
++            // last few pixels in front of the player's native contact point.
++            const int taper=row>12 ? (row-12)/3 : 0;
++            const int fromSide=16-taper-abs(col-16-(row-22)/8);
++            const int fromFront=RED_PALLET_LANE_ROWS-row;
++            const int clear=fromSide<fromFront ? fromSide : fromFront;
++            if (clear>=3) {
++                view->out[at]=lane->color[row][col];
++                view->depth[at]=lane->depth[row][col];
++            } else if (clear>0) {
++                view->out[at]=voxelBlendActorUnderRoof(view->out[at],lane->color[row][col],
++                                                       (unsigned)clear*85u);
++            }
++        }
++    }
++}
+ 
+ static void redHouse(const struct VoxelView* v, const uint32_t* art, int x, int y,
+                      int w, int h, int height, uint32_t alpha, const uint8_t* roofTexture,
+@@ -2613,17 +2647,17 @@
+         if (boardwalkVolume) redBoardwalkRail(&view,b,alpha);
+     }
+     const int border=96;
+-    struct VoxelActorCoverage palletLab;
+-    // The stock rival's approach crosses the native lane behind the lab.
+-    // Reveal source-owned player pixels through the projected roof only.
++    struct RedPalletRearLane palletLane;
++    bool openPalletRearEave=false;
+     if (pallet && map==0 && redStockEnglish() && (unsigned)(snap->px-10)<6u &&
+         (snap->py==6 || snap->py==7) && redStockOverworldPlayerPose(snap)) {
+-        const struct GbObj* p=&gbObjs[0];
+-        const int left=p->x-((p->attr&0x20)?8:0),foot=oy+p->y+16;
+-        memset(&palletLab,0,sizeof(palletLab));
+-        palletLab.x=voxelX(&view,ox+left,foot)-8;
+-        palletLab.y=voxelY(&view,foot,0)-24;
+-        view.actorCoverage=&palletLab;
++        const struct GbObj* player=&gbObjs[0];
++        const int left=player->x-((player->attr&0x20)?8:0);
++        const int foot=oy+player->y+16;
++        memset(&palletLane.roof,0,sizeof(palletLane.roof));
++        palletLane.roof.x=voxelX(&view,ox+left,foot)-8;
++        palletLane.roof.y=voxelY(&view,foot,0)-RED_PALLET_LANE_FOOT_ROW;
++        openPalletRearEave=true;
+     }
+     const uint8_t* roofTexture = pallet || houseCount ? voxelRoofTexture() : 0;
+     if (pallet) {
+@@ -2635,7 +2669,15 @@
+         }
+         redHouse(&view,art,border+64,border+48,64,48,20,alpha,roofTexture,false);
+         redHouse(&view,art,border+192,border+48,64,48,20,alpha,roofTexture,false);
+-        redHouse(&view,art,border+160,border+128,96,64,24,alpha,roofTexture,view.actorCoverage!=NULL);
++        if (openPalletRearEave) {
++            redPalletRearLane(&view,&palletLane,false);
++            view.actorCoverage=&palletLane.roof;
++        }
++        redHouse(&view,art,border+160,border+128,96,64,24,alpha,roofTexture,openPalletRearEave);
++        if (openPalletRearEave) {
++            redPalletRearLane(&view,&palletLane,true);
++            view.actorCoverage=NULL;
++        }
+     }
+     for (int i=0; i<houseCount; ++i) {
+         const struct GbVoxelHouse* h=&houses[i];

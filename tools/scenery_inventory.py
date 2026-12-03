@@ -119,10 +119,26 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace',type=Path,required=True);parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--games',nargs='*');parser.add_argument('--atlases',action='store_true')
+    parser.add_argument('--extra-rom-key',help='Profile key for one private ROM outside the original manifest')
+    parser.add_argument('--extra-rom-path',type=Path,help='Path to that privately owned ROM')
+    parser.add_argument('--extra-rom-sha256',help='Verified SHA-256 for that ROM')
     args=parser.parse_args();w=args.workspace.resolve();args.output.mkdir(parents=True,exist_ok=True)
     configs=tables(w/'pokedaisy/app/src/main/kotlin/com/pokedaisy/app/companion/data/AreaMapTablesGen.kt')
     manifest=json.loads((w/'solid-rollout/expansion/manifest.json').read_text())['games']
     games={g['key']:g for g in manifest}
+    extra=(args.extra_rom_key,args.extra_rom_path,args.extra_rom_sha256)
+    if any(extra):
+        if not all(extra) or not re.fullmatch(r'[0-9a-f]{64}',args.extra_rom_sha256):
+            parser.error('--extra-rom-key, --extra-rom-path and --extra-rom-sha256 are required together')
+        if args.extra_rom_key in games:
+            parser.error('Extra ROM key must not replace an existing manifest game')
+        if not args.extra_rom_path.is_file():
+            parser.error('Extra ROM path is not a file')
+        data=args.extra_rom_path.read_bytes()
+        if hashlib.sha256(data).hexdigest()!=args.extra_rom_sha256:
+            raise ValueError('Extra ROM SHA-256 mismatch')
+        games[args.extra_rom_key]={'key':args.extra_rom_key,'crc32':f'{zlib.crc32(data):08x}',
+                                  'sha256':args.extra_rom_sha256,'private_path':str(args.extra_rom_path)}
     for key,crc in [('letsgo','25c3d89f'),('radical','fba55dd8'),('unbound','4b3d4957')]:games[key]={'key':key,'crc32':crc}
     proof=json.loads((w/'scenery-completion/expansion-engine-proof.json').read_text())
     for key,base in [('fakemon','dd88761c'),('better-emerald-2','1f1c08fb')]:
@@ -131,7 +147,7 @@ def main():
         game=games[key];crc=game['crc32']
         if crc not in configs:
             print(key,'held: no validated map-bank sizes');continue
-        path=w/'solid-rollout'/('expansion/'+key+'.gba' if key in {g['key'] for g in manifest} else key+'.gba')
+        path=Path(game['private_path']) if 'private_path' in game else w/'solid-rollout'/('expansion/'+key+'.gba' if key in {g['key'] for g in manifest} else key+'.gba')
         art=MapArt(path)
         digest = hashlib.sha256(art.data).hexdigest()
         if f'{zlib.crc32(art.data):08x}' != crc or ('sha256' in game and digest != game['sha256']):

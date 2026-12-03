@@ -152,6 +152,20 @@
     "admitted_sign_and_fence_roles": 8,
     "acceptance": "Confirm the source-matched sign and connected metal fence geometry in the native Viridian approach. Preserve the rest of the map, nearby actors, and the original control."
   },
+  "leafgreen_source_flower_volume": {
+    "patch": 700,
+    "profile": "leafgreen-en",
+    "rom_crc32": "0xdaffecec",
+    "scene": "Viridian City",
+    "map": [3, 1],
+    "source_primary": "0x082d4ae4",
+    "flower_metatile": "0x004",
+    "source_ground_metatile": "0x008",
+    "mapped_source_variants": 12,
+    "mapped_uses": 400,
+    "source_art_sha256": "198afb1386a9e7f14f9374dd0855e4a3c69e689efcef2e939fbb3b165a23ea59",
+    "acceptance": "On the exact signed Thor candidate, compare native 2D, Auto and Winter at the same Viridian position. Flowers must show stalk, petals, side depth and grounded snow or soil contacts without gaps. Preserve stock color, nearby fence/sign/water, actor readability and FireRed off-target behavior."
+  },
   "leafgreen_route1_south_ledge_caps": {
     "patch": 608,
     "profile": "leafgreen-en",

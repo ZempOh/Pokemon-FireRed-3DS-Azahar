@@ -870,6 +870,21 @@
     "thor_qualified": false
   },
   {
+    "game": "leafgreen-en",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x82d4ae4",
+    "id": 4,
+    "kind": 13,
+    "ground": 8,
+    "ink": [3, 10, 5, 1, 4, 4],
+    "source_sha256": "198afb1386a9e7f14f9374dd0855e4a3c69e689efcef2e939fbb3b165a23ea59",
+    "ground_sha256": "015e1efefe4a6149047b8805c80a939a554a15d2039fb54881b4f4bd14544402",
+    "reviewed": true,
+    "thor_qualified": false,
+    "palette_inks": [15, 11, 9]
+  },
+  {
     "game": "firered",
     "rom_crc32": "dd88761c",
     "rom_sha256": "3d0c79f1627022e18765766f6cb5ea067f6b5bf7dca115552189ad65a5c3a8ac",

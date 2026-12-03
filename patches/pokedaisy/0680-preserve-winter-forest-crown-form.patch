@@ -1,0 +1,198 @@
+diff --git a/app/src/main/cpp/pk_voxel_climate.h b/app/src/main/cpp/pk_voxel_climate.h
+--- a/app/src/main/cpp/pk_voxel_climate.h
++++ b/app/src/main/cpp/pk_voxel_climate.h
+@@ -102,6 +102,19 @@
+ static uint32_t climateLeafColor(uint32_t c) {
+     return climateCanopyColor(c,256);
+ }
++// Retain the source shadow bands on otherwise fully snow-coated crowns.
++static unsigned climateWinterCanopyBlend(void) {
++    if (voxelClimate.season==3)
++        return voxelClimate.seasonBlend*(256u-voxelClimate.seasonTransition)/256u;
++    return voxelClimate.season==0
++        ? voxelClimate.seasonBlend*voxelClimate.seasonTransition/256u : 0u;
++}
++
++static uint32_t climateWinterCanopyRelief(uint32_t frost,uint32_t source,unsigned band,unsigned winter) {
++    static const uint8_t relief[]={32,72,116,152,139};
++    return climateMix(frost,source,relief[band-1u]*winter/256u);
++}
++
+ /* Flower frost follows the local winter fade and independently evolving snow
+  * fronts. A scripted game weather effect remains authoritative for snowfall. */
+ static unsigned climateFlowerFrostBlend(void) {
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6345,17 +6345,20 @@
+     return n;
+ }
+ 
+-static uint32_t solidMaterialPixel(const struct Snap* s,int id,int x,int y,uint32_t alpha) {
++static unsigned solidMaterialPaletteIndex(const struct Snap* s,int id,int x,int y) {
+     const uint8_t* vram=(const uint8_t*)G->video.vram;
+-    uint16_t rgb=P[0];
+     for(int i=0;i<3;i++) {
+         int b=order3[i];uint16_t e=metatile(s,id,b)[(y/8)*2+x/8];
+         int px=x&7,py=y&7;if(e&0x400)px=7-px;if(e&0x800)py=7-py;
+         unsigned off=bgChar[b]+(e&1023)*32+py*4+px/2;if(off>=0x10000)continue;
+         int ci=(vram[off]>>(px&1?4:0))&15;
+-        if(ci){rgb=P[(e>>12)*16+ci];break;}
+-    }
+-    return color(rgb,alpha);
++        if(ci) return (e>>12)*16u+(unsigned)ci;
++    }
++    return 0;
++}
++
++static uint32_t solidMaterialPixel(const struct Snap* s,int id,int x,int y,uint32_t alpha) {
++    return color(P[solidMaterialPaletteIndex(s,id,x,y)],alpha);
+ }
+ 
+ // Verified potted plants occupy only the upper layer. Keep their own
+@@ -7147,6 +7150,25 @@
+ 
+ /* Per-line scroll effects can put pixels from another cell under a map mask.
+  * Keep the native source art in that case. */
++// These source cells use primary palette indices 1–4 for needles only.
++static bool sceneryOpenForestFrost(const struct Snap* s) {
++    static const struct {
++        uint32_t rom,layout,primary,secondary;
++        uint8_t map,width,height;
++    } profiles[]={
++        {0x964763c0u,0x0831f520u,0x08316a4cu,0x08316a64u,0,24,20},
++        {0x6c5ee1b2u,0x08727f9cu,0x082d4a94u,0x082d4b54u,1,40,40},
++    };
++    if (s->group!=3 || !F.mapHeader) return false;
++    const uint32_t layout=r32(F.mapHeader);
++    for (unsigned i=0;i<sizeof(profiles)/sizeof(*profiles);++i)
++        if (solidRom==profiles[i].rom && layout==profiles[i].layout &&
++            s->primary==profiles[i].primary && s->secondary==profiles[i].secondary &&
++            s->num==profiles[i].map && s->width==profiles[i].width && s->height==profiles[i].height)
++            return true;
++    return false;
++}
++
+ static bool solidGroundAligned(int href, int vref) {
+     for (int y = 0; y < PK_WIDE_H; ++y) {
+         const uint16_t* regs = lineRegs(y);
+@@ -8006,6 +8028,14 @@
+ #include "pk_scenery_victory_stacks.h"
+ #include "pk_scenery_safari_canopy.h"
+ #include "pk_scenery_rocket_forest_crowns.h"
++
++static uint32_t sceneryForestFrostPixel(uint32_t current,uint32_t native,unsigned slot,
++        bool primaryForest,unsigned primaryFrost,unsigned rocketFrost) {
++    const unsigned band=primaryForest ? (slot<=4u ? slot : 0u) : rocketForestLeafBand(slot);
++    if (!band || native!=color(P[slot],native&0xff000000u)) return current;
++    if (primaryForest) return climateWinterCanopyRelief(current,native,band,primaryFrost);
++    return climateWinterCanopyRelief(climateSourceFoliage(native,2),native,band,rocketFrost);
++}
+ #include "pk_scenery_better_forest.h"
+ #include "pk_scenery_safari_baked.h"
+ #include "pk_scenery_safari_regular_volume.h"
+@@ -8923,6 +8953,17 @@
+             solidGroundAligned(href,vref) && sceneryLazarusSandSnow(s);
+         const bool packedSnow=outdoor && !nativeWeather && solidGroundAligned(href,vref) &&
+             (voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition));
++        const unsigned openForestFrost=packedSnow && sceneryOpenForestFrost(s)
++            ? climateWinterCanopyBlend() : 0;
++        const struct Conn* frlgCrownNeighbor=openForestFrost ? frlgPlusPalletSouthGround(s) : NULL;
++        const unsigned rocketCrownFrost=solidGroundAligned(href,vref) && sceneryRocketForestMap(s)
++            ? climateWinterCanopyBlend() : 0;
++        // Source ownership is stable within a frame. Reuse decoded paletted
++        // texels across repeated native crowns and the repeating border.
++        enum { PRIMARY_CROWN_CELL_COUNT=40, CROWN_CELL_COUNT=PRIMARY_CROWN_CELL_COUNT
++            + sizeof(rocketForestCells)/sizeof(*rocketForestCells) };
++        uint8_t forestSourceSlots[CROWN_CELL_COUNT][16*16];
++        bool forestSourceReady[CROWN_CELL_COUNT]={0};
+         const bool route17FoliageSnow=packedSnow && sceneryRoute17RimMap(s);
+         // Exact Route 17 source turf uses two palette banks on elevated cliff
+         // caps. Compare live inks, so nighttime/RTC palette changes stay valid.
+@@ -9035,6 +9076,24 @@
+             // Native turf and bark retain their existing winter material paths.
+             const bool kantoCrownCell=(id==14 || id==15 || (id>=20 && id<=23) ||
+                  (id>=28 && id<=31) || (id>=36 && id<=39)) && stockKantoForestClimate(s,conn);
++            const bool forestCrown=openForestFrost && (conn<0 || &s->conn[conn]==frlgCrownNeighbor) &&
++                (id==14 || id==15 || (id>=20 && id<=23) ||
++                 (id>=28 && id<=31) || (id>=36 && id<=39));
++            int rocketCrown=-1;
++            if (rocketCrownFrost && conn<0)
++                for (unsigned q=0;q<sizeof(rocketForestCells)/sizeof(*rocketForestCells);++q)
++                    if ((rocketForestCells[q]&1023u)==(unsigned)id) { rocketCrown=(int)q; break; }
++            const int forestSource=forestCrown ? id : rocketCrown>=0 ? PRIMARY_CROWN_CELL_COUNT+rocketCrown : -1;
++            const uint8_t* forestSlots=NULL;
++            if (forestSource>=0) {
++                uint8_t* decoded=forestSourceSlots[forestSource];
++                if (!forestSourceReady[forestSource]) {
++                    for (int fy=0;fy<16;++fy) for (int fx=0;fx<16;++fx)
++                        decoded[fy*16+fx]=(uint8_t)solidMaterialPaletteIndex(s,id,fx,fy);
++                    forestSourceReady[forestSource]=true;
++                }
++                forestSlots=decoded;
++            }
+             const uint16_t* leafMask = winterLeafOpacity && conn < 0
+                 ? sceneryWinterLeafMask(solidRom,primary,secondary,id) : NULL;
+             const struct Route17Foliage* route17FoliageProfile=route17FoliageSnow && conn<0
+@@ -9093,6 +9152,23 @@
+ #if SCENERY_SAFARI_CANOPY
+             plainGround &= safariWest==NULL;
+ #endif
++            if (plainGround && forestSlots) {
++                for (int y=0;y<16;++y) {
++                    const int sy=row*16+y;
++                    const unsigned turf=y<capRows ? 0xffffu : landMask ? landMask[y] : 0u;
++                    for (int x=0;x<16;++x) {
++                        const int sx=col*16+x;
++                        uint32_t* dst=texture+(size_t)sy*w+sx;
++                        const uint32_t native=*dst;
++                        const unsigned slot=forestSlots[y*16+x];
++                        const uint8_t material=(turf&(1u<<x)) ? 2 : path;
++                        const uint32_t current=climateGroundCached(groundColors,native,material);
++                        *dst=holeBuf[sy][sx] ? current : sceneryForestFrostPixel(
++                            current,native,slot,forestCrown,openForestFrost,rocketCrownFrost);
++                    }
++                }
++                continue;
++            }
+             if (plainGround) {
+                 for (int y=0;y<16;++y) {
+                     uint32_t* dst=texture+(size_t)(row*16+y)*w+col*16;
+@@ -9169,6 +9245,9 @@
+                         ? climateKnownWinterLeaf(texture[at],climateMaterial)
+                         : climateGroundCached(groundColors,texture[at],climateMaterial);
+                 }
++                if (forestSlots && !holeBuf[sy][sx])
++                    texture[at]=sceneryForestFrostPixel(texture[at],native,forestSlots[y*16+x],
++                        forestCrown,openForestFrost,rocketCrownFrost);
+                 if (route17FoliageProfile && !holeBuf[sy][sx] &&
+                     sceneryRoute17FoliageOwns(s,route17FoliageProfile,id,x,y,native,alpha)) {
+                     const uint32_t frosted=climateKnownWinterLeaf(native,climateMaterial);
+diff --git a/app/src/main/cpp/pk_scenery_rocket_forest_crowns.h b/app/src/main/cpp/pk_scenery_rocket_forest_crowns.h
+--- a/app/src/main/cpp/pk_scenery_rocket_forest_crowns.h
++++ b/app/src/main/cpp/pk_scenery_rocket_forest_crowns.h
+@@ -73,12 +73,23 @@
+     return continued || edge>=5u ? z : 1u+(z-1u)*edge/5u;
+ }
+ 
++static unsigned rocketForestLeafBand(unsigned slot) {
++    const unsigned bank=slot>>4, shade=slot&15u;
++    return ((bank==0u && shade>=1u && shade<=4u) ||
++            (bank==8u && shade>=1u && shade<=5u)) ? shade : 0u;
++}
+ static void rocketForestMaterial(const struct Snap* s,uint32_t alpha,struct RocketForestMaterial* art) {
++    const unsigned frost=climateWinterCanopyBlend();
+     for (int i=0;i<7;++i) for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
+         const int id=rocketForestCells[i]&1023;
+         const int shape=i==6 ? 5:i;
+         if (!rocketForestHeight((shape%3)*16+x,(shape/3)*16+y)) continue;
+-        art->foliage[i][y][x]=climateSourceFoliage(solidMaterialPixel(s,id,x,y,alpha),2);
++        const unsigned slot=solidMaterialPaletteIndex(s,id,x,y);
++        const uint32_t native=color(P[slot],alpha);
++        uint32_t foliage=climateSourceFoliage(native,2);
++        const unsigned shade=rocketForestLeafBand(slot);
++        if (frost && shade) foliage=climateWinterCanopyRelief(foliage,native,shade,frost);
++        art->foliage[i][y][x]=foliage;
+         art->turf[i][y][x]=climateGround(solidPlantGroundPixel(s,id,x,y,alpha,1),2);
+     }
+ }

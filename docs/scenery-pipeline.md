@@ -3754,3 +3754,37 @@ Red's Route 12 gatehouse shares its twelve roof tiles with Yellow. Apply the
 same shingle material to Red in the enhanced views and retain the native dark
 edges. Check that the roof pattern remains visible under frost and the sign,
 deck and shore remain intact in the gatehouse approach.
+
+### Winter foliage and renderer references
+
+Dramatic Shape Voxel Mod informs connected silhouettes, source-art side bands,
+and contact shading. The native path uses those techniques on admitted source
+profiles, including the Gen 1 Route 23 silhouettes and Crystal canopy bands.
+The renderer also offers sampled shore beds and near-bank detail. Directional
+shadow maps, scene reflections, and adjustable camera pitch still need matched
+on-device evaluation. The pin for these comparisons is
+[33dea39](https://github.com/scottcandy34/DramaticShapeVoxelMod-latest/tree/33dea39d52a36641bca9499ad8ad59774ac183ae).
+
+Gen1Recomp provides the reference for distinguishing tiles by role and preserving
+separate field and actor palettes. Pokédaisy uses its own source-aware matching
+and original-game controls. The palette reference is
+[cae6d0f](https://github.com/bryanthaboi/gen1recomp/tree/cae6d0f9fa350544d8856e6bfb083abf412c11c5).
+
+The winter crown pass keeps a green leaf shadow beneath the source-owned snow
+crest. The same seasonal blend applies to the admitted projected and fallback
+canopies in FRLG+, Rocket Edition, and Odyssey. Review Pallet and its Route 21
+border, Viridian Forest by the lab, and Fibernia. Check that the branch edge
+stays connected through the transition and the ground, paths, doors, actors,
+and water match their original material roles.
+
+The three English Gen 1 Route 12 gatehouses share thirty source cells for the
+roof and front wall. Blue uses the same slate roof treatment and Red and Blue
+reuse the plaster material already verified for Yellow. Check that window
+inks, door outlines, threshold, and bridge remain readable as the player
+approaches. Verify both frost and dry materials in the enhanced view.
+
+Modern Emerald keeps snow over the native turf bordering Oldale buildings
+when they are visible from the Route 101 map connection. The eight matched
+source masks keep the rear Pokémon Center strip and both foundations
+continuous with the nearby ground. Verify the same positions on Route 101
+and compare the unchanged direct Oldale and middle-route controls.

@@ -1,0 +1,60 @@
+diff --git a/app/src/main/cpp/pk_scenery_winter_paving.h b/app/src/main/cpp/pk_scenery_winter_paving.h
+--- a/app/src/main/cpp/pk_scenery_winter_paving.h
++++ b/app/src/main/cpp/pk_scenery_winter_paving.h
+@@ -166,6 +166,31 @@
+ // The remaining texels belong to native vegetation.
+ static const uint16_t sceneryModernRoute101TreeTurf[16]={0xcfff,0xb3c3,0xddbb,0xce37,0x8001,0x700e,0xbc1c,0xd80d,0x8001,0x0000,0xb008,0x781d,0x018d,0x0341,0x0103,0x007f};
+ 
++// The connected Oldale P.C. and house cards include the same outdoor
++// turf as the surrounding town. Only the source-owned turf gets ground snow.
++static const struct ModernOldaleTurfCell {
++    uint16_t word;
++    uint8_t x,y;
++    uint16_t rows[16];
++} sceneryModernOldaleTurf[]={
++    {0x3048u, 5,13,{0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0x007f,0x003f,0x001f,0x000f,0x0007,0x0003,0x0001,0x0000}},
++    {0x3049u, 6,13,{0x07ff,0x00ff,0x003f,0x001f,0x0007,0x0003,0x0001,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000}},
++    {0x3282u, 7,13,{0xffa0,0xfb00,0xfc00,0xf800,0xe000,0xc000,0x8000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000}},
++    {0x3283u, 8,13,{0xffbf,0xfbff,0xffff,0xffff,0xfeff,0xebff,0xffff,0xffff,0xbe00,0xfc00,0xf800,0xf000,0xe000,0xc000,0x8000,0x0000}},
++    {0x0460u, 5,16,{0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0001,0x0003,0x0007,0x000f,0x001f,0x003f}},
++    {0x0463u, 8,16,{0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x8000,0xc000,0xe000,0xf000,0xf800,0xfc00}},
++    {0x067cu,14,15,{0x0000,0x0000,0x0000,0x0000,0x0001,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003}},
++    {0x0684u,14,16,{0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003,0x0003}},
++};
++
++static const uint16_t* sceneryModernOldaleTurfMask(int x,int y,uint16_t word) {
++    for (unsigned i=0;i<sizeof(sceneryModernOldaleTurf)/sizeof(*sceneryModernOldaleTurf);++i) {
++        const struct ModernOldaleTurfCell* t=&sceneryModernOldaleTurf[i];
++        if (x==t->x && y==t->y && word==t->word) return t->rows;
++    }
++    return NULL;
++}
++
+ static const uint16_t* sceneryPavingMask(const struct SceneryPavingMap* map,int tile) {
+     for (unsigned i=map->first; i<map->first+map->count; ++i)
+         if (sceneryPavingCells[i].tile==tile) return sceneryPavingRows[sceneryPavingCells[i].rows];
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8988,9 +8988,19 @@
+                 (unsigned)(cellX+col-MAP_OFFSET)<(unsigned)s->width &&
+                 (unsigned)(cellY+row-MAP_OFFSET)<(unsigned)s->height)
+                 landMask=sceneryModernRoute101TreeTurf;
+-            const bool connectedMeadow=northMeadow && conn>=0 && &s->conn[conn]==northMeadow &&
++            const bool connectedOldale=northMeadow && conn>=0 && &s->conn[conn]==northMeadow &&
+                 (unsigned)(cellX+col-northMeadow->ox)<(unsigned)northMeadow->w &&
+-                (unsigned)(cellY+row-northMeadow->oy)<(unsigned)northMeadow->h && id>=0x1d0 && id<=0x1e2;
++                (unsigned)(cellY+row-northMeadow->oy)<(unsigned)northMeadow->h;
++            if (!landMask && connectedOldale) {
++                const int oldaleX=cellX+col-northMeadow->ox,oldaleY=cellY+row-northMeadow->oy;
++                if ((unsigned)(oldaleX-5)<=9u && (unsigned)(oldaleY-13)<=3u) {
++                    const uint16_t source=r16(northMeadow->data+
++                        2u*(unsigned)(oldaleY*northMeadow->w+oldaleX));
++                    if ((source&(unsigned)C[PK_WIDE_METATILE_MASK])==(unsigned)id)
++                        landMask=sceneryModernOldaleTurfMask(oldaleX,oldaleY,source);
++                }
++            }
++            const bool connectedMeadow=connectedOldale && id>=0x1d0 && id<=0x1e2;
+             const uint16_t* pavingRows=paving && (conn<0 || connectedMeadow) ? sceneryPavingMask(paving,id) : NULL;
+             const unsigned cell=row*cols+col;
+             const bool pondFloor=voxel.nativeBank && conn<0 &&

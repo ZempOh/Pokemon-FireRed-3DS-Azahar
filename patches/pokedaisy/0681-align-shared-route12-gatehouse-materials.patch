@@ -1,0 +1,50 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2387,8 +2387,11 @@
+             const bool route12SignApron=route12Source &&
+                 (unsigned)(left+x-18)<2u && (unsigned)(top+y-18)<2u &&
+                 signature==0x30303030u;
+-            // Red and Yellow share these two native south gatehouse roof rows.
+-            const bool route12SouthRoof=route12Source &&
++            // The English Red, Blue and Yellow gatehouse shares these native cells.
++            const bool route12Gatehouse=route12Source ||
++                (map==0x17 && gbGen1BattleCrc==0xd6da8a1au &&
++                 snap->tileset==0 && snap->w==10 && snap->h==54 && mapCell);
++            const bool route12SouthRoof=route12Gatehouse &&
+                 (unsigned)(left+x-14)<6u && (unsigned)(top+y-22)<2u &&
+                 (signature==0x125a534cu || signature==0x12125353u ||
+                  signature==0x5a124d53u || signature==0x175c125au ||
+@@ -2397,13 +2400,13 @@
+                 (unsigned)(left+x-14)<2u && signature==0x39393939u;
+             // Route 12 south house facade, below the source-owned roof.
+             // Window/door variants and threshold are excluded deliberately.
+-            const bool yellowSouthWall=yellowRoute12 &&
++            const bool route12SouthWall=route12Gatehouse &&
+                 (unsigned)(left+x-14)<6u && (unsigned)(top+y-24)<3u &&
+                 signature==((left+x)==14 ? 0x4b0f0a0fu :
+                             (left+x)==19 ? 0x1f4b1f0au : 0x4b4b0a0au);
+             // Two source-mixed wall cells below the window: reuse the wall
+             // material while the per-pixel blue/dark guard keeps openings.
+-            const bool yellowSouthWindowBase=yellowRoute12 && top+y==26 &&
++            const bool route12SouthWindowBase=route12Gatehouse && top+y==26 &&
+                 ((left+x==16 && signature==0x4b4b4b0au) ||
+                  (left+x==17 && signature==0x4b4b0a4bu));
+             const uint32_t eastSig=route12Source && left+x==9 ?
+@@ -2548,7 +2551,7 @@
+                                     voxelGroundTexel(wx*4)];
+                         floor[at+dx]=voxelShade(seasonal,(784u+grain)/4u);
+                     }
+-                    else if (yellowSouthWall || yellowSouthWindowBase) {
++                    else if (route12SouthWall || route12SouthWindowBase) {
+                         const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
+                         // Preserve source-dark joints and bright wall openings.
+                         if (r+g+b<300u || b>r+32u) floor[at+dx]=color;
+@@ -2577,7 +2580,7 @@
+                             const uint32_t ink=redTint(color,route12SignApron?&wood:
+                                 route12SouthRoof?&roof:&stone);
+                             uint32_t seasonal=climateGround(ink,CLIMATE_GROUND_PACKED_SNOW);
+-                            // Keep Red's native shingle highlights visible through the roof frost.
++                            // Keep the original shingle highlights visible through the stronger roof frost.
+                             if (route12SouthRoof && !yellowRoute12)
+                                 seasonal=climateMix(ink,seasonal,144);
+                             floor[at+dx]=voxelShade(seasonal,(784u+grain)/4u);

@@ -1,0 +1,39 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9285,6 +9285,16 @@
+                     for (unsigned ink=0;ink<sizeof(pond.ink)/sizeof(*pond.ink);++ink)
+                         if (native==pond.ink[ink]) { texture[at]=native; break; }
+                 }
++                // Fakemon's baked Safari root holds olive pigment outside the
++                // ordinary turf mask. Frost it without erasing its dark rim.
++                if (safariWinterSoil && solidRom==0x5e704d77u && conn<0 &&
++                    ((id>=0x305 && id<=0x307) || id==0x30e || id==0x326) &&
++                    !holeBuf[sy][sx] &&
++                    (native==color(P[182],alpha) || native==color(P[183],alpha))) {
++                    const unsigned frost=native==color(P[182],alpha) ? 192u : 144u;
++                    texture[at]=climateMix(texture[at],climateGround(native,2),
++                                           frost*safariShadowWeight/256u);
++                }
+             }
+         }
+     }
+--- a/app/src/main/cpp/pk_scenery_safari_regular_volume.h
++++ b/app/src/main/cpp/pk_scenery_safari_regular_volume.h
+@@ -305,7 +305,16 @@
+         const uint32_t texel=solidMaterialPixel(s,center&1023,(u-7)*15/18,(v-7)*15/18,alpha);
+         tree->art[v*32+u]=climateSourceFoliage(texel,2);
+     }
+-    tree->art[43*32+15]=solidMaterialPixel(s,0x2f6,8,11,alpha);
++    uint32_t bark=solidMaterialPixel(s,0x2f6,8,11,alpha);
++    if (solidRom==0x5e704d77u && voxelClimate.seasonBlend) {
++        const unsigned winter=(voxelClimate.season==3 ? 256u-voxelClimate.seasonTransition :
++            voxelClimate.season==0 ? voxelClimate.seasonTransition : 0u)
++            *voxelClimate.seasonBlend/256u;
++        const uint32_t nativeBark=solidMaterialPixel(s,0x2f6,9,11,alpha);
++        const uint32_t frostedBark=climateMix(nativeBark,climateGround(nativeBark,2),160u);
++        bark=climateMix(bark,frostedBark,winter);
++    }
++    tree->art[43*32+15]=bark;
+ }
+ 
+ /* Four baked east-edge crowns share the regular tree source. The 19

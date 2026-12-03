@@ -1,0 +1,12 @@
+diff --git a/app/src/main/cpp/pk_scenery_turf_south_faces.h b/app/src/main/cpp/pk_scenery_turf_south_faces.h
+--- a/app/src/main/cpp/pk_scenery_turf_south_faces.h
++++ b/app/src/main/cpp/pk_scenery_turf_south_faces.h
+@@ -33,6 +33,8 @@
+ };
+ 
+ static const struct SceneryTerrainFaceRun sceneryRoute17ApronRock[] = {
++    // The upper native turf overhang exposes the same rock row, not the green cap ink.
++    {6,55,57,0x5299,{0x06a1,0x0562,0x06a1},VOXEL_FACE_SOUTH_STRATA,0,0},
+     {15,48,48,0x51ee,{0x0008,0x0008,0x0008},VOXEL_FACE_SOUTH_ROCK,0,0},
+     {15,66,66,0x06b1,{0x11fa,0x11fa,0x11fa},VOXEL_FACE_SOUTH_STRATA,0,0},
+     {15,67,69,0x06b1,{0x11fb,0x11fb,0x11fb},VOXEL_FACE_SOUTH_STRATA,0,0},

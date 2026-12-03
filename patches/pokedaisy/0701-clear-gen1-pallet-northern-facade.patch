@@ -1,0 +1,20 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2735,7 +2735,7 @@
+             const int contactY=voxelY(&view,foot,0);
+             // Reach the first roof step itself so a separated shingle row
+             // cannot remain hanging above the opening while the camera moves.
+-            const int eaveY=voxelY(&view,labY-2,26);
++            const int eaveY=voxelY(&view,labY-2,22);
+             const int defaultY=contactY-RED_PALLET_LANE_FOOT_ROW;
+             palletLane.roof.y=eaveY<defaultY ? eaveY : defaultY;
+             contactRow=contactY-palletLane.roof.y;
+@@ -2756,7 +2756,7 @@
+             redPalletRearLane(&view,&palletLane,false,contactRow,eaveFade);
+             view.actorCoverage=&palletLane.roof;
+         }
+-        redHouse(&view,art,labX,labY,labWidth,64,24,alpha,roofTexture,eaveFade!=0);
++        redHouse(&view,art,labX,labY,labWidth,64,20,alpha,roofTexture,eaveFade!=0);
+         if (eaveFade) {
+             redPalletRearLane(&view,&palletLane,true,contactRow,eaveFade);
+             view.actorCoverage=NULL;

@@ -3717,3 +3717,9 @@ renderer finish initializing. A failed setup leaves the original CPU view
 available, and loading a different cartridge gives GPU setup a fresh attempt.
 Verify the renderer transition, the enabled resolution label, both displays,
 and each cartridge's retained preference after relaunch on the Thor.
+
+Modern Emerald's Route 101 meadow and ledge caps retain winter ground along
+the visible Oldale connection. Match the Route 101 layout and its exact tile
+masks before applying packed snow. The host comparison preserves the exposed
+ledge faces and standalone Oldale views. Review the Route 101 middle and
+northern views on the signed APK.

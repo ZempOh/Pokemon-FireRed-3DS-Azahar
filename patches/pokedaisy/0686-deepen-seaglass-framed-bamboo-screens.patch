@@ -1,0 +1,51 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -535,10 +535,48 @@
+             struct SolidVertex ft0={l+rail,face,top-rail,2.f,topV+rail};
+             struct SolidVertex ft1={r-rail,face,top-rail,14.f,topV+rail};
+             struct SolidVertex ft2={r-rail,face,top,14.f,topV};
+             struct SolidVertex ft3={l+rail,face,top,2.f,topV};
+             propFace(v,t,ft0,ft1,ft2,ft3,248);
++            // The source panel must still read as a framed object from the
++            // field camera. Raise both stiles into deep boxed returns, then
++            // ground them with short feet. Keep the bamboo art unobscured.
++            const float rimFront=front+4.5f, rimBack=front-.5f;
++            const float stile=2.25f, footFront=rimFront+2.0f;
++            for(int side=0;side<2;side++) {
++                const float x0=side?r-stile:l, x1=side?r:l+stile;
++                const float u0=side?13.25f:.5f, u1=side?15.5f:2.75f;
++                struct SolidVertex A={x0,rimFront,base,u0,31.5f};
++                struct SolidVertex B={x1,rimFront,base,u1,31.5f};
++                struct SolidVertex C={x1,rimFront,top,u1,topV};
++                struct SolidVertex D={x0,rimFront,top,u0,topV};
++                struct SolidVertex E={x0,rimBack,base,u0,31.5f};
++                struct SolidVertex F={x1,rimBack,base,u1,31.5f};
++                struct SolidVertex G={x1,rimBack,top,u1,topV};
++                struct SolidVertex H={x0,rimBack,top,u0,topV};
++                propFace(v,t,A,B,C,D,250);
++                propFace(v,t,E,A,D,H,188);
++                propFace(v,t,B,F,G,C,202);
++                propFace(v,t,D,C,G,H,245);
++                struct SolidVertex P={x0,footFront,base,u0,31.5f};
++                struct SolidVertex Q={x1,footFront,base,u1,31.5f};
++                struct SolidVertex R={x1,footFront,base+2,u1,29.5f};
++                struct SolidVertex S={x0,footFront,base+2,u0,29.5f};
++                struct SolidVertex T={x0,rimFront,base+2,u0,29.5f};
++                struct SolidVertex U={x1,rimFront,base+2,u1,29.5f};
++                propFace(v,t,P,Q,R,S,218);
++                propFace(v,t,A,P,S,T,174);
++                propFace(v,t,Q,B,U,R,196);
++                propFace(v,t,T,S,R,U,242);
++            }
++            // A broad horizontal cap gives the two-screen assembly one
++            // connected top silhouette rather than separate wallpaper tiles.
++            struct SolidVertex capA={l,rimBack,top,.5f,topV};
++            struct SolidVertex capB={r,rimBack,top,15.5f,topV};
++            struct SolidVertex capC={r,rimFront,top,15.5f,topV};
++            struct SolidVertex capD={l,rimFront,top,.5f,topV};
++            propFace(v,t,capA,capB,capC,capD,252);
+             return;
+         }
+         struct SolidPlantContext ctx={v,p,0};
+         if(p->sculptedUrn) SceneryPlant_EmitUrn(&ctx,solidPlantTriangle,profile->height,profile->width);
+         else {

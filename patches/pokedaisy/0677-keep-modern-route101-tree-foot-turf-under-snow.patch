@@ -1,0 +1,26 @@
+--- a/app/src/main/cpp/pk_scenery_winter_paving.h
++++ b/app/src/main/cpp/pk_scenery_winter_paving.h
+@@ -162,6 +162,10 @@
+     {0xffff,0xffff,0xdfff,0xffff,0xddff,0xbfff,0x5fff,0xbfbf,0xbfff,0x5fff,0xbbeb,0xfdfe,0xdfbb,0xefdf,0xfb5b,0xffa7},
+ };
+ 
++// Modern Emerald 0x1c6: source turf in palette entries 0x2c and 0x2d.
++// The remaining texels belong to native vegetation.
++static const uint16_t sceneryModernRoute101TreeTurf[16]={0xcfff,0xb3c3,0xddbb,0xce37,0x8001,0x700e,0xbc1c,0xd80d,0x8001,0x0000,0xb008,0x781d,0x018d,0x0341,0x0103,0x007f};
++
+ static const uint16_t* sceneryPavingMask(const struct SceneryPavingMap* map,int tile) {
+     for (unsigned i=map->first; i<map->first+map->count; ++i)
+         if (sceneryPavingCells[i].tile==tile) return sceneryPavingRows[sceneryPavingCells[i].rows];
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8984,6 +8984,10 @@
+             if (redwoodOwned && id==0x280) path=2;
+             int capRows=sceneryLandCapRows(solidRom,primary,id);
+             const uint16_t* landMask=path==2?0:scenerySecondaryLandMask(solidRom,primary,secondary,id);
++            if (!landMask && paving && paving->layout==0x08c39e2cu && id==0x1c6 && conn<0 &&
++                (unsigned)(cellX+col-MAP_OFFSET)<(unsigned)s->width &&
++                (unsigned)(cellY+row-MAP_OFFSET)<(unsigned)s->height)
++                landMask=sceneryModernRoute101TreeTurf;
+             const bool connectedMeadow=northMeadow && conn>=0 && &s->conn[conn]==northMeadow &&
+                 (unsigned)(cellX+col-northMeadow->ox)<(unsigned)northMeadow->w &&
+                 (unsigned)(cellY+row-northMeadow->oy)<(unsigned)northMeadow->h && id>=0x1d0 && id<=0x1e2;

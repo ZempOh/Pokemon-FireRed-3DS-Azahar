@@ -1,0 +1,15 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1893,9 +1893,9 @@
+                         // so its grit otherwise remains an uncoated purple block.
+                         const uint32_t ink=*pixel;
+                         const unsigned r=ink&255u, g=(ink>>8)&255u, b=(ink>>16)&255u;
+-                        const bool nightPath=gbGoldSilver && !town &&
+-                            voxelClimate.season==3 && b>r+24u && b>g+24u;
+-                        *pixel=climateGroundCached(cache,ink,nightPath ? 2 : 1);
++                        const bool coldPath=!town && voxelClimate.season==3 &&
++                            b>r+24u && b>g+24u;
++                        *pixel=climateGroundCached(cache,ink,coldPath ? 2 : 1);
+                     }
+                 continue;
+             }

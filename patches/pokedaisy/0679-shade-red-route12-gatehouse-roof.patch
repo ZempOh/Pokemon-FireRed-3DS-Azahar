@@ -1,0 +1,36 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2387,7 +2387,8 @@
+             const bool route12SignApron=route12Source &&
+                 (unsigned)(left+x-18)<2u && (unsigned)(top+y-18)<2u &&
+                 signature==0x30303030u;
+-            const bool yellowSouthRoof=yellowRoute12 &&
++            // Red and Yellow share these two native south gatehouse roof rows.
++            const bool route12SouthRoof=route12Source &&
+                 (unsigned)(left+x-14)<6u && (unsigned)(top+y-22)<2u &&
+                 (signature==0x125a534cu || signature==0x12125353u ||
+                  signature==0x5a124d53u || signature==0x175c125au ||
+@@ -2560,7 +2561,7 @@
+                             floor[at+dx]=voxelShade(redTint(color,&plaster),(784u+grain)/4u);
+                         }
+                     }
+-                    else if (route12SignApron || yellowSouthRoof || yellowNorthCaps) {
++                    else if (route12SignApron || route12SouthRoof || yellowNorthCaps) {
+                         const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
+                         // Retain the source-dark sign/roof line work; only
+                         // the bright palette-bearing planes take 3D materials.
+@@ -2574,8 +2575,11 @@
+                             const unsigned grain=atlas[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
+                                                        voxelGroundTexel(wx*4)];
+                             const uint32_t ink=redTint(color,route12SignApron?&wood:
+-                                yellowSouthRoof?&roof:&stone);
+-                            const uint32_t seasonal=climateGround(ink,CLIMATE_GROUND_PACKED_SNOW);
++                                route12SouthRoof?&roof:&stone);
++                            uint32_t seasonal=climateGround(ink,CLIMATE_GROUND_PACKED_SNOW);
++                            // Keep Red's native shingle highlights visible through the roof frost.
++                            if (route12SouthRoof && !yellowRoute12)
++                                seasonal=climateMix(ink,seasonal,144);
+                             floor[at+dx]=voxelShade(seasonal,(784u+grain)/4u);
+                         }
+                     }

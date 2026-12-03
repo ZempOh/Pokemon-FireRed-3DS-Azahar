@@ -3734,3 +3734,23 @@ and HD against the same Route 29 battle state on the Thor.
 Gaia's Celanto petal and leaf faces share geometry at their material boundary.
 Check the six source-matched blossoms in the close view and after the short
 native walk in Automatic and Winter.
+
+### Winter road and tree contact checks
+
+Crystal's Route 29 road keeps its distinctive violet palette in Original and
+Automatic views. The verified night road uses packed snow in Winter. Compare
+both road sections on the Thor. Match the cartridge, map, tile and palette
+before applying the winter material.
+
+Modern Emerald's Route 101 applies loose snow to native turf where the two
+tree-foot seams were visible in the north view. Review the nearby leaf and
+ledge pixels at full size alongside the original middle-scene controls.
+
+HeartGold and SoulSilver shade the source-matched New Bark flower petals and
+leaves while preserving the native flower silhouettes and animation. Verify
+the enhanced and Original screens in Automatic and Winter around the house.
+
+Red's Route 12 gatehouse shares its twelve roof tiles with Yellow. Apply the
+same shingle material to Red in the enhanced views and retain the native dark
+edges. Check that the roof pattern remains visible under frost and the sign,
+deck and shore remain intact in the gatehouse approach.

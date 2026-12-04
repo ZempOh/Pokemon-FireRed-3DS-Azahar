@@ -1,0 +1,129 @@
+--- a/app/src/main/cpp/CMakeLists.txt
++++ b/app/src/main/cpp/CMakeLists.txt
+@@ -7,6 +7,8 @@
+ # ---------------------------------------------------------------------------
+ include("${CMAKE_CURRENT_SOURCE_DIR}/pk_api.cmake")
+ target_compile_definitions(pk_api PRIVATE PK_BATTLE_BACK_DETAIL=1 PK_BATTLE_TRAINER_DETAIL=1)
++# QA-only exact Modern Oldale planter visibility probe; remove before release.
++target_compile_definitions(pk_api PRIVATE POKEDAISY_QA_A92_PLANTER=1)
+ 
+ # ---------------------------------------------------------------------------
+ # Vendored rcheevos (git submodule, pinned to v12.5.0) — RetroAchievements'
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9048,7 +9048,45 @@
+ #endif
+ #endif
+ #endif
+-    for(int i=0;i<propCount;i++)solidPropDraw(&voxel,&props[i]);
++#if defined(POKEDAISY_QA_A92_PLANTER) && defined(__ANDROID__)
++    static unsigned a92SceneFrames;
++    const bool a92Scene=solidRom==0x263a1187u && s->group==2 && s->num==0 &&
++        s->width==10 && s->height==9 && F.mapHeader &&
++        r32(F.mapHeader)==0x08cdad50u && s->primary==0x08bb3c48u &&
++        s->secondary==0x08bb3f30u;
++    const bool a92Log=a92Scene && (++a92SceneFrames % 120u)==1u;
++#endif
++    for(int i=0;i<propCount;i++) {
++#if defined(POKEDAISY_QA_A92_PLANTER) && defined(__ANDROID__)
++        const struct SolidProp* qa=&props[i];
++        const int localX=cellX+(qa->surface.x-voxel.left)/16-MAP_OFFSET;
++        const int localY=cellY+(qa->surface.y-voxel.top)/16-MAP_OFFSET;
++        const bool target=a92Log && qa->kind==11 && localY==1 &&
++            (localX==8 || localX==9) &&
++            solidPlantProfiles[qa->plantProfile].top==0x290 &&
++            solidPlantProfiles[qa->plantProfile].bottom==0x298;
++        if(target) {
++            memset(&a92PlantProbe,0,sizeof a92PlantProbe);
++            a92PlantProbe.active=1;
++            a92PlantProbe.minx=voxel.width;a92PlantProbe.miny=voxel.height;
++            a92PlantProbe.maxx=-1;a92PlantProbe.maxy=-1;
++        }
++#endif
++        solidPropDraw(&voxel,&props[i]);
++#if defined(POKEDAISY_QA_A92_PLANTER) && defined(__ANDROID__)
++        if(target) {
++            a92PlantProbe.active=0;
++            __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++                "qa-a92-planter seq=%u map=2,0 x=%d y=%d profile=%d view=%dx%d "
++                "tri=%u offscreen=%u triPixels=%u triAccepted=%u pixels=%u reject=%u write=%u bbox=%d,%d,%d,%d",
++                a92SceneFrames,localX,localY,qa->plantProfile,voxel.width,voxel.height,
++                a92PlantProbe.triangles,a92PlantProbe.offscreen,a92PlantProbe.trianglePixels,
++                a92PlantProbe.triangleAccepted,a92PlantProbe.attempts,
++                a92PlantProbe.rejected,a92PlantProbe.written,a92PlantProbe.minx,
++                a92PlantProbe.miny,a92PlantProbe.maxx,a92PlantProbe.maxy);
++        }
++#endif
++    }
+     for (int i=0;i<diningChairCount;++i) sceneryDiningChairDraw(&voxel,&diningChairs[i]);
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -194,11 +194,32 @@
+     return rim ? 0xff28241du : actorFace;
+ }
+ 
++#if defined(POKEDAISY_QA_A92_PLANTER) && defined(__ANDROID__)
++static struct { unsigned active, triangles, offscreen, attempts, rejected, written, trianglePixels, triangleAccepted;
++    int minx, maxx, miny, maxy; } a92PlantProbe;
++#endif
+ static void voxelPixel(const struct VoxelView* v, int x, int y, int worldY, uint32_t color) {
++#if defined(POKEDAISY_QA_A92_PLANTER) && defined(__ANDROID__)
++    if (a92PlantProbe.active) ++a92PlantProbe.attempts;
++#endif
+     if ((unsigned) x >= (unsigned) v->width || (unsigned) y >= (unsigned) v->height) return;
+     int i = y * v->width + x;
+     uint32_t depth = (uint32_t)(worldY - v->top + 1) * 512u;
+-    if (depth < v->depth[i]) return;
++    if (depth < v->depth[i]) {
++#if defined(POKEDAISY_QA_A92_PLANTER) && defined(__ANDROID__)
++        if (a92PlantProbe.active) ++a92PlantProbe.rejected;
++#endif
++        return;
++    }
++#if defined(POKEDAISY_QA_A92_PLANTER) && defined(__ANDROID__)
++    if (a92PlantProbe.active) {
++        ++a92PlantProbe.written;
++        if (x<a92PlantProbe.minx) a92PlantProbe.minx=x;
++        if (x>a92PlantProbe.maxx) a92PlantProbe.maxx=x;
++        if (y<a92PlantProbe.miny) a92PlantProbe.miny=y;
++        if (y>a92PlantProbe.maxy) a92PlantProbe.maxy=y;
++    }
++#endif
+     if (v->actorCoverage) voxelActorCoverageWrite(v->actorCoverage,x,y,v->actorCoverage->drawingOccluder);
+     v->out[i] = color;
+     v->depth[i] = depth;
+--- a/app/src/main/cpp/pk_wide_solid.h
++++ b/app/src/main/cpp/pk_wide_solid.h
+@@ -24,6 +24,13 @@
+     if (fabsf(den)<.001f) return 0;
+     int x0=(int)floorf(fminf(sx[0],fminf(sx[1],sx[2]))), x1=(int)ceilf(fmaxf(sx[0],fmaxf(sx[1],sx[2])));
+     int y0=(int)floorf(fminf(sy[0],fminf(sy[1],sy[2]))), y1=(int)ceilf(fmaxf(sy[0],fmaxf(sy[1],sy[2])));
++#if defined(POKEDAISY_QA_A92_PLANTER) && defined(__ANDROID__)
++    if (a92PlantProbe.active) {
++        ++a92PlantProbe.triangles;
++        if (x1<0 || y1<0 || x0>=view->width || y0>=view->height)
++            ++a92PlantProbe.offscreen;
++    }
++#endif
+     if(x0<0)x0=0;
+     if(y0<0)y0=0;
+     if(x1>=view->width)x1=view->width-1;
+@@ -59,7 +66,15 @@
+             lit=(lit*relief[v8*size+u8]+128u)/256u;
+             ++sampled;
+         }
+-        voxelPixel(view,x,y,(int)floorf(wa*a.y+wb*b.y+wc*c.y),voxelShade(color,lit));
++        int worldY=(int)floorf(wa*a.y+wb*b.y+wc*c.y);
++#if defined(POKEDAISY_QA_A92_PLANTER) && defined(__ANDROID__)
++        if (a92PlantProbe.active) {
++            ++a92PlantProbe.trianglePixels;
++            uint32_t key=(uint32_t)(worldY-view->top+1)*512u;
++            if (key>=view->depth[y*view->width+x]) ++a92PlantProbe.triangleAccepted;
++        }
++#endif
++        voxelPixel(view,x,y,worldY,voxelShade(color,lit));
+     }
+     return sampled;
+ }

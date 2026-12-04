@@ -1,0 +1,77 @@
+--- a/app/src/main/cpp/pk_voxel_climate.h
++++ b/app/src/main/cpp/pk_voxel_climate.h
+@@ -86,8 +86,13 @@
+     return target;
+ }
+ 
++static unsigned climateSnowCover(void) {
++    return voxelClimate.outdoor && !voxelClimate.nativeWeather && voxelClimate.weather==3
++        ? voxelClimate.blend : 0;
++}
++
+ static uint32_t climateCanopyColor(uint32_t c,unsigned snowExposure) {
+-    if (!voxelClimate.seasonBlend) return c;
++    if (!voxelClimate.seasonBlend && !climateSnowCover()) return c;
+     int season=voxelClimate.season;
+     uint32_t target=climateLeafTarget(c,season);
+     if (snowExposure<256 && season==3) target=climateMix(c,target,snowExposure);
+@@ -97,17 +102,26 @@
+         if (snowExposure<256 && previous==3) old=climateMix(c,old,snowExposure);
+         target=climateMix(target,old,voxelClimate.seasonTransition);
+     }
+-    return climateMix(c,target,voxelClimate.seasonBlend);
++    uint32_t seasonal=climateMix(c,target,voxelClimate.seasonBlend);
++    unsigned front=climateSnowCover();
++    if (front) {
++        uint32_t snow=climateLeafTarget(c,3);
++        if (snowExposure<256) snow=climateMix(c,snow,snowExposure);
++        seasonal=climateMix(seasonal,snow,front);
++    }
++    return seasonal;
+ }
+ static uint32_t climateLeafColor(uint32_t c) {
+     return climateCanopyColor(c,256);
+ }
+ // Retain the source shadow bands on otherwise fully snow-coated crowns.
+ static unsigned climateWinterCanopyBlend(void) {
+-    if (voxelClimate.season==3)
+-        return voxelClimate.seasonBlend*(256u-voxelClimate.seasonTransition)/256u;
+-    return voxelClimate.season==0
+-        ? voxelClimate.seasonBlend*voxelClimate.seasonTransition/256u : 0u;
++    unsigned winter=voxelClimate.season==3
++        ? voxelClimate.seasonBlend*(256u-voxelClimate.seasonTransition)/256u
++        : voxelClimate.season==0
++            ? voxelClimate.seasonBlend*voxelClimate.seasonTransition/256u : 0u;
++    unsigned front=climateSnowCover();
++    return winter>front ? winter : front;
+ }
+ 
+ static uint32_t climateWinterCanopyRelief(uint32_t frost,uint32_t source,unsigned band,unsigned winter) {
+@@ -182,13 +196,20 @@
+     return climateMix(c,snow,blend);
+ }
+ static uint32_t climateGround(uint32_t c, int path) {
+-    if (path == CLIMATE_GROUND_NATIVE_SNOW || !voxelClimate.seasonBlend) return c;
+-    if (!voxelClimate.seasonTransition && voxelClimate.season != 3) return climateTerrain(c);
+-    int season = voxelClimate.season;
+-    unsigned blend = voxelClimate.seasonBlend;
+-    uint32_t target = climateGroundColor(c,path,season,blend);
+-    if (voxelClimate.seasonTransition)
+-        target = climateMix(target,climateGroundColor(c,path,(season+3)&3,blend),voxelClimate.seasonTransition);
++    if (path == CLIMATE_GROUND_NATIVE_SNOW) return c;
++    uint32_t target=c;
++    if (voxelClimate.seasonBlend) {
++        if (!voxelClimate.seasonTransition && voxelClimate.season != 3) target=climateTerrain(c);
++        else {
++            int season=voxelClimate.season;
++            unsigned blend=voxelClimate.seasonBlend;
++            target=climateGroundColor(c,path,season,blend);
++            if (voxelClimate.seasonTransition)
++                target=climateMix(target,climateGroundColor(c,path,(season+3)&3,blend),voxelClimate.seasonTransition);
++        }
++    }
++    unsigned front=climateSnowCover();
++    if (front) target=climateMix(target,climateGroundColor(c,path,3,256),front);
+     return target;
+ }
+ /* The climate state is fixed during this terrain pass. Start with an empty

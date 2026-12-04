@@ -86,6 +86,35 @@ static void checkBloomClimate(void) {
     memset(&voxelClimate,0,sizeof voxelClimate);
 }
 
+static void checkNaturalSnowSurface(void) {
+    /* A December snow front can cover verified land before the civil winter
+     * palette finishes fading in; water, walls and native snow retain owners. */
+    memset(&voxelClimate,0,sizeof voxelClimate);
+    voxelClimate.outdoor=1; voxelClimate.season=3;
+    voxelClimate.seasonBlend=256; voxelClimate.seasonTransition=202;
+    voxelClimate.weather=1; voxelClimate.blend=256;
+    const uint32_t turf=0xff589a49u, crown=0xff468832u;
+    const uint32_t dry=climateGround(turf,2), dryCrown=climateCanopyColor(crown,256);
+    voxelClimate.weather=3; voxelClimate.blend=0;
+    assert(climateGround(turf,2)==dry && climateCanopyColor(crown,256)==dryCrown);
+    voxelClimate.blend=128;
+    const uint32_t half=climateGround(turf,2), halfCrown=climateCanopyColor(crown,256);
+    voxelClimate.blend=256;
+    const uint32_t full=climateGround(turf,2), fullCrown=climateCanopyColor(crown,256);
+    assert(full!=dry && half!=dry && half!=full);
+    assert(fullCrown!=dryCrown && halfCrown!=dryCrown && halfCrown!=fullCrown);
+    assert(climateGround(0xffcc7733u,0)==0xffcc7733u); /* water */
+    assert(climateGround(0xff888888u,0)==0xff888888u); /* wall */
+    assert(climateGround(turf,CLIMATE_GROUND_NATIVE_SNOW)==turf);
+    voxelClimate.nativeWeather=1;
+    assert(climateGround(turf,2)==dry && climateCanopyColor(crown,256)==dryCrown);
+    voxelClimate.nativeWeather=0; voxelClimate.outdoor=0;
+    assert(climateGround(turf,2)==dry && climateCanopyColor(crown,256)==dryCrown);
+    voxelClimate.outdoor=1; voxelClimate.weather=2;
+    assert(climateGround(turf,2)==dry && climateCanopyColor(crown,256)==dryCrown);
+    memset(&voxelClimate,0,sizeof voxelClimate);
+}
+
 int main(void) {
     checkGroundCache();
     checkBloomClimate();
@@ -267,5 +296,6 @@ int main(void) {
     expected=voxelCalendarNow();
     assert(voxelClimate.weather==expected.weather && voxelClimate.blend==expected.weatherBlend);
     assert(voxelClimate.seasonBlend==256 && climateGround(foliage,2)==liveColor);
+    checkNaturalSnowSurface();
     puts("climate: shared calendar, front fades, original palette, indoor/native weather and UI protection passed");
 }

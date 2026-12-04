@@ -1,0 +1,70 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1887,6 +1887,9 @@
+             trail[i]=climateGroundCached(cache,gbOpaque(gbWorldColor(ink),alpha),1);
+         }
+     }
++    struct JohtoFlowerInk { uint32_t red,pink; };
++    struct JohtoFlowerInk flowerInk[(w/8)*(h/8)];
++    memset(flowerInk,0,sizeof(flowerInk));
+     memset(material,0,(size_t)view.rows*view.cols);
+     memset(trees,0,(size_t)(w/8)*(h/8));
+     for (int y=0; y<h; y+=8)
+@@ -1915,6 +1918,22 @@
+                     memcpy(floor+at+iy*w,backing+(iy&7)*8,8*sizeof(*floor));
+                     memcpy(floor+at+iy*w+8,backing+(iy&7)*8,8*sizeof(*floor));
+                 }
++                continue;
++            }
++            if (town && tile==3 && attr==1 &&
++                gbBlock(snap,tx>>2,ty>>2)==0x04) {
++                // Keep its live palette before replacing the flat card.
++                struct JohtoFlowerInk* bloom=&flowerInk[(y/8)*(w/8)+x/8];
++                for (int iy=0;iy<8;++iy) for (int ix=0;ix<8;++ix) {
++                    const uint32_t ink=floor[at+iy*w+ix];
++                    const int r=ink&255u,g=(ink>>8)&255u,b=(ink>>16)&255u;
++                    if (r>180 && r>g+40 && b<100 && g>40) bloom->red=ink;
++                    if (r>180 && r>g+40 && b>g+20 && b>110) bloom->pink=ink;
++                }
++                if (!bloom->red || !bloom->pink) continue;
++                // Geometry owns the flower; adjacent meadow underpaints it.
++                for (int iy=0;iy<8;++iy)
++                    memcpy(floor+at+iy*w,meadow+iy*8,8*sizeof(*floor));
+                 continue;
+             }
+             if (tile==6 && attr==0) {
+@@ -1983,20 +2002,22 @@
+                 johtoSignDraw(&view,left+x,top+y,alpha);
+             if (town && tile==3 && attr==1 &&
+                 gbBlock(snap,tx>>2,ty>>2)==0x04) {
+-                const int at=y*w+x;
+-                uint32_t red=0,pink=0;
+-                for (int iy=0;iy<8;++iy) for (int ix=0;ix<8;++ix) {
+-                    const uint32_t ink=floor[at+iy*w+ix];
+-                    const int r=ink&255u,g=(ink>>8)&255u,b=(ink>>16)&255u;
+-                    if (r>180 && r>g+40 && b<100 && g>40) red=ink;
+-                    if (r>180 && r>g+40 && b>g+20 && b>110) pink=ink;
+-                }
++                const struct JohtoFlowerInk bloom=flowerInk[(y/8)*(w/8)+x/8];
++                const uint32_t red=bloom.red,pink=bloom.pink;
+                 if (red && pink) {
+                     struct SolidTree blossom;
+-                    for (int i=0;i<48*32;++i)
+-                        blossom.art[i]=climateMix(red,pink,64u+(unsigned)(i&7)*13u);
+-                    const int wx=left+x+4,wy=top+y+5;
+-                    propMound(&view,&blossom,wx,wy,1.6f,2.5f,2.3f,0,-1,0,NULL);
++                    for (int row=0;row<48;++row) for (int col=0;col<32;++col) {
++                        const unsigned light=38u+(unsigned)(47-row)*3u+(unsigned)(col&3)*5u;
++                        const uint32_t ink=climateMix(red,pink,light);
++                        blossom.art[row*32+col]=row>26 ? voxelShade(ink,218u) : ink;
++                    }
++                    const int wx=left+x+4,wy=top+y+8;
++                    const uint32_t leaf=climateMix(groundInk[2],groundInk[3],76);
++                    // Root the bloom in its own source cell; the next row's
++                    // tree crowns are closer and may occlude its lower sides.
++                    voxelPropBox(&view,wx,wy,1,2,0,3,leaf);
++                    voxelPropBox(&view,wx-1,wy-2,3,4,2,2,voxelShade(climateMix(red,pink,80u),210u));
++                    propMound(&view,&blossom,wx,wy-1,4.f,3.f,2.3f,0,-1,0,NULL);
+                 }
+             }
+             if (tile!=4 || attr!=2) continue;

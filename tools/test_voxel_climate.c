@@ -16,6 +16,37 @@ static time_t fakeTime(time_t *out) { if(out)*out=fakeSeconds;return fakeSeconds
 #include "pk_scenery_ocean_routes.h"
 #undef time
 #undef clock_gettime
+/* These tests intentionally mutate the renderer's private climate fields directly.
+ * Production invalidates at climateUpdate; a direct test mutation needs the same
+ * state check before exercising a cached color function. */
+static uint32_t checkedClimateGround(uint32_t c,int path) {
+    climateColorCacheRefresh(); return climateGround(c,path);
+}
+static uint32_t checkedClimateGroundCached(struct ClimateGroundEntry* cache,uint32_t c,uint8_t material) {
+    climateColorCacheRefresh(); return climateGroundCached(cache,c,material);
+}
+static uint32_t checkedClimateCanopyColor(uint32_t c,unsigned exposure) {
+    climateColorCacheRefresh(); return climateCanopyColor(c,exposure);
+}
+static uint32_t checkedClimateLeafColor(uint32_t c) {
+    climateColorCacheRefresh(); return climateLeafColor(c);
+}
+static uint32_t checkedClimateSourceFoliage(uint32_t c,int groundMode) {
+    climateColorCacheRefresh(); return climateSourceFoliage(c,groundMode);
+}
+static uint32_t checkedClimateTerrain(uint32_t c) {
+    climateColorCacheRefresh(); return climateTerrain(c);
+}
+static uint32_t checkedClimateBloomColor(uint32_t c) {
+    climateColorCacheRefresh(); return climateBloomColor(c);
+}
+#define climateGround checkedClimateGround
+#define climateTerrain checkedClimateTerrain
+#define climateBloomColor checkedClimateBloomColor
+#define climateGroundCached checkedClimateGroundCached
+#define climateCanopyColor checkedClimateCanopyColor
+#define climateLeafColor checkedClimateLeafColor
+#define climateSourceFoliage checkedClimateSourceFoliage
 static void checkGroundCache(void) {
     const uint32_t colors[]={0,0xffffffffu,0xff88c478u,0xff554c34u,0xff606800u,0xfff6bd73u};
     const unsigned transitions[]={0,96,256};
@@ -123,7 +154,31 @@ static void checkNaturalSnowSurface(void) {
     memset(&voxelClimate,0,sizeof voxelClimate);
 }
 
+static void checkPersistentColorCache(void) {
+    memset(&voxelClimate,0,sizeof voxelClimate);
+    voxelClimate.config=1;voxelClimate.outdoor=1;voxelClimate.season=3;
+    voxelClimate.seasonBlend=256;voxelClimate.snowCover=214;
+    climateColorCacheRefresh();
+    unsigned epoch=climateColorEpoch;
+    const uint32_t grass=0xff409040u;
+    assert(climateGround(grass,2)==climateGroundRaw(grass,2));
+    assert(climateCanopyColor(grass,256)==climateCanopyColorRaw(grass,256));
+    climateColorCacheRefresh();
+    assert(climateColorEpoch==epoch); /* A stable climate reuses prior colors. */
+    voxelClimate.snowCover=0;climateColorCacheRefresh();
+    assert(climateColorEpoch!=epoch);
+    assert(climateGround(grass,2)==climateGroundRaw(grass,2));
+    epoch=climateColorEpoch;
+    voxelClimate.outdoor=0;climateColorCacheRefresh();
+    assert(climateColorEpoch!=epoch);
+    epoch=climateColorEpoch;
+    voxelClimate.nativeWeather=1;climateColorCacheRefresh();
+    assert(climateColorEpoch!=epoch);
+    memset(&voxelClimate,0,sizeof voxelClimate);
+    climateColorCacheRefresh();
+}
 int main(void) {
+    checkPersistentColorCache();
     checkGroundCache();
     checkBloomClimate();
     assert(sceneryOceanRoute(0xe4deb9be,0,39));

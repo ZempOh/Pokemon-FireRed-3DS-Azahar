@@ -1,0 +1,76 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/Prefs.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/Prefs.kt
+@@ -700,12 +700,20 @@
+         if (crc.isEmpty()) dsResolution
+         else p.getInt("ds_resolution_$crc", dsResolution).coerceIn(1, DS_RESOLUTION_MAX)
+ 
++    /** Restore this cartridge's previous enhanced scale after its native 2D option is turned off. */
++    fun dsEnhancedResolutionFor(crc: String): Int {
++        val key = if (crc.isEmpty()) "ds_3d_resolution" else "ds_3d_resolution_$crc"
++        val current = dsResolutionFor(crc)
++        return p.getInt(key, if (current > 1) current else 2).coerceIn(2, DS_RESOLUTION_MAX)
++    }
++
+     fun setDsResolutionFor(crc: String, scale: Int) {
+-        if (crc.isEmpty()) {
+-            dsResolution = scale
+-            return
+-        }
+-        p.edit().putInt("ds_resolution_$crc", scale.coerceIn(1, DS_RESOLUTION_MAX)).apply()
++        val selected = scale.coerceIn(1, DS_RESOLUTION_MAX)
++        val current = dsResolutionFor(crc)
++        val preferred = if (selected > 1) selected else if (current > 1) current else dsEnhancedResolutionFor(crc)
++        val activeKey = if (crc.isEmpty()) "ds_resolution" else "ds_resolution_$crc"
++        val preferredKey = if (crc.isEmpty()) "ds_3d_resolution" else "ds_3d_resolution_$crc"
++        p.edit().putInt(activeKey, selected).putInt(preferredKey, preferred).apply()
+     }
+ 
+     /** SCREEN > DS LAYOUT: where a DS game's two screens go on one screen held sideways
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/CompanionSettings.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/CompanionSettings.kt
+@@ -139,6 +139,7 @@
+     /** DS RESOLUTION ([com.pokedaisy.app.Prefs.dsResolution]): the scale, null when the game isn't a DS one (no row);
+      * [dsGpuAvailable] false = this device can't run the GPU renderer (no OpenGL ES 3.2), so the DS's own it is. */
+     val dsResolution: Int? get() = null
++    val dsEnhancedResolution: Int? get() = null
+     val dsGpuAvailable: Boolean get() = true
+     /** -1 untried, 2 initializing, 0 unavailable, 1 ready. */
+     val dsGpuStatus: Int get() = if (dsGpuAvailable) -1 else 0
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -2184,6 +2184,7 @@
+             lastBallOn = on
+         }
+         override val dsResolution get() = if (romIsNds) Prefs(this@PokeDaisyActivity).dsResolutionFor(romKey) else null
++        override val dsEnhancedResolution get() = if (romIsNds) Prefs(this@PokeDaisyActivity).dsEnhancedResolutionFor(romKey) else null
+         override val dsGpuAvailable get() = dsGpuStatus != 0
+         override val dsGpuStatus get() = if (GlCaps.gles32(this@PokeDaisyActivity)) MgbaCore.pkNdsGpuSupported() else 0
+         override val dsMelonDs get() = !dsperate
+@@ -2195,6 +2196,7 @@
+             val prefs = Prefs(this@PokeDaisyActivity)
+             prefs.setDsResolutionFor(romKey, scale)
+             if (::engine.isInitialized) engine.ndsScale = prefs.dsResolutionFor(romKey)
++            Log.i("pokedaisy", "DS graphics crc=$romKey mode=${if (prefs.dsResolutionFor(romKey) > 1) "3D" else "2D"} scale=${prefs.dsResolutionFor(romKey)}")
+         }
+         override val dsCpuBoost get() = if (romIsNds) Prefs(this@PokeDaisyActivity).dsCpuBoost else null
+         override fun setDsCpuBoost(on: Boolean) {
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
+@@ -803,6 +803,17 @@
+             "GRAPHICS", if (s.voxelField) "3D" else "2D",
+             subtitle = "Saved separately for this game",
+         ) { s.setVoxelField(!s.voxelField); changed() } else null,
++        // The DS uses its own software display at 1x and the enhanced GPU renderer at 2x or higher.
++        // Keep the 3D scale per cartridge so returning from 2D does not discard the player's choice.
++        s.dsResolution?.let { scale ->
++            val canEnable3d = s.dsMelonDs && s.dsGpuStatus != 0 && s.dsGpuStatus != 2
++            SettingRow(
++                "GRAPHICS", if (scale > 1) "3D" else "2D", enabled = scale > 1 || canEnable3d,
++                subtitle = "Original DS display or enhanced 3D; saved separately for this game",
++            ) {
++                s.setDsResolution(if (scale > 1) 1 else (s.dsEnhancedResolution ?: 2)); changed()
++            }
++        },
+         if (s.pokemonDetailSupported && (s.voxelField || (s.visualClimateSupported && !s.voxelFieldSupported))) SettingRow(
+             "POKÉMON DETAIL", if (s.pokemonDetail) "HD" else "Standard",
+             subtitle = if (s.voxelFieldSupported) "HD artwork uses nearest display filtering"

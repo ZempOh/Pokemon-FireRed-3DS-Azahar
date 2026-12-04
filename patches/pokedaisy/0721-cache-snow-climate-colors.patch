@@ -1,0 +1,108 @@
+diff --git a/app/src/main/cpp/pk_voxel_climate.h b/app/src/main/cpp/pk_voxel_climate.h
+index cc92763..465280f 100644
+--- a/app/src/main/cpp/pk_voxel_climate.h
++++ b/app/src/main/cpp/pk_voxel_climate.h
+@@ -11,6 +11,14 @@
+ 
+ struct VoxelClimate { int config, season, weather; unsigned blend, seasonBlend; uint64_t lastMs; int nativeWeather; unsigned fadeRemainder; unsigned seasonTransition; unsigned snowCover; int outdoor; };
+ static struct VoxelClimate voxelClimate;
++struct ClimateColorCacheEntry { uint32_t color, value; unsigned arg, epoch; };
++static struct ClimateColorCacheEntry climateGroundCache[2048], climateCanopyCache[2048];
++static unsigned climateColorEpoch=1;
++static int climateColorState[9], climateColorReady;
++static unsigned climateColorSlot(uint32_t color,unsigned arg) {
++    return (color*0x9e3779b1u ^ arg*0x85ebca6bu) & 2047u;
++}
++
+ static uint32_t climateMix(uint32_t a, uint32_t b, unsigned f) {
+     unsigned r = ((a & 255) * (256-f) + (b & 255) * f) >> 8;
+     unsigned g = (((a>>8)&255) * (256-f) + ((b>>8)&255) * f) >> 8;
+@@ -21,7 +29,7 @@ static uint64_t climateMs(void) {
+     struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+     return (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec/1000000;
+ }
+-static void climateUpdate(int outdoor, int nativeWeather) {
++static void climateUpdateRaw(int outdoor, int nativeWeather) {
+     uint64_t now = climateMs();
+     unsigned dt = voxelClimate.lastMs ? (unsigned)(now-voxelClimate.lastMs) : 0;
+     voxelClimate.lastMs = now;
+@@ -73,6 +81,22 @@ static void climateUpdate(int outdoor, int nativeWeather) {
+     if (mode == 2 && voxelClimate.weather == 3)
+         voxelClimate.snowCover = voxelClimate.blend;
+ }
++static void climateUpdate(int outdoor, int nativeWeather) {
++    climateUpdateRaw(outdoor,nativeWeather);
++    int state[9]={voxelClimate.config,voxelClimate.season,voxelClimate.weather,
++       (int)voxelClimate.blend,(int)voxelClimate.seasonBlend,
++       (int)voxelClimate.seasonTransition,(int)voxelClimate.snowCover,
++       voxelClimate.outdoor,voxelClimate.nativeWeather};
++    if(!climateColorReady || memcmp(state,climateColorState,sizeof(state))) {
++        memcpy(climateColorState,state,sizeof(state));climateColorReady=1;
++        if(++climateColorEpoch==0) {
++            memset(climateGroundCache,0,sizeof(climateGroundCache));
++            memset(climateCanopyCache,0,sizeof(climateCanopyCache));
++            climateColorEpoch=1;
++        }
++    }
++}
++
+ /* Live field effects use only reviewed ROM, template and image identities. */
+ static int climateGrassEffect(uint32_t rom,uint32_t template,uint32_t images) {
+     return sceneryGrassEffect(rom,template,images);
+@@ -95,7 +119,7 @@ static unsigned climateSnowCover(void) {
+         ? voxelClimate.snowCover : 0;
+ }
+ 
+-static uint32_t climateCanopyColor(uint32_t c,unsigned snowExposure) {
++static uint32_t climateCanopyColorRaw(uint32_t c,unsigned snowExposure) {
+     if (!voxelClimate.seasonBlend && !climateSnowCover()) return c;
+     int season=voxelClimate.season;
+     uint32_t target=climateLeafTarget(c,season);
+@@ -115,6 +139,15 @@ static uint32_t climateCanopyColor(uint32_t c,unsigned snowExposure) {
+     }
+     return seasonal;
+ }
++static uint32_t climateCanopyColor(uint32_t c,unsigned snowExposure) {
++    unsigned arg=(unsigned)(snowExposure);
++    struct ClimateColorCacheEntry *e=&climateCanopyCache[climateColorSlot(c,arg)];
++    if(e->epoch==climateColorEpoch && e->color==c && e->arg==arg) { return e->value; }
++    uint32_t value=climateCanopyColorRaw(c,snowExposure);
++    *e=(struct ClimateColorCacheEntry){c,value,arg,climateColorEpoch};
++    return value;
++}
++
+ static uint32_t climateLeafColor(uint32_t c) {
+     return climateCanopyColor(c,256);
+ }
+@@ -198,7 +231,7 @@ static uint32_t climateGroundColor(uint32_t c, int path, int season, unsigned bl
+     if (earth && path != 2) blend = blend * 3 / 4;
+     return climateMix(c,snow,blend);
+ }
+-static uint32_t climateGround(uint32_t c, int path) {
++static uint32_t climateGroundRaw(uint32_t c, int path) {
+     if (path == CLIMATE_GROUND_NATIVE_SNOW) return c;
+     uint32_t target=c;
+     if (voxelClimate.seasonBlend) {
+@@ -215,6 +248,15 @@ static uint32_t climateGround(uint32_t c, int path) {
+     if (front) target=climateMix(target,climateGroundColor(c,path,3,256),front);
+     return target;
+ }
++static uint32_t climateGround(uint32_t c, int path) {
++    unsigned arg=(unsigned)(path);
++    struct ClimateColorCacheEntry *e=&climateGroundCache[climateColorSlot(c,arg)];
++    if(e->epoch==climateColorEpoch && e->color==c && e->arg==arg) { return e->value; }
++    uint32_t value=climateGroundRaw(c,path);
++    *e=(struct ClimateColorCacheEntry){c,value,arg,climateColorEpoch};
++    return value;
++}
++
+ /* The climate state is fixed during this terrain pass. Start with an empty
+  * cache each frame so changing light, palette and seasonal blends stay live. */
+ struct ClimateGroundEntry {
+@@ -301,3 +343,6 @@ static void climateAtmosphere(uint32_t* out, const uint32_t* depth, int w, int h
+         }
+     }
+ }
++
++
++

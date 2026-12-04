@@ -69,6 +69,9 @@ static void checkBloomClimate(void) {
     voxelClimate.season=1;
     voxelClimate.weather=3;
     voxelClimate.blend=96;
+    voxelClimate.snowCover=96;
+    assert(climateFlowerFrostBlend()==96);
+    voxelClimate.weather=1; /* Snowpack remains after falling snow stops. */
     assert(climateFlowerFrostBlend()==96);
     voxelClimate.nativeWeather=1;
     assert(climateFlowerFrostBlend()==0);
@@ -95,14 +98,19 @@ static void checkNaturalSnowSurface(void) {
     voxelClimate.weather=1; voxelClimate.blend=256;
     const uint32_t turf=0xff589a49u, crown=0xff468832u;
     const uint32_t dry=climateGround(turf,2), dryCrown=climateCanopyColor(crown,256);
-    voxelClimate.weather=3; voxelClimate.blend=0;
+    voxelClimate.weather=3; voxelClimate.blend=0; voxelClimate.snowCover=0;
     assert(climateGround(turf,2)==dry && climateCanopyColor(crown,256)==dryCrown);
-    voxelClimate.blend=128;
+    voxelClimate.blend=128; voxelClimate.snowCover=128;
     const uint32_t half=climateGround(turf,2), halfCrown=climateCanopyColor(crown,256);
-    voxelClimate.blend=256;
+    voxelClimate.blend=256; voxelClimate.snowCover=256;
     const uint32_t full=climateGround(turf,2), fullCrown=climateCanopyColor(crown,256);
     assert(full!=dry && half!=dry && half!=full);
     assert(fullCrown!=dryCrown && halfCrown!=dryCrown && halfCrown!=fullCrown);
+    voxelClimate.weather=1; voxelClimate.blend=256;
+    assert(climateGround(turf,2)==full && climateCanopyColor(crown,256)==fullCrown);
+    voxelClimate.snowCover=128;
+    assert(climateGround(turf,2)==half && climateCanopyColor(crown,256)==halfCrown);
+    voxelClimate.snowCover=256;
     assert(climateGround(0xffcc7733u,0)==0xffcc7733u); /* water */
     assert(climateGround(0xff888888u,0)==0xff888888u); /* wall */
     assert(climateGround(turf,CLIMATE_GROUND_NATIVE_SNOW)==turf);
@@ -110,7 +118,7 @@ static void checkNaturalSnowSurface(void) {
     assert(climateGround(turf,2)==dry && climateCanopyColor(crown,256)==dryCrown);
     voxelClimate.nativeWeather=0; voxelClimate.outdoor=0;
     assert(climateGround(turf,2)==dry && climateCanopyColor(crown,256)==dryCrown);
-    voxelClimate.outdoor=1; voxelClimate.weather=2;
+    voxelClimate.outdoor=1; voxelClimate.weather=2; voxelClimate.snowCover=0;
     assert(climateGround(turf,2)==dry && climateCanopyColor(crown,256)==dryCrown);
     memset(&voxelClimate,0,sizeof voxelClimate);
 }

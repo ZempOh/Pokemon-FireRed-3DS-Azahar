@@ -3814,3 +3814,12 @@ neighboring rocks and water stay source-owned. A current c19 matched host
 replay changes only the apron at x173–220, y136–141 in the 480×270 view;
 native 2D is identical. The old full-size Thor hold remains open until the
 signed successor receives matched visual and motion review.
+# Seaglass Route 104 waterbed contrast (0707)
+
+The exact c19 host fixture at Route 104 (28,16) showed the 256×256 world-locked
+sediment texture only faintly below the water plane. Patch 0707 increases the
+existing depth-dependent sediment contrast for the source-owned Seaglass water
+branch. It does not alter water masks, shore geometry, bridge holes, or native
+2D rendering. The matched 2D/Auto/Winter host check and performance figures are
+recorded in the private `seaglass-route104-c19-host` proof. This remains a
+scoped host result until reviewed on an exact signed Thor build.

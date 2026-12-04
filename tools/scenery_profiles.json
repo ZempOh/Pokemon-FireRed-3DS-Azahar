@@ -943,6 +943,14 @@
     "source_census": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/gen1-sign-family-audit/mounted-sign-context-census.json",
     "acceptance": "From the same native state in Red, Blue, and Yellow, compare 2D, Auto and Winter at full size. Require readable relief on all three lab door labels, intact adjacent wall and exhibits, unchanged native dialogue/dismissal, and preserved actor visibility. Host source matching alone is not a Thor pass."
   },
+  "seaglass_route104_waterbed": {
+    "patch": "patches/pokedaisy/0707-texture-seaglass-route104-waterbed.patch",
+    "profile": "seaglass",
+    "map": [0, 19],
+    "source_crc32": "14465a33",
+    "fixture": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/seaglass-route104-wide-ghost-fea7b6e/route104-east-bank-collected",
+    "acceptance": "Matched native 2D must remain pixel identical; Auto and Winter changes must stay within source-owned water. Review full-size waterbed, shore transition, bridge deck and actors. Host evidence is scoped and requires exact signed Thor review."
+  },
   "projected_source_bounds": {
     "output_max": [
       481,

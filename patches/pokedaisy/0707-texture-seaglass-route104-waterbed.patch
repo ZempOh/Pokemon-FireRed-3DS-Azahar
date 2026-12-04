@@ -1,0 +1,7 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7779,3 +7779,3 @@
+                 const int silt=(int)waterbed[v*VOXEL_WATERBED_TEXTURE_SIZE+u]-28;
+-                grain=silt*(56-(int)depth)/112;
++                grain=silt*(80-(int)depth)/88;
+ #ifdef __ANDROID__

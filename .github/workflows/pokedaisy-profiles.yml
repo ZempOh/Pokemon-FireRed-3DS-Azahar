@@ -3,7 +3,7 @@ name: Build PokéDaisy voxel preview
 on:
   push:
     branches: [pokedaisy-voxel-field, graphics/pokedaisy-upgrade, graphics/native-android-adapters, graphics/dramatic-rollout]
-    paths: ['patches/pokedaisy/**', 'tools/scenery_profiles.json', 'tools/scenery-profiles/**', 'tools/scenery-geometry/**', 'tools/scenery_buildings.py', 'tools/gen_scenery*.py', 'tools/test_voxel_*.c', 'tools/test_celadon_actor_visibility.c', '.github/workflows/pokedaisy-profiles.yml']
+    paths: ['patches/pokedaisy/**', 'tools/scenery_profiles.json', 'tools/scenery-profiles/**', 'tools/scenery-geometry/**', 'tools/scenery_buildings.py', 'tools/gen_scenery*.py', 'tools/test_voxel_*.c', 'tools/test_celadon_actor_visibility.c', 'tools/test_modern_route120_foam.py', '.github/workflows/pokedaisy-profiles.yml']
 
 permissions:
   contents: read
@@ -76,6 +76,7 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror tools/scenery-geometry/test_silhouette_volume.c -o /tmp/test-silhouette-volume
           /tmp/test-silhouette-volume
           python3 tools/test_gen1_route23_adapter.py --source pokedaisy/app/src/main/cpp/pk_red_voxel_pilot.h
+          python3 tools/test_modern_route120_foam.py --source pokedaisy/app/src/main/cpp/pk_wide.c
           diff /tmp/scenery-registry/pk_scenery_candidates.h pokedaisy/app/src/main/cpp/pk_scenery_candidates.h
           diff /tmp/scenery-registry/pk_scenery_plant_profiles.h pokedaisy/app/src/main/cpp/pk_scenery_plant_profiles.h
           for header in pk_scenery_engine_rows.h pk_scenery_object_profiles.h pk_scenery_tree_profiles.h pk_scenery_tall_tree_profiles.h pk_scenery_ground_props.h pk_scenery_grass_wedges.h pk_scenery_grass_effects.h pk_scenery_ground_patterns.h pk_scenery_small_fixtures.h; do

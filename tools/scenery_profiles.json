@@ -335,6 +335,42 @@
     "host_evidence": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/frlgplus-c19-exact-source/host-proof/frlgplus-fence-snow-c19-host-proof.json",
     "acceptance": "Matched native 2D is pixel-identical; Auto and Winter strengthen HD snow grain only on source-owned lawn, including tall-grass ground, without tinting the fence, pond, trees, door or actors. Review full-size Thor stills and pacing before credit."
   },
+  "modern_route120_upper_pond_foam": {
+    "patch": 711,
+    "game": "modern-emerald",
+    "rom_crc32": "0x263a1187",
+    "rom_sha256": "bc7286dca750cf735480fece3ff68c7d86ecbf8391031b5ca2964da78fc945a1",
+    "map": [
+      0,
+      35
+    ],
+    "layout": "0x08c52aec",
+    "dimensions": [
+      40,
+      100
+    ],
+    "oam": {
+      "tile": 132,
+      "palette": 3,
+      "bounds": [
+        64,
+        64
+      ],
+      "world": true,
+      "actor": false,
+      "exclusive_native_screen_y": 64
+    },
+    "rise": -8,
+    "clip_map_rows": [
+      65,
+      66
+    ],
+    "clip_top_pixel_inset": 4,
+    "fixture": "Modern Emerald Route 120 bridge and pond at (23,68)",
+    "fixture_resume_sha256": "fd70a358e939c78787b4e46011e75bb52cbd7dfb3890704bad8c95792e5a53e3",
+    "host_evidence": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/thor-plans/modern-route120-triangle-c19-diagnosis/route120-upper-foam-host-review.json",
+    "acceptance": "The animated upper foam stays on the source pond. Matched native 2D and lower pond remain identical. Review exact Thor Auto/Winter stills and motion at the same view."
+  },
   "gaia_sabulo_cave_island_apron": {
     "patch": 706,
     "game": "gaia",

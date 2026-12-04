@@ -1,0 +1,42 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2318,6 +2318,10 @@
+     const uint8_t* vram = (const uint8_t*) G->video.vram;
+     const uint16_t* oam = G->video.oam.raw;
+     const struct Piece* p = pieces[shown];
++    const uint32_t mapHeader = (uint32_t)C[PK_WIDE_MAP_HEADER];
++    const bool route120UpperPond = voxel && solidRom==0x263a1187u &&
++        s->group==0 && s->num==35 && s->width==40 && s->height==100 &&
++        mapHeader && r32(mapHeader)==0x08c52aecu;
+     for (int i = 0; i < npieces[shown]; i++) {
+         if (p[i].mode == 2) continue;   // an OBJ window shape, not drawn
+         if (nativeWeatherOverlayPass && !p[i].nativeWeatherSprite) continue;
+@@ -2357,12 +2361,16 @@
+         const bool roofReveal=roundActor && voxel->actorCoverage && nativeRoofReadablePlayer(&p[i]);
+         const bool redwoodMossCue=voxel && sceneryRedwoodNativeMossCue(s,&p[i],vram);
+         struct FieldActorShell shell;
++        const bool route120PondFoam = route120UpperPond && p[i].world && !p[i].actor &&
++                p[i].tile==132 && p[i].pal==3 && bw==64 && bh==64 && p[i].y<64;
+         int vx = 0, vy = 0;
+         if (voxel && p[i].world) {
+             const int center=p[i].x+bw/2;
+             int z=voxelRiseAt(voxel,center,foot);
+             if (solidActor && solidRom==0x4b3d4957u)
+                 z=route17StairActorRise(s,voxel,cx,cy,center,foot,z);
++            // The upper pond's authored foam foot must not borrow the raised north bank.
++            if (route120PondFoam) z=-8;
+             vx = voxelX(voxel, p[i].x, foot);
+             vy = voxelY(voxel, foot, z) - bh + 1;
+             if (roundActor) fieldActorShell(&p[i],voxel,vram,foot,z,&shell);
+@@ -2527,6 +2535,11 @@
+                     if (!nativeWeatherOverlayPass) holeBuf[J][X] = 0;
+                 } else if (p[i].world) {
+                     const int sx=vx+xx,sy=vy+yy,nativeX=p[i].x+xx;
++                    // Keep this animated OBJ on its source-owned water plane. The
++                    // lower pond uses the original projection and remains untouched.
++                    if (route120PondFoam &&
++                        (sy<voxelY(voxel,(MAP_OFFSET+65)*16-cy+4,0) ||
++                         sy>=voxelY(voxel,(MAP_OFFSET+66)*16-cy,0))) continue;
+                     const bool ownsPixel=roofReveal &&
+                         onFrame(nativeX,Y) && (c&0xffffffu)==(realFrame[Y*PK_WIDE_W+nativeX]&0xffffffu);
+                     if (roundActor) fieldActorPixel(voxel,&shell,vx+xx,vy+yy,foot,i,px,py,c);

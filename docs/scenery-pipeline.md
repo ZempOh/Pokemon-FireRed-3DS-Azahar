@@ -3823,3 +3823,22 @@ branch. It does not alter water masks, shore geometry, bridge holes, or native
 2D rendering. The matched 2D/Auto/Winter host check and performance figures are
 recorded in the private `seaglass-route104-c19-host` proof. This remains a
 scoped host result until reviewed on an exact signed Thor build.
+
+## Modern Emerald Route 120 upper-pond foam
+
+Patch 0711 grounds the animated upper-pond foam at the Route 120 bridge
+fixture (23,68). The native sprite previously sampled the raised north bank
+at its sprite foot. On the voxel path, the exception requires Modern Emerald
+CRC32 `263a1187`, map `0/35`, layout `0x08c52aec` and size 40×100. The native
+OAM piece must be a 64×64 world object with tile 132, palette 3 and screen
+Y below 64. Actors and the lower pond retain their original projection.
+The owned upper foam uses rise −8 and clips to the water band at map rows
+65–66, with a four-pixel inset at the top.
+
+Run `tools/test_modern_route120_foam.py` against the replayed `pk_wide.c` for
+departure from the exact source identity, the water-band bounds and the
+native 2D and lower-pond bypass. Use the bridge fixture's pinned disposable
+resume for paired 2D, Auto and Winter captures. The host control compares
+eight stationary animation frames per mode. Review the upper pond, adjacent
+cliff, bridge and lower pond on the exact signed Thor build before granting
+device coverage.

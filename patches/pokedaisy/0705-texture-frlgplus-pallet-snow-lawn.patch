@@ -1,0 +1,38 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9419,6 +9419,8 @@
+     if (groundMask && aligned) {
+         uint8_t groundCells[sizeof(rises)];
+         const struct Conn* groundedNeighbor=frlgPlusPalletSouthGround(s);
++        const unsigned lawnWinter=groundedNeighbor ? climateWinterCanopyBlend() : 0;
++        const uint8_t* lawnGrain=lawnWinter ? voxelGroundTexture() : NULL;
+         for (int row=0; row<rows; ++row) {
+             for (int col=0; col<cols; ++col) {
+                 // A wholly owned native turf cell can receive the existing HD ground relief.
+@@ -9426,6 +9428,26 @@
+                     sceneryFuchsiaTurfMask(s,cellX+col,cellY+row)==sceneryFuchsiaTurfRows[0];
+                 groundCells[row*cols+col] = solidGroundMaterial(s,groundMask,cellX+col,cellY+row,
+                     col,row,fuchsiaFloor,groundedNeighbor);
++                if (groundedNeighbor && lawnWinter) {
++                    int lawnConn;
++                    const int lawnId=blockIn(s,cellX+col,cellY+row,&lawnConn,false);
++                    if (lawnConn>=0 && &s->conn[lawnConn]==groundedNeighbor &&
++                        (lawnId==13 ||
++                         (groundCells[row*cols+col] &&
++                          (lawnId==8 || lawnId==9 || lawnId==16 || lawnId==17)))) {
++                        for (int sy=0;sy<VOXEL_TILE;++sy) {
++                            const unsigned v=voxelGroundTexel((cy+row*VOXEL_TILE+sy)*4);
++                            const uint8_t* grain=lawnGrain+v*VOXEL_GROUND_TEXTURE_SIZE;
++                            uint32_t* scan=texture+(row*VOXEL_TILE+sy)*w+col*VOXEL_TILE;
++                            for (int sx=0;sx<VOXEL_TILE;++sx) {
++                                if (holeBuf[row*VOXEL_TILE+sy][col*VOXEL_TILE+sx]) continue;
++                                const unsigned u=voxelGroundTexel((cx+col*VOXEL_TILE+sx)*4);
++                                const unsigned shade=256u-2u*(256u-grain[u])*lawnWinter/256u;
++                                scan[sx]=voxelShade(scan[sx],shade);
++                            }
++                        }
++                    }
++                }
+             }
+         }
+         for (int k=0;k<benchCount;++k) for (int row=0;row<2;++row) for (int col=0;col<2;++col)

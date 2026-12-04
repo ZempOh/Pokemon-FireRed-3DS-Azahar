@@ -323,6 +323,18 @@
     "source_silhouette_pixels": 164,
     "acceptance": "In matched Pallet native 2D, Auto, and Winter Thor views, preserve both source blossoms and their palette while showing shaded side depth. Keep neighboring ground, movement, and non-FRLG+ flowers unchanged. Review full-size stills and motion before asset credit."
   },
+  "frlgplus_pallet_connected_snow_lawn": {
+    "patch": 705,
+    "game": "frlgplus",
+    "rom_crc32": "0x964763c0",
+    "map": [3, 0],
+    "layout": "0x0831f520",
+    "south_connection": {"map": [3, 39], "header": "0x0833809c"},
+    "source_lawn_metatiles": [8, 9, 13, 16, 17],
+    "fixture": "FRLG+ Pallet (16,14), south fenced lawn",
+    "host_evidence": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/frlgplus-c19-exact-source/host-proof/frlgplus-fence-snow-c19-host-proof.json",
+    "acceptance": "Matched native 2D is pixel-identical; Auto and Winter strengthen HD snow grain only on source-owned lawn, including tall-grass ground, without tinting the fence, pond, trees, door or actors. Review full-size Thor stills and pacing before credit."
+  },
   "gaia_celanto_source_flowers": {
     "patches": [565, 566, 567, 568, 587],
     "game": "gaia",

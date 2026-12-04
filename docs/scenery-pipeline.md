@@ -3788,3 +3788,17 @@ when they are visible from the Route 101 map connection. The eight matched
 source masks keep the rear Pokémon Center strip and both foundations
 continuous with the nearby ground. Verify the same positions on Route 101
 and compare the unchanged direct Oldale and middle-route controls.
+
+## FRLG+ Pallet connected lawn snow relief
+
+The exact FRLG+ Pallet source has a south Route 21 connection inside the
+fenced lawn. Patch 0654 admitted its reviewed floor cells to the shared HD
+ground material. A current c19 host replay shows their Winter material is
+sampled but loses visible contrast at the final 480×270 view, while the
+source-owned tall-grass cell (13) is outside that material mask. Patch 0705
+applies the existing 256×256 ground grain to those five source lawn cells
+before projection, weighted by the live calendar winter blend. It skips
+overlay holes and requires the exact FRLG+ Pallet south connection; native 2D
+is unchanged. The matched host proof covers 2D, Auto and Winter at the
+fence, pond and tree border. This is a host-scoped improvement pending an
+exact signed Thor review and pacing check.

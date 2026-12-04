@@ -1,0 +1,27 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1981,6 +1981,24 @@
+                 route29LedgeDraw(&view,left+x,top+y,tile,rock,frost);
+             if (tile==0x4e && x+16<=w && y+16<=h && johtoSignAt(snap,tx,ty))
+                 johtoSignDraw(&view,left+x,top+y,alpha);
++            if (town && tile==3 && attr==1 &&
++                gbBlock(snap,tx>>2,ty>>2)==0x04) {
++                const int at=y*w+x;
++                uint32_t red=0,pink=0;
++                for (int iy=0;iy<8;++iy) for (int ix=0;ix<8;++ix) {
++                    const uint32_t ink=floor[at+iy*w+ix];
++                    const int r=ink&255u,g=(ink>>8)&255u,b=(ink>>16)&255u;
++                    if (r>180 && r>g+40 && b<100 && g>40) red=ink;
++                    if (r>180 && r>g+40 && b>g+20 && b>110) pink=ink;
++                }
++                if (red && pink) {
++                    struct SolidTree blossom;
++                    for (int i=0;i<48*32;++i)
++                        blossom.art[i]=climateMix(red,pink,64u+(unsigned)(i&7)*13u);
++                    const int wx=left+x+4,wy=top+y+5;
++                    propMound(&view,&blossom,wx,wy,1.6f,2.5f,2.3f,0,-1,0,NULL);
++                }
++            }
+             if (tile!=4 || attr!=2) continue;
+             const unsigned variation=voxelGroundGrain((unsigned)tx,(unsigned)ty);
+             const int wx=left+x+3+(variation&1u), wy=top+y+4+((variation>>1)&1u);

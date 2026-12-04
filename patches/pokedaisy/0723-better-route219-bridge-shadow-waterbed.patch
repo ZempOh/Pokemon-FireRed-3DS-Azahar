@@ -1,0 +1,53 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7764,7 +7764,12 @@
+             s->conn[sourceConn].group==3 && s->conn[sourceConn].num==30 &&
+             s->conn[sourceConn].primary==s->primary && s->conn[sourceConn].secondary==s->secondary);
+         const int ashIndex=ashPond && ashOwn ? ashPalletWaterIndex(ashId) : -1;
+-        if (!sceneryWaterCell(s,x,y,waterMetatile) && !mixed && ashIndex<0) continue;
++        const bool betterShadow=solidRom==0x2be557a3u && s->group==0 && s->num==35 &&
++            s->primary==0x083df704u && s->secondary==0x083df7c4u &&
++            s->width==40 && s->height==100 && x>=25+MAP_OFFSET && x<=32+MAP_OFFSET &&
++            y>=69+MAP_OFFSET && y<=70+MAP_OFFSET &&
++            blockIn(s,x,y,&sourceConn,false)==0x277 && sourceConn<0;
++        if (!sceneryWaterCell(s,x,y,waterMetatile) && !mixed && ashIndex<0 && !betterShadow) continue;
+         bool covered=false;
+         for (int py=0;py<16 && !covered;++py)
+             covered=memchr(holeBuf[row*16+py]+col*16,1,16)!=NULL;
+@@ -7845,6 +7850,25 @@
+                 const int g=(int)waterMix((live>>8)&255u,151u,weight)+grain;
+                 const int b=(int)waterMix((live>>16)&255u,153u,weight)+grain;
+                 *pixel=(live&0xff000000u)|r|(g<<8)|(b<<16);
++            }
++#endif
++            continue;
++        }
++        if (betterShadow) {
++#if VOXEL_WATERBED_TEXTURE_SIZE
++            for (int py=0;py<16;++py) for(int px=0;px<16;++px) {
++                const int sx=col*16+px,sy=row*16+py;
++                if (holeBuf[sy][sx]) continue;
++                const unsigned wx=(unsigned)(x*16+px),wy=(unsigned)(y*16+py);
++                const unsigned u=((wx*7u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++                const unsigned v=((wy*5u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++                const int grain=((int)waterbed[v*VOXEL_WATERBED_TEXTURE_SIZE+u]-28)/2;
++                uint32_t* pixel=&texture[sy*view->stride+sx];
++                const uint32_t live=*pixel;
++                const int r=waterMix(live&255u,68u,60u)+grain/3;
++                const int g=waterMix((live>>8)&255u,121u,60u)+grain;
++                const int b=waterMix((live>>16)&255u,164u,60u)+grain;
++                *pixel=(live&0xff000000u)|(unsigned)r|((unsigned)g<<8)|((unsigned)b<<16);
+             }
+ #endif
+             continue;
+@@ -8871,6 +8895,10 @@
+         sceneryWaterDraw(s,&voxel,cellX,cellY,texture,waterMap->waterMetatile);
+     else if (solidGroundAligned(href,vref) && ashPalletPond(s))
+         sceneryWaterDraw(s,&voxel,cellX,cellY,texture,0x12b);
++    else if (solidGroundAligned(href,vref) && solidRom==0x2be557a3u &&
++             s->group==0 && s->num==35 && s->primary==0x083df704u &&
++             s->secondary==0x083df7c4u && s->width==40 && s->height==100)
++        sceneryWaterDraw(s,&voxel,cellX,cellY,texture,0xffff);
+     const bool fiveIsleWater=solidGroundAligned(href,vref) && sceneryFiveIsleWaterMap(s);
+     if (fiveIsleWater) sceneryFiveIsleOceanPrepare(s,&voxel,cellX,cellY,rises);
+     if (solidGroundAligned(href,vref)) sceneryRoute17GrassShelfPrepare(s,&voxel,cellX,cellY,rises);

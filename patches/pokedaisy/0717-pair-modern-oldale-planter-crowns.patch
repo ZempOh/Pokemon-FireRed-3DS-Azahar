@@ -1,0 +1,45 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index 23fc1c1..2787f8e 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6733,6 +6733,15 @@ static int solidPropsPrepare(const struct Snap* s,struct VoxelView* v,int cx,int
+             // Profile-specific room-edge canopy warp; pot and native tile stay put.
+             p->plantRightEdge=solidRom==0x263a1187u && model->rom==solidRom &&
+                               SceneryPlant_IsRightmostNativeColumn(cellX+col,s->width,MAP_OFFSET);
++            // Pair adjacent authored upper crowns without moving either pot.
++            if (solidRom==0x263a1187u && profile==32 && !p->plantRightEdge &&
++                cellX+col==MAP_OFFSET+s->width-2) {
++                int peerConn=0, peerBelowConn=0;
++                int peer=blockIn(s,cellX+col+1,cellY+row,&peerConn,false);
++                int peerBelow=blockIn(s,cellX+col+1,cellY+row+1,&peerBelowConn,false);
++                p->plantPairLeft=peerConn<0 && peerBelowConn<0 &&
++                    solidPlantProfile(solidRom,s->primary,s->secondary,peer,peerBelow)==profile;
++            }
+             struct SolidTree *t=&p->surface;
+             t->x=v->left+col*16;t->y=v->top+row*16;
+             t->rise=voxelRise(v,col,row+(extension?2:1));
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+index 9f0f849..25397a6 100644
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -17,7 +17,7 @@ enum { SCENERY_DENSE_GRASS_BED=0x1000, SOLID_LAYERED_SHRUB, SCENERY_ROUTE17_GRAS
+ struct SolidProp {
+     struct SolidTree surface;
+     int kind,plantProfile,fixtureProfile;
+-    bool plantRightEdge;
++    bool plantRightEdge; bool plantPairLeft;
+     unsigned fenceStackHalf;
+     bool sculptedUrn,grassEdgeRight;
+     uint8_t grassWedge;
+@@ -81,8 +81,9 @@ static void solidPlantTriangle(void *opaque,const SceneryPlantVertex *a,
+     for(int i=0;i<3;i++) {
+         const SceneryPlantVertex *p=source[i];
+         out[i]=(struct SolidVertex){t->x+profile->centerX2*.5f+
+-            SceneryPlant_InwardRoomEdgeX(p->x,p->z,p->y,profile->height,
+-                                         ctx->prop->plantRightEdge,p->ink),
++            (SceneryPlant_InwardRoomEdgeX(p->x,p->z,p->y,profile->height,
++                                         ctx->prop->plantRightEdge,p->ink) -
++             (ctx->prop->plantPairLeft && p->ink<3 ? 7.0f*(p->y/profile->height) : 0.0f)),
+             t->y+profile->foot-profile->width*.25f+p->z,t->rise+p->y,p->ink+.5f,.5f};
+     }
+ #if VOXEL_PLANT_ATLAS_SIZE > 0

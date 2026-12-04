@@ -1,0 +1,9 @@
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -60,4 +60,4 @@
+     const int edge=pos<opposite?pos:opposite;
+-    static const uint8_t cut[]={6,5,4,4,3,3,3};
+-    return (unsigned)edge<sizeof(cut) ? cut[edge] : 2;
++    static const uint8_t cut[]={7,7,7,6,6,6,5,5,5};
++    return (unsigned)edge<sizeof(cut) ? cut[edge] : 5;
+ }

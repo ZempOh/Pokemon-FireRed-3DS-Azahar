@@ -335,6 +335,19 @@
     "host_evidence": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/frlgplus-c19-exact-source/host-proof/frlgplus-fence-snow-c19-host-proof.json",
     "acceptance": "Matched native 2D is pixel-identical; Auto and Winter strengthen HD snow grain only on source-owned lawn, including tall-grass ground, without tinting the fence, pond, trees, door or actors. Review full-size Thor stills and pacing before credit."
   },
+  "gaia_sabulo_cave_island_apron": {
+    "patch": 706,
+    "game": "gaia",
+    "rom_crc32": "0xb9465c5a",
+    "map": [3, 26],
+    "layout": "0x0888f998",
+    "tilesets": ["0x082d4a94", "0x082d4b24"],
+    "dimensions": [72, 54],
+    "source_apron": {"x": [31, 33], "y": 22, "top": "0x3115", "front": "0x11fb"},
+    "fixture": "Sabulo Cross (43,23), cave island south sand face",
+    "host_evidence": "%LOCALAPPDATA%/Codex-Pokedaisy-Private/gaia-far-c19-host/gaia-cave-island-apron-c19-host-proof.json",
+    "acceptance": "The island sand keeps its native bright top and foam, with a shallow tapered side instead of a rectangular olive band. Native 2D and other rocks/water remain unchanged; inspect matched Auto/Winter and motion on the exact signed Thor build before asset credit."
+  },
   "gaia_celanto_source_flowers": {
     "patches": [565, 566, 567, 568, 587],
     "game": "gaia",

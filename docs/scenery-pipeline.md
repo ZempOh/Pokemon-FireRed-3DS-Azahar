@@ -3802,3 +3802,15 @@ overlay holes and requires the exact FRLG+ Pallet south connection; native 2D
 is unchanged. The matched host proof covers 2D, Auto and Winter at the
 fence, pond and tree border. This is a host-scoped improvement pending an
 exact signed Thor review and pacing check.
+
+## Gaia Sabulo cave island sand lip
+
+The Sabulo Cross cave island at the retained (43,23) fixture has a separate
+three-cell native sand apron below its stone entrance. Its old south bevel
+leaves a straight olive face about six display pixels tall. Patch 0706 keeps
+the exact source guard and uses the existing shared south-bevel geometry to
+taper that face to a shallow one-to-three-pixel lip. The sand top, live foam,
+neighboring rocks and water stay source-owned. A current c19 matched host
+replay changes only the apron at x173–220, y136–141 in the 480×270 view;
+native 2D is identical. The old full-size Thor hold remains open until the
+signed successor receives matched visual and motion review.

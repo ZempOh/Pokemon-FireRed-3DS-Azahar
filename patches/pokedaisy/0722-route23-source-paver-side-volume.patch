@@ -1,0 +1,27 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2670,6 +2670,24 @@
+     if (route23Wall || yellowRoute12Depth) view.texture=floor;
+     if (yellowRoute12Depth) view.rises=yellowRoute12BankRises;
+     voxelTerrainWithGround(&view, floor, classicTiles || cavern ? &groundMaterial : 0);
++    if (route23Wall) for (int prow=0;prow<rows;++prow) for (int pcol=0;pcol<cols;++pcol) {
++        const int worldX=view.left+pcol*16,worldY=view.top+prow*16;
++        if ((unsigned)(worldX/16-6)>=(unsigned)snap->w*2 ||
++            (unsigned)(worldY/16-6)>=(unsigned)snap->h*2) continue;
++        const uint32_t sig=gbVoxelSignature(snap,worldX/16,worldY/16);
++        const unsigned slabs=redExposedFloorMasks(exposedFloor,sig)>>4;
++        for (unsigned q=0;q<4;++q) if (slabs&(1u<<q)) {
++            const int x=worldX+(q&1u)*8,y=worldY+(q>>1)*8;
++            const int front=y+8;
++            if (front<=view.top || front>=view.top+h) continue;
++            for (int dx=1;dx<7;++dx) {
++                const uint32_t stone=floor[(front-1-view.top)*w+x+dx-view.left];
++                const int sx=voxelX(&view,x+dx,front);
++                voxelPixel(&view,sx,voxelY(&view,front,2),front,voxelShade(stone,238));
++                voxelPixel(&view,sx,voxelY(&view,front,1),front,voxelShade(stone,172));
++            }
++        }
++    }
+     for (unsigned i=0;i<boardwalkCount;++i) {
+         const struct Gen1Boardwalk* b=boardwalks[i];
+         redBoardwalkApron(&view,(6+b->x)*16,(7+b->deck)*16+8,b->width*16,alpha|RED_COLOR(148,128,92));

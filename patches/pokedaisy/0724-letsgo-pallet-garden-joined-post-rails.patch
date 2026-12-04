@@ -1,0 +1,44 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9628,6 +9628,41 @@
+ #endif
+ #endif
+     for(int i=0;i<propCount;i++)solidPropDraw(&voxel,&props[i]);
++    // Pallet's garden uses separate native wooden posts. Join only immediate
++    // post neighbors with slim rails; leave the x10 sign/grass opening clear.
++    if (solidRom==0x25c3d89fu && s->group==3 && s->num==0 &&
++        s->width==40 && s->height==20 && s->primary==0x082d4a94u &&
++        s->secondary==0x082d4aacu && F.mapHeader &&
++        r32(F.mapHeader)==0x08735388u) {
++        const int frontY=13+MAP_OFFSET, sideX=5+MAP_OFFSET;
++        for (int mx=5;mx<8;++mx) {
++            int leftConn=-1,rightConn=-1;
++            const int leftId=blockIn(s,mx+MAP_OFFSET,frontY,&leftConn,false);
++            const int rightId=blockIn(s,mx+MAP_OFFSET+1,frontY,&rightConn,false);
++            if (leftConn>=0 || rightConn>=0 ||
++                (leftId!=0xf8 && leftId!=0xe6) || rightId!=0xe6) continue;
++            const int col=mx+MAP_OFFSET-cellX,row=frontY-cellY;
++            if ((unsigned)col>=(unsigned)voxel.cols || (unsigned)row>=(unsigned)voxel.rows) continue;
++            const int x=voxel.left+col*16,y=voxel.top+row*16+8;
++            const int rise=voxelRise(&voxel,col,row);
++            const uint32_t wood=solidMaterialPixel(s,0xe6,2,2,alpha);
++            voxelPropBox(&voxel,x+11,y,16,2,rise+5,1,wood);
++        }
++        for (int my=11;my<13;++my) {
++            int upperConn=-1,lowerConn=-1;
++            const int upperId=blockIn(s,sideX,my+MAP_OFFSET,&upperConn,false);
++            const int lowerId=blockIn(s,sideX,my+MAP_OFFSET+1,&lowerConn,false);
++            if (upperConn>=0 || lowerConn>=0 ||
++                (upperId!=0xe8 && upperId!=0xf0) ||
++                (lowerId!=0xf0 && lowerId!=0xf8)) continue;
++            const int col=sideX-cellX,row=my+MAP_OFFSET-cellY;
++            if ((unsigned)col>=(unsigned)voxel.cols || (unsigned)row>=(unsigned)voxel.rows) continue;
++            const int x=voxel.left+col*16+8,y=voxel.top+row*16+11;
++            const int rise=voxelRise(&voxel,col,row);
++            const uint32_t wood=solidMaterialPixel(s,0xe6,2,2,alpha);
++            voxelPropBox(&voxel,x,y,2,16,rise+5,1,wood);
++        }
++    }
+     for (int i=0;i<diningChairCount;++i) sceneryDiningChairDraw(&voxel,&diningChairs[i]);
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);

@@ -1,0 +1,27 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -434,6 +434,9 @@
+         const bool petal=(petals[sy]&(1u<<sx))!=0;
+         if (!petal && !(leaves[sy]&(1u<<sx))) continue;
+         const uint16_t occupied=petals[sy]|leaves[sy];
++        // A green leaf is a material boundary for a petal, even when both
++        // source texels belong to the same connected flower sprite.
++        const uint16_t boundary=petal ? petals[sy] : occupied;
+         const float u=sx+.5f,w=sy*3+1.5f;
+         const struct SolidVertex a=gaiaFlowerVertex(t,sx,sy+1,u,w,petals,true);
+         const struct SolidVertex b=gaiaFlowerVertex(t,sx+1,sy+1,u,w,petals,true);
+@@ -447,10 +450,10 @@
+             ? 224u+(unsigned)(31.f*gaiaFlowerProfile(sx+.5f,sy+.5f)) : 225u;
+         propFace(v,t,a,b,c,d,faceLight);
+         propFace(v,t,B,A,D,C,petal?176:163);
+-        if (!sx || !(occupied&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,petal?216:195);
+-        if (sx==15 || !(occupied&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,petal?221:210);
+-        if (!((petals[sy-1]|leaves[sy-1])&(1u<<sx))) propFace(v,t,d,c,C,D,petal?243:223);
+-        if (sy==15 || !((petals[sy+1]|leaves[sy+1])&(1u<<sx))) propFace(v,t,A,B,b,a,petal?183:173);
++        if (!sx || !(boundary&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,petal?216:195);
++        if (sx==15 || !(boundary&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,petal?221:210);
++        if (!((petal ? petals[sy-1] : (petals[sy-1]|leaves[sy-1]))&(1u<<sx))) propFace(v,t,d,c,C,D,petal?243:223);
++        if (sy==15 || !((petal ? petals[sy+1] : (petals[sy+1]|leaves[sy+1]))&(1u<<sx))) propFace(v,t,A,B,b,a,petal?183:173);
+     }
+ }
+ 

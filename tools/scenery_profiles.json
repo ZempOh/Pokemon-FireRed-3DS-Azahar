@@ -315,12 +315,13 @@
     "acceptance": "At the five retained exact Route 17 cap probes, Winter must cover source-owned turf across elevated mixed cells while native 2D, Auto, nearby rock/water, and player cues remain intact. Independently review full-size Thor views; inspect the separate dark lower-bank faces from a side view before classifying them."
   },
   "frlgplus_pallet_source_flowers": {
-    "patches": [558, 560, 561],
+    "patches": [558, 560, 561, 712],
     "game": "frlgplus",
     "rom_crc32": "0x964763c0",
     "source_metatile": 4,
     "ground_metatile": 17,
     "source_silhouette_pixels": 164,
+    "petal_relief_fixture": "FRLG+ Pallet (16,14), exact layout 0x0831f520",
     "acceptance": "In matched Pallet native 2D, Auto, and Winter Thor views, preserve both source blossoms and their palette while showing shaded side depth. Keep neighboring ground, movement, and non-FRLG+ flowers unchanged. Review full-size stills and motion before asset credit."
   },
   "frlgplus_pallet_connected_snow_lawn": {
@@ -385,7 +386,7 @@
     "acceptance": "The island sand keeps its native bright top and foam, with a shallow tapered side instead of a rectangular olive band. Native 2D and other rocks/water remain unchanged; inspect matched Auto/Winter and motion on the exact signed Thor build before asset credit."
   },
   "gaia_celanto_source_flowers": {
-    "patches": [565, 566, 567, 568, 587],
+    "patches": [565, 566, 567, 568, 587, 712],
     "game": "gaia",
     "rom_crc32": "0xb9465c5a",
     "map": [3, 0],
@@ -397,6 +398,7 @@
       {"metatile": "0x280", "petal_layer": "lower", "mask_pixels": 48, "color": "pink"}
     ],
     "leaf_base_mask_pixels_per_variant": 126,
+    "petal_relief_fixture": "Gaia Celanto (21,12), exact layout 0x088ae42c",
     "acceptance": "Matched exact signed Celanto 2D, Auto, and Winter full-size Thor stills preserve blue and pink palettes, connected green leaf bases and neighboring terrain, while showing visible petal volume and no floating or flat cups. Inspect NPC movement, motion and field pacing before asset credit."
   },
   "gaia_celanto_unspawned_npc": {

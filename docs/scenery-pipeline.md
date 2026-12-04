@@ -3842,3 +3842,17 @@ resume for paired 2D, Auto and Winter captures. The host control compares
 eight stationary animation frames per mode. Review the upper pond, adjacent
 cliff, bridge and lower pond on the exact signed Thor build before granting
 device coverage.
+
+## FRLG+ Pallet and Gaia Celanto petal relief
+
+Patch 0712 deepens the existing source-owned flower profiles. FRLG+ Pallet
+keeps its 164-pixel authored silhouette. Within that verified sprite, red
+petal ink gets a higher, deeper front while the foliage recedes. Gaia
+Celanto uses the existing authored petal masks for its blue and pink
+metatile variants. Their crowns rise above a narrower leaf base. The
+palette and source placement stay intact.
+
+The paired host fixtures are Pallet (16,14) and Celanto (21,12). Compare
+native 2D, Auto and Winter and verify that the change stays within the
+flower groups. The exact signed Thor review still needs full-size stills,
+motion across the flower beds and field pacing.

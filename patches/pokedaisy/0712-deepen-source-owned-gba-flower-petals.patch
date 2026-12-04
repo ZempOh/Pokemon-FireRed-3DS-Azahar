@@ -1,0 +1,57 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -372,20 +372,24 @@
+ // Preserve the source sprite's 164 authored pixels while giving each outline
+ // pixel a shallow shaded return. The front/back faces use its live palette.
+ static void flowerSourceExtrude(const struct VoxelView* v,const struct SolidTree* t) {
+-    const float front=t->y+12.0f,back=front-3.0f;
+     for (int sy=0;sy<16;++sy) for (int sx=0;sx<16;++sx) {
+         if (!(frlgFlowerMask[sy]&(1u<<sx))) continue;
+-        float l=t->x+sx,r=l+1,z=t->rise+(15-sy)*.78f,Z=z+.78f;
++        const uint32_t ink=t->art[(sy*3+1)*32+16+sx];
++        const unsigned red=ink&255u,green=(ink>>8)&255u;
++        const bool petal=red>green+30u && red>110u;
++        const float front=t->y+(petal?12.8f:10.8f);
++        const float back=t->y+(petal?9.6f:9.5f);
++        float l=t->x+sx,r=l+1,z=t->rise+(15-sy)*.78f+(petal?.45f:0.f),Z=z+.78f;
+         float u=16.5f+sx,w=sy*3+1.5f;
+         struct SolidVertex a={l,front,z,u,w},b={r,front,z,u,w};
+         struct SolidVertex c={r,front,Z,u,w},d={l,front,Z,u,w};
+         struct SolidVertex A={l,back,z,u,w},B={r,back,z,u,w};
+         struct SolidVertex C={r,back,Z,u,w},D={l,back,Z,u,w};
+-        propFace(v,t,a,b,c,d,245);propFace(v,t,B,A,D,C,190);
+-        if (!sx || !(frlgFlowerMask[sy]&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,180);
+-        if (sx==15 || !(frlgFlowerMask[sy]&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,200);
+-        if (!sy || !(frlgFlowerMask[sy-1]&(1u<<sx))) propFace(v,t,d,c,C,D,225);
+-        if (sy==15 || !(frlgFlowerMask[sy+1]&(1u<<sx))) propFace(v,t,A,B,b,a,150);
++        propFace(v,t,a,b,c,d,petal?255:226);propFace(v,t,B,A,D,C,petal?207:195);
++        if (!sx || !(frlgFlowerMask[sy]&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,petal?222:205);
++        if (sx==15 || !(frlgFlowerMask[sy]&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,petal?229:214);
++        if (!sy || !(frlgFlowerMask[sy-1]&(1u<<sx))) propFace(v,t,d,c,C,D,petal?252:220);
++        if (sy==15 || !(frlgFlowerMask[sy+1]&(1u<<sx))) propFace(v,t,A,B,b,a,petal?205:195);
+     }
+ }
+ 
+@@ -412,10 +416,10 @@
+     const unsigned adjacent=(3u<<x)>>1;
+     const bool petal=(y>0 && (petals[y-1]&adjacent)) || (y<16 && (petals[y]&adjacent));
+     const float crown=petal ? gaiaFlowerProfile(x,y) : 0;
+-    const float depth=petal ? (front ? 12.1f+1.8f*crown : 8.4f-1.4f*crown) :
+-        (front ? 11.4f : 8.0f);
++    const float depth=petal ? (front ? 12.6f+1.6f*crown : 8.6f-.8f*crown) :
++        (front ? 10.4f : 9.2f);
+     return (struct SolidVertex){
+-        t->x+x,t->y+depth,t->rise+(16-y)*.78f+.65f*crown,u,w
++        t->x+x,t->y+depth,t->rise+(16-y)*.78f+.8f*crown,u,w
+     };
+ }
+ 
+@@ -440,7 +444,7 @@
+         const struct SolidVertex C=gaiaFlowerVertex(t,sx+1,sy,u,w,petals,false);
+         const struct SolidVertex D=gaiaFlowerVertex(t,sx,sy,u,w,petals,false);
+         const unsigned faceLight=petal
+-            ? 207u+(unsigned)(48.f*gaiaFlowerProfile(sx+.5f,sy+.5f)) : 236u;
++            ? 224u+(unsigned)(31.f*gaiaFlowerProfile(sx+.5f,sy+.5f)) : 225u;
+         propFace(v,t,a,b,c,d,faceLight);
+         propFace(v,t,B,A,D,C,petal?176:163);
+         if (!sx || !(occupied&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,petal?216:195);

@@ -1,0 +1,72 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -2233,6 +2233,61 @@
+     }
+ }
+ 
++// These two plants are the same 16x32 source art in the admitted house layout.
++// Their foliage and pot use separate CGB palettes (the pot differs in Crystal).
++static bool gbJohtoHousePlantTiles(const struct GbSnap* s,int worldX) {
++    static const uint8_t ids[4][2]={
++        {0x0a,0x0b},{0x08,0x09},{0x1a,0x1b},{0x18,0x19}
++    };
++    const int tx=worldX/8;
++    for (int row=0;row<4;++row) for (int col=0;col<2;++col) {
++        const int tile=gbTile(s,tx+col,24+row);
++        const int attr=gbAttrAt(s,tx+col,24+row,tile);
++        if (tile!=ids[row][col] ||
++            attr!=(row<2 ? 2 : (gbGoldSilver ? 5 : 6))) return false;
++    }
++    return true;
++}
++
++static void gbJohtoHousePlantVolume(const struct GbSnap* s,int ox,int oy,int worldX,
++                                   struct PkWideView v,uint32_t* out) {
++    enum { WORLD_Y=192, SIZE=16, LIFT=2 };
++    if (!gbJohtoHousePlantTiles(s,worldX)) return;
++    const int targetX=worldX-ox-v.x, targetY=WORLD_Y-oy-v.y;
++    const uint32_t alpha=out[0]&0xff000000u;
++    const int floorTile=gbBgTileBase(1,1);
++    for (int y=-LIFT;y<32;++y) for (int x=0;x<SIZE;++x) {
++        const int sx=targetX+x,sy=targetY+y;
++        if ((unsigned)sx>=(unsigned)v.w || (unsigned)sy>=(unsigned)v.h) continue;
++        const int at=sy*v.w+sx;
++        if (gbObjMask[at]) continue;
++        const int worldY=WORLD_Y+y;
++        // Reveal authored floor under the projected crown and tapered pot.
++        const int floorInk=gbTilePixel(floorTile,(worldX+x)&7,worldY&7);
++        const uint32_t floor=gbBgColor(1,floorInk,alpha,false);
++        if (y>=0) out[at]=floor;
++        const bool canopy=y<16;
++        const int sourceY=canopy ? (y<0 ? y+LIFT : y) : y;
++        const int edge=canopy ? (y<0 ? 3 : y<3 ? 1 : y<12 ? 0 : 1)
++                              : (y<27 ? 0 : 1);
++        if (x<edge || x>=SIZE-edge) continue;
++        const int tx=worldX/8+x/8,ty=24+sourceY/8;
++        const int tile=gbTile(s,tx,ty),attr=gbAttrAt(s,tx,ty,tile);
++        const int ink=gbTilePixel(gbBgTileBase(tile,attr),x&7,sourceY&7);
++        uint32_t color=gbBgColor(attr,ink,alpha,false);
++        unsigned shade=canopy ? (y>=12 ? 204u : y>=9 ? 231u : x<3 ? 222u : 252u)
++                              : (y>=27 ? 191u : x>=13 ? 211u : 242u);
++        out[at]=voxelShade(color,shade);
++        if (y>=27 && x>=4 && x<12) out[at]=voxelShade(out[at],229u);
++    }
++}
++
++static void gbJohtoHousePlants(const struct GbSnap* s,int ox,int oy,
++                              struct PkWideView v,uint32_t* out) {
++    gbJohtoHousePlantVolume(s,ox,oy,96,v,out);
++    gbJohtoHousePlantVolume(s,ox,oy,208,v,out);
++}
++
+ int pk_wide_gb_view(struct mCore* core, const uint32_t* frame, uint32_t* out,
+                     struct PkWideView v, uint32_t* centre, int voxel, int climate) {
+     if (!core || core->platform(core) != mPLATFORM_GB || !gbCfg) {
+@@ -2484,6 +2539,7 @@
+         if (houseFloor) {
+             houseSamples = gbJohtoHouseFloor(match,houseOx,houseOy,v,out);
+             if (houseSamples) {
++                gbJohtoHousePlants(match,houseOx,houseOy,v,out);
+                 gbJohtoHouseStools(match,houseOx,houseOy,v,out);
+                 gbJohtoTableVolume(match,houseOx,houseOy,v,out);
+             }

@@ -1,0 +1,87 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -2256,6 +2256,22 @@
+     const int targetX=worldX-ox-v.x, targetY=WORLD_Y-oy-v.y;
+     const uint32_t alpha=out[0]&0xff000000u;
+     const int floorTile=gbBgTileBase(1,1);
++    // A narrow, source-green return faces into the room. Both source plants
++    // stand at the room boundary, so their volume cannot project outward.
++    const int inward=worldX==96 ? 1 : -1;
++    for (int y=13;y<32;++y) for (int d=1;d<=2;++d) {
++        if (y>=16 && y<28) continue;
++        const int x=inward>0 ? SIZE-1+d : -d;
++        const int worldSideX=worldX+x;
++        if (gbTile(s,worldSideX/8,(WORLD_Y+y)/8)!=1) continue;
++        const int sx=targetX+x,sy=targetY+y;
++        if ((unsigned)sx>=(unsigned)v.w || (unsigned)sy>=(unsigned)v.h) continue;
++        const int at=sy*v.w+sx;
++        if (gbObjMask[at]) continue;
++        out[at]=y<16 ? voxelShade(gbBgColor(2,2,alpha,false),
++                                  d==1 ? 189u : 158u)
++                     : voxelShade(out[at],y>=30 ? 231u : 207u);
++    }
+     for (int y=-LIFT;y<32;++y) for (int x=0;x<SIZE;++x) {
+         const int sx=targetX+x,sy=targetY+y;
+         if ((unsigned)sx>=(unsigned)v.w || (unsigned)sy>=(unsigned)v.h) continue;
+@@ -2286,6 +2302,53 @@
+                               struct PkWideView v,uint32_t* out) {
+     gbJohtoHousePlantVolume(s,ox,oy,96,v,out);
+     gbJohtoHousePlantVolume(s,ox,oy,208,v,out);
++}
++
++static bool gbJohtoHouseCabinetTiles(const struct GbSnap* s) {
++    static const uint8_t ids[4][4]={
++        {0x32,0x33,0x32,0x33},{0x30,0x31,0x0e,0x0f},
++        {0x0e,0x0f,0x0e,0x0f},{0x3c,0x3b,0x1e,0x1f}
++    };
++    for (int y=0;y<4;++y) for (int x=0;x<4;++x) {
++        const int tile=gbTile(s,12+x,12+y);
++        if (tile!=ids[y][x] || gbAttrAt(s,12+x,12+y,tile)!=5) return false;
++    }
++    return true;
++}
++
++static void gbJohtoHouseWallVolume(const struct GbSnap* s,int ox,int oy,
++                                   struct PkWideView v,uint32_t* out) {
++    if (!gbJohtoHouseCabinetTiles(s)) return;
++    enum { CABINET_X=96, CABINET_Y=96 };
++    const uint32_t alpha=out[0]&0xff000000u;
++    // Two connected upper cabinets gain a thin visible top and separate
++    // shaded right faces. The native books, handles and glass stay exposed.
++    for (int y=0;y<35;++y) for (int x=0;x<32;++x) {
++        const int worldX=CABINET_X+x,worldY=CABINET_Y+y;
++        const int sx=worldX-ox-v.x,sy=worldY-oy-v.y;
++        if ((unsigned)sx>=(unsigned)v.w || (unsigned)sy>=(unsigned)v.h) continue;
++        const int at=sy*v.w+sx;
++        if (gbObjMask[at]) continue;
++        if (y<32) {
++            if (x%16>=14) out[at]=voxelShade(out[at],197u);
++            else if (y<2) out[at]=voxelShade(out[at],248u);
++        } else if (gbTile(s,worldX/8,worldY/8)==1) {
++            out[at]=voxelShade(out[at],y==32 ? 180u : y==33 ? 213u : 240u);
++        }
++    }
++    // The wallpaper receives a recessed base trim only over confirmed
++    // floor tiles. Source furniture and window tiles remain unobscured.
++    for (int x=32;x<128;++x) for (int y=16;y<19;++y) {
++        const int worldX=CABINET_X+x,worldY=CABINET_Y+y;
++        const int tile=gbTile(s,worldX/8,worldY/8);
++        if (tile!=1 || gbAttrAt(s,worldX/8,worldY/8,tile)!=1) continue;
++        const int sx=worldX-ox-v.x,sy=worldY-oy-v.y;
++        if ((unsigned)sx>=(unsigned)v.w || (unsigned)sy>=(unsigned)v.h) continue;
++        const int at=sy*v.w+sx;
++        if (gbObjMask[at]) continue;
++        out[at]=voxelShade(gbBgColor(3,2,alpha,false),
++                           y==16 ? 244u : y==17 ? 211u : 186u);
++    }
+ }
+ 
+ int pk_wide_gb_view(struct mCore* core, const uint32_t* frame, uint32_t* out,
+@@ -2539,6 +2602,7 @@
+         if (houseFloor) {
+             houseSamples = gbJohtoHouseFloor(match,houseOx,houseOy,v,out);
+             if (houseSamples) {
++                gbJohtoHouseWallVolume(match,houseOx,houseOy,v,out);
+                 gbJohtoHousePlants(match,houseOx,houseOy,v,out);
+                 gbJohtoHouseStools(match,houseOx,houseOy,v,out);
+                 gbJohtoTableVolume(match,houseOx,houseOy,v,out);

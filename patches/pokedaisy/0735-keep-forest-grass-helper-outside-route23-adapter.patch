@@ -1,0 +1,38 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1760,17 +1760,6 @@
+     propMound(view,shrub,x+3,y-1,top+3,3.9f,6.9f,0,1,0,NULL);
+ }
+ 
+-/* Source-owned Forest grass uses a broad rooted tuft and deterministic
+- * height/placement variation. The source quadrant mask remains unchanged. */
+-static void redForestGrassCluster(const struct VoxelView* view, int x, int y,
+-                                  unsigned seed, uint32_t base, uint32_t tip) {
+-    int offset=(int)(seed&3u)-1;
+-    int height=4+(int)((seed>>2)&3u);
+-    voxelPropBox(view,x-3+offset,y-1,5,3,0,2,base);
+-    voxelPropBox(view,x-1+offset,y-2,3,2,1,height,base);
+-    voxelPropBox(view,x+2+offset,y,2,2,1,2+(int)((seed>>4)&1u),tip);
+-}
+-
+ static enum RedMaterial gbVoxelMaterial(uint32_t signature, int cx, int cy,
+                                        bool classicTiles, bool pallet, bool mapCell, unsigned flower) {
+     if (flower) return RED_FLOWER;
+@@ -1791,6 +1780,17 @@
+     case 0x2c2c2c2cu: return RED_FIELD;
+     default: return RED_NATIVE;
+     }
++}
++
++/* Source-owned Forest grass uses a broad rooted tuft and deterministic
++ * height/placement variation. The source quadrant mask remains unchanged. */
++static void redForestGrassCluster(const struct VoxelView* view, int x, int y,
++                                  unsigned seed, uint32_t base, uint32_t tip) {
++    int offset=(int)(seed&3u)-1;
++    int height=4+(int)((seed>>2)&3u);
++    voxelPropBox(view,x-3+offset,y-1,5,3,0,2,base);
++    voxelPropBox(view,x-1+offset,y-2,3,2,1,height,base);
++    voxelPropBox(view,x+2+offset,y,2,2,1,2+(int)((seed>>4)&1u),tip);
+ }
+ 
+ struct GbVoxelHouse { int x, y, width, rows; };

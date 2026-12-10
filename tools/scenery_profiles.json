@@ -153,7 +153,7 @@
     "acceptance": "Confirm the source-matched sign and connected metal fence geometry in the native Viridian approach. Preserve the rest of the map, nearby actors, and the original control."
   },
   "leafgreen_source_flower_volume": {
-    "patch": 700,
+    "patch": 730,
     "profile": "leafgreen-en",
     "rom_crc32": "0xdaffecec",
     "scene": "Viridian City",
@@ -161,6 +161,8 @@
     "source_primary": "0x082d4ae4",
     "flower_metatile": "0x004",
     "source_ground_metatile": "0x008",
+    "source_mask_pixels": 161,
+    "source_mask_method": "Subtract LeafGreen ground metatile 0x008 from flower metatile 0x004; use source-palette shallow voxel extrusion and winter petal/leaf tint. FireRed's ground-0x011 mask differs by four pixels and must not be reused.",
     "mapped_source_variants": 12,
     "mapped_uses": 400,
     "source_art_sha256": "198afb1386a9e7f14f9374dd0855e4a3c69e689efcef2e939fbb3b165a23ea59",

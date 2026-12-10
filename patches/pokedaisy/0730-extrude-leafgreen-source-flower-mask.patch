@@ -1,0 +1,58 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -370,9 +370,14 @@
+ 
+ // Preserve the source sprite's 164 authored pixels while giving each outline
+ // pixel a shallow shaded return. The front/back faces use its live palette.
+-static void flowerSourceExtrude(const struct VoxelView* v,const struct SolidTree* t) {
++static const uint16_t leafGreenSourceFlowerMask[16]={
++    0x0000,0x00e0,0x01f8,0x01fc,0x1bfc,0x3ffe,0x7ffe,0x7ffe,
++    0x7ffc,0x7ffc,0x7ffa,0x7ff6,0xffbc,0xdf5c,0x6fb0,0x3fe0
++};
++static void flowerSourceExtrude(const struct VoxelView* v,const struct SolidTree* t,
++                                const uint16_t* mask) {
+     for (int sy=0;sy<16;++sy) for (int sx=0;sx<16;++sx) {
+-        if (!(frlgFlowerMask[sy]&(1u<<sx))) continue;
++        if (!(mask[sy]&(1u<<sx))) continue;
+         const uint32_t ink=t->art[(sy*3+1)*32+16+sx];
+         const unsigned red=ink&255u,green=(ink>>8)&255u;
+         const bool petal=red>green+30u && red>110u;
+@@ -385,10 +390,10 @@
+         struct SolidVertex A={l,back,z,u,w},B={r,back,z,u,w};
+         struct SolidVertex C={r,back,Z,u,w},D={l,back,Z,u,w};
+         propFace(v,t,a,b,c,d,petal?255:226);propFace(v,t,B,A,D,C,petal?207:195);
+-        if (!sx || !(frlgFlowerMask[sy]&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,petal?222:205);
+-        if (sx==15 || !(frlgFlowerMask[sy]&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,petal?229:214);
+-        if (!sy || !(frlgFlowerMask[sy-1]&(1u<<sx))) propFace(v,t,d,c,C,D,petal?252:220);
+-        if (sy==15 || !(frlgFlowerMask[sy+1]&(1u<<sx))) propFace(v,t,A,B,b,a,petal?205:195);
++        if (!sx || !(mask[sy]&(1u<<(sx-1)))) propFace(v,t,A,a,d,D,petal?222:205);
++        if (sx==15 || !(mask[sy]&(1u<<(sx+1)))) propFace(v,t,b,B,C,c,petal?229:214);
++        if (!sy || !(mask[sy-1]&(1u<<sx))) propFace(v,t,d,c,C,D,petal?252:220);
++        if (sy==15 || !(mask[sy+1]&(1u<<sx))) propFace(v,t,A,B,b,a,petal?205:195);
+     }
+ }
+ 
+@@ -500,7 +505,9 @@
+     if(p->kind==13) {
+         if (p->materialRom==0xb9465c5au && (p->plantProfile==4 || p->plantProfile==0x280))
+             gaiaSourceFlowerDraw(v,p);
+-        else if (p->materialRom==0x964763c0u) flowerSourceExtrude(v,t);
++        else if (p->materialRom==0x964763c0u || p->materialRom==0xdaffececu)
++            flowerSourceExtrude(v,t,p->materialRom==0xdaffececu
++                ? leafGreenSourceFlowerMask : frlgFlowerMask);
+         else {
+             flowerBloomScaled(v,t,x-4,y-2,z,0,1.0f);
+             flowerBloomScaled(v,t,x+4,y+2,z,1,1.0f);
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6993,7 +6993,9 @@
+                 t->art[y*32+x]=petal || leaf
+                     ? climateMix(c,climateBloomColor(c),petal ? 80u : 48u) : c;
+             } else {
+-                t->art[y*32+x]=plantMaterial
++                if (kind==13 && solidRom==0xdaffececu)
++                    c=(r>g+30u && r>110u) ? climateBloomColor(c) : climateLeafColor(c);
++                t->art[y*32+x]=kind==13 && solidRom==0xdaffececu ? c : plantMaterial
+                     ? (kind==13 && solidRom==0x964763c0u
+                         ? climateMix(c,r>g+30 ? climateBloomColor(c)
+                                                 : climateLeafColor(c),flowerTint)

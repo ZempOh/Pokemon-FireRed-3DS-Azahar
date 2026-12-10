@@ -1,0 +1,25 @@
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+index 51bb976..9d43abe 100644
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -123,8 +123,9 @@ static void solidSignDraw(const struct VoxelView* view, const struct SolidTree*
+ #ifdef __ANDROID__
+     unsigned timberSamples=0;
+ #endif
+-    voxelPropBox(view,x+profile->x[0]-1,y-2,3,3,z,8,surface->art[0]);
+-    for (int depth=2; depth>=0; --depth) {
++    // Keep the source face and glyphs intact; thicken only the rear and support.
++    voxelPropBox(view,x+profile->x[0]-2,y-4,4,5,z,10,surface->art[0]);
++    for (int depth=4; depth>=0; --depth) {
+         int front=y+1-depth;
+         int sx=voxelX(view,x+art->box[0],front);
+         int sy=voxelY(view,front,z+4+height);
+@@ -143,7 +144,7 @@ static void solidSignDraw(const struct VoxelView* view, const struct SolidTree*
+                         ++timberSamples;
+ #endif
+                 }
+-                voxelPixel(view,sx+col,sy+row,front,depth ? voxelShade(ink,188) : ink);
++                voxelPixel(view,sx+col,sy+row,front,depth ? voxelShade(ink,depth>=3 ? 208 : 188) : ink);
+             }
+     }
+ #ifdef __ANDROID__

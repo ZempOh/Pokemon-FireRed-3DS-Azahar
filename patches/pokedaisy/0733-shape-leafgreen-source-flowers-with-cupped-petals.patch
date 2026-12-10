@@ -1,0 +1,20 @@
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -505,9 +505,13 @@ static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
+     if(p->kind==13) {
+         if (p->materialRom==0xb9465c5au && (p->plantProfile==4 || p->plantProfile==0x280))
+             gaiaSourceFlowerDraw(v,p);
+-        else if (p->materialRom==0x964763c0u || p->materialRom==0xdaffececu)
+-            flowerSourceExtrude(v,t,p->materialRom==0xdaffececu
+-                ? leafGreenSourceFlowerMask : frlgFlowerMask);
++        else if (p->materialRom==0xdaffececu) {
++            // Two source-positioned blooms retain the red head and green base,
++            // but use cupped petals and grounded stems instead of a flat card.
++            flowerBloomScaled(v,t,x-3.2f,y-1.8f,z,0,.72f);
++            flowerBloomScaled(v,t,x+3.2f,y+.8f,z,1,.72f);
++        } else if (p->materialRom==0x964763c0u)
++            flowerSourceExtrude(v,t,frlgFlowerMask);
+         else {
+             flowerBloomScaled(v,t,x-4,y-2,z,0,1.0f);
+             flowerBloomScaled(v,t,x+4,y+2,z,1,1.0f);

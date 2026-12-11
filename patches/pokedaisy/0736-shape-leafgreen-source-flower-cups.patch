@@ -1,0 +1,41 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -465,6 +465,27 @@
+     }
+ }
+ 
++/* LeafGreen's paired 16px flower art needs a broad cup, but a short grounded
++ * stalk: enlarging the whole generic blossom pushes the first row through
++ * Route 2's fence. Five separately shaded petal wedges retain live ink. */
++static void leafGreenFlowerCup(const struct VoxelView* v,const struct SolidTree* t,
++                               float x,float y,float z,int bloom) {
++    static const float dx[5]={0,.95106f,.58779f,-.58779f,-.95106f};
++    static const float dy[5]={-1,-.30902f,.80902f,.80902f,-.30902f};
++    static const unsigned light[5]={244,228,200,184,218};
++    const float height=bloom?8.5f:7.3f;
++    const float tilt=bloom?.65f:-.65f;
++    const unsigned frost=climateFlowerFrostBlend();
++    propBlade(v,t,x,y,z,height,tilt,0,0);
++    flowerPetal(v,t,x,y,z+2.2f,.85f,.39f,3.0f,.95f,2.1f,0,210,0);
++    flowerPetal(v,t,x,y,z+3.2f,-.85f,-.5f,2.9f,.9f,2.0f,0,235,0);
++    for(int i=0;i<5;++i)
++        flowerPetal(v,t,x+tilt,y+.6f,z+height-.5f,dx[i],dy[i],
++                    5.5f,3.05f,3.7f,1,light[i],frost);
++    propMound(v,t,x+tilt,y+.6f,z+height-.45f,1.9f,1.7f,0,2,0,NULL);
++    if(frost) propMound(v,t,x+tilt,y+.6f,z+height+1.3f,1.0f,.53f,0,3,0,NULL);
++}
++
+ static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
+     if (p->kind==SOLID_LAYERED_SHRUB) {
+         solidLayeredShrubDraw(v,p);
+@@ -512,8 +533,8 @@
+         else if (p->materialRom==0xdaffececu) {
+             // Two source-positioned blooms retain the red head and green base,
+             // but use cupped petals and grounded stems instead of a flat card.
+-            flowerBloomScaled(v,t,x-3.2f,y-1.8f,z,0,.72f);
+-            flowerBloomScaled(v,t,x+3.2f,y+.8f,z,1,.72f);
++            leafGreenFlowerCup(v,t,x-3.2f,y-1.8f,z,0);
++            leafGreenFlowerCup(v,t,x+3.2f,y+.8f,z,1);
+         } else if (p->materialRom==0x964763c0u)
+             flowerSourceExtrude(v,t,frlgFlowerMask);
+         else {

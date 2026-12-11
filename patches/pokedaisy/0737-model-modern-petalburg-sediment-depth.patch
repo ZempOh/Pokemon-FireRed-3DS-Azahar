@@ -1,0 +1,80 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7957,6 +7957,48 @@
+ #endif
+ }
+ 
++/* Source waterbed relief remains world locked as the camera moves. The general
++ * shore pass already owns the bank and reflections; this interior pond pass
++ * adds sediment and a gradual deeper center without touching its lip. */
++static void sceneryWaterBedRelief(const struct Snap* s,const struct SceneryWaterMap* profile,
++                                  const struct VoxelView* view,int cellX,int cellY,uint32_t* texture) {
++#if VOXEL_WATERBED_TEXTURE_SIZE
++    if (!profile || !profile->bedRelief) return;
++    const uint8_t* bed=voxelWaterbedTexture();
++    for(int row=0;row<view->rows;++row) for(int col=0;col<view->cols;++col) {
++        const int x=cellX+col,y=cellY+row;
++        if(!sceneryWaterCell(s,x,y,profile->waterMetatile)) continue;
++        const int west=sceneryWaterReach(s,x,y,-1,0,profile->waterMetatile);
++        const int east=sceneryWaterReach(s,x,y,1,0,profile->waterMetatile);
++        const int north=sceneryWaterReach(s,x,y,0,-1,profile->waterMetatile);
++        const int south=sceneryWaterReach(s,x,y,0,1,profile->waterMetatile);
++        for(int py=0;py<16;++py) for(int px=0;px<16;++px) {
++            const int sx=col*16+px,sy=row*16+py;
++            if((unsigned)sx>=(unsigned)view->width || (unsigned)sy>=(unsigned)view->height || holeBuf[sy][sx]) continue;
++            int near=(west-1)*16+px;
++            const int e=east*16-1-px,n=(north-1)*16+py,so=south*16-1-py;
++            if(e<near)near=e;if(n<near)near=n;if(so<near)near=so;
++            if(near<0)near=0;if(near>48)near=48;
++            const unsigned wx=(unsigned)(x*16+px),wy=(unsigned)(y*16+py);
++            const unsigned u=((wx*7u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++            const unsigned v=((wy*5u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++            const int grit=((int)bed[v*VOXEL_WATERBED_TEXTURE_SIZE+u]-28)*(near<12?near:12)/12;
++            uint32_t* pixel=&texture[sy*view->stride+sx];
++            const uint32_t live=*pixel;
++            int r=(int)(live&255u)-near*20/48+grit*3/5;
++            int g=(int)((live>>8)&255u)-near*13/48+grit*4/5;
++            int b=(int)((live>>16)&255u)-near*5/48+grit/3;
++            if(r<0)r=0;if(r>255)r=255;
++            if(g<0)g=0;if(g>255)g=255;
++            if(b<0)b=0;if(b>255)b=255;
++            *pixel=(live&0xff000000u)|(unsigned)r|((unsigned)g<<8)|((unsigned)b<<16);
++        }
++    }
++#else
++    (void)s;(void)profile;(void)view;(void)cellX;(void)cellY;(void)texture;
++#endif
++}
++
+ static void fireRedPalletWater(const struct Snap* s, const struct VoxelView* view,
+                                int cellX, int cellY, uint32_t* texture) {
+     const bool fireRed=solidRom==0xdd88761cu && s->primary==0x082d4a94u &&
+@@ -8941,6 +8983,8 @@
+     const struct SceneryWaterMap* waterMap=sceneryWaterMap(s,mapType);
+     if (waterMap && solidGroundAligned(href,vref))
+         sceneryWaterDraw(s,&voxel,cellX,cellY,texture,waterMap->waterMetatile);
++    if (waterMap && waterMap->bedRelief && solidGroundAligned(href,vref))
++        sceneryWaterBedRelief(s,waterMap,&voxel,cellX,cellY,texture);
+     else if (solidGroundAligned(href,vref) && ashPalletPond(s))
+         sceneryWaterDraw(s,&voxel,cellX,cellY,texture,0x12b);
+     else if (solidGroundAligned(href,vref) && solidRom==0x2be557a3u &&
+--- a/app/src/main/cpp/pk_scenery_water_profiles.h
++++ b/app/src/main/cpp/pk_scenery_water_profiles.h
+@@ -5,7 +5,7 @@
+ struct SceneryWaterMap {
+     uint32_t rom, primary, secondary;
+     uint16_t width, height, waterMetatile;
+-    uint8_t group, map, type;
++    uint8_t group, map, type, bedRelief;
+ };
+ 
+ static const struct SceneryWaterMap sceneryWaterMaps[] = {
+@@ -16,7 +16,7 @@
+     {0xb9465c5au,0x082d4a94u,0x082d4af4u, 80,52,0x12b,3, 3,1},
+     {0x2be557a3u,0x083df704u,0x083df734u,30,30,0x0a1,0,0,2},
+     {0x14465a33u,0x08a2e6acu,0x08a2e6dcu,40,80,0x0a1,0,19,3},
+-    {0x263a1187u,0x08bb3ac8u,0x08bb3ae0u,30,30,0x0a1,0,0,2},
++    {0x263a1187u,0x08bb3ac8u,0x08bb3ae0u,30,30,0x0a1,0,0,2,1},
+     {0xdd88761cu,0x82d4a94u,0x82d504cu,24,140,0x12b,3,45,3},
+     {0x964763c0u,0x8316a4cu,0x8317004u,24,140,0x12b,3,45,3},
+     {0x5e704d77u,0x82d4a94u,0x82d504cu,24,140,0x12b,3,45,3},

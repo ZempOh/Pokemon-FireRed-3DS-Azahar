@@ -1,0 +1,263 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1940,6 +1940,24 @@
+     return count;
+ }
+ 
++static uint32_t redYellowRoute12DockTop(uint32_t live, int x, int y, const uint8_t* atlas, bool joint) {
++    unsigned advance=(unsigned)y%6u;
++    unsigned row=(unsigned)y/6u;
++    unsigned end=((unsigned)x+row*9u)%29u;
++    const unsigned grain=voxelDeckSample(atlas,x,y);
++    const unsigned sourceLight=((live&255u)+2u*((live>>8)&255u)+((live>>16)&255u))/4u;
++    unsigned shade=222u+(grain-200u)/3u+sourceLight/36u;
++    if (!advance) shade=162u+grain/12u;
++    else if (advance==1u) shade+=10u;
++    if (!end && advance>1u) shade=shade*215u/256u;
++    const uint32_t wood=(live&0xff000000u)|(joint ?
++        RED_COLOR(177u,142u,101u) : RED_COLOR(172u,133u,91u));
++    uint32_t floor=voxelShade(wood,shade);
++    // Packed timber can frost without erasing the board seams and grain.
++    return climateMix(floor,climateGround(floor,CLIMATE_GROUND_PACKED_SNOW),
++                      advance==1u || advance==2u ? 86u : 54u);
++}
++
+ static void redBoardwalkDeck(const struct VoxelView* v,const struct Gen1Boardwalk* b,uint32_t* floor) {
+ #if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
+     const int deckX=(6+b->x)*16,deckY=(6+b->deck)*16;
+@@ -1971,8 +1989,14 @@
+         voxelX(v,wx+width,wy+4)<0 || voxelX(v,wx,wy)>=v->width) return;
+     uint32_t ink[64];
+     redLiveTile(ink,0x31,alpha);
+-    const uint32_t cap=climateMix(ink[8],ink[16],34);
+-    const uint32_t post=climateMix(ink[8],ink[16],99);
++    uint32_t cap=climateMix(ink[8],ink[16],34);
++    uint32_t post=climateMix(ink[8],ink[16],99);
++    if (gbGen1BattleCrc==0x7d527d62u) {
++        const struct RedMaterialStyle timber={0,172,139,100};
++        cap=redTint(cap,&timber);
++        post=redTint(post,&timber);
++        cap=climateMix(cap,climateGround(cap,CLIMATE_GROUND_PACKED_SNOW),50u);
++    }
+     for (int dx=0;dx<width;dx+=8) {
+         voxelPropBox(v,wx+dx+2,wy,1,3,0,6,post);
+         voxelPropBox(v,wx+dx+5,wy,1,3,0,6,post);
+@@ -2043,6 +2067,91 @@
+     return climateMix(surface,reflection,fade[x]);
+ }
+ 
++#if VOXEL_WATERBED_TEXTURE_SIZE
++enum { YELLOW_ROUTE12_WATER_COLS=40, YELLOW_ROUTE12_WATER_ROWS=216,
++       YELLOW_ROUTE12_WATER_GRID=YELLOW_ROUTE12_WATER_COLS+1,
++       YELLOW_ROUTE12_WATER_LIMIT=24 };
++
++static const uint8_t* redYellowRoute12BedDepth(const struct GbSnap* snap) {
++    enum { cols=YELLOW_ROUTE12_WATER_COLS,rows=YELLOW_ROUTE12_WATER_ROWS,
++           stride=YELLOW_ROUTE12_WATER_GRID };
++    static uint8_t depth[stride*(rows+1)];
++    static bool ready;
++    if (ready) return depth;
++    // Route 12's exact cartridge block table has immutable canal topology.
++    // Adjacent water cells share corner samples along the authored shore.
++    memset(depth,YELLOW_ROUTE12_WATER_LIMIT,sizeof(depth));
++    for (int y=0;y<rows;++y) for (int x=0;x<cols;++x) {
++        if (gbSurfaceWaterTile(snap,x+12,y+12,true)) continue;
++        const int at=y*stride+x;
++        depth[at]=depth[at+1]=depth[at+stride]=depth[at+stride+1]=0;
++    }
++    for (int y=0;y<=rows;++y) for (int x=0;x<=cols;++x) {
++        const int at=y*stride+x;
++        int d=depth[at];
++        if (x) d=waterNearer(d,8+depth[at-1]);
++        if (y) {
++            d=waterNearer(d,8+depth[at-stride]);
++            if (x) d=waterNearer(d,11+depth[at-stride-1]);
++            if (x<cols) d=waterNearer(d,11+depth[at-stride+1]);
++        }
++        depth[at]=(uint8_t)d;
++    }
++    for (int y=rows;y>=0;--y) for (int x=cols;x>=0;--x) {
++        const int at=y*stride+x;
++        int d=depth[at];
++        if (x<cols) d=waterNearer(d,8+depth[at+1]);
++        if (y<rows) {
++            d=waterNearer(d,8+depth[at+stride]);
++            if (x) d=waterNearer(d,11+depth[at+stride-1]);
++            if (x<cols) d=waterNearer(d,11+depth[at+stride+1]);
++        }
++        depth[at]=(uint8_t)d;
++    }
++    ready=true;
++    return depth;
++}
++
++static unsigned redYellowRoute12SubmergedDepth(const uint8_t* cell,unsigned x,unsigned y) {
++    const unsigned top=cell[0]*(8u-x)+cell[1]*x;
++    const unsigned bottom=cell[YELLOW_ROUTE12_WATER_GRID]*(8u-x)+cell[YELLOW_ROUTE12_WATER_GRID+1]*x;
++    return (top*(8u-y)+bottom*y+32u)>>6;
++}
++
++static uint32_t redYellowRoute12WaterTexel(const uint8_t* atlas,uint32_t live,uint32_t surface,
++                                          int wx,int wy,unsigned depth,unsigned shelfReach,
++                                          unsigned dockDistance) {
++    if (depth>=YELLOW_ROUTE12_WATER_LIMIT) return surface;
++
++    // Refract the world-space sediment under the one live water surface.
++    // A curved falloff within the owned basin avoids 8px material bands.
++    const unsigned crest=(live>>8)&255u;
++    const unsigned below=2u+depth/5u;
++    const unsigned u=((unsigned)(wx*7)+(crest>>4))&255u;
++    const unsigned v=((unsigned)(wy+below)*5u+(crest>>6))&255u;
++    const unsigned sediment=atlas[(v*VOXEL_WATERBED_TEXTURE_SIZE/256u)*VOXEL_WATERBED_TEXTURE_SIZE+
++                                  u*VOXEL_WATERBED_TEXTURE_SIZE/256u];
++    const unsigned breakUp=(sediment+(unsigned)(wx*5+wy*3))%5u;
++    const unsigned reach=(YELLOW_ROUTE12_WATER_LIMIT-depth)*8u;
++    const unsigned weight=reach*reach/256u+breakUp;
++    unsigned tone=sediment/2u;
++    if (shelfReach) {
++        // Rounded gravel forms stay below the same refracted waves.
++        const int run=wy+(int)below;
++        const int rockX=16-(int)shelfReach-3-(int)(((unsigned)run/11u*7u)&1u);
++        const int rockY=(int)((unsigned)run%11u)-5;
++        const int radius=rockX*rockX+rockY*rockY;
++        if (radius<7) tone+=10u+(unsigned)(7-radius)*4u;
++    }
++    const uint32_t bed=(surface&0xff000000u)|RED_COLOR(112u+tone+shelfReach,
++                                                    129u+tone+shelfReach/2u,108u+tone+shelfReach/2u);
++    uint32_t output=climateMix(surface,bed,weight);
++    if (dockDistance<5u)
++        output=voxelShade(output,205u+dockDistance*10u);
++    return output;
++}
++#endif
++
+ static void gbSurfaceWater(const struct GbSnap* snap, const struct VoxelView* view,
+                            const uint32_t* art, uint32_t* floor, int width, int height,
+                            bool nativeLayout,bool islandRim) {
+@@ -2059,6 +2168,9 @@
+     const bool yellowRoute12Bed=gbGen1BattleCrc==0x7d527d62u &&
+         gbRam(gbCfg[GB_YCOORD]-3)==0x17 && snap->tileset==0 &&
+         snap->w==10 && snap->h==54;
++#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
++    const uint8_t* yellowBed=yellowRoute12Bed && waterbed ? redYellowRoute12BedDepth(snap) : NULL;
++#endif
+     uint32_t shoreWave[64];
+     if (islandRim) {
+         redLiveTile(shoreWave,0x14,art[0]&0xff000000u);
+@@ -2087,6 +2199,21 @@
+             gbVoxelSignature(snap,8,ty/2)==0x11111111u &&
+             gbVoxelSignature(snap,9,ty/2)==0x24242424u &&
+             gbVoxelSignature(snap,10,ty/2)==0x14141414u;
++#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
++        bool dockWest=false,dockEast=false,dockNorth=false,dockSouth=false;
++        bool stoneShelf=false;
++        const uint8_t* bedCell=NULL;
++        if (yellowBed) {
++            bedCell=yellowBed+(ty-12)*YELLOW_ROUTE12_WATER_GRID+tx-12;
++            dockWest=west==1 && gbTile(snap,tx-1,ty)==0x3c;
++            dockEast=east==1 && gbTile(snap,tx+1,ty)==0x3c;
++            dockNorth=north==1 && gbTile(snap,tx,ty-1)==0x3c;
++            dockSouth=south==1 && gbTile(snap,tx,ty+1)==0x3c;
++            stoneShelf=tx>=20 && tx<22 && gbVoxelSignature(snap,8,ty/2)==0x11111111u &&
++                gbVoxelSignature(snap,9,ty/2)==0x24242424u &&
++                gbVoxelSignature(snap,10,ty/2)==0x14141414u;
++        }
++#endif
+         for(int y=0;y<8;++y) for(int x=0;x<8;++x) {
+             int bank=(north-1)*8+y;
+             int edge=waterNearer(waterNearer(west*8-8+x,east*8-1-x),
+@@ -2094,33 +2221,28 @@
+             int at=(top+y)*width+left+x, mirror=top+y-2*bank-1;
+             uint32_t reflected=(unsigned)mirror<(unsigned)height ? art[mirror*width+left+x] : 0x00aaaaaau;
+             uint32_t water=nativeLayout ? redTint(art[at],&redStyles[RED_WATER]) : floor[at];
++#if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
++            const int wx=tx*8+x,wy=ty*8+y;
++            if (bedCell) {
++                const unsigned depth=redYellowRoute12SubmergedDepth(bedCell,x,y);
++                const unsigned shelf=stoneShelf ? 16u-(unsigned)(tx-20)*8u-(unsigned)x : 0u;
++                const unsigned d1=dockWest ? (unsigned)x : dockEast ? (unsigned)(7-x) : 8u;
++                const unsigned d2=dockNorth ? (unsigned)y : dockSouth ? (unsigned)(7-y) : 8u;
++                const uint32_t surface=waterSurfacePixel(water,water,wx,wy,depth,0);
++                floor[at]=redYellowRoute12WaterTexel(waterbed,water,surface,wx,wy,depth,shelf,d1<d2?d1:d2);
++                const int screenX=voxelX(view,wx,wy),screenY=voxelY(view,wy,0);
++                if (depth<YELLOW_ROUTE12_WATER_LIMIT &&
++                    (unsigned)screenX<(unsigned)view->width && (unsigned)screenY<(unsigned)view->height)
++                    ++samples;
++                continue;
++            }
++#endif
+             floor[at]=waterSurfacePixel(water,reflected,tx*8+x,ty*8+y,edge,bank);
+             if (reflectWest && edge==x && x>=2)
+                 floor[at]=redRoute12WestReflection(floor,width,left,top,x,y,water,floor[at]);
+ #if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
+             if (waterbed && edge>=3 && edge<16) {
+-                const int wx=tx*8+x,wy=ty*8+y;
+                 floor[at]=voxelWaterbedPixel(waterbed,floor[at],wx,wy,edge);
+-                if (yellowRoute12Bed && edge<14) {
+-                    // Preserve surface waves while exposing an original, atlas-grained
+-                    // sediment bed. The overlay fades with depth toward open water.
+-                    const unsigned u=((unsigned)wx*7u&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
+-                    const unsigned v=((unsigned)wy*5u&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
+-                    const unsigned grit=waterbed[v*VOXEL_WATERBED_TEXTURE_SIZE+u];
+-                    const bool westShelf=reflectWest && edge==x;
+-                    unsigned reach=edge<6 ? 124u : edge<10 ? 94u : 48u;
+-                    uint32_t bed=RED_COLOR(91u+grit/2u,125u+grit/3u,112u+grit/4u);
+-                    if (westShelf) {
+-                        // A continuous pale stone shelf along the owned bank. Change its
+-                        // depth gently along the shore and retain the live wave layer.
+-                        const unsigned run=(unsigned)wy&15u;
+-                        const unsigned taper=run<8u ? run : 15u-run;
+-                        reach=181u-(unsigned)(x-3)*29u+taper*3u;
+-                        const unsigned pigment=grit/3u;
+-                        bed=RED_COLOR(139u+pigment,147u+pigment,128u+pigment);
+-                    }
+-                    floor[at]=climateMix(floor[at],(floor[at]&0xff000000u)|bed,reach);
+-                }
+                 const int screenX=voxelX(view,wx,wy),screenY=voxelY(view,wy,0);
+                 if ((unsigned)screenX<(unsigned)view->width && (unsigned)screenY<(unsigned)view->height)
+                     ++samples;
+@@ -2603,6 +2725,11 @@
+                     else if (cavernPebbles)
+                         floor[at+dx]=redCavernFloorTexel(color,cavernFloorTone,cavernRelief,
+                             view.left+x*16+dx,view.top+y*16+dy);
++                    else if (yellowRoute12 && (route12Deck || route12T || route12SignApron)) {
++                        const unsigned sourceTile=(signature>>(8*((dy/8)*2+dx/8)))&255u;
++                        floor[at+dx]=redYellowRoute12DockTop(color,(left+x)*16+dx,(top+y)*16+dy,
++                                                            voxelDeckTexture(),sourceTile==0x30u);
++                    }
+                     else if (route12Deck) {
+                         const struct RedMaterialStyle wood={0,173,137,96};
+                         const uint8_t* atlas=voxelDeckTexture();
+@@ -2763,6 +2890,31 @@
+     if (route23Wall || yellowRoute12Depth) view.texture=floor;
+     if (yellowRoute12Depth) view.rises=yellowRoute12BankRises;
+     voxelTerrainWithGround(&view, floor, classicTiles || cavern ? &groundMaterial : 0);
++    if (yellowRoute12Depth) for (int prow=0;prow<rows;++prow) for (int pcol=0;pcol<cols;++pcol) {
++        const int cellX=left+pcol,cellY=top+prow;
++        if ((unsigned)(cellX-6)>=(unsigned)snap->w*2 ||
++            (unsigned)(cellY-6)>=(unsigned)snap->h*2 ||
++            gbVoxelSignature(snap,cellX,cellY)!=0x3c3c3c3cu) continue;
++        const int front=(cellY+1)*16,worldX=cellX*16;
++        const int row=front-view.top;
++        if (row<=0 || row>=h) continue;
++        const uint32_t wet=gbVoxelSignature(snap,cellX,cellY+1);
++        for (int dx=0;dx<16;++dx) {
++            if (((wet>>((dx/8)*8))&255u)!=0x14u) continue;
++            const uint32_t grain=floor[(row-1)*w+worldX+dx-view.left];
++            for (int side=0;side<3;++side) {
++                const int sy=voxelY(&view,front,0)+side;
++                const int wy=voxelWorldY(&view,sy,0);
++                if (wy<front || wy>=front+8 || (unsigned)sy>=(unsigned)view.height) continue;
++                const int sx=voxelX(&view,worldX+dx,wy);
++                if ((unsigned)sx>=(unsigned)view.width) continue;
++                const int index=sy*view.width+sx;
++                const uint32_t floorDepth=(uint32_t)(wy-view.top+1)*512u;
++                if (view.depth[index]==floorDepth)
++                    view.out[index]=voxelShade(grain,side==0 ? 205u : side==1 ? 177u : 152u);
++            }
++        }
++    }
+     if (route23Wall) for (int prow=0;prow<rows;++prow) for (int pcol=0;pcol<cols;++pcol) {
+         const int worldX=view.left+pcol*16,worldY=view.top+prow*16;
+         if ((unsigned)(worldX/16-6)>=(unsigned)snap->w*2 ||

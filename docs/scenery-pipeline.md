@@ -3871,3 +3871,19 @@ and the original Blue Mart interior. Original 2D and the interior must be
 pixel-identical. In 3D, check that changes stay within the projected ledge
 bands. Review the level opening and native ledge traversal on the exact
 signed Thor build before awarding interaction coverage.
+
+
+## Yellow Route 12 dock and sediment depth
+
+Patch 0745 applies to the verified English Yellow Route 12 map and tileset.
+Sample the existing 256×256 sediment atlas through the live 0x14 wave
+surface, using a continuous falloff to native shore and dock tiles. The lower
+bed sample follows world coordinates. Model a shallow timber face on the
+southern edge of an owned dock cell only where it touches source water.
+
+Keep board grain visible across the complete 0x3c dock and the verified
+crossing and sign apron. Use the existing verified rail volumes with timber
+caps. Compare native 2D, Auto and Winter at the Thor's 256×144 render target.
+Check the actual (6,11) to (7,11) walk and the wave phase. Retain the Red and
+Blue controls and inspect the sign, player and shore at full size. Exact
+signed-device review is still pending.

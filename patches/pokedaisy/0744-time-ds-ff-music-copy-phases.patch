@@ -1,0 +1,61 @@
+diff --git a/app/src/main/cpp/nds/pk_nds_music.cpp b/app/src/main/cpp/nds/pk_nds_music.cpp
+--- a/app/src/main/cpp/nds/pk_nds_music.cpp
++++ b/app/src/main/cpp/nds/pk_nds_music.cpp
+@@ -8,6 +8,8 @@
+ #include <Savestate.h>
+ 
+ #include <algorithm>
++#include <android/log.h>
++#include <chrono>
+ #include <cstdio>
+ #include <memory>
+ 
+@@ -54,12 +56,17 @@
+ {
+     music.playing = false;
+     if (!live) return false;
++    using Clock = std::chrono::steady_clock;
++    const auto t0 = Clock::now();
+     Savestate save;
+     pk_nds_wide_sync();   // EXPAND's slices may still be drawing from [live]
++    const auto t1 = Clock::now();
+     if (!live->DoSavestate(&save) || save.Error) return false;
+     save.Finish();
++    const auto t2 = Clock::now();
+ 
+-    if (!music.nds || music.sampleRate != sampleRate) {
++    const bool cold = !music.nds || music.sampleRate != sampleRate;
++    if (cold) {
+         NDSArgs args;
+         args.OutputSampleRate = sampleRate;
+         args.JIT = std::nullopt;   // its ARM7 idles most of the time: the interpreter is enough, and keeps it small
+@@ -68,12 +75,14 @@
+         music.nds->Start();
+         music.sampleRate = sampleRate;
+     }
++    const auto t3 = Clock::now();
+     NDS& n = *music.nds;
+     Savestate load(save.Buffer(), save.Length(), false);
+     bool loaded = !load.Error && n.DoSavestate(&load) && !load.Error;
+     // Its JIT compiler, built and reset though unused, put this thread's JIT memory in write mode (Apple Silicon only:
+     // pthread_jit_write_protect_np is per thread): back to executing, or [live]'s JIT code faults.
+     live->JIT.JitEnableExecute();
++    const auto t4 = Clock::now();
+     if (!loaded) return false;
+     // The ARM9 stopped for good: halted with no interrupt that could wake it. The game's logic, its screens and its
+     // commands to the sound driver all stop with it; the ARM7 plays on.
+@@ -92,6 +101,14 @@
+     music.still = 0;
+     for (auto& c : music.cnt) c = 0;
+     music.playing = true;
++    const auto t5 = Clock::now();
++    const auto ms = [](auto a, auto b) {
++        return std::chrono::duration<double, std::milli>(b - a).count();
++    };
++    __android_log_print(ANDROID_LOG_INFO, "pokedaisy/nds",
++        "FF music phases cold=%d sync=%.3fms save=%.3fms construct=%.3fms load=%.3fms setup=%.3fms total=%.3fms stateBytes=%u",
++        cold ? 1 : 0, ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, t4), ms(t4, t5), ms(t0, t5),
++        static_cast<unsigned>(save.Length()));
+     return true;
+ }
+ 

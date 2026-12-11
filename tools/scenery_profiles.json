@@ -214,6 +214,7 @@
     "source_signatures": {"path": "0x11", "deck": "0x3c", "bank": "0x24", "water": "0x14"},
     "acceptance": "On the exact signed Thor build, preserve native 2D palette and show readable 3D path, deck, bank and visible waterbed in matched Auto and Winter Route 12 views; retain Blue and other maps as controls."
   },
+  "yellow_route12_sediment_and_docks": {"patch": 745, "profile": "yellow-en", "crc32": "0x7d527d62", "map": "0x17", "tileset": 0, "dimensions": [10, 54], "water_quadrant": "0x14", "dock_words": ["0x3c3c3c3c", "0x2c30302c", "0x30303030"], "join": {"world_rows": [16, 17], "world_columns": [14, 15]}, "sign_apron": {"world_rows": [18, 19], "world_columns": [18, 19]}, "acceptance": "Shared sediment atlas through the live single water surface, native crossing coordinates, linked plank joints and exact timber fascia. Verify Red/Blue and original 2D separately."},
   "yellow_route12_bank_waterbed_followup": {
     "patches": [574, 575, 576, 577, 579, 581, 582],
     "game": "yellow-en",

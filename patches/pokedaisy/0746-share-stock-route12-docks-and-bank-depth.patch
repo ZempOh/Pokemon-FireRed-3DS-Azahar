@@ -1,0 +1,366 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1940,7 +1940,7 @@
+     return count;
+ }
+ 
+-static uint32_t redYellowRoute12DockTop(uint32_t live, int x, int y, const uint8_t* atlas, bool joint) {
++static uint32_t redRoute12DockTop(uint32_t live, int x, int y, const uint8_t* atlas, bool joint) {
+     unsigned advance=(unsigned)y%6u;
+     unsigned row=(unsigned)y/6u;
+     unsigned end=((unsigned)x+row*9u)%29u;
+@@ -1958,29 +1958,6 @@
+                       advance==1u || advance==2u ? 86u : 54u);
+ }
+ 
+-static void redBoardwalkDeck(const struct VoxelView* v,const struct Gen1Boardwalk* b,uint32_t* floor) {
+-#if VOXEL_BRIDGE_DECK_TEXTURE_SIZE
+-    const int deckX=(6+b->x)*16,deckY=(6+b->deck)*16;
+-    if (deckY<v->top || deckY+16>v->top+v->rows*16) return;
+-    const uint8_t* atlas=voxelDeckTexture();
+-    for (int cell=0;cell<b->width;++cell) {
+-        const int wx=deckX+cell*16, col=wx-v->left;
+-        if (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u)
+-            continue; // source-cell floor shades the complete Red/Yellow deck
+-        if (col<0 || col+16>v->stride || b->rows[0][cell]!=0x3c3c3c3cu) continue;
+-        for (int dy=0;dy<16;++dy) {
+-            uint32_t* row=floor+(deckY-v->top+dy)*v->stride+col;
+-            for (int dx=0;dx<16;++dx) {
+-                const unsigned grain=voxelDeckSample(atlas,cell*16+dx,dy);
+-                row[dx]=voxelShade(row[dx],(768u+grain)/4u);
+-            }
+-        }
+-    }
+-#else
+-    (void)v;(void)b;(void)floor;
+-#endif
+-}
+-
+ /* The exact native 0x31 fascia supplies the cap and baluster inks. It stays
+  * beneath the raised rail as the deck fascia, with its original water gaps. */
+ static void redBoardwalkRail(const struct VoxelView* v,const struct Gen1Boardwalk* b,uint32_t alpha) {
+@@ -1989,14 +1966,10 @@
+         voxelX(v,wx+width,wy+4)<0 || voxelX(v,wx,wy)>=v->width) return;
+     uint32_t ink[64];
+     redLiveTile(ink,0x31,alpha);
+-    uint32_t cap=climateMix(ink[8],ink[16],34);
+-    uint32_t post=climateMix(ink[8],ink[16],99);
+-    if (gbGen1BattleCrc==0x7d527d62u) {
+-        const struct RedMaterialStyle timber={0,172,139,100};
+-        cap=redTint(cap,&timber);
+-        post=redTint(post,&timber);
+-        cap=climateMix(cap,climateGround(cap,CLIMATE_GROUND_PACKED_SNOW),50u);
+-    }
++    const struct RedMaterialStyle timber={0,172,139,100};
++    uint32_t cap=redTint(climateMix(ink[8],ink[16],34),&timber);
++    const uint32_t post=redTint(climateMix(ink[8],ink[16],99),&timber);
++    cap=climateMix(cap,climateGround(cap,CLIMATE_GROUND_PACKED_SNOW),50u);
+     for (int dx=0;dx<width;dx+=8) {
+         voxelPropBox(v,wx+dx+2,wy,1,3,0,6,post);
+         voxelPropBox(v,wx+dx+5,wy,1,3,0,6,post);
+@@ -2068,19 +2041,19 @@
+ }
+ 
+ #if VOXEL_WATERBED_TEXTURE_SIZE
+-enum { YELLOW_ROUTE12_WATER_COLS=40, YELLOW_ROUTE12_WATER_ROWS=216,
+-       YELLOW_ROUTE12_WATER_GRID=YELLOW_ROUTE12_WATER_COLS+1,
+-       YELLOW_ROUTE12_WATER_LIMIT=24 };
+-
+-static const uint8_t* redYellowRoute12BedDepth(const struct GbSnap* snap) {
+-    enum { cols=YELLOW_ROUTE12_WATER_COLS,rows=YELLOW_ROUTE12_WATER_ROWS,
+-           stride=YELLOW_ROUTE12_WATER_GRID };
++enum { ROUTE12_WATER_COLS=40, ROUTE12_WATER_ROWS=216,
++       ROUTE12_WATER_GRID=ROUTE12_WATER_COLS+1,
++       ROUTE12_WATER_LIMIT=24 };
++
++static const uint8_t* redRoute12BedDepth(const struct GbSnap* snap) {
++    enum { cols=ROUTE12_WATER_COLS,rows=ROUTE12_WATER_ROWS,
++           stride=ROUTE12_WATER_GRID };
+     static uint8_t depth[stride*(rows+1)];
+     static bool ready;
+     if (ready) return depth;
+-    // Route 12's exact cartridge block table has immutable canal topology.
+-    // Adjacent water cells share corner samples along the authored shore.
+-    memset(depth,YELLOW_ROUTE12_WATER_LIMIT,sizeof(depth));
++    // The three verified English Route 12 block tables have the same 0x14
++    // topology. Adjacent water cells share samples along the authored shore.
++    memset(depth,ROUTE12_WATER_LIMIT,sizeof(depth));
+     for (int y=0;y<rows;++y) for (int x=0;x<cols;++x) {
+         if (gbSurfaceWaterTile(snap,x+12,y+12,true)) continue;
+         const int at=y*stride+x;
+@@ -2112,16 +2085,16 @@
+     return depth;
+ }
+ 
+-static unsigned redYellowRoute12SubmergedDepth(const uint8_t* cell,unsigned x,unsigned y) {
++static unsigned redRoute12SubmergedDepth(const uint8_t* cell,unsigned x,unsigned y) {
+     const unsigned top=cell[0]*(8u-x)+cell[1]*x;
+-    const unsigned bottom=cell[YELLOW_ROUTE12_WATER_GRID]*(8u-x)+cell[YELLOW_ROUTE12_WATER_GRID+1]*x;
++    const unsigned bottom=cell[ROUTE12_WATER_GRID]*(8u-x)+cell[ROUTE12_WATER_GRID+1]*x;
+     return (top*(8u-y)+bottom*y+32u)>>6;
+ }
+ 
+-static uint32_t redYellowRoute12WaterTexel(const uint8_t* atlas,uint32_t live,uint32_t surface,
++static uint32_t redRoute12WaterTexel(const uint8_t* atlas,uint32_t live,uint32_t surface,
+                                           int wx,int wy,unsigned depth,unsigned shelfReach,
+                                           unsigned dockDistance) {
+-    if (depth>=YELLOW_ROUTE12_WATER_LIMIT) return surface;
++    if (depth>=ROUTE12_WATER_LIMIT) return surface;
+ 
+     // Refract the world-space sediment under the one live water surface.
+     // A curved falloff within the owned basin avoids 8px material bands.
+@@ -2132,7 +2105,7 @@
+     const unsigned sediment=atlas[(v*VOXEL_WATERBED_TEXTURE_SIZE/256u)*VOXEL_WATERBED_TEXTURE_SIZE+
+                                   u*VOXEL_WATERBED_TEXTURE_SIZE/256u];
+     const unsigned breakUp=(sediment+(unsigned)(wx*5+wy*3))%5u;
+-    const unsigned reach=(YELLOW_ROUTE12_WATER_LIMIT-depth)*8u;
++    const unsigned reach=(ROUTE12_WATER_LIMIT-depth)*8u;
+     const unsigned weight=reach*reach/256u+breakUp;
+     unsigned tone=sediment/2u;
+     if (shelfReach) {
+@@ -2160,16 +2133,10 @@
+     if (nativeLayout) waterbed=voxelWaterbedTexture();
+     unsigned samples=0;
+ #endif
+-    const bool reflectRoute12=nativeLayout &&
+-        (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u) &&
++    const bool reflectRoute12=nativeLayout && redBoardwalkVolumeKnown() &&
+         gbRam(gbCfg[GB_YCOORD]-3)==0x17 && snap->tileset==0 && snap->w==10 && snap->h==54;
+-    // Exact English Yellow Route 12 only: reveal sediment through shallow water.
+-    // This is a submerged color layer below the animated surface, not bank geometry.
+-    const bool yellowRoute12Bed=gbGen1BattleCrc==0x7d527d62u &&
+-        gbRam(gbCfg[GB_YCOORD]-3)==0x17 && snap->tileset==0 &&
+-        snap->w==10 && snap->h==54;
+ #if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
+-    const uint8_t* yellowBed=yellowRoute12Bed && waterbed ? redYellowRoute12BedDepth(snap) : NULL;
++    const uint8_t* route12Bed=reflectRoute12 && waterbed ? redRoute12BedDepth(snap) : NULL;
+ #endif
+     uint32_t shoreWave[64];
+     if (islandRim) {
+@@ -2203,8 +2170,8 @@
+         bool dockWest=false,dockEast=false,dockNorth=false,dockSouth=false;
+         bool stoneShelf=false;
+         const uint8_t* bedCell=NULL;
+-        if (yellowBed) {
+-            bedCell=yellowBed+(ty-12)*YELLOW_ROUTE12_WATER_GRID+tx-12;
++        if (route12Bed) {
++            bedCell=route12Bed+(ty-12)*ROUTE12_WATER_GRID+tx-12;
+             dockWest=west==1 && gbTile(snap,tx-1,ty)==0x3c;
+             dockEast=east==1 && gbTile(snap,tx+1,ty)==0x3c;
+             dockNorth=north==1 && gbTile(snap,tx,ty-1)==0x3c;
+@@ -2224,14 +2191,14 @@
+ #if SCENERY_GEN1_OVERWORLD_WATER && VOXEL_WATERBED_TEXTURE_SIZE
+             const int wx=tx*8+x,wy=ty*8+y;
+             if (bedCell) {
+-                const unsigned depth=redYellowRoute12SubmergedDepth(bedCell,x,y);
++                const unsigned depth=redRoute12SubmergedDepth(bedCell,x,y);
+                 const unsigned shelf=stoneShelf ? 16u-(unsigned)(tx-20)*8u-(unsigned)x : 0u;
+                 const unsigned d1=dockWest ? (unsigned)x : dockEast ? (unsigned)(7-x) : 8u;
+                 const unsigned d2=dockNorth ? (unsigned)y : dockSouth ? (unsigned)(7-y) : 8u;
+                 const uint32_t surface=waterSurfacePixel(water,water,wx,wy,depth,0);
+-                floor[at]=redYellowRoute12WaterTexel(waterbed,water,surface,wx,wy,depth,shelf,d1<d2?d1:d2);
++                floor[at]=redRoute12WaterTexel(waterbed,water,surface,wx,wy,depth,shelf,d1<d2?d1:d2);
+                 const int screenX=voxelX(view,wx,wy),screenY=voxelY(view,wy,0);
+-                if (depth<YELLOW_ROUTE12_WATER_LIMIT &&
++                if (depth<ROUTE12_WATER_LIMIT &&
+                     (unsigned)screenX<(unsigned)view->width && (unsigned)screenY<(unsigned)view->height)
+                     ++samples;
+                 continue;
+@@ -2317,7 +2284,7 @@
+     static uint8_t cavernFaces[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t materials[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t groundCells[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+-    static uint8_t yellowRoute12BankRises[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
++    static uint8_t route12BankRises[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t flowerMasks[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t extraGrassMasks[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t forestProps[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+@@ -2347,9 +2314,9 @@
+     int map=gbRam(gbCfg[GB_YCOORD]-3);
+     const bool viridianTerrace=map==1 && redStockEnglish() && snap->tileset==0 &&
+         snap->w==20 && snap->h==18;
+-    const bool yellowRoute12Depth=gbGen1BattleCrc==0x7d527d62u && map==0x17 &&
++    const bool route12Depth=redBoardwalkVolumeKnown() && map==0x17 &&
+         snap->tileset==0 && snap->w==10 && snap->h==54;
+-    if (yellowRoute12Depth) memset(yellowRoute12BankRises,0,sizeof(yellowRoute12BankRises));
++    if (route12Depth) memset(route12BankRises,0,sizeof(route12BankRises));
+     const enum RedExtraGrass exposedFloor=redExposedFloorMap(extraGrass,map);
+     // Safari uses the same authored boards and ground as the Forest, on its own maps.
+     const bool safariBoards=extraGrass==RED_GRASS_FOREST && (unsigned)(map-0xd9)<4u && snap->bgBlock==0x00;
+@@ -2534,24 +2501,18 @@
+             // The sparse, walkable sprout owns only the southwest tile.
+             const unsigned propFloor=prop==RED_FOREST_NONE ? 0u : prop==RED_FOREST_TUFT ? 4u : 15u;
+             enum RedMaterial material=gbVoxelMaterial(signature,left+x,top+y,classicTiles,pallet,mapCell,flower);
+-            const bool route12Deck=map==0x17 && (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u || gbGen1BattleCrc==0xd6da8a1au) &&
+-                snap->tileset==0 && snap->w==10 && snap->h==54 && mapCell &&
+-                signature==0x3c3c3c3cu;
+-            const bool route12Source=map==0x17 && (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u || gbGen1BattleCrc==0xd6da8a1au) &&
+-                snap->tileset==0 && snap->w==10 && snap->h==54 && mapCell;
++            const bool route12Source=route12Depth && mapCell;
++            const bool route12Deck=route12Source && signature==0x3c3c3c3cu;
+             const bool route12Path=route12Source && (unsigned)(left+x-6)<3u &&
+                 signature==0x11111111u;
+             const bool route12T=route12Source && (unsigned)(left+x-14)<2u &&
+                 (unsigned)(top+y-16)<2u && signature==0x2c30302cu;
+-            // The dry north bank is Yellow-only. All three English Route 12
+-            // maps share the exact mixed bridge fascia source word; recolor
+-            // its timber quadrants while retaining native water quadrants.
+             const bool yellowRoute12=route12Source && gbGen1BattleCrc==0x7d527d62u;
+-            // Yellow's source map has a path cap above the raised north bank.
+-            // Exact ROM map 0x17 block row 1, tileset 0: row 8 tile 0x11.
+-            const bool yellowUpperPath=yellowRoute12 && top+y==8 &&
++            // The verified north bank is common to the three English maps.
++            // Keep each mixed cell's native dry and water quadrants distinct.
++            const bool route12UpperPath=route12Source && top+y==8 &&
+                 (unsigned)(left+x-9)<17u && signature==0x11111111u;
+-            const bool route12UpperBank=yellowRoute12 && top+y==9 &&
++            const bool route12UpperBank=route12Source && top+y==9 &&
+                 (unsigned)(left+x-9)<17u &&
+                 (signature==0x37373737u || signature==0x35243735u ||
+                  signature==0x34372434u || signature==0x37363627u);
+@@ -2570,7 +2531,7 @@
+                 (signature==0x125a534cu || signature==0x12125353u ||
+                  signature==0x5a124d53u || signature==0x175c125au ||
+                  signature==0x17171212u || signature==0x5d175a12u);
+-            const bool yellowNorthCaps=yellowRoute12 && (unsigned)(top+y-8)<2u &&
++            const bool route12NorthCaps=route12Source && (unsigned)(top+y-8)<2u &&
+                 (unsigned)(left+x-14)<2u && signature==0x39393939u;
+             // Route 12 south house facade, below the source-owned roof.
+             // Window/door variants and threshold are excluded deliberately.
+@@ -2602,8 +2563,8 @@
+                  eastSig==0x14143131u || eastSig==0x3b3a2b2au);
+             // Only the authored bank beside source-water 0x14 rises over the bed.
+             // Deck contacts and mixed gate tiles keep their original level.
+-            if (yellowRoute12Depth && route12WestEdge)
+-                yellowRoute12BankRises[y*cols+x]=eastSig==0x14141414u ? 5 : 3;
++            if (route12Depth && route12WestEdge)
++                route12BankRises[y*cols+x]=eastSig==0x14141414u ? 5 : 3;
+             if (route23Border && !mapCell && redRoute23BorderShrub(snap,route23Joins,left+x,top+y,signature))
+                 material=RED_PLATEAU_BORDER_SHRUB;
+             for (int i=0; i<houseCount; ++i) {
+@@ -2725,31 +2686,18 @@
+                     else if (cavernPebbles)
+                         floor[at+dx]=redCavernFloorTexel(color,cavernFloorTone,cavernRelief,
+                             view.left+x*16+dx,view.top+y*16+dy);
+-                    else if (yellowRoute12 && (route12Deck || route12T || route12SignApron)) {
++                    else if (route12Deck || route12T || route12SignApron) {
+                         const unsigned sourceTile=(signature>>(8*((dy/8)*2+dx/8)))&255u;
+-                        floor[at+dx]=redYellowRoute12DockTop(color,(left+x)*16+dx,(top+y)*16+dy,
+-                                                            voxelDeckTexture(),sourceTile==0x30u);
++                        floor[at+dx]=redRoute12DockTop(color,(left+x)*16+dx,(top+y)*16+dy,
++                                                      voxelDeckTexture(),sourceTile==0x30u);
+                     }
+-                    else if (route12Deck) {
+-                        const struct RedMaterialStyle wood={0,173,137,96};
+-                        const uint8_t* atlas=voxelDeckTexture();
+-                        const unsigned grain=voxelDeckSample(atlas,(left+x)*16+dx,(top+y)*16+dy);
+-                        const uint32_t timber=redTint(color,&wood);
+-                        floor[at+dx]=voxelShade(climateGround(timber,CLIMATE_GROUND_PACKED_SNOW),
+-                                                (768u+grain)/4u);
+-                    }
+-                    else if (route12T || route12Path || yellowUpperPath) {
+-                        const int wx=(left+x)*16+dx, wy=(top+y)*16+dy;
+-                        const struct RedMaterialStyle wood={0,173,137,96};
++                    else if (route12Path || route12UpperPath) {
++                        const int wx=(left+x)*16+dx,wy=(top+y)*16+dy;
+                         const struct RedMaterialStyle earth={0,158,146,116};
+-                        const unsigned tile=(signature>>(8*((dy/8)*2+dx/8)))&255u;
+-                        const bool timber=route12T && tile==0x2cu;
+-                        const uint32_t base=redTint(color,timber?&wood:&earth);
+-                        const uint32_t seasonal=climateGround(base,CLIMATE_GROUND_PACKED_SNOW);
+-                        const uint8_t* texture=timber?voxelDeckTexture():voxelGroundTexture();
+-                        const unsigned grain=timber ? voxelDeckSample(texture,wx,wy) :
+-                            texture[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
+-                                    voxelGroundTexel(wx*4)];
++                        const uint32_t seasonal=climateGround(redTint(color,&earth),CLIMATE_GROUND_PACKED_SNOW);
++                        const uint8_t* atlas=voxelGroundTexture();
++                        const unsigned grain=atlas[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
++                                                   voxelGroundTexel(wx*4)];
+                         floor[at+dx]=voxelShade(seasonal,(784u+grain)/4u);
+                     }
+                     else if (route12SouthWall || route12SouthWindowBase) {
+@@ -2779,21 +2727,19 @@
+                                                     (784u+grain)/4u);
+                         }
+                     }
+-                    else if (route12SignApron || route12SouthRoof || yellowNorthCaps) {
++                    else if (route12SouthRoof || route12NorthCaps) {
+                         const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
+                         // Retain the source-dark sign/roof line work; only
+                         // the bright palette-bearing planes take 3D materials.
+                         if (r+g+b<300u) floor[at+dx]=color;
+                         else {
+-                            const struct RedMaterialStyle wood={0,173,137,96};
+                             const struct RedMaterialStyle roof={0,115,151,158};
+                             const struct RedMaterialStyle stone={0,158,153,137};
+                             const int wx=(left+x)*16+dx,wy=(top+y)*16+dy;
+                             const uint8_t* atlas=voxelGroundTexture();
+                             const unsigned grain=atlas[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
+                                                        voxelGroundTexel(wx*4)];
+-                            const uint32_t ink=redTint(color,route12SignApron?&wood:
+-                                route12SouthRoof?&roof:&stone);
++                            const uint32_t ink=redTint(color,route12SouthRoof?&roof:&stone);
+                             uint32_t seasonal=climateGround(ink,CLIMATE_GROUND_PACKED_SNOW);
+                             // Keep the original shingle highlights visible through the stronger roof frost.
+                             if (route12SouthRoof && !yellowRoute12)
+@@ -2819,30 +2765,19 @@
+                     }
+                     else if (route12WestEdge) {
+                         const unsigned r=color&255u,g=(color>>8)&255u,b=(color>>16)&255u;
+-                        if (yellowRoute12Depth) {
+-                            // This exact native lattice is the impassable west rock bank.
+-                            // Keep its ink contrast while lining the raised water-facing edge.
+-                            const int wx=(left+x)*16+dx,wy=(top+y)*16+dy;
+-                            const uint8_t* atlas=voxelGroundTexture();
+-                            const unsigned grain=atlas[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
+-                                                       voxelGroundTexel(wx*4)];
+-                            const unsigned course=((unsigned)wy+(unsigned)wx/3u)&15u;
+-                            const unsigned tone=(r+g+b<300u ? 63u : 92u)+grain/10u;
+-                            const unsigned strata=course<3u ? 19u : course<12u ? 8u : 0u;
+-                            const unsigned edge=dx>=12 ? (unsigned)(dx-11)*3u : 0u;
+-                            const uint32_t stone=alpha|RED_COLOR(tone+strata-edge,tone+strata-edge-5u,
+-                                                               tone+strata-edge-13u);
+-                            floor[at+dx]=climateMix(stone,climateGround(stone,CLIMATE_GROUND_PACKED_SNOW),147);
+-                        } else if (r+g+b<300u) floor[at+dx]=color;
+-                        else {
+-                            const struct RedMaterialStyle bank={0,151,144,126};
+-                            const int wx=(left+x)*16+dx,wy=(top+y)*16+dy;
+-                            const uint8_t* atlas=voxelGroundTexture();
+-                            const unsigned grain=atlas[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
+-                                                       voxelGroundTexel(wx*4)];
+-                            floor[at+dx]=voxelShade(climateGround(redTint(color,&bank),
+-                                CLIMATE_GROUND_PACKED_SNOW),(784u+grain)/4u);
+-                        }
++                        // This exact native lattice is the impassable west rock bank.
++                        // Keep its ink contrast while lining the raised water-facing edge.
++                        const int wx=(left+x)*16+dx,wy=(top+y)*16+dy;
++                        const uint8_t* atlas=voxelGroundTexture();
++                        const unsigned grain=atlas[voxelGroundTexel(wy*4)*VOXEL_GROUND_TEXTURE_SIZE+
++                                                   voxelGroundTexel(wx*4)];
++                        const unsigned course=((unsigned)wy+(unsigned)wx/3u)&15u;
++                        const unsigned tone=(r+g+b<300u ? 63u : 92u)+grain/10u;
++                        const unsigned strata=course<3u ? 19u : course<12u ? 8u : 0u;
++                        const unsigned edge=dx>=12 ? (unsigned)(dx-11)*3u : 0u;
++                        const uint32_t stone=alpha|RED_COLOR(tone+strata-edge,tone+strata-edge-5u,
++                                                           tone+strata-edge-13u);
++                        floor[at+dx]=climateMix(stone,climateGround(stone,CLIMATE_GROUND_PACKED_SNOW),147);
+                     }
+                     else if (viridianWalkThrough)
+                         floor[at+dx]=climateGround(redTint(color,&redStyles[RED_FIELD]),2);
+@@ -2885,12 +2820,10 @@
+     const struct Gen1Boardwalk* boardwalks[GB_ROUTE12_SPAN_COUNT];
+     const unsigned boardwalkCount=classicTiles ? redRoute12Boardwalks(snap,boardwalks) : 0;
+     const bool boardwalkVolume=boardwalkCount && redBoardwalkVolumeKnown();
+-    if (boardwalkVolume) for (unsigned i=0;i<boardwalkCount;++i)
+-        redBoardwalkDeck(&view,boardwalks[i],floor);
+-    if (route23Wall || yellowRoute12Depth) view.texture=floor;
+-    if (yellowRoute12Depth) view.rises=yellowRoute12BankRises;
++    if (route23Wall || route12Depth) view.texture=floor;
++    if (route12Depth) view.rises=route12BankRises;
+     voxelTerrainWithGround(&view, floor, classicTiles || cavern ? &groundMaterial : 0);
+-    if (yellowRoute12Depth) for (int prow=0;prow<rows;++prow) for (int pcol=0;pcol<cols;++pcol) {
++    if (route12Depth) for (int prow=0;prow<rows;++prow) for (int pcol=0;pcol<cols;++pcol) {
+         const int cellX=left+pcol,cellY=top+prow;
+         if ((unsigned)(cellX-6)>=(unsigned)snap->w*2 ||
+             (unsigned)(cellY-6)>=(unsigned)snap->h*2 ||

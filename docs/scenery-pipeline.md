@@ -3887,3 +3887,18 @@ caps. Compare native 2D, Auto and Winter at the Thor's 256×144 render target.
 Check the actual (6,11) to (7,11) walk and the wave phase. Retain the Red and
 Blue controls and inspect the sign, player and shore at full size. Exact
 signed-device review is still pending.
+
+
+## Shared stock Gen 1 Route 12 docks and banks
+
+Patch 0746 admits the same authored Route 12 docks, rails, north/west banks
+and sediment across the three English cartridge revisions. A complete native
+map census compared all 2,160 source cells and the 3,428 water quadrants.
+This lets all three use one continuous depth grid. The 396 full dock cells
+and the exact crossing, apron and rail words retain original collision.
+
+Compare native 2D, Auto and Winter at (6,11) at the 256×144 render target.
+Review the deck joins, sign, shoreline and actual timed wave frames at full
+size. Compare a legal east step to (7,11) to check the actor and rail.
+The matched host control checks native save-state parity and byte-identical
+Yellow 0745 projection. Exact successor hardware review remains pending.

@@ -1,0 +1,178 @@
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -2351,6 +2351,159 @@
+     }
+ }
+ 
++static bool gbJohtoRoomReliefProfile(void) {
++    if (gbGen1BattleCrc==0x8ad48636u) return gbRam(0xda00)==26 && gbRam(0xda01)==6;
++    return gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==24 && gbRam(0xdcb6)==8;
++}
++
++static uint32_t* gbJohtoRoomReliefPixel(int worldX,int worldY,int ox,int oy,
++                                        struct PkWideView v,uint32_t* out) {
++    const int x=worldX-ox-v.x, y=worldY-oy-v.y;
++    if ((unsigned)x>=(unsigned)v.w || (unsigned)y>=(unsigned)v.h) return NULL;
++    const int index=y*v.w+x;
++    return gbObjMask[index] ? NULL : out+index;
++}
++
++// Closed folded fronds retain the native palm silhouette. Each pair of
++// triangles shares a raised central vein and overlaps the next frond at the stem.
++static bool gbJohtoRoomLeafTriangle(int x,int y,int ax,int ay,int bx,int by) {
++    const int ar=(x-7)*(ay-12)-(y-12)*(ax-7);
++    const int ab=(x-ax)*(by-ay)-(y-ay)*(bx-ax);
++    const int br=(x-bx)*(12-by)-(y-by)*(7-bx);
++    return (ar>=0 && ab>=0 && br>=0) || (ar<=0 && ab<=0 && br<=0);
++}
++
++static unsigned gbJohtoRoomLeafFace(int x,int y) {
++    struct Frond { int tipX,tipY,frontX,frontY,backX,backY; };
++    static const struct Frond fronds[]={
++        {5,-2, 3,5, 9,2}, {0,4, 1,7, 5,2}, {15,3, 10,2, 14,7},
++        {0,12, 3,8, 3,14}, {15,13, 13,8, 13,14},
++        {3,16, 4,11, 6,15}, {11,16, 8,15, 11,10},
++    };
++    unsigned face=0;
++    for (unsigned i=0;i<sizeof(fronds)/sizeof(*fronds);++i) {
++        const struct Frond* f=&fronds[i];
++        if (gbJohtoRoomLeafTriangle(x,y,f->frontX,f->frontY,f->tipX,f->tipY)) {
++            const int seam=(x-7)*(f->tipY-12)-(y-12)*(f->tipX-7);
++            face=(seam>=-3 && seam<=3 && y<12) ? 4 : 3;
++        } else if (gbJohtoRoomLeafTriangle(x,y,f->tipX,f->tipY,f->backX,f->backY)) {
++            face=y>12 ? 1 : 2;
++        }
++    }
++    return face;
++}
++
++enum { JOHTO_FROND_LIFT=2, JOHTO_PLANT_WIDTH=16, JOHTO_CROWN_ROWS=19 };
++
++static const uint8_t* gbJohtoRoomCrownFaces(void) {
++    static uint8_t faces[JOHTO_CROWN_ROWS*JOHTO_PLANT_WIDTH];
++    static bool prepared;
++    if (!prepared) {
++        for (int y=0;y<JOHTO_CROWN_ROWS;++y) for (int x=0;x<JOHTO_PLANT_WIDTH;++x)
++            faces[y*JOHTO_PLANT_WIDTH+x]=(uint8_t)gbJohtoRoomLeafFace(x,y-JOHTO_FROND_LIFT);
++        prepared=true;
++    }
++    return faces;
++}
++
++static void gbJohtoRoomReliefPlant(const struct GbSnap* s,int ox,int oy,int worldX,
++                                  struct PkWideView v,uint32_t* out) {
++    if (!gbJohtoHousePlantTiles(s,worldX)) return;
++    enum { WORLD_Y=192, PLANT_H=32 };
++    const uint32_t alpha=out[0]&0xff000000u;
++    const unsigned potPal=gbGoldSilver ? 5 : 6;
++    const uint32_t leaf=gbBgColor(2,1,alpha,false), leafDark=gbBgColor(2,2,alpha,false);
++    const uint32_t crownHighlight=climateMix(leaf,gbBgColor(2,0,alpha,false),72);
++    const uint32_t plantColor[]={0,voxelShade(leafDark,179),leafDark,leaf,crownHighlight};
++    // Native pot ink 2 supplies the shared warm clay. Ink 1 in Crystal
++    // belongs mostly to the background checker, so keep it on the thin lip.
++    const uint32_t clay=gbBgColor(potPal,2,alpha,false);
++    const uint32_t potLight=climateMix(clay,gbBgColor(5,0,alpha,false),132);
++    const uint32_t potDark=voxelShade(clay,204);
++    const uint32_t lip=climateMix(potLight,gbBgColor(potPal,0,alpha,false),166);
++    const unsigned floorTile=gbBgTileBase(1,1);
++    const uint8_t* faces=gbJohtoRoomCrownFaces();
++    const int inward=worldX==96 ? 1 : -1;
++    for (int y=27;y<32;++y) for (int d=0;d<3;++d) {
++        const int x=inward>0 ? JOHTO_PLANT_WIDTH+d : -1-d;
++        const int wx=worldX+x,wy=WORLD_Y+y;
++        if (gbTile(s,wx/8,wy/8)!=1 || gbAttrAt(s,wx/8,wy/8,1)!=1) continue;
++        uint32_t* target=gbJohtoRoomReliefPixel(wx,wy,ox,oy,v,out);
++        if (target) *target=voxelShade(*target,204u+13u*d+3u*(unsigned)(y-27));
++    }
++    for (int y=-JOHTO_FROND_LIFT;y<PLANT_H;++y) for (int x=0;x<JOHTO_PLANT_WIDTH;++x) {
++        const int wx=worldX+x,wy=WORLD_Y+y;
++        uint32_t* target=gbJohtoRoomReliefPixel(wx,wy,ox,oy,v,out);
++        if (!target) continue;
++        if (y>=0) {
++            const int groundInk=gbTilePixel(floorTile,wx&7,wy&7);
++            *target=gbBgColor(1,groundInk,alpha,false);
++        }
++        const int crownY=y+JOHTO_FROND_LIFT;
++        const unsigned leafFace=crownY<JOHTO_CROWN_ROWS ? faces[crownY*JOHTO_PLANT_WIDTH+x] : 0;
++        if (y<0 && (gbTile(s,wx/8,wy/8)!=1 || gbAttrAt(s,wx/8,wy/8,1)!=1)) continue;
++        if (leafFace) {
++            *target=plantColor[leafFace];
++            continue;
++        }
++        const int dx=x-7;
++        // The centered stem continues underneath the rim without a gap.
++        if (y>=10 && y<=22 && dx>=-1 && dx<=1) {
++            *target=dx<0 ? voxelShade(potLight,208) : leafDark;
++        }
++        // A shallow circular opening and a tapered bowl share a footprint.
++        if (y>=19 && y<=31) {
++            const int adx=dx<0 ? -dx : dx;
++            const int halfWidth=y<=21 ? 5+(y==20) : y>=29 ? 4-(y==31) : 5;
++            if (adx>halfWidth) continue;
++            if (y==19) *target=adx<=3 ? voxelShade(potDark,157) : potDark;
++            else if (y==20) *target=adx<=3 ? voxelShade(potDark,160) : lip;
++            else if (y==21) *target=dx>3 ? potDark : lip;
++            else if (y==22) *target=gbGoldSilver || dx>2 ? potLight : climateMix(potLight,gbBgColor(6,1,alpha,false),66);
++            else if (adx==halfWidth || y>=30) *target=voxelShade(potDark,185);
++            else if (dx<-1) *target=voxelShade(potLight,y<28 ? 255 : 226);
++            else *target=dx>2 ? potDark : voxelShade(potLight,y<28 ? 243 : 206);
++        }
++    }
++}
++
++static bool gbJohtoRoomNorthWall(const struct GbSnap* s) {
++    static const uint8_t ids[3][8]={
++        {0x2d,0x2e,0x00,0x00,0x24,0x4a,0x00,0x00},
++        {0x3d,0x3e,0x00,0x00,0x34,0x2c,0x00,0x00},
++        {0x01,0x01,0x01,0x01,0x01,0x01,0x01,0x01},
++    };
++    for (int y=0;y<3;++y) for (int x=0;x<8;++x) {
++        const int tile=gbTile(s,18+x,12+y);
++        if (tile!=ids[y][x] || gbAttrAt(s,18+x,12+y,tile)!=(y==2 ? 1 : 3)) return false;
++    }
++    return true;
++}
++
++static void gbJohtoRoomReliefWall(const struct GbSnap* s,int ox,int oy,
++                                 struct PkWideView v,uint32_t* out) {
++    if (!gbJohtoRoomNorthWall(s) || !gbJohtoHouseCabinetTiles(s)) return;
++    const uint32_t alpha=out[0]&0xff000000u;
++    const uint32_t wall=gbBgColor(3,1,alpha,false);
++    const uint32_t wallTrim[]={climateMix(wall,gbBgColor(3,0,alpha,false),82),
++                              wall, voxelShade(wall,196), voxelShade(wall,151)};
++    // The two-return base sits below the source picture and curtain. The
++    // join mask excludes cabinets and fixtures that occupy the adjacent tiles.
++    for (int y=112;y<118;++y) for (int x=144;x<208;++x) {
++        uint32_t* target=gbJohtoRoomReliefPixel(x,y,ox,oy,v,out);
++        if (!target) continue;
++        if (y<116) *target=wallTrim[y-112];
++        else *target=voxelShade(*target,y==116 ? 194 : 229);
++    }
++    // Wallpaper and its printed fixtures retain their pixels below the cap.
++    for (int y=94;y<98;++y) for (int x=128;x<224;++x) {
++        if (y>=96 && gbTile(s,x/8,y/8)!=0) continue;
++        uint32_t* target=gbJohtoRoomReliefPixel(x,y,ox,oy,v,out);
++        if (target) *target=wallTrim[y-94];
++    }
++}
++
++
+ int pk_wide_gb_view(struct mCore* core, const uint32_t* frame, uint32_t* out,
+                     struct PkWideView v, uint32_t* centre, int voxel, int climate) {
+     if (!core || core->platform(core) != mPLATFORM_GB || !gbCfg) {
+@@ -2603,7 +2756,13 @@
+             houseSamples = gbJohtoHouseFloor(match,houseOx,houseOy,v,out);
+             if (houseSamples) {
+                 gbJohtoHouseWallVolume(match,houseOx,houseOy,v,out);
+-                gbJohtoHousePlants(match,houseOx,houseOy,v,out);
++                if (gbJohtoRoomReliefProfile()) {
++                    gbJohtoRoomReliefWall(match,houseOx,houseOy,v,out);
++                    gbJohtoRoomReliefPlant(match,houseOx,houseOy,96,v,out);
++                    gbJohtoRoomReliefPlant(match,houseOx,houseOy,208,v,out);
++                } else {
++                    gbJohtoHousePlants(match,houseOx,houseOy,v,out);
++                }
+                 gbJohtoHouseStools(match,houseOx,houseOy,v,out);
+                 gbJohtoTableVolume(match,houseOx,houseOy,v,out);
+             }

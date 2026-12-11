@@ -1,0 +1,115 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -465,7 +465,7 @@
+ 
+ static void redHouse(const struct VoxelView* v, const uint32_t* art, int x, int y,
+                      int w, int h, int height, uint32_t alpha, const uint8_t* roofTexture,
+-                     bool markForegroundRoof) {
++                     bool markForegroundRoof, bool commercial) {
+     int front=y+h;
+     if (front < v->top || y >= v->top+v->rows*VOXEL_TILE) return;
+     redBoxMaterial(v,x,y,w,h,0,height,alpha|RED_COLOR(218,191,149),0,0,0,voxelBoardTexture());
+@@ -477,11 +477,34 @@
+             int sx=x+dx-v->left;
+             if ((unsigned)sx >= (unsigned)v->stride) continue;
+             uint32_t ink=art[(wy-v->top)*v->stride+sx];
++            uint32_t face=redTint(ink,&redStyles[RED_WALL]);
++            /* Source doorway is the second commercial front cell. Keep the
++             * jamb and signage while setting its inner pixels behind the
++             * brighter face. The native collision and warp are untouched. */
++            if (commercial && dx>=20 && dx<28 && dz<16)
++                face=voxelShade(face,207);
+             voxelPixel(v,left+dx,voxelY(v,front,dz),front,
+-                       redTint(ink,&redStyles[RED_WALL]));
+-        }
+-    }
+-    uint32_t roof=alpha|(w>70 ? RED_COLOR(104,143,156) : redCartridgeRoof(RED_COLOR(195,110,93)));
++                       face);
++        }
++    }
++    uint32_t roof=alpha|(w>70 ? RED_COLOR(104,143,156) :
++        redCartridgeRoof(RED_COLOR(195,110,93)));
++    if (commercial) {
++        int strongest=-1;
++        for (int sy=y-v->top;sy<y+32-v->top;++sy) {
++            if ((unsigned)sy>=(unsigned)(v->rows*VOXEL_TILE)) continue;
++            for (int sx=x-v->left;sx<x+w-v->left;++sx) {
++                if ((unsigned)sx>=(unsigned)v->stride) continue;
++                uint32_t ink=art[sy*v->stride+sx];
++                int r=ink&255, g=(ink>>8)&255, b=(ink>>16)&255;
++                int green=g-r-b/3;
++                if (green>strongest && g>r+20 && g>b+20) {
++                    strongest=green;
++                    roof=ink;
++                }
++            }
++        }
++    }
+     if (markForegroundRoof) v->actorCoverage->drawingOccluder=true;
+     for (int step=0; step<5; ++step) {
+         int inset=step*3;
+@@ -1793,12 +1816,28 @@
+     voxelPropBox(view,x+2+offset,y,2,2,1,2+(int)((seed>>4)&1u),tip);
+ }
+ 
+-struct GbVoxelHouse { int x, y, width, rows; };
++struct GbVoxelHouse { int x, y, width, rows; bool commercial; };
+ 
+ /* Recognize a complete roof and both wall ends. Unknown layouts retain their
+  * live flat textures instead of clearing ground under unmatched fragments. */
+ static struct GbVoxelHouse gbVoxelHouseAt(const struct GbSnap* s, int x, int y) {
+     uint32_t first=gbVoxelSignature(s,x,y);
++    if (redStockEnglish() && s->tileset==0 && first==0x125a534cu) {
++        static const uint32_t roof[4]={0x125a534cu,0x12125353u,0x12125353u,0x5a124d53u};
++        static const uint32_t eave[4]={0x175c125au,0x17171212u,0x17171212u,0x5d175a12u};
++        static const uint32_t wall[4]={0x4b0f0a0fu,0x4b4b0a0au,0x4b4b0a0au,0x1f4b1f0au};
++        static const uint32_t front[4]={0x1a4e4b0fu,0x1c1b0c0bu,0,0x4f1a1f4bu};
++        bool matched=true;
++        for (int column=0;column<4;++column) {
++            matched &= gbVoxelSignature(s,x+column,y)==roof[column];
++            matched &= gbVoxelSignature(s,x+column,y+1)==eave[column];
++            matched &= gbVoxelSignature(s,x+column,y+2)==wall[column];
++            if (column!=2) matched &= gbVoxelSignature(s,x+column,y+3)==front[column];
++        }
++        uint32_t middle=gbVoxelSignature(s,x+2,y+3);
++        matched &= middle==0x4a4a4544u || middle==0x4a4a4342u;
++        if (matched) return (struct GbVoxelHouse){x,y,4,4,true};
++    }
+     bool tall=first==0x38150605u;
+     if (!tall && first!=0x16150605u) return (struct GbVoxelHouse){0};
+     uint32_t middle=tall ? 0x12125353u : 0x17170707u;
+@@ -1822,7 +1861,7 @@
+     } else if (left!=0x1a4e2625u || right!=0x4f1a2928u) {
+         return (struct GbVoxelHouse){0};
+     }
+-    return (struct GbVoxelHouse){x,y,width+1,rows};
++    return (struct GbVoxelHouse){x,y,width+1,rows,false};
+ }
+ 
+ /* Add a short projected apron only below the verified native fascia.
+@@ -2735,17 +2774,20 @@
+             redHouseContactShadow(snap,&view,materials,terrainDetails,border+192,border+48,48);
+             redHouseContactShadow(snap,&view,materials,terrainDetails,border+160,border+128,64);
+         }
+-        redHouse(&view,art,border+64,border+48,64,48,20,alpha,roofTexture,false);
+-        redHouse(&view,art,border+192,border+48,64,48,20,alpha,roofTexture,false);
++        redHouse(&view,art,border+64,border+48,64,48,20,alpha,roofTexture,false,false);
++        redHouse(&view,art,border+192,border+48,64,48,20,alpha,roofTexture,false,false);
+         if (behindPalletEave) view.actorCoverage=&palletRoof;
+         // Leave the native rear street behind the lab's roof. The fixed front
+         // plane and fascia keep the entrance and roof volume connected.
+-        redHouse(&view,art,labX,labY+32,labWidth,32,20,alpha,roofTexture,behindPalletEave);
++        redHouse(&view,art,labX,labY+32,labWidth,32,20,alpha,roofTexture,behindPalletEave,false);
+     }
+     for (int i=0; i<houseCount; ++i) {
+         const struct GbVoxelHouse* h=&houses[i];
++        if (h->commercial)
++            redHouseContactShadow(snap,&view,materials,terrainDetails,
++                                  h->x*16,h->y*16,h->rows*16);
+         redHouse(&view,art,h->x*16,h->y*16,h->width*16,h->rows*16,
+-                 h->rows==4 ? 24 : 20,alpha,roofTexture,false);
++                 h->rows==4 ? 24 : 20,alpha,roofTexture,false,h->commercial);
+     }
+ #if SCENERY_GEN1_VOLUME_BLOOMS
+     const uint32_t crc=gbGen1BattleCrc;

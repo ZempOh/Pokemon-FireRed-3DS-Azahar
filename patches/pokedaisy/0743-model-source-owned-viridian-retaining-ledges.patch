@@ -1,0 +1,101 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1002,7 +1002,7 @@
+                         RED_STAIR_UP, RED_STAIR_DOWN, RED_CAVE_MOUTH, RED_PLATEAU_BOULDER,
+                         RED_ROUTE23_CROWN, RED_ROUTE23_PEDESTAL,
+     RED_MART_WALL_PLAQUE, RED_MART_WALL_POSTER, RED_MUSEUM_EXHIBIT_PLAQUE, RED_MART_END_DIRECTORY,
+-    RED_LAB_WALL_SIGN
++    RED_LAB_WALL_SIGN, RED_VIRIDIAN_LEDGE_SOUTH
+ };
+ 
+ /* Only native Overworld jump signatures with a matching approach get relief.
+@@ -1204,6 +1204,27 @@
+         uint32_t color=redTint(source[dx],&redStyles[RED_WALL]);
+         voxelPixel(view,voxelX(view,x+dx,front),voxelY(view,front,2),front,voxelShade(color,244));
+         voxelPixel(view,voxelX(view,x+dx,front),voxelY(view,front,1),front,voxelShade(color,181));
++    }
++}
++
++/* Viridian's native jump-down wall uses a mixed turf cap and stone toe.
++ * Keep both halves in the source cell and build the lip from its face art. */
++static void redViridianLedgeRiser(const struct VoxelView* view,const uint32_t* floor,int x,int y) {
++    const int front=y+12;
++    const uint32_t* source=floor+(front-view->top)*view->stride+x-view->left;
++    const int left=voxelX(view,x,front);
++#if VOXEL_LEDGE_TEXTURE_SIZE
++    const uint8_t* atlas=voxelLedgeTexture();
++#endif
++    for (int col=0;col<16;++col) {
++        const uint32_t stone=source[col];
++        for (int z=1;z<=4;++z) {
++            unsigned shade=z==4 ? 241u : z==1 ? 157u : 192u;
++#if VOXEL_LEDGE_TEXTURE_SIZE
++            if (z<4) shade=voxelLedgeFaceShade(atlas,x+col,z,shade);
++#endif
++            voxelPixel(view,left+col,voxelY(view,front,z),front,voxelShade(stone,shade));
++        }
+     }
+ }
+ 
+@@ -2202,6 +2223,8 @@
+     uint32_t cutTreeFloor[64];
+     bool cutTreeFloorReady=false;
+     int map=gbRam(gbCfg[GB_YCOORD]-3);
++    const bool viridianTerrace=map==1 && redStockEnglish() && snap->tileset==0 &&
++        snap->w==20 && snap->h==18;
+     const bool yellowRoute12Depth=gbGen1BattleCrc==0x7d527d62u && map==0x17 &&
+         snap->tileset==0 && snap->w==10 && snap->h==54;
+     if (yellowRoute12Depth) memset(yellowRoute12BankRises,0,sizeof(yellowRoute12BankRises));
+@@ -2475,6 +2498,15 @@
+                 detail=classicTiles ? redTerrainDetail(snap,signature,map,left+x,top+y)
+                     : redHomeStair(snap,map,left+x,top+y);
+             }
++            if (viridianTerrace && (nativeY==9 || nativeY==27) &&
++                detail==RED_LEDGE_SOUTH && material==RED_NATIVE &&
++                (signature==0x37363939u || signature==0x37373939u ||
++                 signature==0x37372c2cu || signature==0x34372c2cu))
++                detail=RED_VIRIDIAN_LEDGE_SOUTH;
++            // This native 0x2f ledge break uses walkable 0x3c on its toe.
++            // Material can continue across the opening without a stone lip.
++            const bool viridianWalkThrough=viridianTerrace && nativeY==27 &&
++                signature==0x3c3c2c2cu && gbBlock(snap,(left+x)/2,(top+y)/2)==0x2f;
+             if (mapCell && celadonMartWallRow)
+                 detail=redCeladonMartSign(snap,map,left+x,top+y,signature);
+             if (mapCell && redMartEndDirectory(snap,map,left+x,top+y,signature))
+@@ -2512,7 +2544,8 @@
+             const struct RedMaterialStyle* style = &redStyles[material];
+             // These branches supply real floor or its reconstructed underlay.
+             groundCells[y*cols+x] = cavern ? signature==0x20202020u || (standSign && map!=0xa2) :
+-                material==RED_FIELD || material==RED_FLOWER || material==RED_PIPE || style->rise;
++                material==RED_FIELD || material==RED_FLOWER || material==RED_PIPE ||
++                style->rise || detail==RED_VIRIDIAN_LEDGE_SOUTH || viridianWalkThrough;
+             for (int dy = 0; dy < VOXEL_TILE; ++dy) {
+                 int at = (y*VOXEL_TILE+dy)*w + x*VOXEL_TILE;
+                 for (int dx = 0; dx < VOXEL_TILE; ++dx) {
+@@ -2684,6 +2717,16 @@
+                                 CLIMATE_GROUND_PACKED_SNOW),(784u+grain)/4u);
+                         }
+                     }
++                    else if (viridianWalkThrough)
++                        floor[at+dx]=climateGround(redTint(color,&redStyles[RED_FIELD]),2);
++                    else if (detail==RED_VIRIDIAN_LEDGE_SOUTH) {
++                        if (dy<8) floor[at+dx]=climateGround(redTint(color,&redStyles[RED_FIELD]),2);
++                        else {
++                            const struct RedMaterialStyle stone={0,157,149,131};
++                            const uint32_t ink=redTint(color,&stone);
++                            floor[at+dx]=climateMix(ink,climateGround(ink,CLIMATE_GROUND_PACKED_SNOW),128u);
++                        }
++                    }
+                     else if (material == RED_NATIVE) floor[at+dx]=color;
+                     else if (material==RED_CUT_TREE) floor[at+dx]=cutTreeFloor[(dy&7)*8+(dx&7)];
+                     else if (material == RED_FLOWER) {
+@@ -2830,6 +2873,8 @@
+                 redMuseumPlaqueDraw(&view,art,x,y);
+             else if (detail==RED_MART_END_DIRECTORY)
+                 redMartEndDirectoryDraw(&view,art,x,y);
++            else if (detail==RED_VIRIDIAN_LEDGE_SOUTH)
++                redViridianLedgeRiser(&view,floor,x,y);
+             else if (detail!=RED_DETAIL_NONE && detail!=RED_ROUTE23_CROWN)
+                 redLedgeRiser(&view,floor,x,y,detail);
+             if (material==RED_SIGN && detail!=RED_MART_END_DIRECTORY &&

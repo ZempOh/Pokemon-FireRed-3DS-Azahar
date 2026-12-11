@@ -3856,3 +3856,18 @@ The paired host fixtures are Pallet (16,14) and Celanto (21,12). Compare
 native 2D, Auto and Winter and verify that the change stays within the
 flower groups. The exact signed Thor review still needs full-size stills,
 motion across the flower beds and field pacing.
+
+## Stock Gen 1 Viridian retaining ledges
+
+Patch 0743 gives the mixed north and south jump-ledge metatiles a textured
+turf cap and stone face. Use the stock English map-1 source placements in
+tools/scenery-profiles/gen1-viridian-retaining-ledges.json. The y27
+pass-through preserves native collision and stays level. It receives only
+ground shading.
+
+Replay the original Viridian Mart exterior state with matched 2D, Auto
+and Winter controls at 384×216. Include the south-facing camera witness
+and the original Blue Mart interior. Original 2D and the interior must be
+pixel-identical. In 3D, check that changes stay within the projected ledge
+bands. Review the level opening and native ledge traversal on the exact
+signed Thor build before awarding interaction coverage.

@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "patch": 743,
+  "location": "Viridian City",
+  "native": {
+    "map": 1,
+    "tileset": 0,
+    "blocks": [
+      20,
+      18
+    ]
+  },
+  "south_jump_lip_signatures": [
+    "37363939",
+    "37373939",
+    "37372c2c",
+    "34372c2c"
+  ],
+  "level_native_passage": {
+    "row": 27,
+    "block": "2f",
+    "signature": "3c3c2c2c"
+  },
+  "acceptance": {
+    "runtime_target": [
+      384,
+      216
+    ],
+    "north_bounds_y": [
+      6,
+      17
+    ],
+    "south_bounds_y": [
+      186,
+      197
+    ],
+    "controls": [
+      "byte-identical original 2D",
+      "byte-identical Viridian Mart interior in 2D, Auto and Winter",
+      "no modified scene pixels outside target strip",
+      "legible flat openings through the ledge"
+    ],
+    "device_status": "pending exact signed proof"
+  },
+  "cartridges": {
+    "red-en": "9f7fdd53",
+    "blue-en": "d6da8a1a",
+    "yellow-en": "7d527d62"
+  },
+  "shared_rows": {
+    "9": [
+      {"source": "37363939", "block": "1a", "role": "south_jump_lip", "x": [24, 26, 34]},
+      {"source": "37373939", "block": "1a", "role": "south_jump_lip", "x": [25, 27, 35]},
+      {"source": "37372c2c", "block": "07", "role": "south_jump_lip", "x": [28, 29, 30, 31, 32, 33]}
+    ],
+    "27": [
+      {"source": "37363939", "block": "1a", "role": "south_jump_lip", "x": [4, 16, 20, 22, 24, 26, 28, 30, 32, 34]},
+      {"source": "37373939", "block": "1a", "role": "south_jump_lip", "x": [5, 17, 21, 23, 25, 27, 29, 31, 33, 35]},
+      {"source": "37372c2c", "block": "07", "role": "south_jump_lip", "x": [6, 7]},
+      {"source": "34372c2c", "block": "2f", "role": "south_jump_lip", "x": [14, 18]},
+      {"source": "3c3c2c2c", "block": "2f", "role": "level_native_passage", "x": [15, 19]}
+    ]
+  }
+}

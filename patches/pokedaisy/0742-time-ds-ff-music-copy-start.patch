@@ -1,0 +1,39 @@
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -1287,6 +1287,7 @@
+         var dsMusicPos = 0      // the copy's last frame of audio not written yet: dsMusicOut[pos, pos + left)
+         var dsMusicLeft = 0
+         var dsMusicPeak = 0     // the loudest sample the copy wrote since the last fps line (the log's peak=)
++        var dsMusicFirstRead = false
+         var gamePeak = 0        // the loudest of the game's own since then (gamePeak=)
+         var decimPhase = 0f
+         var decimL = 0
+@@ -1858,7 +1859,12 @@
+                     dsMusicWait = -1
+                     dsMusicState = bgmState
+                     dsMusicLeft = 0
++                    val copyStart = System.nanoTime()
+                     dsMusicOn = MgbaCore.pkNdsMusicStart()
++                    val copyStartMs = (System.nanoTime() - copyStart) / 1_000_000.0
++                    dsMusicFirstRead = dsMusicOn
++                    Log.i("pokedaisy", "FF music copy start song=%d duration=%.3fms success=%s".format(
++                        dsBgm, copyStartMs, dsMusicOn))
+                     if (dsMusicOn) Log.i("pokedaisy", "FF music: DS copy playing song %d".format(dsBgm))
+                     else {
+                         dsMusicOk = false
+@@ -2040,7 +2046,14 @@
+                 while (queued < bufferFrames) {
+                     if (dsMusicLeft == 0) {
+                         if (runs++ >= DS_MUSIC_MAX_FRAMES) break
++                        val copyRead = if (dsMusicFirstRead) System.nanoTime() else 0L
+                         dsMusicLeft = MgbaCore.pkNdsMusicRead(dsMusicOut).coerceAtLeast(0)
++                        if (dsMusicFirstRead) {
++                            dsMusicFirstRead = false
++                            Log.i("pokedaisy", "FF music first read song=%d duration=%.3fms frames=%d".format(
++                                dsMusicBgm, (System.nanoTime() - copyRead) / 1_000_000.0,
++                                dsMusicLeft))
++                        }
+                         dsMusicPos = 0
+                         if (dsMusicLeft == 0) break
+                     }

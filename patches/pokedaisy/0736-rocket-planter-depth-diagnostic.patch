@@ -1,0 +1,114 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -25,6 +25,7 @@
+ // Worked out and checked pixel for pixel headless first (scripts/widescreen_proto.py), then
+ // this port against the same captures (native-capture/mgba_dump's `wide` / `widecheck`).
+ 
++#define ROCKET_PLANT_DIAG 1 /* Diagnostic candidate only; omit from releases. */
+ #include "pk_wide.h"
+ #include "pk_cheats.h"
+ #include "pk_wide_voxel.h"
+@@ -9707,6 +9708,13 @@
+ #endif
+ #endif
+ #endif
++#ifdef ROCKET_PLANT_DIAG
++    if (solidRom==0xf2d16ebdu && s->group==4 && s->num==0) {
++        memset(&rocketPlantDiag,0,sizeof(rocketPlantDiag));
++        rocketPlantDiag.minX=rocketPlantDiag.minY=999999;
++        rocketPlantDiag.maxX=rocketPlantDiag.maxY=-1;
++    }
++#endif
+     for(int i=0;i<propCount;i++)solidPropDraw(&voxel,&props[i]);
+     // Pallet's garden uses separate native wooden posts. Join only immediate
+     // post neighbors with slim rails; leave the x10 sign/grass opening clear.
+@@ -9747,6 +9755,30 @@
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);
+     drawObjects(s, cx, cy, left, top, right, bottom, texture, w, alpha, &voxel);
++#ifdef ROCKET_PLANT_DIAG
++    if (solidRom==0xf2d16ebdu && s->group==4 && s->num==0) {
++        unsigned survived=0;
++        for (unsigned i=0;i<rocketPlantDiag.stored;++i) {
++            int at=rocketPlantDiag.pixels[i].index;
++            if (voxel.out[at]==rocketPlantDiag.pixels[i].color) ++survived;
++        }
++#ifdef __ANDROID__
++        static unsigned rocketPlantDiagLogs;
++        if (rocketPlantDiagLogs++<3) __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "rocket planter diag target=%dx%d bounds=%d,%d..%d,%d in=%u reject=%u accepted=%u changed=%u stored=%u survived=%u",
++            rocketPlantDiag.width,rocketPlantDiag.height,rocketPlantDiag.minX,rocketPlantDiag.minY,
++            rocketPlantDiag.maxX,rocketPlantDiag.maxY,rocketPlantDiag.inBounds,
++            rocketPlantDiag.depthRejected,rocketPlantDiag.accepted,rocketPlantDiag.colorChanged,
++            rocketPlantDiag.stored,survived);
++#else
++        fprintf(stderr,"rocket planter diag target=%dx%d bounds=%d,%d..%d,%d in=%u reject=%u accepted=%u changed=%u stored=%u survived=%u\n",
++            rocketPlantDiag.width,rocketPlantDiag.height,rocketPlantDiag.minX,rocketPlantDiag.minY,
++            rocketPlantDiag.maxX,rocketPlantDiag.maxY,rocketPlantDiag.inBounds,
++            rocketPlantDiag.depthRejected,rocketPlantDiag.accepted,rocketPlantDiag.colorChanged,
++            rocketPlantDiag.stored,survived);
++#endif
++    }
++#endif
+     // Reviewed unspawned pickups use the same terrain depth as live objects.
+     if (scenerySeaglassRoute104PickupMap(s)
+ #if SCENERY_GAIA_MARINE_ROCKS
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -632,8 +632,15 @@
+             const bool connected=profile->shape==0;
+             SceneryPlant_EmitStyle(&ctx,solidPlantTriangle,profile->height,profile->width,profile->shape,
+                                    connected?.090f:.025f,connected?.061f:.018f);
+-            if((profile->rom==0x263a1187u || (profile->rom==0xf2d16ebdu && profile->primary==0x082d4bb4u && ((profile->top==71 && profile->bottom==79) || (profile->top==87 && profile->bottom==95)))) && !p->sculptedUrn)
++            if((profile->rom==0x263a1187u || (profile->rom==0xf2d16ebdu && profile->primary==0x082d4bb4u && ((profile->top==71 && profile->bottom==79) || (profile->top==87 && profile->bottom==95)))) && !p->sculptedUrn) {
++#ifdef ROCKET_PLANT_DIAG
++                if (profile->rom==0xf2d16ebdu) rocketPlantDiag.active=1;
++#endif
+                 SceneryPlant_EmitModernDenseLeaves(&ctx,solidPlantTriangle,profile->height,profile->width);
++            }
++#ifdef ROCKET_PLANT_DIAG
++            rocketPlantDiag.active=0;
++#endif
+         }
+ #if defined(__ANDROID__) && VOXEL_PLANT_ATLAS_SIZE > 0
+         voxelPlanterProbe(v,profile,ctx.sampled);
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -196,10 +196,37 @@
+     return rim ? 0xff28241du : actorFace;
+ }
+ 
++#ifdef ROCKET_PLANT_DIAG
++static struct {
++    int active, width, height, minX, minY, maxX, maxY;
++    unsigned inBounds, depthRejected, accepted, colorChanged, stored;
++    struct { int index; uint32_t color; } pixels[8192];
++} rocketPlantDiag;
++#endif
+ static void voxelPixel(const struct VoxelView* v, int x, int y, int worldY, uint32_t color) {
+     if ((unsigned) x >= (unsigned) v->width || (unsigned) y >= (unsigned) v->height) return;
+     int i = y * v->width + x;
+     uint32_t depth = (uint32_t)(worldY - v->top + 1) * 512u;
++#ifdef ROCKET_PLANT_DIAG
++    if (rocketPlantDiag.active) {
++        ++rocketPlantDiag.inBounds;
++        if (x < rocketPlantDiag.minX) rocketPlantDiag.minX=x;
++        if (y < rocketPlantDiag.minY) rocketPlantDiag.minY=y;
++        if (x > rocketPlantDiag.maxX) rocketPlantDiag.maxX=x;
++        if (y > rocketPlantDiag.maxY) rocketPlantDiag.maxY=y;
++        rocketPlantDiag.width=v->width; rocketPlantDiag.height=v->height;
++        if (depth < v->depth[i]) ++rocketPlantDiag.depthRejected;
++        else {
++            ++rocketPlantDiag.accepted;
++            if (v->out[i]!=color) ++rocketPlantDiag.colorChanged;
++            if (rocketPlantDiag.stored<8192) {
++                rocketPlantDiag.pixels[rocketPlantDiag.stored].index=i;
++                rocketPlantDiag.pixels[rocketPlantDiag.stored].color=color;
++                ++rocketPlantDiag.stored;
++            }
++        }
++    }
++#endif
+     if (depth < v->depth[i]) return;
+     if (v->actorCoverage) voxelActorCoverageWrite(v->actorCoverage,x,y,v->actorCoverage->drawingOccluder);
+     v->out[i] = color;

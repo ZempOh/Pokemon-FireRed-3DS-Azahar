@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "source": "Exact stock English Gen1 native overworld tileset 0, 4x4 commercial facade",
+  "rom_crc32": ["9f7fdd53", "d6da8a1a", "7d527d62"],
+  "tileset": 0,
+  "footprint_cells": [4, 4],
+  "roof_rows": [
+    ["125a534c", "12125353", "12125353", "5a124d53"],
+    ["175c125a", "17171212", "17171212", "5d175a12"]
+  ],
+  "wall_row": ["4b0f0a0f", "4b4b0a0a", "4b4b0a0a", "1f4b1f0a"],
+  "front_row": ["1a4e4b0f", "1c1b0c0b", ["4a4a4544", "4a4a4342"], "4f1a1f4b"],
+  "native_viridian_examples": [[1, 28, 16], [1, 22, 22]],
+  "native_placements_per_profile": 34,
+  "render_status": "recognition source census only; no Android runtime or Thor qualification"
+}

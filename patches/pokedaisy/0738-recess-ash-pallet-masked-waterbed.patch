@@ -1,0 +1,105 @@
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -81,6 +81,13 @@
+     const uint8_t (*art)[8][16];
+     uint32_t ink[5];
+     int offsetX,offsetY;
++};
++
++struct VoxelWaterLayer {
++    const uint8_t* mask; // same source stride as the floor texture
++    int drop;
++    int minX,maxX,minY,maxY;
++    unsigned bedShade, wallShade;
+ };
+ 
+ struct VoxelView {
+@@ -98,6 +105,7 @@
+     const struct VoxelSouthBevel* southBevel;
+     struct VoxelActorCoverage* actorCoverage;
+     const struct VoxelNativeBank* nativeBank;
++    const struct VoxelWaterLayer* waterLayer;
+ };
+ 
+ static int voxelFloor(int n, int d) {
+@@ -430,8 +438,33 @@
+                 ink = underlay[(worldX + x - bridge->x) & (VOXEL_TILE - 1)];
+             else if (cells && cells[(worldX - v->left + x) / VOXEL_TILE])
+                 ink = voxelShade(ink, relief[voxelGroundTexel((worldX + ground->offsetX + x) * 4)]);
++            int depthWorldY=worldY;
++            if (v->waterLayer && v->waterLayer->mask &&
++                worldX+x>=v->waterLayer->minX-8 && worldX+x<=v->waterLayer->maxX+8 &&
++                worldY>=v->waterLayer->minY-8 && worldY<=v->waterLayer->maxY+8) {
++                const struct VoxelWaterLayer* water=v->waterLayer;
++                const int baseAt=(worldY-v->top)*v->stride+worldX+x-v->left;
++                const int bedY=voxelWorldY(v,y,-water->drop);
++                const int bedX=v->centreX-v->width/2-voxelFloor(bedY-v->centreY,4)+x;
++                const bool baseWet=water->mask[baseAt]!=0;
++                const bool bedIn=(unsigned)(bedY-v->top)<(unsigned)(v->rows*VOXEL_TILE) &&
++                    (unsigned)(bedX-v->left)<(unsigned)v->stride;
++                const int bedAt=bedIn ? (bedY-v->top)*v->stride+bedX-v->left : 0;
++                const bool bedWet=bedIn && water->mask[bedAt]!=0;
++                if (bedWet) {
++                    const uint32_t bed=voxelShade(floor[bedAt],water->bedShade);
++                    const uint32_t surface=baseWet ? floor[baseAt] : floor[bedAt];
++                    const uint32_t rb=(((bed&0x00ff00ffu)*3u+(surface&0x00ff00ffu))>>2)&0x00ff00ffu;
++                    const uint32_t gr=(((bed&0x0000ff00u)*3u+(surface&0x0000ff00u))>>2)&0x0000ff00u;
++                    ink=(surface&0xff000000u)|rb|gr;
++                    depthWorldY=bedY;
++                } else if (baseWet && bedIn) {
++                    // The exposed native shore material bridges z=0 to the bed.
++                    ink=voxelShade(floor[bedAt],water->wallShade);
++                }
++            }
+             v->out[at + x] = ink;
+-            v->depth[at + x] = (uint32_t) (worldY - v->top + 1) * 512u;
++            v->depth[at + x] = (uint32_t) (depthWorldY - v->top + 1) * 512u;
+         }
+     }
+ 
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9530,6 +9530,43 @@
+     if (scenerySabuloCaveSandBevel(s,&voxel,cellX,cellY,&sandBevel) && solidGroundAligned(href,vref))
+         voxel.southBevel=&sandBevel;
+ #endif
++    // Reusable masked water layer: keep mixed shore pixels on the native
++    // z=0 floor while sampling source-owned water from a lower bed plane.
++    static uint8_t waterLayerMask[BUF_W*BUF_H];
++    struct VoxelWaterLayer waterLayer={0};
++    const bool ashLayer=solidGroundAligned(href,vref) && ashPalletPond(s);
++    if (ashLayer) {
++        int minCol=cols,maxCol=-1,minRow=rows,maxRow=-1;
++        memset(waterLayerMask,0,(size_t)w*h);
++        for (int row=0;row<rows;++row) for(int col=0;col<cols;++col) {
++            const int mx=cellX+col,my=cellY+row;
++            int conn=-1;const int id=blockIn(s,mx,my,&conn,false);
++            const bool ashOwn=conn<0 || (conn<s->nconn &&
++                s->conn[conn].header==0x08350960u &&
++                s->conn[conn].group==3 && s->conn[conn].num==30 &&
++                s->conn[conn].primary==s->primary &&
++                s->conn[conn].secondary==s->secondary);
++            const int ashIndex=ashLayer && ashOwn ? ashPalletWaterIndex(id) : -1;
++            if (ashIndex<0)continue;
++            for (int py=0;py<16;++py) for(int px=0;px<16;++px) {
++                const bool owns=(ashPalletWaterMask[ashIndex][py]&(1u<<px))!=0;
++                if(owns && !holeBuf[row*16+py][col*16+px]) {
++                    waterLayerMask[(row*16+py)*w+col*16+px]=1;
++                    if(col<minCol)minCol=col; if(col>maxCol)maxCol=col;
++                    if(row<minRow)minRow=row; if(row>maxRow)maxRow=row;
++                }
++            }
++        }
++        waterLayer.mask=waterLayerMask;
++        waterLayer.minX=voxel.left+minCol*16;
++        waterLayer.maxX=voxel.left+(maxCol+1)*16-1;
++        waterLayer.minY=voxel.top+minRow*16;
++        waterLayer.maxY=voxel.top+(maxRow+1)*16-1;
++        waterLayer.drop=3;
++        waterLayer.bedShade=210u;
++        waterLayer.wallShade=156u;
++        voxel.waterLayer=&waterLayer;
++    }
+     if (groundMask && aligned) {
+         uint8_t groundCells[sizeof(rises)];
+         const struct Conn* groundedNeighbor=frlgPlusPalletSouthGround(s);

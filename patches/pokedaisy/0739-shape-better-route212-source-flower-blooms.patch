@@ -1,0 +1,36 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7015,14 +7015,16 @@
+         if (kind==13 && solidRom==0xb9465c5au) p->plantProfile=0;
+         // Gaia Celanto has the same three authored blossom positions in two
+         // distinct source layers; bind the exact tile for layer-aware volume.
+-        if (gaiaSourceFlower) p->plantProfile=id;
++        if (gaiaSourceFlower || (solidRom==0x2be557a3u && s->group==0 && s->num==30 && id==4)) p->plantProfile=id;
+         if(groundProp&&kind==13)for(int ink=0;ink<3;ink++) {
+             // An animated source tile can swap petal pixels for foliage at
+             // the reviewed coordinates. Stable slots still use the live palette.
+             uint8_t slot=groundProp->paletteInk[ink];
+             uint32_t c=slot ? color(P[slot],alpha)
+                 : solidMaterialPixel(s,id,groundProp->ink[ink*2],groundProp->ink[ink*2+1],alpha);
+-            t->art[ink]=ink==0?climateLeafColor(c):climateBloomColor(c);
++            t->art[ink]=solidRom==0x2be557a3u && s->group==0 && s->num==30 && id==4
++                ? climateMix(c,ink==0?climateLeafColor(c):climateBloomColor(c),ink==0?96u:148u)
++                : (ink==0?climateLeafColor(c):climateBloomColor(c));
+         }
+         if(groundProp&&kind==13)
+             t->art[3]=climateFlowerFrostMaterial(t->art[1],climateFlowerFrostBlend());
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -530,7 +530,10 @@
+     if(p->kind==13) {
+         if (p->materialRom==0xb9465c5au && (p->plantProfile==4 || p->plantProfile==0x280))
+             gaiaSourceFlowerDraw(v,p);
+-        else if (p->materialRom==0xdaffececu) {
++        else if (p->materialRom==0x2be557a3u && p->plantProfile==4) {
++            flowerBloomScaled(v,t,x-4.1f,y-2.0f,z,0,1.08f);
++            flowerBloomScaled(v,t,x+4.1f,y+1.6f,z,1,1.08f);
++        } else if (p->materialRom==0xdaffececu) {
+             // Two source-positioned blooms retain the red head and green base,
+             // but use cupped petals and grounded stems instead of a flat card.
+             leafGreenFlowerCup(v,t,x-3.2f,y-1.8f,z,0);

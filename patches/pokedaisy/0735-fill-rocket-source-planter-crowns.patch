@@ -1,0 +1,12 @@
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -632,7 +632,7 @@
+             const bool connected=profile->shape==0;
+             SceneryPlant_EmitStyle(&ctx,solidPlantTriangle,profile->height,profile->width,profile->shape,
+                                    connected?.090f:.025f,connected?.061f:.018f);
+-            if(profile->rom==0x263a1187u && !p->sculptedUrn)
++            if((profile->rom==0x263a1187u || (profile->rom==0xf2d16ebdu && profile->primary==0x082d4bb4u && ((profile->top==71 && profile->bottom==79) || (profile->top==87 && profile->bottom==95)))) && !p->sculptedUrn)
+                 SceneryPlant_EmitModernDenseLeaves(&ctx,solidPlantTriangle,profile->height,profile->width);
+         }
+ #if defined(__ANDROID__) && VOXEL_PLANT_ATLAS_SIZE > 0

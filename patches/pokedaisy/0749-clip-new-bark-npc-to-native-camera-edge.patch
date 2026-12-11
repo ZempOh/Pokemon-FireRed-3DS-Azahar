@@ -1,0 +1,56 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -267,8 +267,35 @@
+     return gbActorSourceOwner(snap,p,gbActorSheetTable(),art,mirror)==0 ? first : -1;
+ }
+ 
++/* Crystal New Bark has an authored standing NPC at (3,2), immediately west
++ * of the lab roof. Wide reconstruction can move this off-camera sprite into
++ * frame when the northern ground is compressed. Anchor its entrance to the
++ * native viewport edge before easing back to the ordinary sign clearance. */
++static int crystalNewBarkNorthEdgeNpc(int ox, int oy) {
++    if (gbGen1BattleCrc!=0x3358e30au || gbRam(0xdcb5)!=24 || gbRam(0xdcb6)!=4)
++        return -1;
++    for (int k=gbNativeObjCount; k+3<gbNObjs; k+=4) {
++        const struct GbObj* o=&gbObjs[k];
++        if (ox+o->x!=152 || oy+o->y!=124 || o->attr!=0x28 || o->tile!=116)
++            continue;
++        if (o[1].x==o->x-8 && o[1].y==o->y && o[1].tile==117 &&
++            o[2].x==o->x && o[2].y==o->y+8 && o[2].tile==118 &&
++            o[3].x==o->x-8 && o[3].y==o->y+8 && o[3].tile==119)
++            return k;
++    }
++    return -1;
++}
++
++static bool crystalNewBarkSignClearance(int k, const struct GbObj* o) {
++    return k>=12 && k<=15 && o->tile>=116 && o->tile<=119 &&
++           o->x>=48 && o->x<=56 && o->y>=-52 && o->y<=-44;
++}
++
+ static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy,
+                            uint32_t alpha, bool commonActorFoot, bool townMapOnTable, bool route23Wall) {
++    const int northEdgeNpc=crystalNewBarkNorthEdgeNpc(ox,oy);
++    const int nativeWindowTop=view->centreY-view->height/2-oy;
++    const int northNpcTop=northEdgeNpc<0 ? 8 : gbObjs[northEdgeNpc].y-nativeWindowTop;
+     struct GbActorShell shells[10];
+     yellowFollowerShell(&shells[0]);
+     const bool originalFollower=shells[0].first>=0;
+@@ -308,8 +335,14 @@
+         // Crystal New Bark: keep this source-owned NPC above the adjacent sign. The
+         // stock wide 2D scene has an eight-pixel clearance at this exact OAM pose.
+         if (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==24 && gbRam(0xdcb6)==4 &&
+-            k>=12 && k<=15 && o->tile>=116 && o->tile<=119 &&
+-            o->x>=48 && o->x<=56 && o->y>=-52 && o->y<=-44) y0-=8;
++            crystalNewBarkSignClearance(k,o)) y0-=8;
++        if (northNpcTop<8 && k>=northEdgeNpc && k-northEdgeNpc<4) {
++            const int nativeY=o->y-nativeWindowTop;
++            // Keep gradual native clipping at the viewport edge. Blend in the
++            // perspective offset over the first eight fully visible pixels.
++            const int inside=northNpcTop>0 ? northNpcTop : 0;
++            y0=nativeY+(y0-nativeY)*inside/8;
++        }
+         const struct GbActorShell* shell=NULL;
+         for (int i=0;i<count;++i)
+             if (k>=shells[i].first && k-shells[i].first<4) {

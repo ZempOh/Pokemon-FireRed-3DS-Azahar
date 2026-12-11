@@ -432,6 +432,12 @@
     "border_metatile": "0x211",
     "acceptance": "Exact signed 2D/Auto/Winter Rusturf entry and return retain native 0x211 wall and border art. Live fog subdues 3D center and wide margins without green strips or double blend; player, rocks, stairs, and HUD stay readable; fog moves in temporal frames. Outside Route 116 and native 2D remain unchanged. Field pacing must pass."
   },
+  "native_gba_player_curved_face": {
+    "patch": 747,
+    "profiles": ["fakemon", "odyssey"],
+    "image_table": "0x083a00a0",
+    "acceptance": "Compare matched native 2D, Auto and Winter at Safari (44,16) and Fibernia (19,15) and walk at least one tile. Verify source-bound facing and gait, visible eyes and feet, diffuse depth and contact, and the FireRed same-table control. Review existing cap bands and confirm no added detached outline."
+  },
   "lazarus_woods_native_weather_ground": {
     "patch": 550,
     "game": "lazarus",
@@ -441,6 +447,7 @@
     "dimensions": [34, 38],
     "native_weather": 3,
     "fixture": [24, 14],
+    "surface_relief": {"patch": 748, "source_masks": 83, "fully_owned_stone_cells": 75, "stone_metatiles": 14, "stone_height": 3, "encounter_cover": "0x325b", "acceptance": "Compare the original 2D, Auto and Winter at the same Woods field state and follow native movement (24,14) to (21,14). Inspect the low continuous stone side, player contact, protected purple prop and viaduct/path join at full size. Preserve scripted weather, the pond and canopy silhouettes. Use Lazarus map 0/82 as an independent bridge control."},
       "winter_visible_control": {"map": [0, 65], "scene": "Acrisia Mountains", "fixture": [27, 29], "native_weather": 0, "status": "exact 30b5a39 scoped Thor visible-snow pass; Woods map 0/99 remains scripted-weather control"},
     "acceptance": "Native 2D remains identical. The projected stone path and small-fixture floor keep their authored gray material in Winter; native scripted weather and the log and stump silhouettes remain readable. Exact signed Thor review is still required."
   },

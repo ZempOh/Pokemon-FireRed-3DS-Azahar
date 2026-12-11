@@ -1,0 +1,153 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2224,12 +2224,19 @@
+ /* A native opaque silhouette yields thin details and a fuller curved core.
+  * Read the live indexed art so each native turn and animation frame has its
+  * own shell. Palette index zero remains transparent. */
+-struct FieldActorShell { uint32_t rim[32], core[32]; int dx[3], dy[3]; };
++enum { FIELD_ACTOR_SLICES = 4 };
++struct FieldActorShell {
++    uint32_t rim[32], core[32], crown[32];
++    int dx[FIELD_ACTOR_SLICES], dy[FIELD_ACTOR_SLICES];
++    bool roundedFace, hflip;
++};
+ 
+ static void fieldActorShell(const struct Piece* sprite, const struct VoxelView* view,
+-                            const uint8_t* vram, int foot, int rise, struct FieldActorShell* shell) {
++                            const uint8_t* vram, int foot, int rise, bool roundedFace, struct FieldActorShell* shell) {
+     uint32_t silhouette[32]={0};
+     memset(shell,0,sizeof(*shell));
++    shell->roundedFace=roundedFace;
++    shell->hflip=sprite->hflip;
+     for (int y=0;y<32;++y) for (int x=0;x<sprite->w;++x) {
+         unsigned tile=sprite->tile+(y/8)*(sprite->w/8)+x/8;
+         unsigned off=(tile*32+(y&7)*4+(x&7)/2)&0x7fffu;
+@@ -2244,7 +2251,12 @@
+         uint32_t row=shell->rim[y];
+         shell->core[y]=row&(row<<1)&(row>>1)&shell->rim[y-1]&shell->rim[y+1];
+     }
+-    for (int layer=0;layer<3;++layer) {
++    if (roundedFace) for (int y=3;y<29;++y) {
++        uint32_t row=shell->core[y];
++        shell->crown[y]=row&(row<<1)&(row>>1)&shell->core[y-1]&shell->core[y+1];
++    }
++    const int slices=roundedFace ? FIELD_ACTOR_SLICES : FIELD_ACTOR_SLICES-1;
++    for (int layer=0;layer<slices;++layer) {
+         int back=foot-2*(layer+1);
+         shell->dx[layer]=voxelX(view,sprite->x,back)-voxelX(view,sprite->x,foot);
+         shell->dy[layer]=voxelY(view,back,rise)-voxelY(view,foot,rise);
+@@ -2265,17 +2277,47 @@
+     if (ink==1 || ink==2) leaf=voxelShade(leaf,((col&1) ? 221 : 250));
+     voxelSpritePixel(v,x,y,foot,order,climateMix(under,leaf,weight));
+ }
++/* The depth of each front texel follows the nested native silhouette. Its
++ * finite differences give a curved face under the same upper-left light as
++ * the scenery. Keep the one-texel source outline and original palette order. */
++static int fieldActorFaceRise(const struct FieldActorShell* shell,int row,uint32_t bit) {
++    return ((shell->rim[row]&bit)!=0)+((shell->core[row]&bit)!=0)+((shell->crown[row]&bit)!=0);
++}
++
++static uint32_t fieldActorRoundedFace(const struct FieldActorShell* shell,
++                                      unsigned px,int py,uint32_t color) {
++    const uint32_t bit=1u<<px;
++    if (!(shell->rim[py]&bit)) return color;
++    const uint32_t east=shell->hflip ? bit>>1 : bit<<1;
++    const uint32_t west=shell->hflip ? bit<<1 : bit>>1;
++    const int slopeX=fieldActorFaceRise(shell,py,east)-fieldActorFaceRise(shell,py,west);
++    const int slopeY=fieldActorFaceRise(shell,py+1,bit)-fieldActorFaceRise(shell,py-1,bit);
++    const int shade=251+10*slopeX+14*slopeY;
++    if (shade<=256) return voxelShade(color,shade<210 ? 210u : (unsigned)shade);
++    /* Highlights are a small diffuse rise on the native pigment. Work in
++     * channels because the packed shadow multiplier cannot saturate. */
++    unsigned light=shade>278 ? 278u : (unsigned)shade;
++    uint32_t result=color&0xff000000u;
++    for (unsigned shift=0;shift<24;shift+=8) {
++        const unsigned channel=(((color>>shift)&255u)*light)>>8;
++        result|=(channel>255 ? 255u : channel)<<shift;
++    }
++    return result;
++}
++
+ static void fieldActorPixel(const struct VoxelView* view,const struct FieldActorShell* shell,
+                              int x,int y,int foot,int order,int px,int py,uint32_t color) {
+-    static const unsigned shade[3]={216,173,142};
++    static const unsigned shade[FIELD_ACTOR_SLICES]={216,173,142,132};
+     uint32_t bit=1u<<px;
+     int depth=(shell->core[py]&bit) ? 3 : (shell->rim[py]&bit) ? 2 : 1;
++    if (shell->roundedFace && (shell->crown[py]&bit)) ++depth;
+     while (depth>0) {
+         int back=foot-2*depth;
+         --depth;
+         if (back<view->top) continue;
+         voxelSpritePixel(view,x+shell->dx[depth],y+shell->dy[depth],back,order,voxelShade(color,shade[depth]));
+     }
++    if (shell->roundedFace) color=fieldActorRoundedFace(shell,px,py,color);
+     voxelSpritePixel(view,x,y,foot,order,color);
+ }
+ 
+@@ -2373,11 +2415,15 @@
+             if (route120PondFoam) z=-8;
+             vx = voxelX(voxel, p[i].x, foot);
+             vy = voxelY(voxel, foot, z) - bh + 1;
+-            if (roundActor) fieldActorShell(&p[i],voxel,vram,foot,z,&shell);
++            if (roundActor) {
++                const bool roundedFace=nativePose>=0 && nativeFieldActors[p[i].nativeActor-1].roundedFace;
++                fieldActorShell(&p[i],voxel,vram,foot,z,roundedFace,&shell);
++            }
+ #ifdef PK_FIELD_ACTOR_HOST_WITNESS
+             if (nativePose>=0) {
+                 int minX=vx-1,minY=vy-3,maxX=vx+bw,maxY=vy+bh;
+-                for (int d=0;d<3;++d) {
++                const int slices=shell.roundedFace ? FIELD_ACTOR_SLICES : FIELD_ACTOR_SLICES-1;
++                for (int d=0;d<slices;++d) {
+                     if (vx+shell.dx[d]<minX) minX=vx+shell.dx[d];
+                     if (vy+shell.dy[d]<minY) minY=vy+shell.dy[d];
+                     if (vx+shell.dx[d]+bw>maxX) maxX=vx+shell.dx[d]+bw;
+@@ -8059,6 +8105,7 @@
+     for (int i = 0; i < npieces[shown]; ++i) {
+         const struct Piece* p = &objects[i];
+         if (!p->world || !p->actor || p->vegetation || p->copy || p->mode || p->rot) continue;
++        const bool roundedPlayer=p->nativeActor && nativeFieldActors[p->nativeActor-1].roundedFace;
+         int x = p->x + p->w / 2;
+         int foot = p->y + p->h - 1;
+         int surface = voxelRiseAt(v, x, foot);
+@@ -8073,7 +8120,7 @@
+                 int col = pixel / VOXEL_TILE;
+                 if (!groundCells[row * v->cols + col] || voxelRise(v, col, row) != surface) continue;
+                 uint32_t* target = texture + y * v->stride + pixel;
+-                *target = voxelShade(*target, 256u - shade);
++                *target = voxelShade(*target, 256u - shade - (roundedPlayer ? shade/3u : 0u));
+             }
+         }
+     }
+diff --git a/app/src/main/cpp/pk_scenery_field_actor_profiles.h b/app/src/main/cpp/pk_scenery_field_actor_profiles.h
+--- a/app/src/main/cpp/pk_scenery_field_actor_profiles.h
++++ b/app/src/main/cpp/pk_scenery_field_actor_profiles.h
+@@ -5,7 +5,7 @@
+ struct NativeFieldActorProfile {
+     uint32_t crc, images, poses;
+     uint8_t local, graphics, group, map, width, palette;
+-    bool compact, shadeRestoredFace;
++    bool compact, shadeRestoredFace, roundedFace;
+ };
+ 
+ static const struct NativeFieldActorProfile nativeFieldActors[] = {
+@@ -17,7 +17,7 @@
+     {0x263a1187u,0x08802818u,0x1b7u,1,0,0,0,16,2},   // Petalburg NPC
+     {0x964763c0u,0x08416318u,0x1ffu,255,0,0,0,16,0}, // frlgplus player
+     {0x964763c0u,0x08416b68u,0x00bu,2,27,3,0,16,5}, // frlgplus npc
+-    {0x5e704d77u,0x083a00a0u,0x1ffu,255,0,0,0,16,0}, // fakemon player
++    {0x5e704d77u,0x083a00a0u,0x1ffu,255,0,0,0,16,0,.roundedFace=true}, // fakemon player
+     {0x5e704d77u,0x083a07c0u,0x006u,2,27,3,0,16,5}, // fakemon npc
+     {0xb9465c5au,0x083a00a0u,0x1ffu,255,0,0,0,16,0}, // gaia player
+     {0xb9465c5au,0x09858a6cu,0x007u,1,135,3,0,16,1}, // gaia npc
+@@ -32,7 +32,7 @@
+     {0xf2d16ebdu,0x083a1750u,0x001u,3,75,3,0,16,2}, // rocket npc
+     {0x4b3d4957u,0x08ec0ff0u,0x3ffb7u,255,0,0,0,32,0}, // unbound player
+     {0x4b3d4957u,0x083a0688u,0x104u,6,23,3,71,32,2}, // unbound npc
+-    {0x6c5ee1b2u,0x083a00a0u,0x3feb7u,255,0,0,0,16,0}, // odyssey player
++    {0x6c5ee1b2u,0x083a00a0u,0x3feb7u,255,0,0,0,16,0,.roundedFace=true}, // odyssey player
+     {0x6c5ee1b2u,0x083a0988u,0x033u,6,29,3,1,16,1}, // odyssey npc
+     {0xcec21496u,0x08b9b5a0u,0x1ffu,255,1,0,0,16,0}, // Dragon's Den player
+     {0x558ae42fu,0x087ad180u,0x1ffu,255,0,0,0,16,1,true}, // lazarus player

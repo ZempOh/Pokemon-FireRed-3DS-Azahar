@@ -3430,6 +3430,27 @@ and weather byte are checked together. The private matched host fixture at
 the exact signed Thor visual check remains open. Do not generalize this
 suppression to ordinary outdoor maps or to scripted foliage effects.
 
+### Native player relief in Fakemon and Odyssey
+
+Patch 0747 expands the rounded core of the existing player shell and
+lights the native face from its silhouette depth. Both exact players use
+image table `0x083a00a0`. The live event, palette, OAM, window and pose
+checks still select the shell. FireRed uses the same image-table address
+and provides a control for the cartridge guard. Compare Safari `(44,16)`
+and Fibernia `(19,15)` in 2D, Auto and Winter, then inspect live pose and
+foot contact during a short walk. The stored native art remains 16×32.
+
+### Wanderer's Woods stone and forest floor
+
+Patch 0748 uses the native Woods layout `0x08f92568` and 83 source-layer
+masks to bind forest soil, stone and encounter cover. Only 75 fully owned
+walkable stone cells can raise a three-unit cap. Mixed ruins and the bridge
+retain their authored elevation. Ground grain is sampled in world space.
+The low grass uses the native encounter cell `0x325b` and stays within the
+source cell beside canopies. Verify the pond, viaduct, purple prop and
+stone sides at full size, with an unmodified Lazarus map `0/82` bridge
+control. The matched Woods Auto and Winter views preserve native weather.
+
 ## Asset verification sampling
 
 The English-library asset gate uses a fixed-seed sample instead of reviewing

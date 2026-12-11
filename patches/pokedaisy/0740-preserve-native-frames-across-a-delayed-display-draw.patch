@@ -1,0 +1,135 @@
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+index b9e03c9..8975af5 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -304,6 +304,8 @@ class EmulatorEngine(
+ 
+     /** Fired on the emu thread after every frame, while the frame buffer holds that whole frame. */
+     var onFrame: (() -> Unit)? = null
++    /** Bounded presentation wait before a stock DS frame can replace the previous GPU image. */
++    var awaitNativeDsPresentation: (() -> Unit)? = null
+     /** Called once on the worker with real PCM primed; must be bounded/cancellable. */
+     var awaitNativeStartup: (() -> Unit)? = null
+ 
+@@ -1388,6 +1390,9 @@ class EmulatorEngine(
+                 vsyncSettledAt = System.nanoTime() + VSYNC_SETTLE_NANOS
+                 vsyncTicks.drainPermits()
+             }
++            if (nativeDsClock && !holdFrame && !rewindHeld && effectiveSpeed() == 1f) {
++                awaitNativeDsPresentation?.invoke()
++            }
+             battleInput.tick()
+             if (nds) ndsTaps.tick()
+             // No ring while a co-op battle runs: it would fill with the other game's frames.
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt b/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt
+index 5c61802..470e59c 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt
+@@ -314,6 +314,11 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
+         }
+     }
+ 
++    /** Emu thread, before melonDS can enqueue a newer image to the same SurfaceTexture. */
++    fun awaitNativeDsPresentation() {
++        renderer.awaitNativeDsPresentation()
++    }
++
+     /** Emu thread, right after a frame has run: hands the finished frame to the GL thread - the
+      * wide one when the core drew it ([MgbaCore.pkWideWidth]), with the window it shows. */
+     fun publishFrame() {
+@@ -526,6 +531,16 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
+             dirtyGeometry = true
+         }
+ 
++        fun awaitNativeDsPresentation() {
++            if (!gpuFrames) return
++            synchronized(frameLock) {
++                // The previous DS frame has already had a native period to be acquired.
++                VoxelFrameClock.awaitPresentation(frameLock as Object, VoxelFrameClock.PRESENTATION_GRACE_NANOS) {
++                    readyGpu && fresh && !holdFrame()
++                }
++            }
++        }
++
+         /** Emu thread: the frame the core just put into [gpuTexture] (with [win], EXPAND's window) is the next to show. */
+         fun publishGpu(win: WideCamera.Window?) = synchronized(frameLock) {
+             if (fresh) unshownFrames++
+@@ -539,8 +554,8 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
+          * [wideW] x [wideH] - into [ready]. */
+         fun publish(wideW: Int, wideH: Int, win: WideCamera.Window?, wideOffset: Int = 0) = synchronized(frameLock) {
+             // A delayed Android draw must consume the previous native-clock frame
+-            // before its single pending slot is reused. Bounded for paused surfaces;
+-            // fast-forward and held frames retain the existing overwrite behavior.
++            // before its single pending slot is reused. Allow one late display refresh.
++            // Fast-forward and held frames retain the existing overwrite behavior.
+             if (preserveFrames() && !holdFrame()) {
+                 VoxelFrameClock.awaitPresentation(frameLock as Object) { fresh }
+             }
+@@ -749,6 +764,7 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
+                         framesShown++
+                         gpuShown = true
+                         texAllocated = false   // a frame uploaded after this is a texture of its own size again
++                        (frameLock as Object).notifyAll()
+                     }
+                     return@synchronized
+                 }
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+index 0ca62a5..51a1592 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -3222,6 +3222,7 @@ class PokeDaisyActivity : Activity() {
+                 NdsBottomFrame.unbind()
+                 view.unbindCoreBlocking()
+             }
++            awaitNativeDsPresentation = view::awaitNativeDsPresentation
+             // The screen shows finished frames only (a copy), never the one being drawn.
+             onFrame = {
+                 view.publishFrame()
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/VoxelFrameClock.kt b/app/src/main/kotlin/com/pokedaisy/app/VoxelFrameClock.kt
+index 4a172dc..baa53a2 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/VoxelFrameClock.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/VoxelFrameClock.kt
+@@ -36,9 +36,17 @@ internal object VoxelFrameClock {
+         }
+     }
+ 
+-    /** Caller holds the pending-frame monitor; wait at most one cartridge frame. */
+-    fun awaitPresentation(monitor: Object, pending: () -> Boolean) {
+-        val end = System.nanoTime() + FRAME_NANOS
++    // One additional refresh on a 118 Hz display lets an otherwise ready frame survive a late draw.
++    const val PRESENTATION_GRACE_NANOS = 8_500_000L
++
++    /** Caller holds the pending-frame monitor and supplies the maximum wait for this producer. */
++    fun awaitPresentation(
++        monitor: Object,
++        timeoutNanos: Long = FRAME_NANOS + PRESENTATION_GRACE_NANOS,
++        pending: () -> Boolean,
++    ) {
++        if (!pending()) return
++        val end = System.nanoTime() + timeoutNanos
+         while (pending()) {
+             val left = end - System.nanoTime()
+             if (left <= 0) return
+diff --git a/app/src/test/kotlin/com/pokedaisy/app/VoxelFrameClockTest.kt b/app/src/test/kotlin/com/pokedaisy/app/VoxelFrameClockTest.kt
+index 9eef6b8..41c075e 100644
+--- a/app/src/test/kotlin/com/pokedaisy/app/VoxelFrameClockTest.kt
++++ b/app/src/test/kotlin/com/pokedaisy/app/VoxelFrameClockTest.kt
+@@ -69,7 +69,17 @@ class VoxelFrameClockTest {
+         val monitor = Object()
+         val start = System.nanoTime()
+         synchronized(monitor) { VoxelFrameClock.awaitPresentation(monitor) { true } }
+-        assertTrue(System.nanoTime() - start >= VoxelFrameClock.FRAME_NANOS)
++        val grace = 8_500_000L
++        assertTrue(System.nanoTime() - start >= VoxelFrameClock.FRAME_NANOS + grace)
++    }
++
++    @Test(timeout = 2000) fun dsGpuProducerOnlyWaitsForOneAdditionalRefresh() {
++        val monitor = Object()
++        val grace = VoxelFrameClock.PRESENTATION_GRACE_NANOS
++        val start = System.nanoTime()
++        synchronized(monitor) { VoxelFrameClock.awaitPresentation(monitor, grace) { true } }
++        assertTrue(System.nanoTime() - start >= grace)
++        assertTrue(grace < VoxelFrameClock.DS_FRAME_NANOS)
+     }
+ 
+     @Test fun tenMinutesStayOnTheCartridgeClock() {

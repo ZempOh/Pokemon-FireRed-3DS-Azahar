@@ -1,0 +1,323 @@
+diff --git a/app/src/main/cpp/nds/pk_nds.cpp b/app/src/main/cpp/nds/pk_nds.cpp
+--- a/app/src/main/cpp/nds/pk_nds.cpp
++++ b/app/src/main/cpp/nds/pk_nds.cpp
+@@ -17,6 +17,7 @@
+ #include "pk_nds_wide.h"
+ #include "pk_nds_music.h"
+ #include "pk_nds_gl.h"
++#include "pk_nds_cold_timing.h"
+ 
+ #include <NDS.h>
+ #include <NDSCart.h>
+@@ -83,6 +84,7 @@
+     int menuLitFrames = 0;                   // frames this menu screen has been lit (its closing fade comes after)
+     int scaleWant = 1;                       // DS RESOLUTION: 1 = the software renderer, 2-8 the GPU's (pk_nds_gl.h)
+     bool scalePending = false;
++    std::unique_ptr<PkDsColdTiming> coldTiming;
+     bool presented = false;                  // the last frame went out through the GPU path's window
+     int winX = 0, winY = 0, winW = PK_NDS_W, winH = PK_NDS_H;   // EXPAND's window (the screen without it)
+     u32 topArgb[PK_NDS_W * PK_NDS_H] {};     // GPU mode: the top screen's 1x copy as melonDS draws (EXPAND reads it)
+@@ -177,6 +179,42 @@
+ }
+ 
+ u32 boostShift() { return ds->cpuBoost ? 2 : 1; }
++
++void reportColdTiming(const PkDsColdTiming& report)
++{
++    using namespace std::chrono;
++    const uint64_t epoch = duration_cast<microseconds>(system_clock::now().time_since_epoch()).count();
++    const uint64_t mono = pkDsColdNow();
++    LOGI("DS cold timing crc=%08x frames=%u first=%llu mono=%llu epoch=%llu", report.crc, report.used,
++         (unsigned long long) report.frames.front().startUs, (unsigned long long) mono, (unsigned long long) epoch);
++    using Phase = uint32_t PkDsColdFrame::*;
++    constexpr Phase phases[] = {
++        &PkDsColdFrame::nativeUs, &PkDsColdFrame::gapUs, &PkDsColdFrame::scaleUs,
++        &PkDsColdFrame::gpuBeginUs, &PkDsColdFrame::runUs, &PkDsColdFrame::composeUs,
++        &PkDsColdFrame::pboMapUs, &PkDsColdFrame::swapUs
++    };
++    constexpr const char* names[] = {"native", "gap", "scale", "gpu-begin", "run", "compose", "pbo", "swap"};
++    for (unsigned base = 0; base < report.used; base += PkDsColdBlock) {
++        for (unsigned i = 0; i < sizeof(phases) / sizeof(phases[0]); ++i) {
++            const auto phase = phases[i];
++            unsigned slow = 0, peak = base;
++            uint64_t sum = 0;
++            for (unsigned frame = base; frame < base + PkDsColdBlock; ++frame) {
++                const uint32_t duration = report.frames[frame].*phase;
++                sum += duration;
++                if (duration > 16715) ++slow;
++                if (duration > report.frames[peak].*phase) peak = frame;
++            }
++            const auto& f = report.frames[peak];
++            LOGI("DS cold phase crc=%08x block=%u stage=%s sum=%llu slow=%u peak=%u frame=%u at=%llu parts=%u,%u,%u,%u,%u,%u,%u,%u,%u pcm=%u draw=%d presented=%d",
++                 report.crc, base / PkDsColdBlock, names[i], (unsigned long long) sum, slow, f.*phase, peak,
++                 (unsigned long long) f.startUs, f.nativeUs, f.gapUs, f.scaleUs, f.gpuBeginUs,
++                 f.runUs, f.runThreadUs, f.composeUs, f.pboMapUs, f.swapUs,
++                 (unsigned) f.pcmFrames, f.drawn, f.presented);
++        }
++    }
++}
++
+ 
+ } // namespace
+ 
+@@ -245,7 +283,7 @@
+         memcpy(cartArgs.SRAM.get(), save.data(), save.size());
+         cartArgs.SRAMLength = (u32) save.size();
+     }
+-    pk_nds_gl_admit_room_cart(rom.get(), romLen);
++    const uint32_t cartCrc = pk_nds_gl_admit_room_cart(rom.get(), romLen);
+     auto cart = NDSCart::ParseROM(std::move(rom), romLen, &ds->host, std::move(cartArgs));
+     if (!cart) {
+         LOGE("not a DS ROM melonDS can run");
+@@ -270,6 +308,11 @@
+         const auto* c = ds->nds->NDSCartSlot.GetCart();
+         ds->field = pk_nds_field_game_rom(c->GetROM(), c->GetROMLength());
+     }
++
++    if (pkDsColdRequested(cartCrc, ds->savePath)) {
++        ds->coldTiming = std::make_unique<PkDsColdTiming>();
++        ds->coldTiming->crc = cartCrc;
++    }
+     LOGI("DS up: save %u bytes, %d Hz", ds->nds->GetNDSSaveLength(), sampleRate);
+     return true;
+ }
+@@ -329,13 +372,19 @@
+ {
+     if (!ds) return;
+     NDS* nds = ds->nds;
++    auto* phase = ds->coldTiming ? ds->coldTiming->begin() : nullptr;
+     if (ds->scalePending) {
+         ds->scalePending = false;
+         pk_nds_wide_sync();
+         pk_nds_gl_set_scale(nds, ds->scaleWant);
++        if (phase) phase->scaleUs = pkDsColdElapsed(phase->startUs, pkDsColdNow());
+     }
+     bool gpu = pk_nds_gl_scale() > 1;
+-    if (gpu) pk_nds_gl_begin_frame();
++    if (gpu) {
++        const uint64_t start = phase ? pkDsColdNow() : 0;
++        pk_nds_gl_begin_frame();
++        if (phase) phase->gpuBeginUs = pkDsColdElapsed(start, pkDsColdNow());
++    }
+     nds->SetKeyMask(~ds->keys & 0xFFF);
+     u32 t = touch.load();
+     if (t & 0x80000000u) nds->TouchScreen((u16) ((t >> 8) & 0xFF), (u16) (t & 0xFF));
+@@ -364,7 +413,14 @@
+     ds->drawn = draw;
+     nds->GPU.SkipDraw = !draw;
+     nds->GPU.SkipDrawNext = !drawNext;
++    const uint64_t runStart = phase ? pkDsColdNow() : 0;
++    const uint64_t cpuStart = phase ? pkDsColdCpuNow() : 0;
+     nds->RunFrame();
++    if (phase) {
++        phase->runThreadUs = pkDsColdElapsed(cpuStart, pkDsColdCpuNow());
++        phase->runUs = pkDsColdElapsed(runStart, pkDsColdNow());
++        phase->drawn = draw;
++    }
+     int fb = nds->GPU.FrontBuffer;
+     // GPU mode: the framebuffers hold the 2D lines for the compositor; the screens come from it (below).
+     if (draw && !gpu) {
+@@ -387,8 +443,13 @@
+     ds->presented = false;
+     if (gpu && draw) {
+         bool win = ds->wide && ds->winW > 0 && ds->winH > 0;
++        const uint64_t start = phase ? pkDsColdNow() : 0;
+         ds->presented = pk_nds_gl_frame(nds, win ? ds->winX : 0, win ? ds->winY : 0, win ? ds->winW : PK_NDS_W,
+-            win ? ds->winH : PK_NDS_H, ds->top, ds->bottom);
++            win ? ds->winH : PK_NDS_H, ds->top, ds->bottom, phase);
++        if (phase) {
++            phase->composeUs = pkDsColdElapsed(start, pkDsColdNow());
++            phase->presented = ds->presented;
++        }
+         // The copy as melonDS's own frames are (0xAARRGGBB), for EXPAND's checks on the next frame.
+         for (int i = 0; i < PK_NDS_W * PK_NDS_H; i++) {
+             u32 p = ds->top[i];
+@@ -396,6 +457,13 @@
+         }
+     }
+     if (ds->saveDirty && ++ds->saveQuiet >= SAVE_QUIET_FRAMES) pk_ndsm_flush_save();
++    if (phase) {
++        phase->pcmFrames = (uint16_t) ds->audioFrames;
++        if (ds->coldTiming->finish(*phase)) {
++            reportColdTiming(*ds->coldTiming);
++            ds->coldTiming.reset();
++        }
++    }
+ }
+ 
+ uint32_t* pk_ndsm_top(void) { return ds ? ds->top : nullptr; }
+diff --git a/app/src/main/cpp/nds/pk_nds_gl.cpp b/app/src/main/cpp/nds/pk_nds_gl.cpp
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -2,6 +2,7 @@
+ // soft renderer's blends for EXPAND's margins, pk_nds_wide.cpp's composed()), in one shader of ours.
+ 
+ #include "pk_nds_gl.h"
++#include "pk_nds_cold_timing.h"
+ #include "pk_nds_field.h"
+ #include "../pk_voxel_calendar.h"
+ #include "pk_nds_wide.h"
+@@ -797,9 +798,10 @@
+     fieldClimateConfig = config;
+ }
+ 
+-void pk_nds_gl_admit_room_cart(const uint8_t* rom, uint32_t size)
++uint32_t pk_nds_gl_admit_room_cart(const uint8_t* rom, uint32_t size)
+ {
+     admitRoomCart(rom, size);
++    return gl.roomCartCrc;
+ }
+ 
+ int pk_nds_gl_set_scale(NDS* nds, int scale)
+@@ -929,7 +931,7 @@
+     return gl.captured.empty() ? nullptr : gl.captured.data();
+ }
+ 
+-bool pk_nds_gl_frame(NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32_t* bottom)
++bool pk_nds_gl_frame(NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32_t* bottom, PkDsColdFrame* phase)
+ {
+     if (!gl.renderer || !gl.prog) return false;
+     GPU& gpu = nds->GPU;
+@@ -993,7 +995,9 @@
+     gl.pboFull[gl.pboNext] = true;
+     if (gl.pboFull[prev]) {
+         glBindBuffer(GL_PIXEL_PACK_BUFFER, gl.pbo[prev]);
++        const uint64_t start = phase ? pkDsColdNow() : 0;
+         auto* px = (const uint32_t*) glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, W * H * 2 * 4, GL_MAP_READ_BIT);
++        if (phase) phase->pboMapUs = pkDsColdElapsed(start, pkDsColdNow());
+         if (px) {
+             if (top) memcpy(top, px, W * H * 4);
+             if (bottom) memcpy(bottom, px + W * H, W * H * 4);
+@@ -1053,7 +1057,9 @@
+             in.ts = ts;
+             in.v[0] = x; in.v[1] = y; in.v[2] = w; in.v[3] = h; in.v[4] = sw; in.v[5] = sh;
+         }
++        const uint64_t start = phase ? pkDsColdNow() : 0;
+         presented = eglSwapBuffers(gl.dpy, gl.winSurf);
++        if (phase) phase->swapUs = pkDsColdElapsed(start, pkDsColdNow());
+         if (!presented) {
+             // The SurfaceTexture went (the view's context was replaced): its successor comes through set_window.
+             LOGI("eglSwapBuffers: %s - window dropped", eglErr());
+diff --git a/app/src/main/cpp/nds/pk_nds_gl.h b/app/src/main/cpp/nds/pk_nds_gl.h
+--- a/app/src/main/cpp/nds/pk_nds_gl.h
++++ b/app/src/main/cpp/nds/pk_nds_gl.h
+@@ -17,7 +17,7 @@
+ int pk_nds_gl_set_scale(melonDS::NDS* nds, int scale);
+ 
+ /** Admit the unmodified raw cartridge before melonDS may rewrite the secure area. Emu thread. */
+-void pk_nds_gl_admit_room_cart(const uint8_t* rom, uint32_t size);
++uint32_t pk_nds_gl_admit_room_cart(const uint8_t* rom, uint32_t size);
+ 
+ /** The scale in effect (1: software). */
+ int pk_nds_gl_scale();
+@@ -39,7 +39,9 @@
+ /** After a drawn frame: composes it - the top screen's window [x, x + w) x [y, y + h) in DS pixels, EXPAND's margins
+  * by its plan - into the window at the 3D's scale, and both screens at 1x into [top] / [bottom] (RGBA, 256 x 192; the
+  * copy lags a drawn frame: it's read back while the next one is made). Returns whether the window got the frame. */
+-bool pk_nds_gl_frame(melonDS::NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32_t* bottom);
++struct PkDsColdFrame;
++bool pk_nds_gl_frame(melonDS::NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32_t* bottom,
++                     PkDsColdFrame* phase = nullptr);
+ 
+ /** nds_dump (no window): each frame's window also composed offscreen and read back, for pk_nds_gl_captured - RGBA words,
+  * the window's top row first, [w] x [h] texels. Null before a frame was. */
+diff --git a/app/src/main/cpp/nds/pk_nds_cold_timing.h b/app/src/main/cpp/nds/pk_nds_cold_timing.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/nds/pk_nds_cold_timing.h
+@@ -0,0 +1,95 @@
++#pragma once
++
++#include <array>
++#include <chrono>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <limits>
++#include <string>
++
++#ifdef __ANDROID__
++#include <time.h>
++#endif
++
++constexpr unsigned PkDsColdBlock = 120;
++constexpr unsigned PkDsColdCapacity = 6 * PkDsColdBlock;
++constexpr uint32_t PkDsHeartGoldCrc = 0xb64a5efb;
++constexpr uint32_t PkDsSoulSilverCrc = 0x968cde08;
++constexpr char PkDsColdMarkerSuffix[] = ".qa-ds-cold-phases";
++constexpr char PkDsColdMarker[] = "pokedaisy-ds-cold-phases-v1\n";
++
++inline bool pkDsColdRequested(uint32_t crc, const std::string& disposableSave)
++{
++    if ((crc != PkDsHeartGoldCrc && crc != PkDsSoulSilverCrc) || disposableSave.empty()) return false;
++    FILE* marker = std::fopen((disposableSave + PkDsColdMarkerSuffix).c_str(), "rb");
++    if (!marker) return false;
++    char bytes[sizeof(PkDsColdMarker)];
++    const auto size = std::fread(bytes, 1, sizeof(bytes), marker);
++    std::fclose(marker);
++    return size == sizeof(PkDsColdMarker) - 1 && std::memcmp(bytes, PkDsColdMarker, size) == 0;
++}
++
++inline uint64_t pkDsColdNow()
++{
++    using namespace std::chrono;
++    return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
++}
++
++inline uint64_t pkDsColdCpuNow()
++{
++#ifdef __ANDROID__
++    timespec t;
++    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t) == 0) {
++        return uint64_t(t.tv_sec) * 1000000u + uint64_t(t.tv_nsec) / 1000u;
++    }
++#endif
++    return 0;
++}
++
++inline uint32_t pkDsColdElapsed(uint64_t start, uint64_t end)
++{
++    if (!start || end < start) return 0;
++    const uint64_t duration = end - start;
++    return duration > std::numeric_limits<uint32_t>::max() ?
++        std::numeric_limits<uint32_t>::max() : static_cast<uint32_t>(duration);
++}
++
++struct PkDsColdFrame {
++    uint64_t startUs = 0;
++    uint32_t gapUs = 0;
++    uint32_t nativeUs = 0;
++    uint32_t scaleUs = 0;
++    uint32_t gpuBeginUs = 0;
++    uint32_t runUs = 0;
++    uint32_t runThreadUs = 0;
++    uint32_t composeUs = 0;
++    uint32_t pboMapUs = 0;
++    uint32_t swapUs = 0;
++    uint16_t pcmFrames = 0;
++    bool drawn = false;
++    bool presented = false;
++};
++
++struct PkDsColdTiming {
++    std::array<PkDsColdFrame, PkDsColdCapacity> frames {};
++    unsigned used = 0;
++    uint32_t crc = 0;
++    uint64_t lastEndUs = 0;
++
++    PkDsColdFrame* begin()
++    {
++        if (used >= frames.size()) return nullptr;
++        auto& frame = frames[used];
++        frame.startUs = pkDsColdNow();
++        frame.gapUs = pkDsColdElapsed(lastEndUs, frame.startUs);
++        return &frame;
++    }
++
++    bool finish(PkDsColdFrame& frame)
++    {
++        lastEndUs = pkDsColdNow();
++        frame.nativeUs = pkDsColdElapsed(frame.startUs, lastEndUs);
++        return ++used == frames.size();
++    }
++};

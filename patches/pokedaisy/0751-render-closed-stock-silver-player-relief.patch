@@ -1,0 +1,201 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -291,8 +291,185 @@
+            o->x>=48 && o->x<=56 && o->y>=-52 && o->y<=-44;
+ }
+ 
++/* The stock screen has six raw contiguous field poses, with right mirrored
++ * from left. OAM can place two native rustle tiles ahead of the player. */
++static int gbJohtoOwnedPlayer(const struct GbSnap* snap) {
++    if (gbGen1BattleCrc!=0x8ad48636u || !gbCgb || snap->text || snap->battle ||
++        gbWinPart || (gbLcdc&6)!=2 || gbRam(0xda00)!=24 || gbRam(0xda01)!=3 ||
++        snap->objs[0]!=1 || snap->objs[2]!=0) return -1;
++    const uint8_t* entry=gbRom(gbCfg[GB_SPRITE_DATA],6);
++    if (!entry || entry[2]!=0xc0 || entry[4]!=1 || entry[5]!=0) return -1;
++    const uint32_t sheet=gbLinear(entry[3],(uint16_t)(entry[0]|entry[1]<<8));
++    if (sheet!=0xc0000u) return -1;
++    for (int k=0;k+3<gbNativeObjCount;k++) {
++        const struct GbObj* front=&gbObjs[k];
++        const int tile=front->tile&0x7f;
++        const bool mirror=(front->attr&0x20)!=0;
++        if (tile>8 || (tile&3) || front->x!=64+8*(int)mirror || front->y!=60) continue;
++        const int vramBank=gbGoldSilver ? 0 : 8;
++        bool quartet=true;
++        for (int i=0;i<4;++i) {
++            const struct GbObj* cell=&front[i];
++            if (cell->tile!=front->tile+i || cell->x!=64+8*((i&1)^(int)mirror) ||
++                cell->y!=60+8*(i/2) || (cell->attr&~0x80)!=(vramBank|((int)mirror<<5))) {
++                quartet=false;
++                break;
++            }
++        }
++        if (!quartet) continue;
++        const uint32_t offset=(uint32_t)tile*16u+((front->tile&0x80)?192u:0u);
++        const uint8_t* pose=gbRom(sheet+offset,64);
++        const uint8_t* live=gbVram+((front->attr&8)?0x2000:0)+16*front->tile;
++        if (pose && !memcmp(pose,live,64)) return k;
++    }
++    return -1;
++}
++
++static bool gbJohtoPlayerGrassMask(const struct GbSnap* snap,int worldX,int worldY) {
++    const int tx=worldX/8, ty=worldY/8;
++    const int tile=gbTile(snap,tx,ty);
++    return tile==4 && gbAttrAt(snap,tx,ty,tile)==2 &&
++           gbTilePixel(gbBgTileBase(tile,2),worldX&7,worldY&7);
++}
++
++struct GbJohtoPlayerSurface {
++    uint8_t ink[16][16];
++    uint8_t height[16][16];
++};
++
++/* Make one closed relief from the player's silhouette. There are no shifted
++ * copies of the native cap or silhouette. The outer rim stays at its native
++ * depth, and connected skin and clothing rise into independently lit surfaces. */
++static void gbJohtoPlayerSurface(struct GbJohtoPlayerSurface* body,const struct GbObj* p) {
++    const int mirror=(p->attr&0x20)!=0;
++    const uint8_t* art=gbVram+((p->attr&8)?0x2000:0)+16*p->tile;
++    memset(body,0,sizeof(*body));
++    for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++        const int sourceX=mirror ? 15-x : x;
++        const int tile=sourceX/8+2*(y/8);
++        const uint8_t* row=art+16*tile+2*(y&7);
++        const int bit=7-(sourceX&7);
++        body->ink[y][x]=(uint8_t)(((row[0]>>bit)&1)+2*((row[1]>>bit)&1));
++    }
++    for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++        const int ink=body->ink[y][x];
++        if (!ink) continue;
++        int runLeft=x,runRight=x;
++        while (runLeft>0 && body->ink[y][runLeft-1]) --runLeft;
++        while (runRight<15 && body->ink[y][runRight+1]) ++runRight;
++        const int rim=gbClamp(x-runLeft,0,runRight-x);
++        const int depth=y<7 ? 5 : y<13 ? 3 : 2;
++        const int lift=gbClamp(rim,0,depth);
++        const bool edgeY=y==0 || y==15 || !body->ink[y-1][x] || !body->ink[y+1][x];
++        body->height[y][x]=(uint8_t)(edgeY ? lift/2 : lift);
++    }
++}
++
++static uint32_t gbJohtoSurfaceLight(const struct GbJohtoPlayerSurface* body,int x,int y,uint32_t rgb) {
++    const int ink=body->ink[y][x];
++    const int front=body->height[y][x];
++    if (!front) return rgb;
++    const int left=x>0 ? body->height[y][x-1] : 0;
++    const int right=x<15 ? body->height[y][x+1] : 0;
++    const int above=y>0 ? body->height[y-1][x] : 0;
++    const int below=y<15 ? body->height[y+1][x] : 0;
++    const int light=216+19*(right-left)+18*(below-above)+(y<6 ? 13 : 0);
++    // Native black outlines stay crisp. Only deeper hair and boot pixels take
++    // a small reflected highlight, keeping the game's red and skin palette.
++    if (ink==3) {
++        if (front<2 || light<235) return rgb;
++        const unsigned sheen=(unsigned)gbClamp((light-227)/3,3,27);
++        return climateMix(rgb,0xff343e5bu,sheen*3u);
++    }
++    if (light<=256) return voxelShade(rgb, (unsigned)gbClamp(light,155,256));
++    return climateMix(rgb,0xffd9efffu,(unsigned)gbClamp((light-256)*2,0,67));
++}
++
++/* The side pose's cap brim is the indexed band in the authenticated player
++ * sheet, below the red crown and above the nose. Keep its exterior outline
++ * and light the inset side plane so the brim does not read as a black bar.
++ * The affine art coordinate follows native left/right mirroring and bob.
++ */
++static uint32_t gbJohtoSideCap(const struct GbJohtoPlayerSurface* body,
++                               int x,int y,bool mirror,bool bob,uint8_t attr,
++                               uint32_t alpha,uint32_t lit) {
++    if (body->height[y][x]<2) return lit;
++    const int artX=mirror ? 15-x : x;
++    const int hatY=y-(int)bob;
++    if (hatY==5 && artX>=4 && artX<=8 && body->ink[y][x]==3) {
++        const uint32_t underside=gbObjColor(attr,3,alpha);
++        const uint32_t cloth=gbObjColor(attr,2,alpha);
++        const unsigned bevel=artX<=6 ? 118u+13u*(unsigned)(artX-4) : 136u-15u*(unsigned)(artX-6);
++        return climateMix(underside,cloth,bevel);
++    }
++    if (hatY>=1 && hatY<=4 && artX>=5 && artX<=10 && body->ink[y][x]==2) {
++        const uint32_t cloth=gbObjColor(attr,2,alpha);
++        const uint32_t reflected=gbObjColor(attr,1,alpha);
++        const int section=artX-6;
++        const int arch=hatY-2;
++        const int roll=section*section+4*arch*arch;
++        if (roll<=6) return climateMix(cloth,reflected,(unsigned)(128-12*roll));
++        if (artX>=9) return voxelShade(lit,artX==9 ? 222u : 194u);
++    }
++    return lit;
++}
++
++static void gbJohtoPlayerContact(const struct GbSnap* snap,const struct VoxelView* view,
++                                 int wx,int foot) {
++    if (gbJohtoPlayerGrassMask(snap,wx,foot-3)) return;
++    const int sx=voxelX(view,wx,foot),sy=voxelY(view,foot,0);
++    for (int y=-1;y<=1;++y) for (int x=-5;x<=5;++x) {
++        if ((unsigned)(sx+x)>=(unsigned)view->width || (unsigned)(sy+y)>=(unsigned)view->height)
++            continue;
++        const int at=(sy+y)*view->width+sx+x;
++        const uint32_t key=view->depth[at];
++        if (!key || (key&511u)) continue;
++        const int ground=view->top+(int)(key/512u)-1;
++        if (ground<foot-3 || ground>foot+3 || voxelY(view,ground,0)!=sy+y ||
++            gbJohtoPlayerGrassMask(snap,wx+x,ground)) continue;
++        const int radius=x*x+9*y*y;
++        if (radius<30) view->out[at]=voxelShade(view->out[at],(unsigned)(174+2*radius));
++    }
++}
++
++static void gbJohtoDrawPlayer(const struct GbSnap* snap,const struct VoxelView* view,
++                              int ox,int oy,int first,uint32_t alpha) {
++    const struct GbObj* actor=&gbObjs[first];
++    const int mirror=(actor->attr&0x20)!=0;
++    const bool side=(actor->tile&0x7f)==8;
++    const bool bob=(actor->tile&0x80)!=0;
++    struct GbJohtoPlayerSurface body;
++    gbJohtoPlayerSurface(&body,actor);
++    gbJohtoPlayerContact(snap,view,ox+71,oy+76);
++    for (int y=0;y<16;++y) {
++        const int foot=oy+68+8*(y/8);
++        if (foot<view->top || foot>=view->top+view->rows*VOXEL_TILE) continue;
++        const int dy=voxelY(view,foot,8)+(y&7);
++        const int dx=voxelX(view,ox+64,foot);
++        for (int x=0;x<16;++x) {
++            if (!body.ink[y][x]) continue;
++            const int quad=((x/8)^mirror)+2*(y/8);
++            const struct GbObj* owner=&actor[quad];
++            if ((owner->attr&0x80) && gbJohtoPlayerGrassMask(snap,ox+64+x,oy+60+y)) continue;
++            const uint32_t ink=gbObjColor((uint8_t)owner->attr,body.ink[y][x],alpha);
++            uint32_t lit=gbJohtoSurfaceLight(&body,x,y,ink);
++            if (side) lit=gbJohtoSideCap(&body,x,y,mirror,bob,(uint8_t)owner->attr,alpha,lit);
++            // The top of the closed cap hull is at most one pixel above its
++            // original contour. Narrow contours and native black edge ink do
++            // not produce an extruded band or out-of-silhouette duplicate.
++            if (y>0 && y<4 && x>0 && x<15 && body.height[y][x]>=2 &&
++                !body.ink[y-1][x] && body.ink[y][x-1] && body.ink[y][x+1]) {
++                const uint32_t crown=climateMix(lit,0xff62616au,56);
++                voxelSpritePixel(view,dx+x,dy-1,foot-1,first+quad,crown);
++            }
++            voxelSpritePixel(view,dx+x,dy,foot,first+quad,lit);
++        }
++    }
++}
++
+ static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy,
+                            uint32_t alpha, bool commonActorFoot, bool townMapOnTable, bool route23Wall) {
++    const int johtoPlayer=gbJohtoOwnedPlayer(snap);
+     const int northEdgeNpc=crystalNewBarkNorthEdgeNpc(ox,oy);
+     const int nativeWindowTop=view->centreY-view->height/2-oy;
+     const int northNpcTop=northEdgeNpc<0 ? 8 : gbObjs[northEdgeNpc].y-nativeWindowTop;
+@@ -311,6 +488,11 @@
+     const int playerFoot=revealPlayer ? oy+gbObjs[0].y+16 : 0;
+     for (int k = 0; k < gbNObjs; ++k) {
+         const struct GbObj* o = &gbObjs[k];
++        if (k==johtoPlayer) {
++            gbJohtoDrawPlayer(snap,view,ox,oy,k,alpha);
++            k+=3;
++            continue;
++        }
+         // Stock Johto ShakeGrass uses the native tile FE and tree palette 6.
+         const bool grassRustle=gbGen==2 && k<gbNativeObjCount && o->tile==0xfe && (o->attr&7)==6;
+         const uint8_t* paper=townMapOnTable ? redHouseMapArt(snap,k) : NULL;

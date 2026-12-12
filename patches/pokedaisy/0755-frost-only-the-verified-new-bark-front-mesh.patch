@@ -1,0 +1,106 @@
+diff --git a/third_party/patches/melonds-pokedaisy.patch b/third_party/patches/melonds-pokedaisy.patch
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -1119,7 +1119,7 @@
+  
+      glDisable(GL_BLEND);
+      glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+-@@ -1252,20 +1937,82 @@
++@@ -1252,20 +1937,70 @@
+          glDrawArrays(GL_TRIANGLES, 0, 2*3);
+      }
+  
+@@ -1151,8 +1151,6 @@
+ +        const bool frostCrown = canAddCrown && (climate & (1u << 27)) != 0 &&
+ +            ((season == 3u && previousSeason < 255u) || (season == 0u && previousSeason != 0u) || snowing);
+ +        int backdropCount = 0;
+-+        bool checkedFrontFrost = false;
+-+        bool hasFrontFrost = false;
+ +        bool checkedBackdrop = false;
+ +        bool hasBackdrop = false;
+ +        int expandedBackdrop = 0;
+@@ -1168,20 +1166,21 @@
+ +            if (!drawnCrown && canAddCrown && crown.Build(gpu, *polygonRAM[i]))
+ +            {
+ +                drawnCrown = true;
+++                // Accumulation follows the verified front mesh. Native cards
+++                // using the same texture still retain their needle colors.
+ +                for (auto& triangle : crown.polygons)
+ +                    SetupPolygon(&PolygonList[npolys++], &triangle, frostCrown);
+ +                continue;
+ +            }
+-+            bool frostNativeCrown = false;
+-+            if ((canAddBackdrop || frostCrown) && NewBarkBackdropRelief::IsOwner(*polygonRAM[i]))
+++            if (canAddBackdrop && backdropCount < NewBarkBackdropRelief::MaximumCards &&
+++                NewBarkBackdropRelief::IsOwner(*polygonRAM[i]))
+ +            {
+ +                if (!checkedBackdrop)
+ +                {
+ +                    checkedBackdrop=true;
+ +                    hasBackdrop=NewBarkBackdropRelief::HasNativeMaterial(gpu);
+ +                }
+-+                frostNativeCrown = frostCrown && hasBackdrop;
+-+                if (hasBackdrop && canAddBackdrop && backdropCount < NewBarkBackdropRelief::MaximumCards)
+++                if (hasBackdrop)
+ +                {
+ +                    static thread_local std::array<NewBarkBackdropRelief,NewBarkBackdropRelief::MaximumCards> cards;
+ +                    auto& card=cards[backdropCount];
+@@ -1191,28 +1190,17 @@
+ +                        ++backdropCount;
+ +                        expandedBackdrop+=card.count;
+ +                        for (int j=0;j<card.count;++j)
+-+                            SetupPolygon(&PolygonList[npolys++], &card.polygons[j], frostCrown);
+++                            SetupPolygon(&PolygonList[npolys++], &card.polygons[j]);
+ +                        continue;
+ +                    }
+ +                }
+ +            }
+-+            // An exact clipped crown can use frost even when it cannot
+-+            // safely be replaced by the bounded four-corner mesh.
+-+            if (frostCrown && NewBarkCrownRelief::IsOwner(*polygonRAM[i]))
+-+            {
+-+                if (!checkedFrontFrost)
+-+                {
+-+                    checkedFrontFrost = true;
+-+                    hasFrontFrost = NewBarkCrownRelief::HasNativeMaterial(gpu);
+-+                }
+-+                frostNativeCrown = hasFrontFrost;
+-+            }
+-+            SetupPolygon(&PolygonList[npolys], polygonRAM[i], frostNativeCrown);
+++            SetupPolygon(&PolygonList[npolys], polygonRAM[i]);
+ +            if (firsttrans < 0 && polygonRAM[i]->Translucent)
+                  firsttrans = npolys;
+  
+              npolys++;
+-@@ -1282,7 +2029,8 @@
++@@ -1282,7 +2017,8 @@
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
+  
+@@ -1222,7 +1210,7 @@
+      }
+  }
+  
+-@@ -1296,16 +2044,30 @@
++@@ -1296,16 +2032,30 @@
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+      glReadBuffer(GL_COLOR_ATTACHMENT0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+@@ -1255,7 +1243,7 @@
+      CurGLCompositor.RenderFrame(gpu, *this);
+  }
+  
+-@@ -1321,9 +2083,24 @@
++@@ -1321,9 +2071,24 @@
+      if (line == 0)
+      {
+          glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+@@ -1280,7 +1268,7 @@
+      }
+  
+      u64* ptr = (u64*)&Framebuffer[stride * line];
+-@@ -1340,7 +2117,7 @@
++@@ -1340,7 +2105,7 @@
+  
+  void GLRenderer::SetupAccelFrame()
+  {

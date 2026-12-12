@@ -3725,13 +3725,14 @@ northwest route from (690,392) to (690,393) and the southern grove from
 the native 1× view, the 2× climate presets, and the unaffected lower screen.
 Check the house roofs, path edges, and visible water through movement.
 
-Winter dusts the brighter native needles of those same crowns, including
-clipped source cards. The snow shape follows the crown's texture coordinates,
-so it stays in place as the camera moves. The shared calendar and weather
-blend control its strength. Compare Winter with Original at the same 2×
-resolution and inspect the dark sides, upper branches, and winter ground at
-full size. The host comparison covers these fixtures. Whole-tree coverage and
-Thor performance still need verification.
+Winter dusts the brighter needles of the verified front mesh. The shared
+calendar and weather blend control its strength. Backdrop and clipped cards
+retain their native needle colors because the repeated caps formed a pale grid
+on the southern grove in device capture. Compare Winter with Original at the
+same 2× resolution. Use the roof and west path to confirm the southern route
+phase outside the top-screen minimap. Review the dark sides, branches and
+winter ground at full size. Backdrop snow coverage and exact-build Thor
+performance remain open.
 
 ### Matching field fixtures to source art
 

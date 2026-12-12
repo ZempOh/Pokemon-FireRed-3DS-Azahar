@@ -115,7 +115,7 @@
     "acceptance": "Verify active atlas sampling on the Thor with matching owner, map and renderer PID. Check settled and moving native 1x and GPU 2x scenes, the actual nearest display filter when smoothing is off, the original lower screen, unrelated surfaces, actors and native saves."
   },
   "hgss_new_bark_pine_crowns": {
-    "patches": [752, 753, 754],
+    "patches": [752, 753, 754, 755],
     "profiles": {"heartgold-en": "0xb64a5efb", "soulsilver-en": "0x968cde08"},
     "map": 60,
     "material_mask": 60,
@@ -129,7 +129,8 @@
     },
     "fixture_walks": [[[690, 392], [690, 393]], [[697, 408], [697, 407]]],
     "frost_source_indices": [13, 14, 15],
-    "acceptance": "Compare original 1x and enhanced 2x on both New Bark routes. Look for distinct raised shoulders without a seam across clipped cards or changed house, water, player or path readability. Compare the varied crown-top dusting in Winter with the uncolored Original setting. Check native lower-screen output, the bedroom negative control, and stable frame pacing on Thor."
+    "frost_scope": "verified front mesh",
+    "acceptance": "Compare original 1x and enhanced 2x on both New Bark routes. Look for distinct raised shoulders and readable house, water, player and path cues. Confirm the dusting stays on the verified front crown in Winter and the southern grove has no repeated pale-cap grid. Check native lower-screen output, the bedroom negative control, and stable frame pacing on Thor."
   },
   "leafgreen_pallet_voxel_pilot": {
     "patches": [598, 599],

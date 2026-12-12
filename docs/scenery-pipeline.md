@@ -1573,6 +1573,16 @@ failed probe and use a new seed namespace. FireRed's exact66 correction uses
 Smoke Ball194 (held effect37); the live escape, object absence and walkthrough
 must still pass independently. This is test setup, not an APK workaround.
 
+LeafGreen Rev 1 uses its own CRC and image-table addresses for Cut trees,
+Strength boulders and Rock Smash rocks in `android-live-objects.json`. Their
+indexed artwork and palette match reviewed FireRed sources. In LeafGreen, retain
+the live sprite face and build shaded depth behind its opaque mask. The exact
+idle-frame check leaves the source animation and disappearance logic intact.
+Check a collision before the script, the real prompt and result, and a separate
+walk onto the vacated tile. For Strength, verify the destination boulder as well
+as the player position. Check native 2D parity plus Original and Winter voxel
+views before moving to the exact signed Thor trial.
+
 Custom interactions need their own source-bound capability profile. Ash Gray's
 retail party Strength entry jumps into erased bytes; its recognized rock is used
 by a coordinate-triggered story scene. `interaction-scope-profiles.json` records

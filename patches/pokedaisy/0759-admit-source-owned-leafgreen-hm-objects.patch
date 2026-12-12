@@ -1,0 +1,57 @@
+diff --git a/app/src/main/cpp/pk_scenery_object_profiles.h b/app/src/main/cpp/pk_scenery_object_profiles.h
+--- a/app/src/main/cpp/pk_scenery_object_profiles.h
++++ b/app/src/main/cpp/pk_scenery_object_profiles.h
+@@ -50,6 +50,9 @@
+     {0xdd88761c,0x083a1510,9,9,6}, // firered: cut tree
+     {0xdd88761c,0x083a1698,8,0,0}, // firered: breakable rock
+     {0xdd88761c,0x083a16b8,7,0,0}, // firered: movable rock
++    {0xdaffecec,0x083a1560,9,9,6}, // leafgreen-en: cut tree
++    {0xdaffecec,0x083a16e8,8,0,0}, // leafgreen-en: breakable rock
++    {0xdaffecec,0x083a1708,7,0,0}, // leafgreen-en: movable rock
+ };
+ static const struct SceneryObjectProfile *sceneryObjectProfile(uint32_t rom,uint32_t images) {
+     for(unsigned i=0;i<sizeof(sceneryObjects)/sizeof(sceneryObjects[0]);i++)
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2433,7 +2433,18 @@
+             }
+ #endif
+         }
+-        if(voxel && p[i].world && (p[i].solidKind==7 || p[i].solidKind==8 || p[i].solidKind==9 || p[i].solidKind==12) &&
++        const bool leafGreenHm = solidRom==0xdaffececu && p[i].solidKind>=7 && p[i].solidKind<=9;
++        bool leafGreenHmDepth = false;
++        if (leafGreenHm && voxel && p[i].world && !(p[i].rot&1) && p[i].mode==0 && sw==16 && sh==16) {
++            // Require the same steady indexed frame as the reviewed live-object source.
++            // Advance/removal animations and any unrecognized frames keep native drawing.
++            static const uint32_t frameHash[3] = {0x740cddcfu, 0x158b53d0u, 0x1b5e7d1cu};
++            uint32_t hash=2166136261u;
++            for (unsigned j=0; j<128; ++j)
++                hash=(hash^vram[0x10000+((p[i].tile*32u+j) & 0x7fffu)])*16777619u;
++            leafGreenHmDepth = hash==frameHash[p[i].solidKind-7];
++        }
++        if(!leafGreenHm && voxel && p[i].world && (p[i].solidKind==7 || p[i].solidKind==8 || p[i].solidKind==9 || p[i].solidKind==12) &&
+            !(p[i].rot&1) && p[i].mode==0 && sw>=16 && sh>=16) {
+             struct SolidProp prop={.kind=p[i].solidKind,.materialRom=p[i].rockMaterial?solidRom:0};
+             struct SolidTree* t=&prop.surface;
+@@ -2597,6 +2608,20 @@
+                             voxelActorPixel(voxel,sx,sy-lift,foot,i,c);
+                         else
+                             voxelSpritePixel(voxel,sx,sy,foot,i,c);
++                    }
++                    else if (leafGreenHmDepth) {
++                        // Keep the projected authored face and cutout. This closed extrusion
++                        // gives the true source silhouette sides behind its normal OAM foot.
++                        const bool tree=p[i].solidKind==9;
++                        const bool crown=tree && py<11 && solidCutLeaf(ink);
++                        if (crown) c=climateCanopyColor(c,122u);
++                        const int thickness=tree && !crown ? 2 : 5;
++                        for (int depth=thickness; depth>0; --depth) {
++                            if (foot-depth < voxel->top) continue;
++                            const int rearX=sx-(depth+1)/2, rearY=sy-(3*depth+2)/4;
++                            voxelSpritePixel(voxel,rearX,rearY,foot-depth,i,voxelShade(c,196u+(unsigned)depth*5u));
++                        }
++                        voxelSpritePixel(voxel,sx,sy,foot,i,c);
+                     }
+                     else if (solidActor || volumetricGrass) voxelActorPixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     else voxelSpritePixel(voxel, vx + xx, vy + yy, foot, i, c);

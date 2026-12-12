@@ -1,0 +1,35 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1550,6 +1550,24 @@
+ }
+ 
+ static void redCutTree(const struct VoxelView* view, int x, int y, uint32_t alpha) {
++    if (gbGen1BattleCrc==0x7d527d62u) {
++        // Yellow's native Cut sprite uses ink 2 for blue lobes and ink 3
++        // for the black silhouette. Frost the upper planes while retaining
++        // the source palette on the lobe sides and trunk.
++        const uint8_t attr=gbAttrSeen[0x2d] ? gbTileAttr[0x2d] : gbAttrDefault;
++        const uint32_t lobe=gbBgColor(attr,2,alpha,true);
++        const uint32_t rim=gbBgColor(attr,3,alpha,true);
++        const uint32_t snowLobe=climateCanopyColor(lobe,164);
++        const uint32_t shadedRim=climateCanopyColor(rim,48);
++        voxelPropBox(view,x+7,y+9,3,4,0,10,shadedRim);
++        voxelPropBox(view,x+2,y+7,6,5,6,4,shadedRim);
++        voxelPropBox(view,x+8,y+7,6,5,6,4,shadedRim);
++        voxelPropBox(view,x+3,y+7,4,5,7,3,snowLobe);
++        voxelPropBox(view,x+9,y+7,4,5,7,3,snowLobe);
++        voxelPropBox(view,x+5,y+5,7,6,8,4,snowLobe);
++        voxelPropBox(view,x+7,y+6,3,3,12,2,climateCanopyColor(lobe,224));
++        return;
++    }
+     uint32_t bark=alpha|RED_COLOR(117,91,61);
+     uint32_t leaves=climateLeafColor(alpha|RED_COLOR(95,147,89));
+     uint32_t tips=climateLeafColor(alpha|RED_COLOR(133,180,104));
+@@ -1559,7 +1577,6 @@
+     voxelPropBox(view,x+5,y+5,7,6,8,4,tips);
+     voxelPropBox(view,x+7,y+6,3,3,12,2,tips);
+ }
+-
+ /* These cuttable tree blocks all reveal tile 0x2c in the native Cut table.
+  * Sample the same live pattern and palette used by an already-cut cell. */
+ static void redLiveTile(uint32_t pixels[64], unsigned tile, uint32_t alpha) {

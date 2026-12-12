@@ -3728,9 +3728,12 @@ Check the house roofs, path edges, and visible water through movement.
 Winter dusts the brighter needles of the verified front mesh. The shared
 calendar and weather blend control its strength. Backdrop and clipped cards
 retain their native needle colors because the repeated caps formed a pale grid
-on the southern grove in device capture. Compare Winter with Original at the
-same 2× resolution. Use the roof and west path to confirm the southern route
-phase outside the top-screen minimap. Review the dark sides, branches and
+on the southern grove in device capture. Front frost requires exactly one
+visible native owner of its source. The northwest host walk had one throughout
+the sampled 99 frames. The southern walk had 12 or 13, and frost could transfer
+between crowns as clipping changed. Compare Winter with Original at the same
+2× resolution. Use the roof and west path to confirm the southern route phase
+outside the top-screen minimap. Review movement, dark sides, branches and
 winter ground at full size. Backdrop snow coverage and exact-build Thor
 performance remain open.
 

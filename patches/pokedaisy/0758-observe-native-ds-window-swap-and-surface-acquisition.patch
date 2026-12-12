@@ -1,0 +1,383 @@
+diff --git a/app/src/main/cpp/nds/pk_nds.cpp b/app/src/main/cpp/nds/pk_nds.cpp
+--- a/app/src/main/cpp/nds/pk_nds.cpp
++++ b/app/src/main/cpp/nds/pk_nds.cpp
+@@ -180,6 +180,33 @@
+ 
+ u32 boostShift() { return ds->cpuBoost ? 2 : 1; }
+ 
++void reportColdSwaps(const PkDsColdTiming& report)
++{
++    for (unsigned i = 0; i < report.used; ++i) {
++        const auto& f = report.frames[i];
++        if (f.queriedWindowConfig) {
++            LOGI("DS swap config crc=%08x frame=%u min=%d max=%d zero=%d err=%#x",
++                 report.crc, i, f.minSwapInterval, f.maxSwapInterval,
++                 f.acceptedZeroSwapInterval, (unsigned) f.swapIntervalError);
++        }
++    }
++    for (unsigned base = 96; base < 264; base += 12) {
++        char entries[1520] {};
++        size_t occupied = 0;
++        for (unsigned i = base; i < base + 12; ++i) {
++            const auto& f = report.frames[i];
++            if (!f.swapStartUs) continue;
++            const int n = std::snprintf(entries + occupied, sizeof(entries) - occupied,
++                "%s%u,%llu,%llu,%lld,%d", occupied ? ";" : "", i,
++                (unsigned long long) f.swapStartUs, (unsigned long long) f.swapEndUs,
++                (long long) f.submittedTimestamp, f.presented);
++            if (n < 0 || static_cast<size_t>(n) >= sizeof(entries) - occupied) break;
++            occupied += static_cast<size_t>(n);
++        }
++        if (occupied) LOGI("DS swap native crc=%08x records=%s", report.crc, entries);
++    }
++}
++
+ void reportColdTiming(const PkDsColdTiming& report)
+ {
+     using namespace std::chrono;
+@@ -382,7 +409,7 @@
+     bool gpu = pk_nds_gl_scale() > 1;
+     if (gpu) {
+         const uint64_t start = phase ? pkDsColdNow() : 0;
+-        pk_nds_gl_begin_frame();
++        pk_nds_gl_begin_frame(phase);
+         if (phase) phase->gpuBeginUs = pkDsColdElapsed(start, pkDsColdNow());
+     }
+     nds->SetKeyMask(~ds->keys & 0xFFF);
+@@ -461,6 +488,7 @@
+         phase->pcmFrames = (uint16_t) ds->audioFrames;
+         if (ds->coldTiming->finish(*phase)) {
+             reportColdTiming(*ds->coldTiming);
++            reportColdSwaps(*ds->coldTiming);
+             ds->coldTiming.reset();
+         }
+     }
+diff --git a/app/src/main/cpp/nds/pk_nds_cold_timing.h b/app/src/main/cpp/nds/pk_nds_cold_timing.h
+--- a/app/src/main/cpp/nds/pk_nds_cold_timing.h
++++ b/app/src/main/cpp/nds/pk_nds_cold_timing.h
+@@ -66,6 +66,14 @@
+     uint32_t composeUs = 0;
+     uint32_t pboMapUs = 0;
+     uint32_t swapUs = 0;
++    uint64_t swapStartUs = 0;
++    uint64_t swapEndUs = 0;
++    int64_t submittedTimestamp = 0;
++    int32_t minSwapInterval = -1;
++    int32_t maxSwapInterval = -1;
++    int32_t swapIntervalError = 0;
++    bool queriedWindowConfig = false;
++    bool acceptedZeroSwapInterval = false;
+     uint16_t pcmFrames = 0;
+     bool drawn = false;
+     bool presented = false;
+diff --git a/app/src/main/cpp/nds/pk_nds_gl.cpp b/app/src/main/cpp/nds/pk_nds_gl.cpp
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -502,7 +502,7 @@
+ }
+ 
+ // A window handed over by pk_nds_gl_set_window: the old one's surface goes, the new one's comes.
+-void takeWindow()
++void takeWindow(PkDsColdFrame* phase)
+ {
+     ANativeWindow* next;
+     {
+@@ -525,11 +525,20 @@
+         return;
+     }
+     makeCurrent();
+-    eglSwapInterval(gl.dpy, 0);   // never wait on the window: the SurfaceTexture keeps the newest frame
++    // Request no interval throttling. Queue or driver waits can still occur inside swap.
++    const EGLBoolean zero = eglSwapInterval(gl.dpy, 0);
++    if (phase) {
++        phase->queriedWindowConfig = true;
++        phase->acceptedZeroSwapInterval = zero == EGL_TRUE;
++        phase->swapIntervalError = zero == EGL_TRUE ? EGL_SUCCESS : eglGetError();
++        EGLint minimum = -1, maximum = -1;
++        if (eglGetConfigAttrib(gl.dpy, gl.cfg, EGL_MIN_SWAP_INTERVAL, &minimum)) phase->minSwapInterval = minimum;
++        if (eglGetConfigAttrib(gl.dpy, gl.cfg, EGL_MAX_SWAP_INTERVAL, &maximum)) phase->maxSwapInterval = maximum;
++    }
+ }
+ #else
+ void dropWindowSurface() {}
+-void takeWindow() {}
++void takeWindow(PkDsColdFrame*) {}
+ #endif
+ 
+ // Only the byte-reviewed English Europe revision 10 cartridges may use this profile.
+@@ -905,10 +914,10 @@
+     // A window handed over meanwhile stays pending for the next game.
+ }
+ 
+-void pk_nds_gl_begin_frame()
++void pk_nds_gl_begin_frame(PkDsColdFrame* phase)
+ {
+     if (!gl.renderer) return;
+-    takeWindow();
++    takeWindow(phase);
+     makeCurrent();
+ }
+ 
+@@ -1049,7 +1058,10 @@
+         glViewport(0, 0, sw, sh);
+         compose((float) x, (float) y, (float) w, (float) h, true, false);
+         int64_t ts = nowNanos();
+-        if (gl.presentationTime) gl.presentationTime(gl.dpy, gl.winSurf, ts);
++        if (gl.presentationTime) {
++            const EGLBoolean submitted = gl.presentationTime(gl.dpy, gl.winSurf, ts);
++            if (phase && submitted == EGL_TRUE) phase->submittedTimestamp = ts;
++        }
+         {
+             std::lock_guard<std::mutex> l(gl.infoLock);
+             Info& in = gl.info[gl.infoNext];
+@@ -1059,7 +1071,12 @@
+         }
+         const uint64_t start = phase ? pkDsColdNow() : 0;
+         presented = eglSwapBuffers(gl.dpy, gl.winSurf);
+-        if (phase) phase->swapUs = pkDsColdElapsed(start, pkDsColdNow());
++        if (phase) {
++            const uint64_t end = pkDsColdNow();
++            phase->swapUs = pkDsColdElapsed(start, end);
++            phase->swapStartUs = start;
++            phase->swapEndUs = end;
++        }
+         if (!presented) {
+             // The SurfaceTexture went (the view's context was replaced): its successor comes through set_window.
+             LOGI("eglSwapBuffers: %s - window dropped", eglErr());
+diff --git a/app/src/main/cpp/nds/pk_nds_gl.h b/app/src/main/cpp/nds/pk_nds_gl.h
+--- a/app/src/main/cpp/nds/pk_nds_gl.h
++++ b/app/src/main/cpp/nds/pk_nds_gl.h
+@@ -30,7 +30,8 @@
+ void pk_nds_gl_end(melonDS::NDS* nds);
+ 
+ /** Makes the context current on this thread before a frame runs (melonDS draws the 3D during it). Emu thread. */
+-void pk_nds_gl_begin_frame();
++struct PkDsColdFrame;
++void pk_nds_gl_begin_frame(PkDsColdFrame* phase = nullptr);
+ 
+ /** The game screen's window to put frames into (EmulatorView's SurfaceTexture), or null; takes the reference. Any
+  * thread: picked up before the next frame is put out. */
+@@ -39,7 +40,6 @@
+ /** After a drawn frame: composes it - the top screen's window [x, x + w) x [y, y + h) in DS pixels, EXPAND's margins
+  * by its plan - into the window at the 3D's scale, and both screens at 1x into [top] / [bottom] (RGBA, 256 x 192; the
+  * copy lags a drawn frame: it's read back while the next one is made). Returns whether the window got the frame. */
+-struct PkDsColdFrame;
+ bool pk_nds_gl_frame(melonDS::NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32_t* bottom,
+                      PkDsColdFrame* phase = nullptr);
+ 
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt b/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt
+@@ -15,6 +15,7 @@
+ import com.pokedaisy.app.overlay.OverlayGeometry
+ import com.pokedaisy.app.overlay.OverlayImage
+ import com.pokedaisy.app.overlay.StoredOverlay
++import java.io.File
+ import java.nio.ByteBuffer
+ import java.nio.ByteOrder
+ import java.nio.FloatBuffer
+@@ -36,6 +37,10 @@
+ class EmulatorView(context: Context) : GLSurfaceView(context) {
+ 
+     private val renderer = FrameRenderer()
++
++    internal fun openDsColdSwapProbe(save: File?) {
++        renderer.dsColdSwapProbe = DsColdSwapProbe.open(save)
++    }
+ 
+     /** Polled by the GL thread each frame: while true the screen keeps its last frame. */
+     var holdFrame: () -> Boolean
+@@ -456,6 +461,8 @@
+         // GL context; each is copied into [gpuTarget] at its own size and goes on from there like an uploaded frame.
+         @Volatile var gpuFrames = false
+         private var gpuTexture: SurfaceTexture? = null
++        @Volatile var dsColdSwapProbe: DsColdSwapProbe? = null
++        private var swapProbeAttached: DsColdSwapProbe? = null
+         /** A core was bound since the window was handed over: hand it over again (GL thread, [draw]). */
+         @Volatile private var gpuRehand = false
+         private var gpuSurface: android.view.Surface? = null
+@@ -545,6 +552,7 @@
+         fun publishGpu(win: WideCamera.Window?) = synchronized(frameLock) {
+             if (fresh) unshownFrames++
+             readyGpu = true
++            dsColdSwapProbe?.published()
+             readyWin = win
+             fresh = true
+             (frameLock as Object).notifyAll()
+@@ -674,7 +682,9 @@
+         }
+ 
+         private fun dropGpuTexture() {
+-            if (gpuTexture == null) return
++            val texture = gpuTexture ?: return
++            swapProbeAttached?.detach(texture)
++            swapProbeAttached = null
+             MgbaCore.pkNdsGlSetWindow(null)
+             gpuSurface?.release()
+             gpuTexture?.release()
+@@ -686,13 +696,20 @@
+          * window size into [texW] x [texH]. False when there's none to take. */
+         private fun takeGpuFrame(): Boolean {
+             val st = gpuTexture ?: return false
++            val probe = swapProbeAttached
++            val started = if (probe != null) System.nanoTime() else 0L
++            val ended: Long
+             try {
+                 st.updateTexImage()
++                ended = if (probe != null) System.nanoTime() else 0L
+             } catch (e: RuntimeException) {
++                probe?.acquired(started, System.nanoTime(), -1L)
+                 Log.w("pokedaisy", "DS frame not taken", e)
+                 return false
+             }
+-            if (!MgbaCore.pkNdsGlFrameInfo(st.timestamp, gpuInfo)) return false
++            val timestamp = st.timestamp
++            probe?.acquired(started, ended, timestamp)
++            if (!MgbaCore.pkNdsGlFrameInfo(timestamp, gpuInfo)) return false
+             val w = gpuInfo[2]
+             val h = gpuInfo[3]
+             if (w <= 0 || h <= 0 || gpuInfo[4] <= 0 || gpuInfo[5] <= 0) return false
+@@ -744,6 +761,14 @@
+             }
+             if (gpuFrames && gpuTexture == null && oesTex != 0) makeGpuTexture()
+             else if (!gpuFrames && gpuTexture != null) dropGpuTexture()
++            val probe = dsColdSwapProbe
++            if (swapProbeAttached !== probe) {
++                gpuTexture?.let { texture ->
++                    swapProbeAttached?.detach(texture)
++                    probe?.attach(texture)
++                    swapProbeAttached = probe
++                }
++            }
+             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+             GLES20.glViewport(0, 0, surfaceW, surfaceH)
+             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -3924,6 +3924,7 @@
+             RetroAchievements.progressFile(st.resumeFile).delete()
+             return true
+         }
++        view.openDsColdSwapProbe(if (stockJohtoDsProfile) save else null)
+         CoopGuards.reset()   // a new game starts with nothing held or blocked by the last one
+         coopLost = false
+         coopPairKeyCache = null; coopPairKeyMissAt = -10_000L
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/DsColdSwapProbe.kt b/app/src/main/kotlin/com/pokedaisy/app/DsColdSwapProbe.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/DsColdSwapProbe.kt
+@@ -0,0 +1,113 @@
++package com.pokedaisy.app
++
++import android.graphics.SurfaceTexture
++import android.os.Handler
++import android.os.Looper
++import android.util.Log
++import java.io.File
++
++/** Bounded probe for the explicit disposable native cold QA marker. */
++internal class DsColdSwapProbe private constructor() {
++    private val handler = Handler(Looper.getMainLooper())
++    private val origin = System.nanoTime()
++    private val callbacks = LongArray(CAPACITY)
++    private val publications = LongArray(CAPACITY)
++    private val updateStart = LongArray(CAPACITY)
++    private val updateEnd = LongArray(CAPACITY)
++    private val updateTimestamp = LongArray(CAPACITY)
++
++    @Volatile private var done = false
++    @Volatile private var callbackCount = 0
++    @Volatile private var publicationCount = 0
++    @Volatile private var updateCount = 0
++    @Volatile private var surface: SurfaceTexture? = null
++
++    private val listener = SurfaceTexture.OnFrameAvailableListener { source ->
++        val slot = callbackCount
++        if (!done && source === surface && slot < CAPACITY) {
++            callbacks[slot] = System.nanoTime()
++            callbackCount = slot + 1
++        }
++    }
++
++    init {
++        handler.postDelayed(::report, CAPTURE_MILLIS)
++    }
++
++    /** GL thread. A callback from a previous surface cannot advance this recorder. */
++    fun attach(texture: SurfaceTexture) {
++        surface = texture
++        texture.setOnFrameAvailableListener(listener, handler)
++    }
++
++    /** GL thread, when transferring or dropping the SurfaceTexture. */
++    fun detach(texture: SurfaceTexture) {
++        if (surface === texture) surface = null
++        texture.setOnFrameAvailableListener(null)
++    }
++
++    /** Native emulation worker, after a successful producer return. */
++    fun published() {
++        val slot = publicationCount
++        if (done || slot >= CAPACITY) return
++        publications[slot] = System.nanoTime()
++        publicationCount = slot + 1
++    }
++
++    /** Display GL thread, immediately after updateTexImage and its timestamp read. */
++    fun acquired(start: Long, end: Long, timestamp: Long) {
++        val slot = updateCount
++        if (done || slot >= CAPACITY) return
++        updateStart[slot] = start
++        updateEnd[slot] = end
++        updateTimestamp[slot] = timestamp
++        updateCount = slot + 1
++    }
++
++    private fun report() {
++        done = true
++        val callbacksReady = callbackCount
++        val publishedReady = publicationCount
++        val updatesReady = updateCount
++        Log.i(TAG, "DS swap consumer origin=$origin callbacks=$callbacksReady publications=$publishedReady updates=$updatesReady")
++        reportSeries("available", callbacksReady, callbacks)
++        reportSeries("published", publishedReady, publications)
++        reportSeries("acquired", updatesReady, updateStart, updateEnd, updateTimestamp)
++    }
++
++    private fun reportSeries(kind: String, count: Int, ticks: LongArray,
++                             ends: LongArray? = null, timestamps: LongArray? = null) {
++        val output = StringBuilder(1800)
++        for (i in 0 until count) {
++            if (ticks[i] !in origin + FIRST_NS..origin + LAST_NS) continue
++            if (output.isNotEmpty()) output.append(';')
++            output.append(ticks[i])
++            if (ends != null && timestamps != null) output.append(',').append(ends[i]).append(',').append(timestamps[i])
++            if (output.length > 1200) {
++                Log.i(TAG, "DS swap consumer $kind=$output")
++                output.setLength(0)
++            }
++        }
++        if (output.isNotEmpty()) Log.i(TAG, "DS swap consumer $kind=$output")
++    }
++
++    companion object {
++        private const val TAG = "pokedaisy/nds-gl"
++        private const val CAPACITY = 900
++        private const val CAPTURE_MILLIS = 17_500L
++        private const val FIRST_NS = 3_500_000_000L
++        private const val LAST_NS = 12_000_000_000L
++        private const val SUFFIX = ".qa-ds-cold-phases"
++        private val marker = "pokedaisy-ds-cold-phases-v1\n".toByteArray(Charsets.US_ASCII)
++
++        fun open(save: File?): DsColdSwapProbe? {
++            if (save == null) return null
++            val valid = runCatching {
++                File(save.path + SUFFIX).inputStream().use { stream ->
++                    marker.all { stream.read() == (it.toInt() and 0xff) } && stream.read() == -1
++                }
++            }.getOrDefault(false)
++            return if (valid) DsColdSwapProbe() else null
++        }
++    }
++}

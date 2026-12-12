@@ -1,0 +1,531 @@
+diff --git a/third_party/patches/melonds-pokedaisy.patch b/third_party/patches/melonds-pokedaisy.patch
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -178,7 +178,6 @@
+  
+  class Renderer3D
+ diff --git a/src/GPU3D_OpenGL.cpp b/src/GPU3D_OpenGL.cpp
+-index 706c75e..7423faf 100644
+ --- a/src/GPU3D_OpenGL.cpp
+ +++ b/src/GPU3D_OpenGL.cpp
+ @@ -18,10 +18,15 @@
+@@ -197,7 +196,7 @@
+  #include "GPU.h"
+  #include "GPU3D_OpenGL_shaders.h"
+  
+-@@ -63,6 +68,10 @@ bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::
++@@ -63,6 +68,10 @@
+      glUniform1i(uni_id, 0);
+      uni_id = glGetUniformLocation(prog, "TexPalMem");
+      glUniform1i(uni_id, 1);
+@@ -208,7 +207,7 @@
+  
+      RenderShader[flags] = prog;
+  
+-@@ -110,8 +119,13 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -110,8 +119,13 @@
+      glEnable(GL_DEPTH_TEST);
+      glEnable(GL_STENCIL_TEST);
+  
+@@ -222,7 +221,7 @@
+  
+      if (!OpenGL::CompileVertexFragmentProgram(result->ClearShaderPlain,
+              kClearVS, kClearFS,
+-@@ -234,10 +248,12 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -234,10 +248,12 @@
+  
+      glGenFramebuffers(1, &result->MainFramebuffer);
+      glGenFramebuffers(1, &result->DownscaleFramebuffer);
+@@ -237,7 +236,7 @@
+  
+      // depth/stencil buffer
+      glGenTextures(1, &result->DepthBufferTex);
+-@@ -253,7 +269,7 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -253,7 +269,7 @@
+      // downscale framebuffer for display capture (always 256x192)
+      glGenTextures(1, &result->DownScaleBufferTex);
+      SetupDefaultTexParams(result->DownScaleBufferTex);
+@@ -246,7 +245,7 @@
+  
+      glEnable(GL_BLEND);
+      glBlendEquationSeparate(GL_FUNC_ADD, GL_MAX);
+-@@ -276,7 +292,8 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
++@@ -276,7 +292,8 @@
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+@@ -256,7 +255,7 @@
+  
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  
+-@@ -289,10 +306,15 @@ GLRenderer::~GLRenderer()
++@@ -289,10 +306,15 @@
+  
+      glDeleteTextures(1, &TexMemID);
+      glDeleteTextures(1, &TexPalMemID);
+@@ -273,7 +272,7 @@
+      glDeleteTextures(1, &DepthBufferTex);
+      glDeleteTextures(1, &AttrBufferTex);
+      glDeleteTextures(1, &DownScaleBufferTex);
+-@@ -311,6 +333,189 @@ GLRenderer::~GLRenderer()
++@@ -311,6 +333,189 @@
+      }
+  }
+  
+@@ -463,7 +462,7 @@
+  void GLRenderer::Reset(GPU& gpu)
+  {
+      // This is where the compositor's Reset() method would be called,
+-@@ -339,28 +544,15 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
++@@ -339,28 +544,15 @@
+  
+      ScreenW = 256 * scale;
+      ScreenH = 192 * scale;
+@@ -495,10 +494,11 @@
+  
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  
+-@@ -369,6 +561,220 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
++@@ -368,6 +560,394 @@
++     //glLineWidth(1.5);
+  }
+  
+- 
+++
+ +// PokeDaisy: the depth / attribute textures and this frame's colour texture at least w x h (EXPAND's views come and go
+ +// with the camera): grown to fit with room to spare, shrunk only when far too big. The other colour texture keeps its
+ +// size and picture - the frame shown draws from it.
+@@ -713,24 +713,198 @@
+ +    }
+ +};
+ +
+++
+++// The New Bark rear grove uses a repeating 64x64 I4 surface with a pine
+++// cone in each 32-pixel half. Slice the actual clipped card in source
+++// space, keeping private texture coordinates and all card boundaries.
+++struct NewBarkBackdropRelief
+++{
+++    static constexpr int MaximumCards = 18;
+++    static constexpr int MaximumColumns = 15;
+++    static constexpr int MaximumRows = 6;
+++    static constexpr int MaximumVertices = MaximumColumns * MaximumRows;
+++    static constexpr int MaximumTriangles = (MaximumColumns-1) * (MaximumRows-1) * 2;
+++    std::array<Vertex, MaximumVertices> vertices;
+++    std::array<Polygon, MaximumTriangles> polygons;
+++    std::array<s32, MaximumVertices> depths, weights;
+++    int count;
+++
+++    static bool IsOwner(const Polygon& native)
+++    {
+++        return native.TexParam == 0x2db308a0 && native.TexPalette == 0x02c &&
+++               native.Attr == 0x001f8081 && native.NumVertices == 4 &&
+++               !native.WBuffer && !native.Translucent && !native.IsShadow && !native.IsShadowMask;
+++    }
+++
+++    static bool HasNativeMaterial(const GPU& gpu)
+++    {
+++        const u8* texture = nullptr;
+++        switch (gpu.VRAMMap_Texture[0])
+++        {
+++        case 1: texture = gpu.VRAM_A; break;
+++        case 2: texture = gpu.VRAM_B; break;
+++        case 4: texture = gpu.VRAM_C; break;
+++        case 8: texture = gpu.VRAM_D; break;
+++        }
+++        const u8* palette = nullptr;
+++        switch (gpu.VRAMMap_TexPal[0])
+++        {
+++        case 16: palette = gpu.VRAM_E; break;
+++        case 32: palette = gpu.VRAM_F; break;
+++        case 64: palette = gpu.VRAM_G; break;
+++        }
+++        return texture && palette &&
+++               CRC32(texture + 0x08a0*8, 2048) == 0x0f60ad8f &&
+++               CRC32(palette + 0x2c*16, 32) == 0x588587b8;
+++    }
+++
+++    static float Height(float u, float v)
+++    {
+++        const float coneU = u-std::floor(u/32.0f)*32.0f;
+++        const float shoulderWidth = std::clamp(5.0f+(v-16.0f)*0.30f,5.0f,13.8f);
+++        const float crossSection = (coneU-16.0f)/shoulderWidth;
+++        const float radial = std::max(0.0f,1.0f-crossSection*crossSection);
+++        const float upperBranch = std::max(0.0f,1.0f-std::abs(v-31.0f)/13.0f);
+++        const float lowerBranch = std::max(0.0f,1.0f-std::abs(v-46.0f)/17.0f);
+++        return radial*(0.58f*upperBranch+0.90f*lowerBranch);
+++    }
+++
+++    bool Build(const Polygon& native)
+++    {
+++        // Native cards are emitted bottom left, bottom right, top right, top left.
+++        // Some are clipped by the native viewport and have different U at each V.
+++        constexpr std::array<int,4> corners = {3,2,0,1};
+++        const auto& tl=*native.Vertices[3];
+++        const auto& tr=*native.Vertices[2];
+++        const auto& bl=*native.Vertices[0];
+++        const auto& br=*native.Vertices[1];
+++        const int vTop=tl.TexCoords[1], vBottom=bl.TexCoords[1];
+++        const int uMin=std::min(tl.TexCoords[0],bl.TexCoords[0]);
+++        const int uMax=std::max(tr.TexCoords[0],br.TexCoords[0]);
+++        if (vTop<0 || vBottom>1024 || vBottom-vTop<64 ||
+++            tr.TexCoords[1]!=vTop || br.TexCoords[1]!=vBottom ||
+++            tl.TexCoords[0]>=tr.TexCoords[0] || bl.TexCoords[0]>=br.TexCoords[0] ||
+++            uMin<0 || uMax>2048 ||
+++            std::any_of(corners.begin(),corners.end(),[&](int i){return native.FinalW[i]<=0;}))
+++            return false;
+++
+++        constexpr std::array<int,13> sourceColumns = {
+++            0,176,336,512,688,848,1024,1200,1360,1536,1712,1872,2048};
+++        constexpr std::array<int,4> sourceRows = {22*16,31*16,44*16,55*16};
+++        std::array<int,MaximumColumns> columns;
+++        std::array<int,MaximumRows> rows;
+++        int columnCount=1, rowCount=1;
+++        columns[0]=uMin;
+++        rows[0]=vTop;
+++        for (int u : sourceColumns)
+++            if (uMin<u && u<uMax) columns[columnCount++]=u;
+++        for (int v : sourceRows)
+++            if (vTop<v && v<vBottom) rows[rowCount++]=v;
+++        columns[columnCount++]=uMax;
+++        rows[rowCount++]=vBottom;
+++
+++        for (int row=0;row<rowCount;++row)
+++        {
+++            const float v=rows[row];
+++            const float t=(v-vTop)/(vBottom-vTop);
+++            const float left=(1-t)*tl.TexCoords[0]+t*bl.TexCoords[0];
+++            const float right=(1-t)*tr.TexCoords[0]+t*br.TexCoords[0];
+++            for (int column=0;column<columnCount;++column)
+++            {
+++                const float u=std::clamp(float(columns[column]),left,right);
+++                const float s=(u-left)/(right-left);
+++                const float x=u/16.0f,y=v/16.0f;
+++                const float lift=Height(x,y);
+++                const float cross=(x-std::floor(x/32.0f)*32.0f-16.0f)/16.0f;
+++                const float normalX=12.0f*(Height(x-1,y)-Height(x+1,y));
+++                const float normalY=20.0f*(Height(x,y-1)-Height(x,y+1));
+++                const float light=(-0.65f*normalX-0.68f*normalY+0.38f)/
+++                                  std::sqrt(1+normalX*normalX+normalY*normalY);
+++                const float mask=std::min(1.0f,4.0f*lift);
+++                const float modulation=1+mask*std::clamp((light-0.32f)*1.15f,-0.43f,0.44f);
+++                const std::array<float,4> mix={(1-s)*(1-t),s*(1-t),(1-s)*t,s*t};
+++                double w=0,z=0,px=0,py=0;
+++                std::array<double,3> rgb {};
+++                for (int c=0;c<4;++c)
+++                {
+++                    const int i=corners[c];
+++                    const auto& source=*native.Vertices[i];
+++                    const double weight=double(mix[c])*native.FinalW[i];
+++                    w+=weight;
+++                    z+=weight*native.FinalZ[i];
+++                    px+=weight*source.HiresPosition[0];
+++                    py+=weight*source.HiresPosition[1];
+++                    for (int ch=0;ch<3;++ch) rgb[ch]+=mix[c]*source.FinalColor[ch];
+++                }
+++                const int i=row*MaximumColumns+column;
+++                const float edgeTaper=16*s*(1-s)*t*(1-t);
+++                auto& vertex=vertices[i];
+++                vertex.HiresPosition[0]=s32(std::lround(px/w+30.0f*edgeTaper*lift*cross));
+++                vertex.HiresPosition[1]=s32(std::lround(py/w-38.0f*edgeTaper*lift));
+++                vertex.FinalPosition[0]=vertex.HiresPosition[0]>>4;
+++                vertex.FinalPosition[1]=vertex.HiresPosition[1]>>4;
+++                vertex.TexCoords[0]=s16(std::lround(u));
+++                vertex.TexCoords[1]=s16(v);
+++                depths[i]=s32(std::lround(z/w-16000.0f*lift));
+++                weights[i]=s32(std::lround(w));
+++                for (int ch=0;ch<3;++ch)
+++                    vertex.FinalColor[ch]=std::clamp(s32(std::lround(rgb[ch]*modulation)),0,511);
+++            }
+++        }
+++        count=0;
+++        for (int row=0;row<rowCount-1;++row)
+++        {
+++            for (int column=0;column<columnCount-1;++column)
+++            {
+++                const int a=row*MaximumColumns+column,b=a+1,c=a+MaximumColumns,d=c+1;
+++                const std::array<std::array<int,3>,2> parts = {{{c,d,a},{d,b,a}}};
+++                for (const auto& tri : parts)
+++                {
+++                    const auto* p=vertices[tri[0]].HiresPosition;
+++                    const auto* q=vertices[tri[1]].HiresPosition;
+++                    const auto* r=vertices[tri[2]].HiresPosition;
+++                    const s32 area=(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+++                    if (area>=0) continue;
+++                    auto& poly=polygons[count++];
+++                    poly=native;
+++                    poly.NumVertices=3;
+++                    poly.YTop=10000;
+++                    poly.YBottom=-10000;
+++                    for (int i=0;i<3;++i)
+++                    {
+++                        const int index=tri[i];
+++                        poly.Vertices[i]=&vertices[index];
+++                        poly.FinalZ[i]=depths[index];
+++                        poly.FinalW[i]=weights[index];
+++                        const auto& pos=vertices[index].FinalPosition;
+++                        if (pos[1]<poly.YTop) {poly.VTop=i;poly.YTop=pos[1];poly.XTop=pos[0];}
+++                        if (pos[1]>poly.YBottom) {poly.VBottom=i;poly.YBottom=pos[1];poly.XBottom=pos[0];}
+++                    }
+++                }
+++            }
+++        }
+++        return count>0;
+++    }
+++};
++ 
+  void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon) const
+  {
+-     rp->PolyData = polygon;
+-@@ -427,10 +833,10 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
++@@ -427,10 +1007,10 @@
+      while (z > 0xFFFF) { z >>= 1; zshift++; }
+  
+      u32 x, y;
+ -    if (ScaleFactor > 1)
+-+    if (CurScale > 1)
+-     {
++-    {
+ -        x = (vtx->HiresPosition[0] * ScaleFactor) >> 4;
+ -        y = (vtx->HiresPosition[1] * ScaleFactor) >> 4;
+++    if (CurScale > 1)
+++    {
+ +        x = (vtx->HiresPosition[0] * CurScale) >> 4;
+ +        y = (vtx->HiresPosition[1] * CurScale) >> 4;
+      }
+      else
+      {
+-@@ -476,6 +882,45 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
++@@ -476,6 +1056,45 @@
+      return vptr;
+  }
+  
+@@ -776,10 +950,11 @@
+  void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys)
+  {
+      u32* vptr = &VertexBuffer[0];
+-@@ -489,6 +934,15 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
++@@ -488,6 +1107,15 @@
++     {
+          RendererPolygon* rp = &polygons[i];
+          Polygon* poly = rp->PolyData;
+- 
+++
+ +        // PokeDaisy: no room for another polygon's vertices (one more for 'better' splitting's centre): the rest
+ +        // are left out.
+ +        if (vidx + poly->NumVertices + 1 > MaxVertices)
+@@ -788,11 +963,10 @@
+ +            if (NumOpaqueFinalPolys >= i) NumOpaqueFinalPolys = -1;
+ +            break;
+ +        }
+-+
++ 
+          rp->IndicesOffset = iidx;
+          rp->NumIndices = 0;
+- 
+-@@ -625,8 +1079,8 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
++@@ -625,8 +1253,8 @@
+                  cS *= cW;
+                  cT *= cW;
+  
+@@ -803,7 +977,7 @@
+  
+                  u32 w = (u32)cW;
+  
+-@@ -677,6 +1131,14 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
++@@ -677,6 +1305,14 @@
+              }
+          }
+  
+@@ -818,19 +992,20 @@
+          rp->EdgeIndicesOffset = eidx;
+          rp->NumEdgeIndices = 0;
+  
+-@@ -752,9 +1214,9 @@ int GLRenderer::RenderPolygonEdgeBatch(int i) const
++@@ -752,9 +1388,9 @@
+  void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+  {
+      u32 flags = 0;
+ -    if (gpu3d.RenderPolygonRAM[0]->WBuffer) flags |= RenderFlag_WBuffer;
++-
++-    if (h != 192) glScissor(0, y<<ScaleFactor, 256<<ScaleFactor, h<<ScaleFactor);
+ +    if (PolygonList[0].PolyData->WBuffer) flags |= RenderFlag_WBuffer;
+- 
+--    if (h != 192) glScissor(0, y<<ScaleFactor, 256<<ScaleFactor, h<<ScaleFactor);
+++
+ +    if (h != 192) glScissor(0, y*CurScale, ScreenW, h*CurScale);
+  
+      GLboolean fogenable = (gpu3d.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;
+  
+-@@ -1054,6 +1516,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
++@@ -1054,6 +1690,7 @@
+  
+      if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
+      {
+@@ -838,7 +1013,7 @@
+          glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+          glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+  
+-@@ -1115,14 +1578,41 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
++@@ -1115,14 +1752,41 @@
+  
+  void GLRenderer::RenderFrame(GPU& gpu)
+  {
+@@ -847,7 +1022,7 @@
+ +        return;
+ +
+      CurShaderID = -1;
+- 
+++
+ +    // PokeDaisy: EXPAND's list and view, else the game's own.
+ +    const WidePolygonList* wide = (Wide && Wide->Active) ? Wide : nullptr;
+ +    Polygon* const* polygonRAM = wide ? wide->Polygons : gpu.GPU3D.RenderPolygonRAM.data();
+@@ -869,7 +1044,7 @@
+ +    ScreenW = view.ViewW * CurScale;
+ +    ScreenH = view.ViewH * CurScale;
+ +    EnsureTarget(ScreenW, ScreenH);
+-+
++ 
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MainFramebuffer);
+  
+@@ -882,7 +1057,7 @@
+  
+      for (int i = 0; i < 32; i++)
+      {
+-@@ -1171,9 +1661,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1171,9 +1835,7 @@
+      ShaderConfig.uFogShift = gpu.GPU3D.RenderFogShift;
+  
+      glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
+@@ -893,7 +1068,7 @@
+  
+      // SUCKY!!!!!!!!!!!!!!!!!!
+      // TODO: detect when VRAM blocks are modified!
+-@@ -1204,14 +1692,28 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1204,14 +1866,28 @@
+          else if (mask & (1<<5)) vram = gpu.VRAM_F;
+          else if (mask & (1<<6)) vram = gpu.VRAM_G;
+  
+@@ -924,7 +1099,7 @@
+  
+      glDisable(GL_BLEND);
+      glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+-@@ -1252,20 +1754,30 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1252,20 +1928,62 @@
+          glDrawArrays(GL_TRIANGLES, 0, 2*3);
+      }
+  
+@@ -938,19 +1113,30 @@
+          int npolys = 0;
+          int firsttrans = -1;
+ -        for (u32 i = 0; i < gpu.GPU3D.RenderNumPolygons; i++)
++-        {
++-            if (gpu.GPU3D.RenderPolygonRAM[i]->Degenerate) continue;
++-
++-            SetupPolygon(&PolygonList[npolys], gpu.GPU3D.RenderPolygonRAM[i]);
++-            if (firsttrans < 0 && gpu.GPU3D.RenderPolygonRAM[i]->Translucent)
+ +        NewBarkCrownRelief crown;
+ +        bool drawnCrown = false;
+ +        // The app-side field hook enables all four of these bits only in
+ +        // verified HeartGold/SoulSilver New Bark. Keep original 1x intact.
+ +        const bool canAddCrown = CurScale > 1 && (u32(ShaderConfig.uFieldMaterial) & 60u) == 60u &&
+ +                               numPolygons + NewBarkCrownRelief::Count < MaxPolygons;
+++        int backdropCount = 0;
+++        bool checkedBackdrop = false;
+++        bool hasBackdrop = false;
+++        int expandedBackdrop = 0;
+++        // In this guarded scene the native polygons and the front-crown
+++        // expansion must still fit before spending this backdrop budget.
+++        const bool canAddBackdrop = canAddCrown &&
+++            numPolygons * 11u + 3u * (NewBarkCrownRelief::Count +
+++                NewBarkBackdropRelief::MaximumCards * NewBarkBackdropRelief::MaximumTriangles) < MaxVertices;
+ +        for (u32 i = 0; i < numPolygons; i++)
+-         {
+--            if (gpu.GPU3D.RenderPolygonRAM[i]->Degenerate) continue;
+++        {
+ +            if (polygonRAM[i]->Degenerate) continue;
+- 
+--            SetupPolygon(&PolygonList[npolys], gpu.GPU3D.RenderPolygonRAM[i]);
+--            if (firsttrans < 0 && gpu.GPU3D.RenderPolygonRAM[i]->Translucent)
+++
+ +            if (!drawnCrown && canAddCrown && crown.Build(gpu, *polygonRAM[i]))
+ +            {
+ +                drawnCrown = true;
+@@ -958,12 +1144,35 @@
+ +                    SetupPolygon(&PolygonList[npolys++], &triangle);
+ +                continue;
+ +            }
+++            if (canAddBackdrop && backdropCount < NewBarkBackdropRelief::MaximumCards &&
+++                NewBarkBackdropRelief::IsOwner(*polygonRAM[i]))
+++            {
+++                if (!checkedBackdrop)
+++                {
+++                    checkedBackdrop=true;
+++                    hasBackdrop=NewBarkBackdropRelief::HasNativeMaterial(gpu);
+++                }
+++                if (hasBackdrop)
+++                {
+++                    static thread_local std::array<NewBarkBackdropRelief,NewBarkBackdropRelief::MaximumCards> cards;
+++                    auto& card=cards[backdropCount];
+++                    if (card.Build(*polygonRAM[i]) && numPolygons + NewBarkCrownRelief::Count +
+++                        expandedBackdrop + card.count < MaxPolygons)
+++                    {
+++                        ++backdropCount;
+++                        expandedBackdrop+=card.count;
+++                        for (int j=0;j<card.count;++j)
+++                            SetupPolygon(&PolygonList[npolys++], &card.polygons[j]);
+++                        continue;
+++                    }
+++                }
+++            }
+ +            SetupPolygon(&PolygonList[npolys], polygonRAM[i]);
+ +            if (firsttrans < 0 && polygonRAM[i]->Translucent)
+                  firsttrans = npolys;
+  
+              npolys++;
+-@@ -1282,7 +1794,8 @@ void GLRenderer::RenderFrame(GPU& gpu)
++@@ -1282,7 +2000,8 @@
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
+  
+@@ -973,7 +1182,7 @@
+      }
+  }
+  
+-@@ -1296,16 +1809,30 @@ void GLRenderer::PrepareCaptureFrame()
++@@ -1296,16 +2015,30 @@
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+      glReadBuffer(GL_COLOR_ATTACHMENT0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+@@ -1006,7 +1215,7 @@
+      CurGLCompositor.RenderFrame(gpu, *this);
+  }
+  
+-@@ -1321,9 +1848,24 @@ u32* GLRenderer::GetLine(int line)
++@@ -1321,9 +2054,24 @@
+      if (line == 0)
+      {
+          glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+@@ -1031,15 +1240,18 @@
+      }
+  
+      u64* ptr = (u64*)&Framebuffer[stride * line];
+-@@ -1340,7 +1882,7 @@ u32* GLRenderer::GetLine(int line)
++@@ -1340,7 +2088,7 @@
+  
+  void GLRenderer::SetupAccelFrame()
+  {
+ -    glBindTexture(GL_TEXTURE_2D, ColorBufferTex);
++-}
++-
++-}
+ +    glBindTexture(GL_TEXTURE_2D, ColorBufferTex[CurColor]);
+- }
+- 
+- }
+++}
+++
+++}
+ diff --git a/src/GPU3D_OpenGL.h b/src/GPU3D_OpenGL.h
+ --- a/src/GPU3D_OpenGL.h
+ +++ b/src/GPU3D_OpenGL.h

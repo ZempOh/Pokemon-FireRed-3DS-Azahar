@@ -3715,6 +3715,24 @@ weather for an admitted outdoor scene. Local host comparisons cover the native
 1× display, the lower screen, and the saved game. Snow coverage in mixed turf
 around building and tree bases still needs source-specific review.
 
+New Bark's front pine and backdrop use two different 64×64 I4 sources with
+the same palette. Match both source fingerprints on HeartGold and SoulSilver
+before building crown relief. The backdrop repeats every 32 native texels.
+Keep the clipped cards on the same texture grid so their silhouettes and
+depth remain consistent when the camera moves. The host check covers the
+northwest route from (690,392) to (690,393) and the southern grove from
+(697,408) to (697,407). Run both routes on Thor and compare the crowns with
+the native 1× view, the 2× climate presets, and the unaffected lower screen.
+Check the house roofs, path edges, and visible water through movement.
+
+Winter dusts the brighter native needles of those same crowns, including
+clipped source cards. The snow shape follows the crown's texture coordinates,
+so it stays in place as the camera moves. The shared calendar and weather
+blend control its strength. Compare Winter with Original at the same 2×
+resolution and inspect the dark sides, upper branches, and winter ground at
+full size. The host comparison covers these fixtures. Whole-tree coverage and
+Thor performance still need verification.
+
 ### Matching field fixtures to source art
 
 LeafGreen Route 2 shares 132 used metatiles with FireRed. The tree and fence

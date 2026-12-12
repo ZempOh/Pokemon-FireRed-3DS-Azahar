@@ -1,0 +1,400 @@
+diff --git a/third_party/patches/melonds-pokedaisy.patch b/third_party/patches/melonds-pokedaisy.patch
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -494,11 +494,11 @@
+  
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  
+-@@ -368,6 +560,394 @@
+-     //glLineWidth(1.5);
++@@ -369,9 +561,404 @@
+  }
+  
+-+
++ 
++-void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon) const
+ +// PokeDaisy: the depth / attribute textures and this frame's colour texture at least w x h (EXPAND's views come and go
+ +// with the camera): grown to fit with room to spare, shrunk only when far too big. The other colour texture keeps its
+ +// size and picture - the frame shown draws from it.
+@@ -614,11 +614,16 @@
+ +               CRC32(palette + 0x2c * 16, 32) == 0x588587b8;
+ +    }
+ +
+++    static bool IsOwner(const Polygon& native)
+++    {
+++        return native.TexParam == 0x2db309e0 && native.TexPalette == 0x02c &&
+++               native.Attr == 0x001f8081 && !native.WBuffer &&
+++               !native.Translucent && !native.IsShadow && !native.IsShadowMask;
+++    }
+++
+ +    bool Build(const GPU& gpu, const Polygon& native)
+ +    {
+-+        if (native.TexParam != 0x2db309e0 || native.TexPalette != 0x2c ||
+-+            native.Attr != 0x001f8081 || native.NumVertices != 4 ||
+-+            native.WBuffer || native.Translucent || native.IsShadow || native.IsShadowMask)
+++        if (!IsOwner(native) || native.NumVertices != 4)
+ +            return false;
+ +        std::array<int,4> corner = {-1,-1,-1,-1};
+ +        for (int index=0; index<4; ++index)
+@@ -732,7 +737,7 @@
+ +    static bool IsOwner(const Polygon& native)
+ +    {
+ +        return native.TexParam == 0x2db308a0 && native.TexPalette == 0x02c &&
+-+               native.Attr == 0x001f8081 && native.NumVertices == 4 &&
+++               native.Attr == 0x001f8081 &&
+ +               !native.WBuffer && !native.Translucent && !native.IsShadow && !native.IsShadowMask;
+ +    }
+ +
+@@ -771,6 +776,7 @@
+ +
+ +    bool Build(const Polygon& native)
+ +    {
+++        if (native.NumVertices != 4) return false;
+ +        // Native cards are emitted bottom left, bottom right, top right, top left.
+ +        // Some are clipped by the native viewport and have different U at each V.
+ +        constexpr std::array<int,4> corners = {3,2,0,1};
+@@ -886,10 +892,15 @@
+ +        return count>0;
+ +    }
+ +};
+- 
+- void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon) const
+- {
+-@@ -427,10 +1007,10 @@
+++
+++void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon, bool frostCrown) const
++ {
++     rp->PolyData = polygon;
+++    rp->FrostCrown = frostCrown;
++ 
++     // render key: depending on what we're drawing
++     // opaque polygons:
++@@ -427,10 +1014,10 @@
+      while (z > 0xFFFF) { z >>= 1; zshift++; }
+  
+      u32 x, y;
+@@ -904,7 +915,7 @@
+      }
+      else
+      {
+-@@ -476,6 +1056,45 @@
++@@ -476,6 +1063,45 @@
+      return vptr;
+  }
+  
+@@ -950,7 +961,7 @@
+  void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys)
+  {
+      u32* vptr = &VertexBuffer[0];
+-@@ -488,6 +1107,15 @@
++@@ -488,6 +1114,15 @@
+      {
+          RendererPolygon* rp = &polygons[i];
+          Polygon* poly = rp->PolyData;
+@@ -966,7 +977,16 @@
+  
+          rp->IndicesOffset = iidx;
+          rp->NumIndices = 0;
+-@@ -625,8 +1253,8 @@
++@@ -501,6 +1136,8 @@
++         u32 vtxattr = polyattr & 0x1F00C8F0;
++         if (poly->FacingView) vtxattr |= (1<<8);
++         if (poly->WBuffer)    vtxattr |= (1<<9);
+++        // Bit 3 is outside the native GX polygon attributes sent to this shader.
+++        if (rp->FrostCrown)   vtxattr |= (1<<3);
++ 
++         // assemble vertices
++         if (poly->Type == 1) // line
++@@ -625,8 +1262,8 @@
+                  cS *= cW;
+                  cT *= cW;
+  
+@@ -977,7 +997,7 @@
+  
+                  u32 w = (u32)cW;
+  
+-@@ -677,6 +1305,14 @@
++@@ -677,6 +1314,14 @@
+              }
+          }
+  
+@@ -992,7 +1012,7 @@
+          rp->EdgeIndicesOffset = eidx;
+          rp->NumEdgeIndices = 0;
+  
+-@@ -752,9 +1388,9 @@
++@@ -752,9 +1397,9 @@
+  void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+  {
+      u32 flags = 0;
+@@ -1005,7 +1025,7 @@
+  
+      GLboolean fogenable = (gpu3d.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;
+  
+-@@ -1054,6 +1690,7 @@
++@@ -1054,6 +1699,7 @@
+  
+      if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
+      {
+@@ -1013,7 +1033,7 @@
+          glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+          glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+  
+-@@ -1115,14 +1752,41 @@
++@@ -1115,14 +1761,41 @@
+  
+  void GLRenderer::RenderFrame(GPU& gpu)
+  {
+@@ -1057,7 +1077,7 @@
+  
+      for (int i = 0; i < 32; i++)
+      {
+-@@ -1171,9 +1835,7 @@
++@@ -1171,9 +1844,7 @@
+      ShaderConfig.uFogShift = gpu.GPU3D.RenderFogShift;
+  
+      glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
+@@ -1068,7 +1088,7 @@
+  
+      // SUCKY!!!!!!!!!!!!!!!!!!
+      // TODO: detect when VRAM blocks are modified!
+-@@ -1204,14 +1866,28 @@
++@@ -1204,14 +1875,28 @@
+          else if (mask & (1<<5)) vram = gpu.VRAM_F;
+          else if (mask & (1<<6)) vram = gpu.VRAM_G;
+  
+@@ -1099,7 +1119,7 @@
+  
+      glDisable(GL_BLEND);
+      glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+-@@ -1252,20 +1928,62 @@
++@@ -1252,20 +1937,82 @@
+          glDrawArrays(GL_TRIANGLES, 0, 2*3);
+      }
+  
+@@ -1124,7 +1144,15 @@
+ +        // verified HeartGold/SoulSilver New Bark. Keep original 1x intact.
+ +        const bool canAddCrown = CurScale > 1 && (u32(ShaderConfig.uFieldMaterial) & 60u) == 60u &&
+ +                               numPolygons + NewBarkCrownRelief::Count < MaxPolygons;
+++        const u32 climate = ShaderConfig.uFieldMaterial;
+++        const u32 season = (climate >> 6) & 3u;
+++        const u32 previousSeason = (climate >> 8) & 255u;
+++        const bool snowing = ((climate >> 16) & 7u) == 3u && ((climate >> 19) & 255u) != 0;
+++        const bool frostCrown = canAddCrown && (climate & (1u << 27)) != 0 &&
+++            ((season == 3u && previousSeason < 255u) || (season == 0u && previousSeason != 0u) || snowing);
+ +        int backdropCount = 0;
+++        bool checkedFrontFrost = false;
+++        bool hasFrontFrost = false;
+ +        bool checkedBackdrop = false;
+ +        bool hasBackdrop = false;
+ +        int expandedBackdrop = 0;
+@@ -1141,18 +1169,19 @@
+ +            {
+ +                drawnCrown = true;
+ +                for (auto& triangle : crown.polygons)
+-+                    SetupPolygon(&PolygonList[npolys++], &triangle);
+++                    SetupPolygon(&PolygonList[npolys++], &triangle, frostCrown);
+ +                continue;
+ +            }
+-+            if (canAddBackdrop && backdropCount < NewBarkBackdropRelief::MaximumCards &&
+-+                NewBarkBackdropRelief::IsOwner(*polygonRAM[i]))
+++            bool frostNativeCrown = false;
+++            if ((canAddBackdrop || frostCrown) && NewBarkBackdropRelief::IsOwner(*polygonRAM[i]))
+ +            {
+ +                if (!checkedBackdrop)
+ +                {
+ +                    checkedBackdrop=true;
+ +                    hasBackdrop=NewBarkBackdropRelief::HasNativeMaterial(gpu);
+ +                }
+-+                if (hasBackdrop)
+++                frostNativeCrown = frostCrown && hasBackdrop;
+++                if (hasBackdrop && canAddBackdrop && backdropCount < NewBarkBackdropRelief::MaximumCards)
+ +                {
+ +                    static thread_local std::array<NewBarkBackdropRelief,NewBarkBackdropRelief::MaximumCards> cards;
+ +                    auto& card=cards[backdropCount];
+@@ -1162,17 +1191,28 @@
+ +                        ++backdropCount;
+ +                        expandedBackdrop+=card.count;
+ +                        for (int j=0;j<card.count;++j)
+-+                            SetupPolygon(&PolygonList[npolys++], &card.polygons[j]);
+++                            SetupPolygon(&PolygonList[npolys++], &card.polygons[j], frostCrown);
+ +                        continue;
+ +                    }
+ +                }
+ +            }
+-+            SetupPolygon(&PolygonList[npolys], polygonRAM[i]);
+++            // An exact clipped crown can use frost even when it cannot
+++            // safely be replaced by the bounded four-corner mesh.
+++            if (frostCrown && NewBarkCrownRelief::IsOwner(*polygonRAM[i]))
+++            {
+++                if (!checkedFrontFrost)
+++                {
+++                    checkedFrontFrost = true;
+++                    hasFrontFrost = NewBarkCrownRelief::HasNativeMaterial(gpu);
+++                }
+++                frostNativeCrown = hasFrontFrost;
+++            }
+++            SetupPolygon(&PolygonList[npolys], polygonRAM[i], frostNativeCrown);
+ +            if (firsttrans < 0 && polygonRAM[i]->Translucent)
+                  firsttrans = npolys;
+  
+              npolys++;
+-@@ -1282,7 +2000,8 @@
++@@ -1282,7 +2029,8 @@
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
+  
+@@ -1182,7 +1222,7 @@
+      }
+  }
+  
+-@@ -1296,16 +2015,30 @@
++@@ -1296,16 +2044,30 @@
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+      glReadBuffer(GL_COLOR_ATTACHMENT0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+@@ -1215,7 +1255,7 @@
+      CurGLCompositor.RenderFrame(gpu, *this);
+  }
+  
+-@@ -1321,9 +2054,24 @@
++@@ -1321,9 +2083,24 @@
+      if (line == 0)
+      {
+          glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+@@ -1240,7 +1280,7 @@
+      }
+  
+      u64* ptr = (u64*)&Framebuffer[stride * line];
+-@@ -1340,7 +2088,7 @@
++@@ -1340,7 +2117,7 @@
+  
+  void GLRenderer::SetupAccelFrame()
+  {
+@@ -1287,7 +1327,11 @@
+  private:
+      // Used by New()
+      GLRenderer(GLCompositor&& compositor) noexcept;
+-@@ -74,7 +99,14 @@
++@@ -71,14 +96,22 @@
++         u32 EdgeIndicesOffset;
++ 
++         u32 RenderKey;
+++        bool FrostCrown;
+      };
+  
+      GLCompositor CurGLCompositor;
+@@ -1303,7 +1347,12 @@
+  
+      bool BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs);
+      void UseRenderShader(u32 flags);
+-@@ -108,7 +140,7 @@
++-    void SetupPolygon(RendererPolygon* rp, Polygon* polygon) const;
+++    void SetupPolygon(RendererPolygon* rp, Polygon* polygon, bool frostCrown = false) const;
++     u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, u32* vptr) const;
++     void BuildPolygons(RendererPolygon* polygons, int npolys);
++     int RenderSinglePolygon(int i) const;
++@@ -108,7 +141,7 @@
+      {
+          float uScreenSize[2];       // vec2       0 / 2
+          u32 uDispCnt;               // int        2 / 1
+@@ -1312,7 +1361,7 @@
+          float uToonColors[32][4];   // vec4[32]   4 / 128
+          float uEdgeColors[8][4];    // vec4[8]    132 / 32
+          float uFogColor[4];         // vec4       164 / 4
+-@@ -137,15 +169,15 @@
++@@ -137,15 +170,15 @@
+      // * bit9: W-buffering (?)
+  
+      GLuint VertexBufferID {};
+@@ -1331,7 +1380,7 @@
+  
+      GLuint TexMemID {};
+      GLuint TexPalMemID {};
+-@@ -153,12 +185,24 @@
++@@ -153,12 +186,24 @@
+      int ScaleFactor {};
+      bool BetterPolygons {};
+      int ScreenW {}, ScreenH {};
+@@ -1576,7 +1625,7 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -591,6 +607,189 @@
++@@ -591,6 +607,223 @@
+      return ret;
+  }
+  
+@@ -1694,11 +1743,45 @@
+ +    return clamp(color * (1.0 + 0.61 * light + 0.08 * (center - 0.3)), 0.0, 1.0);
+ +}
+ +
+++vec3 PokeDaisyCrownFrost(vec3 base, uint descriptor, uint climate)
+++{
+++    // Only source-verified crown draws carry this material.
+++    // Follow the bright needle groups and leave their native alpha intact.
+++    ivec2 p = ivec2(fTexcoord) & ivec2(63);
+++    int address = int(descriptor & 0xffffu) * 8 + p.y * 32 + (p.x >> 1);
+++    uint packed = texelFetch(TexMem, ivec2(address & 1023, address >> 10), 0).r;
+++    uint index = (packed >> (4 * (p.x & 1))) & 15u;
+++    if (index < 13u) return base;
+++
+++    uint season = (climate >> 6) & 3u;
+++    float previous = float((climate >> 8) & 255u) / 255.0;
+++    float winter = season == 3u ? 1.0 - previous : season == 0u ? previous : 0.0;
+++    float snow = ((climate >> 16) & 7u) == 3u ? float((climate >> 19) & 255u) / 255.0 : 0.0;
+++    float accumulation = max(winter * 0.84, snow * 0.71);
+++
+++    bool front = descriptor == 0x2db309e0u;
+++    float width = front ? 64.0 : 32.0;
+++    float across = mod(fTexcoord.x, width) / width;
+++    // Use the authored repeat phase, so the drift does not swim on a pan.
+++    int cone = int(floor(fTexcoord.x / 32.0)) & 3;
+++    float drift = front ? 0.92 : cone == 0 ? 0.68 : cone == 1 ? 0.96 : cone == 2 ? 0.79 : 0.89;
+++    float side = abs(across - 0.5);
+++    float baseReach = (front ? 38.0 : 30.0) + 9.0 * drift;
+++    float reach = baseReach - 20.0 * side + (across - 0.5) * (cone < 2 ? 4.0 : -5.0);
+++    float peak = 1.0 - smoothstep(reach - 20.0, reach, fTexcoord.y);
+++    float needle = index == 13u ? 0.44 : index == 14u ? 0.72 : 1.0;
+++    float shade = max(base.r, max(base.g, base.b));
+++    vec3 frost = (0.30 + 0.63 * shade) * vec3(0.92, 0.98, 1.03);
+++    return mix(base, frost, peak * needle * accumulation * drift);
+++}
+++
+ +vec4 PokeDaisyFieldMaterial(vec4 color, float depth)
+ +{
+ +    if (uFieldMaterial == 0) return color;
+ +    uint tex = uint(fPolygonAttr.y);
+ +    uint palette = uint(fPolygonAttr.z);
+++    if ((uint(fPolygonAttr.x) & 8u) != 0u && color.a >= 30.5/31.0)
+++        return vec4(PokeDaisyCrownFrost(color.rgb, tex, uint(uFieldMaterial)), color.a);
+ +    if ((uDispCnt & 1) != 0 && tex == 0x6ed00000u)
+ +    {
+ +        uint attr = uint(fPolygonAttr.x) & 0x1f00c8f0u;
+@@ -1766,7 +1849,7 @@
+  vec4 FinalColor()
+  {
+      vec4 col;
+-@@ -602,7 +801,7 @@
++@@ -602,7 +835,7 @@
+          if ((uDispCnt & (1<<1)) == 0)
+          {
+              // toon
+@@ -1775,7 +1858,7 @@
+              vcol.rgb = tooncolor;
+          }
+          else
+-@@ -639,7 +838,7 @@
++@@ -639,7 +872,7 @@
+      {
+          if ((uDispCnt & (1<<1)) != 0)
+          {
+@@ -1784,7 +1867,7 @@
+              col.rgb = min(col.rgb + tooncolor, 1.0);
+          }
+      }
+-@@ -700,88 +899,88 @@
++@@ -700,88 +933,88 @@
+  void main()
+  {
+      vec4 col = FinalColor();

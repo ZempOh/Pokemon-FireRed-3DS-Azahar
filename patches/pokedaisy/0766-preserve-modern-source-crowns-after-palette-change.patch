@@ -1,0 +1,25 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6268,6 +6268,22 @@
+         struct SolidTree *t=&trees[n];grounds[n++]=ground;
+         t->x=v->left+col*16;t->y=v->top+row*16-16;t->rise=voxelRise(v,col,row+1);
+         for(int y=0;y<48;y++)memcpy(t->art+y*32,texture+(row*16+y*32/48)*v->stride+col*16,32*sizeof(uint32_t));
++        /* A83 Route 116 proves that the already-composited winter texture can
++         * blank Modern Emerald crowns after a palette tick. The native 2D
++         * source remains green (A85). Recover only source-green canopy texels
++         * from the exact metatile; leave soil, trunks and other games alone. */
++        if (solidRom==0x263a1187u && s->primary==0x08bb3ac8u && sameMap &&
++            voxelClimate.season==3 && voxelClimate.seasonBlend) {
++            for (int y=0;y<48;++y) for (int x=0;x<32;++x) {
++                const int sourceY=y*32/48;
++                const int part=(sourceY/16)*2+x/16;
++                const uint32_t native=solidMaterialPixel(s,cells[part],x&15,sourceY&15,alpha);
++                const unsigned red=native&255u, green=(native>>8)&255u;
++                const unsigned blue=(native>>16)&255u;
++                if (green<=red+6u || green<blue) continue;
++                t->art[y*32+x]=climateCanopyColor(native,168u);
++            }
++        }
+         if (winterLeafOpacity && sameMap) {
+             const uint16_t* leaves[4];
+             for (int i=0; i<4; ++i)

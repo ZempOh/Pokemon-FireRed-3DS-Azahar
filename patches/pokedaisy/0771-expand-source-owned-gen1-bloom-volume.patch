@@ -1,0 +1,12 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -884,5 +884,8 @@
+                     const uint32_t source=art[index];
+                     unsigned tone=224+(source&255u)/8u;
+                     flowerArt.art[1]=voxelShade(alpha|RED_COLOR(241,153,173),tone);
+-                    flowerBloomScaled(&view,&flowerArt,fx,fy,0,((x+y)/16)&1,.72f);
++                    /* One source-owned 8x8 blossom remains one volume. At the
++                     * previous scale its petal sides collapsed to a flat pink
++                     * mark at the native handheld viewport. */
++                    flowerBloomScaled(&view,&flowerArt,fx,fy,0,((x+y)/16)&1,.96f);
+                     continue;

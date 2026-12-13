@@ -1,0 +1,111 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9852,6 +9852,76 @@
+     static uint8_t waterLayerMask[BUF_W*BUF_H];
+     struct VoxelWaterLayer waterLayer={0};
+     const bool ashLayer=solidGroundAligned(href,vref) && ashPalletPond(s);
++    const bool seaglassLayer=solidGroundAligned(href,vref) &&
++        solidRom==0x14465a33u && s->group==0 && s->num==19 &&
++        F.mapHeader && r32(F.mapHeader)==0x08aab674u &&
++        s->primary==0x08a2e6acu && s->secondary==0x08a2e6dcu &&
++        s->width==40 && s->height==80;
++    if (seaglassLayer) {
++#if VOXEL_WATERBED_TEXTURE_SIZE
++        static uint32_t sediment[BUF_W*BUF_H];
++        const uint8_t* bedArt=voxelWaterbedTexture();
++        int minCol=cols,maxCol=-1,minRow=rows,maxRow=-1;
++        memset(waterLayerMask,0,(size_t)w*h);
++        for(int row=0;row<rows;++row)for(int col=0;col<cols;++col){
++            const int mx=cellX+col,my=cellY+row;
++            int conn=-1;const int id=blockIn(s,mx,my,&conn,false);
++            if(conn>=0)continue;
++            const bool pure=sceneryWaterCell(s,mx,my,0x0a1);
++            if(!pure && !scenerySeaglassMixedWater(id))continue;
++            for(int py=0;py<16;++py)for(int px=0;px<16;++px){
++                const int sx=col*16+px,sy=row*16+py;
++                if(holeBuf[sy][sx] || !scenerySeaglassWaterPixel(s,id,px,py))continue;
++                const int at=sy*w+sx;
++                waterLayerMask[at]=1;
++                const unsigned depth=scenerySeaglassSampleDepth(col,row,px,py);
++                const unsigned near=depth<40?depth:40;
++                const unsigned wx=(unsigned)(mx*16+px),wy=(unsigned)(my*16+py);
++                const unsigned u=((wx*2u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++                const unsigned v=((wy*2u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++                const int grit=(int)bedArt[v*VOXEL_WATERBED_TEXTURE_SIZE+u]-28;
++                int r=174-(int)near*40/40+grit/2;
++                int g=184-(int)near*25/40+grit/2;
++                int b=150-(int)near*12/40+grit/3;
++                // Original, world-locked submerged cobbles are separate from
++                // the animated surface. Their shaded rims remain below it.
++                const unsigned bx=wx/30u,by=wy/26u;
++                const unsigned seed=(bx*73u+by*151u)^(bx*by*19u);
++                const int cx=(int)(bx*30u+9u+(seed&7u));
++                const int cy=(int)(by*26u+9u+((seed>>3)&7u));
++                const int dx=(int)wx-cx,dy=(int)wy-cy;
++                const int oval=dx*dx*4+dy*dy*9;
++                if(oval<110 && (seed&3u)!=3u) {
++                    const int rim=oval>76 ? -23 : 0;
++                    const int light=14-dx*2-dy*3;
++                    r=113+light+rim;
++                    g=142+light+rim;
++                    b=127+light/2+rim;
++                }
++                if(r<0)r=0;if(r>255)r=255;
++                if(g<0)g=0;if(g>255)g=255;
++                if(b<0)b=0;if(b>255)b=255;
++                sediment[at]=0xff000000u|(unsigned)r|((unsigned)g<<8)|((unsigned)b<<16);
++                if(col<minCol)minCol=col;if(col>maxCol)maxCol=col;
++                if(row<minRow)minRow=row;if(row>maxRow)maxRow=row;
++            }
++        }
++        if(maxCol>=minCol && maxRow>=minRow){
++            waterLayer.mask=waterLayerMask;
++            waterLayer.bedTexture=sediment;
++            waterLayer.preserveDry=true;
++            waterLayer.minX=voxel.left+minCol*16;
++            waterLayer.maxX=voxel.left+(maxCol+1)*16-1;
++            waterLayer.minY=voxel.top+minRow*16;
++            waterLayer.maxY=voxel.top+(maxRow+1)*16-1;
++            waterLayer.drop=4;
++            waterLayer.bedShade=255u;
++            waterLayer.wallShade=180u;
++            waterLayer.bedWeight=156u;
++            voxel.waterLayer=&waterLayer;
++        }
++#endif
++    }
+     if (ashLayer) {
+         int minCol=cols,maxCol=-1,minRow=rows,maxRow=-1;
+         memset(waterLayerMask,0,(size_t)w*h);
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -88,6 +88,9 @@
+     int drop;
+     int minX,maxX,minY,maxY;
+     unsigned bedShade, wallShade;
++    const uint32_t* bedTexture;
++    bool preserveDry;
++    unsigned bedWeight; // zero preserves the established three-quarter bed mix
+ };
+ 
+ struct VoxelView {
+@@ -451,11 +454,15 @@
+                     (unsigned)(bedX-v->left)<(unsigned)v->stride;
+                 const int bedAt=bedIn ? (bedY-v->top)*v->stride+bedX-v->left : 0;
+                 const bool bedWet=bedIn && water->mask[bedAt]!=0;
+-                if (bedWet) {
+-                    const uint32_t bed=voxelShade(floor[bedAt],water->bedShade);
++                if (bedWet && (!water->preserveDry || baseWet)) {
++                    const uint32_t bedSource=water->bedTexture ? water->bedTexture[bedAt] : floor[bedAt];
++                    const uint32_t bed=voxelShade(bedSource,water->bedShade);
+                     const uint32_t surface=baseWet ? floor[baseAt] : floor[bedAt];
+-                    const uint32_t rb=(((bed&0x00ff00ffu)*3u+(surface&0x00ff00ffu))>>2)&0x00ff00ffu;
+-                    const uint32_t gr=(((bed&0x0000ff00u)*3u+(surface&0x0000ff00u))>>2)&0x0000ff00u;
++                    const unsigned weight=water->bedWeight ? water->bedWeight : 192u;
++                    const uint32_t rb=(((bed&0x00ff00ffu)*weight+
++                        (surface&0x00ff00ffu)*(256u-weight))>>8)&0x00ff00ffu;
++                    const uint32_t gr=(((bed&0x0000ff00u)*weight+
++                        (surface&0x0000ff00u)*(256u-weight))>>8)&0x0000ff00u;
+                     ink=(surface&0xff000000u)|rb|gr;
+                     depthWorldY=bedY;
+                 } else if (baseWet && bedIn) {

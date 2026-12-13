@@ -1,0 +1,114 @@
+--- a/app/src/main/cpp/pk_wide_solid.h
++++ b/app/src/main/cpp/pk_wide_solid.h
+@@ -10,6 +10,13 @@
+     uint32_t art[32 * 48];
+ };
+ struct SolidVertex { float x, y, z, u, v; };
++
++#ifdef __ANDROID__
++// Exact Modern Route 116 diagnostic; enabled only around its tree draw call.
++static bool solidTreeDiagEnabled;
++static unsigned solidTreeDiagAttempted,solidTreeDiagRejected,solidTreeDiagAccepted;
++static unsigned solidTreeDiagAcceptedGreen,solidTreeDiagAcceptedNearWhite;
++#endif
+ 
+ static unsigned solidTriangleAtlas(const struct VoxelView* view, const struct SolidTree* tree,
+                                   struct SolidVertex a, struct SolidVertex b, struct SolidVertex c,
+@@ -59,7 +66,22 @@
+             lit=(lit*relief[v8*size+u8]+128u)/256u;
+             ++sampled;
+         }
+-        voxelPixel(view,x,y,(int)floorf(wa*a.y+wb*b.y+wc*c.y),voxelShade(color,lit));
++        int worldY=(int)floorf(wa*a.y+wb*b.y+wc*c.y);
++        uint32_t shaded=voxelShade(color,lit);
++#ifdef __ANDROID__
++        if (solidTreeDiagEnabled) {
++            ++solidTreeDiagAttempted;
++            uint32_t key=(uint32_t)(worldY-view->top+1)*512u;
++            if (key<view->depth[y*view->width+x]) ++solidTreeDiagRejected;
++            else {
++                ++solidTreeDiagAccepted;
++                unsigned rr=shaded&255u,gg=(shaded>>8)&255u,bb=(shaded>>16)&255u;
++                solidTreeDiagAcceptedGreen+=(gg>rr+6u && gg>=bb);
++                solidTreeDiagAcceptedNearWhite+=(rr>180u && gg>180u && bb>180u);
++            }
++        }
++#endif
++        voxelPixel(view,x,y,worldY,shaded);
+     }
+     return sampled;
+ }
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6248,6 +6248,19 @@
+     }
+ }
+ 
++#ifdef __ANDROID__
++static bool modernTreeDepthDiagFrame;
++static unsigned modernTreeDepthDiagSerial;
++static unsigned modernTreeDepthDiagRoi(const struct VoxelView* view) {
++    unsigned green=0;
++    for (int y=0;y<view->height*2/3;++y) for (int x=0;x<view->width*2/3;++x) {
++        uint32_t c=view->out[y*view->width+x];
++        unsigned r=c&255u,g=(c>>8)&255u,b=(c>>16)&255u;
++        green+=(g>r+6u && g>=b);
++    }
++    return green;
++}
++#endif
+ static int solidQuadTreesPrepare(const struct Snap* s,struct VoxelView* v,int cx,int cy,
+                                 uint32_t* texture,struct SolidTree* trees,int cap,uint32_t alpha,
+                                 unsigned winterLeafOpacity) {
+@@ -9806,6 +9819,10 @@
+     if (redwoodAligned)
+         sceneryRedwoodCrownsPrepare(s,&voxel,cellX,cellY,texture,alpha,&redwoodCrowns);
+     static struct SolidTree trees[256];
++#ifdef __ANDROID__
++    modernTreeDepthDiagFrame=solidRom==0x263a1187u && s->primary==0x08bb3ac8u &&
++        (++modernTreeDepthDiagSerial%300u)==1u;
++#endif
+     int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity);
+ #if SCENERY_SAFARI_CANOPY
+     static struct SolidTree safariCrowns[SAFARI_LAYERED_COUNT+SAFARI_LAYERED_VARIANTS];
+@@ -10108,8 +10125,40 @@
+     for (int i=0;i<buildingCount;++i) solidBuildingDraw(&voxel,&buildings[i]);
+     for (int i=0;i<treeCount;++i) {
+         // Keep the authored tree stable through dialogue, movement and pickup.
++#ifdef __ANDROID__
++        if (modernTreeDepthDiagFrame) {
++            unsigned green=0,nearWhite=0;
++            for (int j=0;j<32*48;++j) {
++                uint32_t c=trees[i].art[j];
++                unsigned r=c&255u,g=(c>>8)&255u,b=(c>>16)&255u;
++                green+=(g>r+6u && g>=b);
++                nearWhite+=(r>180u && g>180u && b>180u);
++            }
++            solidTreeDiagEnabled=true;
++            solidTreeDiagAttempted=solidTreeDiagRejected=solidTreeDiagAccepted=0;
++            solidTreeDiagAcceptedGreen=solidTreeDiagAcceptedNearWhite=0;
++            int leftX=voxelX(&voxel,trees[i].x,trees[i].y+42);
++            int rightX=voxelX(&voxel,trees[i].x+32,trees[i].y+42);
++            int topY=voxelY(&voxel,trees[i].y+42,trees[i].rise+34);
++            int bottomY=voxelY(&voxel,trees[i].y+42,trees[i].rise);
++            __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++                "modern tree depth before serial=%u index=%d xy=%d,%d rise=%d bbox=%d,%d,%d,%d art=%u,%u roi=%u",
++                modernTreeDepthDiagSerial,i,trees[i].x,trees[i].y,trees[i].rise,
++                leftX,topY,rightX,bottomY,green,nearWhite,modernTreeDepthDiagRoi(&voxel));
++        }
++#endif
+         if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],revealCanopyHeight);
+         else solidTreeDraw(&voxel,&trees[i]);
++#ifdef __ANDROID__
++        if (modernTreeDepthDiagFrame) {
++            solidTreeDiagEnabled=false;
++            __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++                "modern tree depth after serial=%u index=%d attempt=%u reject=%u accept=%u green=%u nearwhite=%u roi=%u",
++                modernTreeDepthDiagSerial,i,solidTreeDiagAttempted,solidTreeDiagRejected,
++                solidTreeDiagAccepted,solidTreeDiagAcceptedGreen,solidTreeDiagAcceptedNearWhite,
++                modernTreeDepthDiagRoi(&voxel));
++        }
++#endif
+     }
+     for (int i=0;i<victoryCrownCount;++i)
+         sceneryVictoryCrownDraw(&voxel,&victoryCrowns[i],true);

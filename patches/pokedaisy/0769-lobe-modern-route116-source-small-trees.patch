@@ -1,0 +1,140 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6501,11 +6501,11 @@
+ /* Route 116's small trees are 16x32 source pairs, separate from the 32x32
+  * quad-tree family. The 26 owned pairs on this exact map use crown 14/198
+  * over trunk 23. Their flat canopy was being treated as winter ground when
+- * the live palette changed, so keep a source-owned miniature volume above
+- * the unchanged native footprint. */
++ * the live palette changed. Model their own tapered, textured crowns, then
++ * restore a snow-safe source ground beneath the removed flat cards. */
+ struct ModernSmallTree {
+-    int x,y,rise;
+-    uint32_t bark,lower,side,cap;
++    struct SolidTree surface;
++    uint32_t bark;
+ };
+ static int modernRoute116SmallTreesPrepare(const struct Snap* s,const struct VoxelView* v,
+                                           int cellX,int cellY,uint32_t alpha,
+@@ -6515,38 +6515,86 @@
+         !F.mapHeader || r32(F.mapHeader)!=0x08c4c98cu) return 0;
+     int count=0;
+     const uint32_t palette=r32(s->primary+8);
++    uint32_t leafArt[2][32*48];
++    for (int variant=0;variant<2;++variant) {
++        const int source=variant ? 198 : 14;
++        const unsigned leafSlot=solidMaterialPaletteIndex(s,source,8,5);
++        const uint32_t fallback=color(r16(palette+leafSlot*2),alpha);
++        for (int yy=0;yy<48;++yy) for (int xx=0;xx<32;++xx) {
++            const int px=xx/2,py=yy/3;
++            const unsigned slot=solidMaterialPaletteIndex(s,source,px,py);
++            const uint32_t base=color(r16(palette+slot*2),alpha);
++            const uint32_t live=solidMaterialPixel(s,source,px,py,alpha);
++            unsigned red=base&255u,green=(base>>8)&255u,blue=(base>>16)&255u;
++            const uint32_t foliage=green>red+8u && green>blue+8u
++                ? climateMix(base,live,64u) : fallback;
++            const unsigned snow=yy<16 ? 192u : yy<32 ? 112u : 64u;
++            leafArt[variant][yy*32+xx]=climateCanopyColor(foliage,snow);
++        }
++    }
+     for (int row=0;row+2<v->rows;++row) for (int col=0;col<v->cols;++col) {
+         int topConn=-1,bottomConn=-1;
+         const int top=blockIn(s,cellX+col,cellY+row,&topConn,false);
+         if (top!=14 && top!=198) continue;
+         const int bottom=blockIn(s,cellX+col,cellY+row+1,&bottomConn,false);
+         if (bottom!=23 || topConn>=0 || bottomConn>=0 || count==cap) continue;
+-        const unsigned leafSlot=solidMaterialPaletteIndex(s,top,8,5);
+         const unsigned barkSlot=solidMaterialPaletteIndex(s,bottom,8,13);
+-        const uint32_t leafBase=color(r16(palette+leafSlot*2),alpha);
+         const uint32_t barkBase=color(r16(palette+barkSlot*2),alpha);
+-        const uint32_t leafLive=solidMaterialPixel(s,top,8,5,alpha);
+         const uint32_t barkLive=solidMaterialPixel(s,bottom,8,13,alpha);
+-        /* A light live-palette share retains time-of-day cues without
+-         * allowing the late palette tick to wash the whole crown into snow. */
+-        const uint32_t leaf=climateMix(leafBase,leafLive,64u);
+         struct ModernSmallTree* t=&trees[count++];
+-        t->x=v->left+col*16;
+-        t->y=v->top+(row+2)*16;
+-        t->rise=voxelRise(v,col,row+2);
++        t->surface.x=v->left+col*16;
++        t->surface.y=v->top+(row+2)*16;
++        t->surface.rise=voxelRise(v,col,row+2);
++        memcpy(t->surface.art,leafArt[top==198],sizeof(t->surface.art));
+         t->bark=climateMix(barkBase,barkLive,64u);
+-        t->lower=climateCanopyColor(leaf,72u);
+-        t->side=climateCanopyColor(leaf,112u);
+-        t->cap=climateCanopyColor(leaf,204u);
+     }
+     return count;
+ }
++static void modernRoute116SmallTreesErase(const struct Snap* s,const struct VoxelView* v,
++                                         uint32_t* texture,uint32_t alpha,
++                                         const struct ModernSmallTree* trees,int count) {
++    for (int i=0;i<count;++i) {
++        const int left=trees[i].surface.x-v->left;
++        const int top=trees[i].surface.y-32-v->top;
++        for (int y=0;y<32;++y) for (int x=0;x<16;++x) {
++            const uint32_t native=solidMaterialPixel(s,1,x,y&15,alpha);
++            texture[(top+y)*v->stride+left+x]=climateGround(native,2);
++        }
++    }
++}
+ static void modernRoute116SmallTreeDraw(const struct VoxelView* v,const struct ModernSmallTree* t) {
+-    const int x=t->x,y=t->y,z=t->rise;
+-    voxelPropBox(v,x+6,y-7,4,4,z,12,t->bark);
+-    voxelPropBox(v,x+2,y-18,12,10,z+8,10,t->lower);
+-    voxelPropBox(v,x+1,y-22,14,11,z+15,8,t->side);
+-    voxelPropBox(v,x+3,y-25,10,9,z+22,6,t->cap);
++    const struct SolidTree* surface=&t->surface;
++    const int x=surface->x,y=surface->y,z=surface->rise;
++    const int centreX=x+8,centreY=y-13;
++    // A contact shadow makes the volume read as grounded on the source turf.
++    for (int dy=-4;dy<=4;++dy) for (int dx=-6;dx<=6;++dx) {
++        if (dx*dx*16+dy*dy*36>576) continue;
++        int px=voxelX(v,centreX+dx,y-3+dy),py=voxelY(v,y-3+dy,z);
++        if ((unsigned)px<(unsigned)v->width && (unsigned)py<(unsigned)v->height)
++            voxelPixel(v,px,py,y-3+dy,voxelShade(v->out[py*v->width+px],228u));
++    }
++    // A compact trunk leaves the authored 16-pixel path readable.
++    voxelPropBox(v,x+6,y-7,3,4,z,9,t->bark);
++    static const float dx[8]={1.f,.7071f,0.f,-.7071f,-1.f,-.7071f,0.f,.7071f};
++    static const float dy[8]={0.f,.7071f,1.f,.7071f,0.f,-.7071f,-1.f,-.7071f};
++    static const float radius[4]={5.4f,7.1f,5.7f,.8f};
++    static const float height[4]={7.f,13.f,19.f,24.f};
++    for (int band=0;band<3;++band) for (int edge=0;edge<8;++edge) {
++        const int next=(edge+1)&7;
++        const float lobe=edge&1 ? .86f : 1.06f;
++        const float nextLobe=next&1 ? .86f : 1.06f;
++        const float r0=radius[band],r1=radius[band+1];
++        const float h0=height[band],h1=height[band+1];
++        const float u0=8.f+edge*2.f,u1=8.f+(edge+1)*2.f;
++        const float v0=31.f-band*8.f,v1=23.f-band*8.f;
++        struct SolidVertex a={centreX+dx[edge]*r0*lobe,centreY+dy[edge]*r0*lobe,z+h0,u0,v0};
++        struct SolidVertex b={centreX+dx[next]*r0*nextLobe,centreY+dy[next]*r0*nextLobe,z+h0,u1,v0};
++        struct SolidVertex c={centreX+dx[next]*r1*nextLobe,centreY+dy[next]*r1*nextLobe,z+h1,u1,v1};
++        struct SolidVertex d={centreX+dx[edge]*r1*lobe,centreY+dy[edge]*r1*lobe,z+h1,u0,v1};
++        const unsigned shade=198u+(unsigned)(edge<4 ? 22 : 0)+(unsigned)(band==2 ? 14 : 0);
++        solidTriangle(v,surface,a,b,c,shade,0);
++        solidTriangle(v,surface,a,c,d,shade,0);
++    }
+ }
+ 
+ // Verified potted plants occupy only the upper layer. Keep their own
+@@ -9858,7 +9906,7 @@
+         sceneryRedwoodCrownsPrepare(s,&voxel,cellX,cellY,texture,alpha,&redwoodCrowns);
+     static struct SolidTree trees[256];
+     int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity);
+-    struct ModernSmallTree modernSmallTrees[64];
++    static struct ModernSmallTree modernSmallTrees[64];
+     const int modernSmallTreeCount=modernRoute116SmallTreesPrepare(s,&voxel,cellX,cellY,
+         alpha,modernSmallTrees,64);
+ #if SCENERY_SAFARI_CANOPY
+@@ -10034,6 +10082,8 @@
+         waterLayer.wallShade=156u;
+         voxel.waterLayer=&waterLayer;
+     }
++    if (modernSmallTreeCount)
++        modernRoute116SmallTreesErase(s,&voxel,texture,alpha,modernSmallTrees,modernSmallTreeCount);
+     if (woodsFloor) sceneryWoodsFloorMaterial(s,&voxel,cellX,cellY,alpha,texture);
+     if (groundMask && aligned) {
+         uint8_t groundCells[sizeof(rises)];

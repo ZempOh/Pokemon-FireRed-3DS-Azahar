@@ -1,0 +1,39 @@
+--- a/app/src/main/cpp/pk_scenery_field_actor_profiles.h
++++ b/app/src/main/cpp/pk_scenery_field_actor_profiles.h
+@@ -14,3 +14,3 @@
+     {0xdaffececu,0x083a00f0u,0x1ffu,255,0,0,0,16,0}, // LeafGreen Rev1 player
+-    {0xdaffececu,0x083a0810u,0x197u,2,27,3,0,16,5}, // LeafGreen Rev1 Pallet NPC
++    {0xdaffececu,0x083a0810u,0x197u,2,27,3,0,16,5,.roundedFace=true}, // LeafGreen Rev1 Pallet NPC
+     {0xdaffececu,0x083a06d8u,0x1ffu,1,23,3,0,16,4}, // LeafGreen Pallet source-margin NPC
+@@ -92,11 +92,12 @@
+ static int nativeFieldActorPose(const struct Piece* p,const uint8_t* vram,const uint16_t* oam) {
+-    if (!p->nativeActor || p->h!=32 || p->vflip ||
+-        p->x<0 || p->y<0 || p->x+p->w>PK_WIDE_W) return -1;
++    if (!p->nativeActor || p->h!=32 || p->vflip || p->x<0 || p->y<0) return -1;
+     const struct NativeFieldActorProfile* bind=&nativeFieldActors[p->nativeActor-1];
+-    // LeafGreen Pallet's source-owned NPC can remain just below the native
+-    // 160px viewport while the wide field projects it. OAM/window state is
+-    // unavailable there; the exact loaded VRAM frame is still required below.
+-    const bool marginNpc=bind->crc==0xdaffececu && bind->images==0x083a06d8u &&
+-        p->world && p->y>=PK_WIDE_H && p->y<PK_WIDE_H+64;
+-    if (!marginNpc && p->y+p->h>PK_WIDE_H) return -1;
++    // Pallet's exact source-owned NPCs may remain beyond the native frame
++    // while wide projection reveals them. There is no native OAM/window there;
++    // the loaded VRAM frame must still match an admitted ROM pose below.
++    const bool marginNpc=bind->crc==0xdaffececu &&
++        (bind->images==0x083a06d8u || bind->images==0x083a0810u) &&
++        p->world && (p->x>=PK_WIDE_W || p->y>=PK_WIDE_H) &&
++        p->x<PK_WIDE_W+64 && p->y<PK_WIDE_H+64;
++    if (!marginNpc && (p->x+p->w>PK_WIDE_W || p->y+p->h>PK_WIDE_H)) return -1;
+     unsigned bytes=bind->width*16u, offset=p->tile*32u;
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -1619,3 +1619,7 @@
+             uint32_t imageTable=le32(s->sprites+0x44*id+0x0c);
+-            if (!(flags&(1<<14))) {
++            const bool leafgreenMarginNpc=solidRom==0xdaffececu && s->group==3 && s->num==0 &&
++                s->primary==0x082d4ae4u && s->secondary==0x082d4afcu &&
++                s->width==24 && s->height==20 && (flags==0x4001u || flags==0x4003u) &&
++                oe[8]==2 && oe[5]==27 && imageTable==0x083a0810u;
++            if (!(flags&(1<<14)) || leafgreenMarginNpc) {
+                 uint8_t source=nativeFieldActorSource(s,oe,imageTable);

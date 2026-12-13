@@ -1,0 +1,21 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6281,7 +6281,17 @@
+                 const unsigned red=native&255u, green=(native>>8)&255u;
+                 const unsigned blue=(native>>16)&255u;
+                 if (green<=red+6u || green<blue) continue;
+-                t->art[y*32+x]=climateCanopyColor(native,168u);
++                uint32_t canopy=climateCanopyColor(native,168u);
++                /* Exact Modern winter tree ink becomes almost snow-white when
++                 * its live palette changes during gameplay. Retain the native
++                 * hue and fade, but cap only the brightest canopy texels so
++                 * the crown still reads against snow. A89 measured green 247
++                 * against snow after the tick versus 221 before it. */
++                unsigned canopyRed=canopy&255u,canopyGreen=(canopy>>8)&255u;
++                unsigned canopyBlue=(canopy>>16)&255u;
++                if (canopyGreen>222u && canopyRed>180u && canopyBlue>160u)
++                    canopy=voxelShade(canopy,222u*256u/canopyGreen);
++                t->art[y*32+x]=canopy;
+             }
+         }
+         if (winterLeafOpacity && sameMap) {

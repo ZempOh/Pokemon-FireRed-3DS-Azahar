@@ -1,0 +1,79 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6498,6 +6498,57 @@
+     return color(P[solidMaterialPaletteIndex(s,id,x,y)],alpha);
+ }
+ 
++/* Route 116's small trees are 16x32 source pairs, separate from the 32x32
++ * quad-tree family. The 26 owned pairs on this exact map use crown 14/198
++ * over trunk 23. Their flat canopy was being treated as winter ground when
++ * the live palette changed, so keep a source-owned miniature volume above
++ * the unchanged native footprint. */
++struct ModernSmallTree {
++    int x,y,rise;
++    uint32_t bark,lower,side,cap;
++};
++static int modernRoute116SmallTreesPrepare(const struct Snap* s,const struct VoxelView* v,
++                                          int cellX,int cellY,uint32_t alpha,
++                                          struct ModernSmallTree* trees,int cap) {
++    if (solidRom!=0x263a1187u || s->group!=0 || s->num!=31 ||
++        s->primary!=0x08bb3ac8u || s->width!=100 || s->height!=20 ||
++        !F.mapHeader || r32(F.mapHeader)!=0x08c4c98cu) return 0;
++    int count=0;
++    const uint32_t palette=r32(s->primary+8);
++    for (int row=0;row+2<v->rows;++row) for (int col=0;col<v->cols;++col) {
++        int topConn=-1,bottomConn=-1;
++        const int top=blockIn(s,cellX+col,cellY+row,&topConn,false);
++        if (top!=14 && top!=198) continue;
++        const int bottom=blockIn(s,cellX+col,cellY+row+1,&bottomConn,false);
++        if (bottom!=23 || topConn>=0 || bottomConn>=0 || count==cap) continue;
++        const unsigned leafSlot=solidMaterialPaletteIndex(s,top,8,5);
++        const unsigned barkSlot=solidMaterialPaletteIndex(s,bottom,8,13);
++        const uint32_t leafBase=color(r16(palette+leafSlot*2),alpha);
++        const uint32_t barkBase=color(r16(palette+barkSlot*2),alpha);
++        const uint32_t leafLive=solidMaterialPixel(s,top,8,5,alpha);
++        const uint32_t barkLive=solidMaterialPixel(s,bottom,8,13,alpha);
++        /* A light live-palette share retains time-of-day cues without
++         * allowing the late palette tick to wash the whole crown into snow. */
++        const uint32_t leaf=climateMix(leafBase,leafLive,64u);
++        struct ModernSmallTree* t=&trees[count++];
++        t->x=v->left+col*16;
++        t->y=v->top+(row+2)*16;
++        t->rise=voxelRise(v,col,row+2);
++        t->bark=climateMix(barkBase,barkLive,64u);
++        t->lower=climateCanopyColor(leaf,72u);
++        t->side=climateCanopyColor(leaf,112u);
++        t->cap=climateCanopyColor(leaf,204u);
++    }
++    return count;
++}
++static void modernRoute116SmallTreeDraw(const struct VoxelView* v,const struct ModernSmallTree* t) {
++    const int x=t->x,y=t->y,z=t->rise;
++    voxelPropBox(v,x+6,y-7,4,4,z,12,t->bark);
++    voxelPropBox(v,x+2,y-18,12,10,z+8,10,t->lower);
++    voxelPropBox(v,x+1,y-22,14,11,z+15,8,t->side);
++    voxelPropBox(v,x+3,y-25,10,9,z+22,6,t->cap);
++}
++
+ // Verified potted plants occupy only the upper layer. Keep their own
+ // lower layer, including room-wall borders and patterned floors, untouched.
+ static uint32_t solidPlantGroundPixel(const struct Snap *s,int id,int x,int y,uint32_t alpha,unsigned clearLayers) {
+@@ -9807,6 +9858,9 @@
+         sceneryRedwoodCrownsPrepare(s,&voxel,cellX,cellY,texture,alpha,&redwoodCrowns);
+     static struct SolidTree trees[256];
+     int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity);
++    struct ModernSmallTree modernSmallTrees[64];
++    const int modernSmallTreeCount=modernRoute116SmallTreesPrepare(s,&voxel,cellX,cellY,
++        alpha,modernSmallTrees,64);
+ #if SCENERY_SAFARI_CANOPY
+     static struct SolidTree safariCrowns[SAFARI_LAYERED_COUNT+SAFARI_LAYERED_VARIANTS];
+     const bool safariCanopyReady=scenerySafariCanopyMap(s,mapType) && solidGroundAligned(href,vref);
+@@ -10111,6 +10165,8 @@
+         if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],revealCanopyHeight);
+         else solidTreeDraw(&voxel,&trees[i]);
+     }
++    for (int i=0;i<modernSmallTreeCount;++i)
++        modernRoute116SmallTreeDraw(&voxel,&modernSmallTrees[i]);
+     for (int i=0;i<victoryCrownCount;++i)
+         sceneryVictoryCrownDraw(&voxel,&victoryCrowns[i],true);
+     for (int i=0;i<victoryStackCount;++i)

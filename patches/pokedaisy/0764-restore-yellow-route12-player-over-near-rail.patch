@@ -1,0 +1,47 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -603,6 +603,20 @@
+                     voxelSpritePixel(view,x0+xx,y,foot,k,color);
+                 } else {
+                     voxelActorPixel(view,x0+xx,y0+yy,foot,k,color);
++                }
++                if (gbGen1BattleCrc==0x7d527d62u && gbRoute12BoardwalkProfile &&
++                    gbRam(gbCfg[GB_YCOORD]-3)==0x17 && k<4 && view->actorCoverage &&
++                    voxelSurfaceCoversActor(view,x0+xx,y0+yy)) {
++                    // The source 2D player is in front of this near deck rail.
++                    // Restore only rail-owned pixels inside the live actor cutout.
++                    const int ax=x0+xx,ay=y0+yy,at=ay*view->width+ax;
++                    const uint32_t actorDepth=(uint32_t)(foot-view->top+1)*512u+511u-(unsigned)k;
++                    if ((unsigned)ax<(unsigned)view->width && (unsigned)ay<(unsigned)view->height &&
++                        view->depth[at]>actorDepth && (view->depth[at]&511u)==0u) {
++                        view->out[at]=color;
++                        view->depth[at]=actorDepth;
++                        voxelActorCoverageWrite(view->actorCoverage,ax,ay,false);
++                    }
+                 }
+                 if (revealPlayer && k<4)
+                     redRoute23PlayerThroughShoulder(snap,view,x0+xx,y0+yy,playerFoot,color);
+@@ -3098,10 +3112,23 @@
+             }
+         }
+     }
++    struct VoxelActorCoverage route12Rail={0};
++    if (boardwalkVolume && gbGen1BattleCrc==0x7d527d62u &&
++        redStockOverworldPlayerPose(snap)) {
++        const struct GbObj* player=&gbObjs[0];
++        const bool tall=(gbLcdc&4)!=0;
++        const int foot=oy+player->y+(tall && !(player->attr&0x100) ? 16 : 8);
++        const int x0=voxelX(&view,ox+player->x,foot);
++        const int y0=voxelY(&view,foot,foot-oy-player->y);
++        route12Rail.x=x0-8; route12Rail.y=y0-8;
++        view.actorCoverage=&route12Rail;
++    }
+     for (unsigned i=0;i<boardwalkCount;++i) {
+         const struct Gen1Boardwalk* b=boardwalks[i];
+         redBoardwalkApron(&view,(6+b->x)*16,(7+b->deck)*16+8,b->width*16,alpha|RED_COLOR(148,128,92));
++        if (view.actorCoverage==&route12Rail) route12Rail.drawingOccluder=true;
+         if (boardwalkVolume) redBoardwalkRail(&view,b,alpha);
++        route12Rail.drawingOccluder=false;
+     }
+     const int border=96;
+     const int labX=border+160, labY=border+128, labWidth=96;

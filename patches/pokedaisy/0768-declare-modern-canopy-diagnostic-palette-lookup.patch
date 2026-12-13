@@ -1,0 +1,11 @@
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6249,6 +6249,7 @@
+ }
+ 
+ #ifdef __ANDROID__
++static unsigned solidMaterialPaletteIndex(const struct Snap* s,int id,int x,int y);
+ static bool modernDiagFrame;
+ static unsigned modernDiagSerial;
+ static unsigned modernDiagGreen(const uint32_t* pixels,int width,int height) {

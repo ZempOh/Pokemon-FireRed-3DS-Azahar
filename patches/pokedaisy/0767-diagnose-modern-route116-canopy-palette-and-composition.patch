@@ -1,0 +1,113 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6248,6 +6248,19 @@
+     }
+ }
+ 
++#ifdef __ANDROID__
++static bool modernDiagFrame;
++static unsigned modernDiagSerial;
++static unsigned modernDiagGreen(const uint32_t* pixels,int width,int height) {
++    unsigned n=0;
++    for (int y=16;y<height-16;++y) for (int x=16;x<width-16;++x) {
++        uint32_t c=pixels[y*width+x];
++        unsigned r=c&255u,g=(c>>8)&255u,b=(c>>16)&255u;
++        n+=(g>r+6u && g>=b);
++    }
++    return n;
++}
++#endif
+ static int solidQuadTreesPrepare(const struct Snap* s,struct VoxelView* v,int cx,int cy,
+                                 uint32_t* texture,struct SolidTree* trees,int cap,uint32_t alpha,
+                                 unsigned winterLeafOpacity) {
+@@ -6291,6 +6304,40 @@
+             if (leaves[0] && leaves[1] && leaves[2] && leaves[3])
+                 solidWinterCanopy(t,leaves,winterLeafOpacity);
+         }
++#ifdef __ANDROID__
++        if (modernDiagFrame && n==1) {
++            unsigned artGreen=0,sourceGreen=0,artWhite=0;
++            for (int yy=0;yy<48;++yy) for (int xx=0;xx<32;++xx) {
++                uint32_t c=t->art[yy*32+xx];
++                unsigned r=c&255u,g=(c>>8)&255u,b=(c>>16)&255u;
++                artGreen+=(g>r+6u && g>=b);
++                artWhite+=(r>180u && g>180u && b>180u);
++                int sy=yy*32/48,part=(sy/16)*2+xx/16;
++                c=solidMaterialPixel(s,cells[part],xx&15,sy&15,alpha);
++                r=c&255u;g=(c>>8)&255u;b=(c>>16)&255u;
++                sourceGreen+=(g>r+6u && g>=b);
++            }
++            unsigned ix=solidMaterialPaletteIndex(s,cells[0],7,7);
++            unsigned iy=solidMaterialPaletteIndex(s,cells[2],7,7);
++            int p0=linePalN ? linePalOf[0] : 0;
++            int p80=linePalN ? linePalOf[80] : 0;
++            int p159=linePalN ? linePalOf[159] : 0;
++            if (p0>=linePalN) p0=0;
++            if (p80>=linePalN) p80=0;
++            if (p159>=linePalN) p159=0;
++            __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++                "modern canopy diag serial=%u map=%d,%d pos=%d,%d cells=%d,%d,%d,%d slots=%u,%u live=%04x,%04x,%04x,%04x,%04x,%04x line0=%04x,%04x line80=%04x,%04x line159=%04x,%04x P=%04x,%04x src=%08x,%08x art=%08x,%08x green=%u/%u white=%u palN=%d climate=%d:%u:%u",
++                modernDiagSerial,s->group,s->num,s->posX,s->posY,
++                cells[0],cells[1],cells[2],cells[3],ix,iy,
++                G->video.palette[33],G->video.palette[34],G->video.palette[35],
++                G->video.palette[45],G->video.palette[46],G->video.palette[47],
++                linePalBuf[p0][33],linePalBuf[p0][45],linePalBuf[p80][33],linePalBuf[p80][45],
++                linePalBuf[p159][33],linePalBuf[p159][45],P[ix],P[iy],
++                solidMaterialPixel(s,cells[0],7,7,alpha),solidMaterialPixel(s,cells[2],7,7,alpha),
++                t->art[7*32+7],t->art[25*32+7],sourceGreen,artGreen,artWhite,linePalN,
++                voxelClimate.season,voxelClimate.seasonBlend,voxelClimate.blend);
++        }
++#endif
+     }
+     // Capture all source art before erasing dense neighboring canopies.
+     int lastGround=-1;uint32_t groundArt[256];
+@@ -9796,6 +9843,10 @@
+     if (redwoodAligned)
+         sceneryRedwoodCrownsPrepare(s,&voxel,cellX,cellY,texture,alpha,&redwoodCrowns);
+     static struct SolidTree trees[256];
++#ifdef __ANDROID__
++    modernDiagFrame=solidRom==0x263a1187u && s->primary==0x08bb3ac8u &&
++        (++modernDiagSerial%150u)==1u;
++#endif
+     int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity);
+ #if SCENERY_SAFARI_CANOPY
+     static struct SolidTree safariCrowns[SAFARI_LAYERED_COUNT+SAFARI_LAYERED_VARIANTS];
+@@ -10101,6 +10152,12 @@
+         if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],revealCanopyHeight);
+         else solidTreeDraw(&voxel,&trees[i]);
+     }
++#ifdef __ANDROID__
++    if (modernDiagFrame)
++        __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "modern canopy composition serial=%u stage=trees count=%d green=%u",
++            modernDiagSerial,treeCount,modernDiagGreen(out,v.w,v.h));
++#endif
+     for (int i=0;i<victoryCrownCount;++i)
+         sceneryVictoryCrownDraw(&voxel,&victoryCrowns[i],true);
+     for (int i=0;i<victoryStackCount;++i)
+@@ -10189,6 +10246,12 @@
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);
+     drawObjects(s, cx, cy, left, top, right, bottom, texture, w, alpha, &voxel);
++#ifdef __ANDROID__
++    if (modernDiagFrame)
++        __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "modern canopy composition serial=%u stage=objects count=%d green=%u",
++            modernDiagSerial,treeCount,modernDiagGreen(out,v.w,v.h));
++#endif
+     // Reviewed unspawned pickups use the same terrain depth as live objects.
+     if (scenerySeaglassRoute104PickupMap(s)
+ #if SCENERY_GAIA_MARINE_ROCKS
+@@ -10229,6 +10292,12 @@
+     SCENERY_FRAME_MARK(cost7);
+     SCENERY_FRAME_ADD(6,cost6,cost7);
+     climateAtmosphere(out, depth, v.w, v.h);
++#ifdef __ANDROID__
++    if (modernDiagFrame)
++        __android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "modern canopy composition serial=%u stage=climate count=%d green=%u",
++            modernDiagSerial,treeCount,modernDiagGreen(out,v.w,v.h));
++#endif
+     voxelProbePixel=out[(v.h/2)*v.w+v.w/2];voxelProbeCx=cx;voxelProbeCy=cy;
+ 
+     // Keep the location-name sign at its original screen anchor. Menus, dialogue, and

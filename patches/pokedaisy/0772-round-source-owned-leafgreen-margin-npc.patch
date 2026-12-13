@@ -1,0 +1,29 @@
+--- a/app/src/main/cpp/pk_scenery_field_actor_profiles.h
++++ b/app/src/main/cpp/pk_scenery_field_actor_profiles.h
+@@ -13,6 +13,7 @@
+     {0xdd88761cu,0x083a07c0u,0x197u,2,27,3,0,16,5},  // Pallet NPC
+     {0xdaffececu,0x083a00f0u,0x1ffu,255,0,0,0,16,0}, // LeafGreen Rev1 player
+     {0xdaffececu,0x083a0810u,0x197u,2,27,3,0,16,5}, // LeafGreen Rev1 Pallet NPC
++    {0xdaffececu,0x083a06d8u,0x1ffu,1,23,3,0,16,4}, // LeafGreen Pallet source-margin NPC
+     {0xe4deb9beu,0x088669f4u,0x1ffu,255,0,0,0,32,1}, // Classic player
+     {0xe4deb9beu,0x0885e86cu,0x1b7u,3,1,6,0,32,4},   // Pallet NPC
+     {0x263a1187u,0x08801f78u,0x1ffu,255,0,0,0,16,1}, // Modern Emerald player
+@@ -91,10 +92,16 @@
+ static int nativeFieldActorPose(const struct Piece* p,const uint8_t* vram,const uint16_t* oam) {
+     if (!p->nativeActor || p->h!=32 || p->vflip ||
+-        p->x<0 || p->y<0 || p->x+p->w>PK_WIDE_W || p->y+p->h>PK_WIDE_H) return -1;
++        p->x<0 || p->y<0 || p->x+p->w>PK_WIDE_W) return -1;
+     const struct NativeFieldActorProfile* bind=&nativeFieldActors[p->nativeActor-1];
++    // LeafGreen Pallet's source-owned NPC can remain just below the native
++    // 160px viewport while the wide field projects it. OAM/window state is
++    // unavailable there; the exact loaded VRAM frame is still required below.
++    const bool marginNpc=bind->crc==0xdaffececu && bind->images==0x083a06d8u &&
++        p->world && p->y>=PK_WIDE_H && p->y<PK_WIDE_H+64;
++    if (!marginNpc && p->y+p->h>PK_WIDE_H) return -1;
+     unsigned bytes=bind->width*16u, offset=p->tile*32u;
+     if (p->w!=bind->width || p->pal!=bind->palette || offset+bytes>0x8000u ||
+-        !nativeFieldActorOam(p,oam) || !nativeFieldActorWindow(p)) return -1;
++        (!marginNpc && (!nativeFieldActorOam(p,oam) || !nativeFieldActorWindow(p)))) return -1;
+     const uint8_t* live=vram+0x10000u+offset;
+     /* Some expanded engines copy from the compact walking bank anchored by
+      * image zero. The other frame table entries describe a different layout. */

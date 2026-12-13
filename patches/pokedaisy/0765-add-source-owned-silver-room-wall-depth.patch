@@ -1,0 +1,108 @@
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -2477,9 +2477,104 @@
+     return true;
+ }
+ 
++static bool gbJohtoSilverWallShoulders(const struct GbSnap* s) {
++    static const uint8_t tiles[2][4]={{0x00,0x00,0x00,0x00},{0x06,0x07,0x0c,0x0d}};
++    for (int x=16;x<28;++x) {
++        if (gbTile(s,x,11)!=0x10 || gbAttrAt(s,x,11,0x10)!=5) return false;
++    }
++    for (int y=0;y<2;++y) for (int i=0;i<4;++i) {
++        const int x=i<2 ? 16+i : 24+i;
++        if (gbTile(s,x,12+y)!=tiles[y][i] || gbAttrAt(s,x,12+y,tiles[y][i])!=3) return false;
++    }
++    return true;
++}
++
++static bool gbJohtoSilverWallInk(const struct GbSnap* s,int x,int y,int* ink) {
++    const int tile=gbTile(s,x/8,y/8);
++    const int attr=gbAttrAt(s,x/8,y/8,tile);
++    if (attr!=3) return false;
++    *ink=gbTilePixel(gbBgTileBase(tile,attr),x&7,y&7);
++    if (!tile) return true;
++    // The ROM describes the wallpaper and framed furniture in the same
++    // bank. Only its exact uncovered margins belong to the wall plane.
++    const bool frame=tile==0x2d || tile==0x2e || tile==0x3d || tile==0x3e;
++    const bool belowDrape=tile==0x34 || tile==0x2c;
++    return ((frame && (x==144 || x==159 || y==96 || y>=109)) ||
++            (belowDrape && y>=109)) &&
++           *ink==gbTilePixel(gbBgTileBase(0,3),x&7,y&7);
++}
++
++static void gbJohtoSilverWallPlane(const struct GbSnap* s,int ox,int oy,
++                                  struct PkWideView v,uint32_t* out) {
++    enum { LEFT=128, RIGHT=223, BACK=94, TOP=96, FACE=101, FLOOR=112 };
++    const uint32_t alpha=out[0]&0xff000000u;
++    const uint32_t light=gbBgColor(3,0,alpha,false);
++    const uint32_t blue=gbBgColor(3,1,alpha,false);
++    const uint32_t dark=gbBgColor(3,2,alpha,false);
++    // A projected upper surface meets the near vertical wall at y=101.
++    // The parallel return narrows one pixel per row as the cap recedes.
++    static const unsigned capLight[]={41,53,71,91,102,71,0};
++    static const unsigned faceLight[]={29,26,24,21,19,15,11,8,5,2,0};
++    for (int y=BACK;y<FLOOR;++y) for (int x=LEFT;x<=RIGHT;++x) {
++        const int edge=x-LEFT < RIGHT-x ? x-LEFT : RIGHT-x;
++        const int inset=y<TOP ? TOP-y : 0;
++        if (edge<inset) continue;
++        int ink=1;
++        if (y>=TOP && !gbJohtoSilverWallInk(s,x,y,&ink)) continue;
++        uint32_t* pixel=gbJohtoRoomReliefPixel(x,y,ox,oy,v,out);
++        if (!pixel) continue;
++        if (y<FACE) {
++            const uint32_t cap=climateMix(blue,light,capLight[y-BACK]);
++            *pixel=y==FACE-1 ? voxelShade(dark,208) : edge<4 ? voxelShade(cap,199u+edge*12u) : cap;
++        } else {
++            const uint32_t native=gbBgColor(3,ink,alpha,false);
++            uint32_t face=climateMix(native,light,faceLight[y-FACE]);
++            if (y>=FLOOR-4) face=voxelShade(face,252u-(unsigned)(y-(FLOOR-4))*8u);
++            // Recessed jambs sampled at the actual clear wallpaper pixels.
++            // The dark edge sits immediately under the native picture and
++            // sash. The shallower second sample fades into the wall plane.
++            unsigned shade=edge<5 ? 175u+(unsigned)edge*14u : 256u;
++            if (y<=108) {
++                if (x==144 || x==159 || x==175 || x==192) shade=179u;
++                if (x==143 || x==160 || x==174 || x==193) shade=219u;
++                if (x==161 || x==194) shade=243u;
++            }
++            if ((x>=146 && x<158) || (x>=177 && x<191)) {
++                if (y==109) shade=186u;
++                else if (y==110) face=climateMix(face,light,36u);
++            }
++            *pixel=voxelShade(face,shade);
++        }
++    }
++
++    // The foot projects into only the already-admitted floor join. Cabinet
++    // and TV bases, actors, and the foreground floor keep their native depth.
++    const uint32_t lower[]={voxelShade(dark,229), climateMix(blue,light,72),
++                            voxelShade(blue,225), voxelShade(dark,175)};
++    for (int y=112;y<120;++y) for (int x=144;x<208;++x) {
++        const int tile=gbTile(s,x/8,y/8);
++        if (tile!=1 || gbAttrAt(s,x/8,y/8,tile)!=1) continue;
++        uint32_t* pixel=gbJohtoRoomReliefPixel(x,y,ox,oy,v,out);
++        if (!pixel) continue;
++        if (y<116) *pixel=lower[y-112];
++        else {
++            // Retain the native checker under the foot. The contact shadow
++            // falls off over four samples and softens at the consoles.
++            static const unsigned floorShade[]={177u,207u,232u,249u};
++            const unsigned shoulder=x<148 ? (unsigned)(148-x) : x>=204 ? (unsigned)(x-203) : 0u;
++            const unsigned shade=floorShade[y-116];
++            *pixel=voxelShade(*pixel,shade+(256u-shade)*shoulder/8u);
++        }
++    }
++}
++
+ static void gbJohtoRoomReliefWall(const struct GbSnap* s,int ox,int oy,
+                                  struct PkWideView v,uint32_t* out) {
+     if (!gbJohtoRoomNorthWall(s) || !gbJohtoHouseCabinetTiles(s)) return;
++    if (gbGen1BattleCrc==0x8ad48636u && gbJohtoSilverWallShoulders(s)) {
++        gbJohtoSilverWallPlane(s,ox,oy,v,out);
++        return;
++    }
+     const uint32_t alpha=out[0]&0xff000000u;
+     const uint32_t wall=gbBgColor(3,1,alpha,false);
+     const uint32_t wallTrim[]={climateMix(wall,gbBgColor(3,0,alpha,false),82),

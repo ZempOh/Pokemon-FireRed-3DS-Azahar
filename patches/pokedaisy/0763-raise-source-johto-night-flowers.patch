@@ -1,0 +1,29 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1924,13 +1924,10 @@
+                 gbBlock(snap,tx>>2,ty>>2)==0x04) {
+                 // Keep its live palette before replacing the flat card.
+                 struct JohtoFlowerInk* bloom=&flowerInk[(y/8)*(w/8)+x/8];
+-                for (int iy=0;iy<8;++iy) for (int ix=0;ix<8;++ix) {
+-                    const uint32_t ink=floor[at+iy*w+ix];
+-                    const int r=ink&255u,g=(ink>>8)&255u,b=(ink>>16)&255u;
+-                    if (r>180 && r>g+40 && b<100 && g>40) bloom->red=ink;
+-                    if (r>180 && r>g+40 && b>g+20 && b>110) bloom->pink=ink;
+-                }
+-                if (!bloom->red || !bloom->pink) continue;
++                // The CGB source flower uses palette 1 colors 2 and 1.
++                // Keep their live day/night hues instead of RGB thresholds.
++                bloom->red=gbOpaque(gbWorldColor(6),alpha);
++                bloom->pink=gbOpaque(gbWorldColor(5),alpha);
+                 // Geometry owns the flower; adjacent meadow underpaints it.
+                 for (int iy=0;iy<8;++iy)
+                     memcpy(floor+at+iy*w,meadow+iy*8,8*sizeof(*floor));
+@@ -2017,7 +2014,7 @@
+                     // tree crowns are closer and may occlude its lower sides.
+                     voxelPropBox(&view,wx,wy,1,2,0,3,leaf);
+                     voxelPropBox(&view,wx-1,wy-2,3,4,2,2,voxelShade(climateMix(red,pink,80u),210u));
+-                    propMound(&view,&blossom,wx,wy-1,4.f,3.f,2.3f,0,-1,0,NULL);
++                    propMound(&view,&blossom,wx,wy-2,4.5f,3.5f,3.f,0,-1,0,NULL);
+                 }
+             }
+             if (tile!=4 || attr!=2) continue;

@@ -71,6 +71,16 @@
     "source_block_variants": 19,
     "acceptance": "Verify the native crossing from Route 29 and into New Bark and back, including the town sign, trees and connected terrain in 2D, Auto and Winter. Keep roofs and water as native art until their own source-owned models are verified."
   },
+  "stock_johto_new_bark_source_flowers": {
+    "patch": 763,
+    "profiles": ["gold-en", "silver-en", "crystal-en"],
+    "map": [24, 4],
+    "source_block": "0x04",
+    "tile": "0x03",
+    "cgb_attribute": "0x01",
+    "palette_roles": {"petal_side": 2, "petal_top": 1},
+    "acceptance": "Compare the four source flowers in New Bark at day and night palettes in native 2D, Auto and Winter. Require raised petals and short stems without X-shaped flat cards, tree overlap, lost actor cues or changed native 2D."
+  },
   "unbound_route17_rock_strata": {
     "patch": 601,
     "profile": "unbound",

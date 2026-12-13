@@ -3955,3 +3955,20 @@ Review the deck joins, sign, shoreline and actual timed wave frames at full
 size. Compare a legal east step to (7,11) to check the actor and rail.
 The matched host control checks native save-state parity and byte-identical
 Yellow 0745 projection. Exact successor hardware review remains pending.
+
+### Stock Johto New Bark night flowers
+
+Silver and Crystal's New Bark map 24/4 places four flowers using source block
+`0x04`, tile `0x03`, CGB attribute `0x01` at tile coordinates (13,37),
+(15,37), (12,38), and (14,38). The existing renderer selected petal colors
+using bright RGB thresholds. Those thresholds miss the night palette's dark
+red and pink, leaving the small flowers visually flat. Patch 0763 reads the
+same live palette's color indices 2 and 1 and gives the source-owned petals
+a raised crown over a short stem. The native 2D route stays unchanged.
+
+The isolated 480×270 host fixture for Silver and Crystal preserves the native
+state and 2D frame byte-for-byte. Auto and Winter changes stay in the flower
+bounds (179,130) through (209,148). A host-only night-color control uses the
+two observed Thor petal RGB values; it is not a physical night test. Inspect
+the exact signed successor on Thor at full size before giving flower sample
+credit, including actor and tree overlap. Retain the 143ef7b A24 hold.

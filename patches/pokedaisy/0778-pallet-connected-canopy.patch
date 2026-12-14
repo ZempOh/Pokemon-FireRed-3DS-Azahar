@@ -1,0 +1,85 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9298,6 +9298,51 @@
+ #include "pk_scenery_route17_grass_shelf.h"
+ #include "pk_scenery_gaia_cold_trees.h"
+ #include "pk_scenery_sabulo_cave_feet.h"
++
++// Pallet's repeating western border and the connected southern woods share
++// the same two-cell crown spacing. Keep the separate root and bank tiles.
++static void ashPalletCanopy(const struct VoxelView* v,const uint8_t* cells,
++                            int cellX,int cellY,uint32_t leaf,unsigned frost) {
++    const int w=v->width,h=v->height;
++    const uint32_t cap=climateCanopyColorRaw(leaf,256);
++    const uint32_t shade=climateMix(voxelShade(cap,115),0x006d6550u,frost);
++    const uint32_t soil=climateMix(voxelShade(cap,155),0x00958e7du,frost);
++    // Recover the visible terrain cell from its depth. Inverting screen Y
++    // at height zero loses an eight-pixel strip along raised ground.
++    for(int sy=0;sy<h;sy++)for(int sx=0;sx<w;sx++){
++        int k=sy*w+sx,j=(int)(v->depth[k]>>9)-1;
++        if((unsigned)j>=(unsigned)(v->rows*16))continue;
++        int i=sx-voxelX(v,v->left,v->top+j);
++        if((unsigned)i<(unsigned)(v->cols*16) && cells[(j/16)*v->cols+i/16])
++            v->out[k]=climateMix(v->out[k],soil,220);
++    }
++    for(int row=0;row<v->rows;row++)for(int col=0;col<v->cols;col++){
++        if(!cells[row*v->cols+col])continue;
++        int rise=voxelRise(v,col,row);
++        for(int y=0;y<16;y++)for(int x=0;x<16;x++){
++            int i=col*16+x,j=row*16+y,wy=v->top+j;
++            int sx=voxelX(v,v->left+i,wy);
++            if((unsigned)sx>=(unsigned)w)continue;
++            int dx=((i+16*(cellX-MAP_OFFSET))&31)-16;
++            int dy=((j+16*(cellY-MAP_OFFSET-1)-3)&31)-16;
++            int q=dx*dx+dy*dy,scallop=(abs(dx+2)%6)/3,r=16-scallop;
++            int lift=q>r*r?0:7-q/52;
++            if(q<(r-4)*(r-4))lift=13-q/23;
++            if(q<(r-9)*(r-9))lift=20-q/8;
++            if(!lift)continue;
++            int light=229-4*dx-2*dy-scallop*4;
++            if(light>255)light=255;
++            uint32_t ink=climateMix(v->texture[j*v->stride+i],cap,238);
++            for(int z=0;z<=lift;z++){
++                int sy=voxelY(v,wy,z+rise);
++                if((unsigned)sy>=(unsigned)h)continue;
++                uint32_t face=z>=lift-1?voxelShade(ink,light-(lift-z)*12):
++                    voxelShade(shade,171+z*3);
++                voxelPixel(v,sx,sy,wy,face);
++            }
++        }
++    }
++}
+ 
+ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+                       uint32_t* out, struct PkWideView v, uint32_t alpha) {
+@@ -10139,6 +10184,16 @@
+         const struct VoxelGroundMaterial groundMaterial = {groundCells,cx,cy};
+         voxelTerrainSurfaces(&voxel,texture,&groundMaterial,span,coast);
+     } else voxelTerrainSurfaces(&voxel,texture,NULL,span,coast);
++    uint8_t ashCells[sizeof(rises)];
++    if(ashLayer){
++        for(int row=0;row<rows;row++)for(int col=0;col<cols;col++){
++            int owner=-1,id=blockIn(s,cellX+col,cellY+row,&owner,false);
++            ashCells[row*cols+col]=(owner==-1 || owner==1) &&
++                (id==14 || id==15 || (id>=20 && id<=23) || (id>=28 && id<=31));
++        }
++        ashPalletCanopy(&voxel,ashCells,cellX,cellY,solidMaterialPixel(s,22,8,8,alpha),
++                        outdoor && !nativeWeather?climateWinterCanopyBlend():0);
++    }
+     if (woodsFloor) sceneryWoodsLowGrass(s,&voxel,cellX,cellY,alpha);
+     if (solidGroundAligned(href,vref)) {
+         sceneryRoute17LowerGroundJoins(s,&voxel,cellX,cellY);
+@@ -10223,6 +10278,13 @@
+     }
+     for (int i=0;i<buildingCount;++i) solidBuildingDraw(&voxel,&buildings[i]);
+     for (int i=0;i<treeCount;++i) {
++        if(ashLayer && &trees[i]!=revealCanopy){
++            int tx=(trees[i].x-left)/16,ty=(trees[i].y-top)/16;
++            if(tx>=0 && ty>=0 && tx+1<cols && ty+1<rows){
++                int at=ty*cols+tx;
++                if(ashCells[at] && ashCells[at+1] && ashCells[at+cols] && ashCells[at+cols+1])continue;
++            }
++        }
+         // Keep the authored tree stable through dialogue, movement and pickup.
+         if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],revealCanopyHeight);
+         else if (solidRom==0x63478921u && s->primary==0x082d4a94u)

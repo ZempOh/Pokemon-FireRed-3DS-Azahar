@@ -1,0 +1,12 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -10217,6 +10217,9 @@
+     for (int i=0;i<treeCount;++i) {
+         // Keep the authored tree stable through dialogue, movement and pickup.
+         if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],revealCanopyHeight);
++        else if (solidRom==0x63478921u && s->primary==0x082d4a94u)
++            solidTreeLitDraw(&voxel,&trees[i],1.05f,24,true,
++                             voxelClimate.season==3 ? voxelClimate.seasonBlend : 0u);
+         else solidTreeDraw(&voxel,&trees[i]);
+     }
+     for (int i=0;i<modernSmallTreeCount;++i)

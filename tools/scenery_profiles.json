@@ -933,6 +933,7 @@
         "primary_tileset": "082d4a94",
         "complete_tree_metatiles_2x3": [180, 181, 30, 31, 38, 39],
         "stacked_tree_metatiles_2x3": [180, 181, 30, 31, 22, 23],
+        "inner_stacked_tree_metatiles_2x3": [22, 23, 30, 31, 22, 23],
         "fixture": "private: dashboard-grass-batch/thor-live-grass/runtime-map/ash-gray",
         "status": "Host A/B only; exact bd28 Thor boundary hold remains"
       },

@@ -3983,3 +3983,7 @@ the December 13 RTC phase, and the centered 480×270 field view. The earlier
 climate 62 and November host view hid this failure. The guarded 0776 host A/B
 replaces the cards with separate tiered crowns, leaves native 2D and FireRed
 byte-identical, and awaits independent full-size Thor review on a successor.
+The follow-on 0777 profile also accepts the `22,23 / 30,31 / 22,23`
+overlap beside the companion. It keeps the lower tree's source crown and
+replaces residual cyan/white fragments with separate front-facing tiers in
+the matched December host view. This remains host-only evidence.

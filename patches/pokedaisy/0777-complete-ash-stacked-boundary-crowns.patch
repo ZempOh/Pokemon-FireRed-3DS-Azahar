@@ -1,0 +1,22 @@
+--- a/app/src/main/cpp/pk_scenery_tall_tree_profiles.h
++++ b/app/src/main/cpp/pk_scenery_tall_tree_profiles.h
+@@ -3,6 +3,7 @@
+ struct SceneryTallTree { uint32_t rom,primary; uint16_t cells[6],ground; };
+ static const struct SceneryTallTree sceneryTallTrees[] = {
+     {0x63478921,0x82d4a94,{22,23,30,31,38,39},1},
++    {0x63478921,0x82d4a94,{22,23,30,31,22,23},1},
+     {0x63478921,0x82d4a94,{180,181,30,31,38,39},1},
+     {0x63478921,0x82d4a94,{180,181,30,31,22,23},1},
+     {0x63478921,0x82d4a94,{14,15,30,31,38,39},1},
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6419,7 +6419,8 @@
+             (ids[5]==21||ids[5]==23||ids[5]==37||ids[5]==39);
+         if(!ok || n==cap)continue;
+         bool stacked=solidRom==0x63478921u && s->primary==0x082d4a94u &&
+-            ids[0]==180 && ids[1]==181 && ids[2]==30 && ids[3]==31 &&
++            (ids[0]==180 || ids[0]==22) && ids[1]==ids[0]+1 &&
++            ids[2]==30 && ids[3]==31 &&
+             ids[4]==22 && ids[5]==23;
+         if (clipped) coastalTree=n;
+         ashBoundaryStacked[n]=stacked;

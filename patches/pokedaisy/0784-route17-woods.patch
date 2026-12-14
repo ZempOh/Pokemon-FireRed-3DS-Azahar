@@ -1,0 +1,40 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -433,6 +433,13 @@
+     // Unspawned Celanto townsperson visible in the wide native view.
+     // takeGhosts suppresses this copy as soon as the actor spawns live.
+     const uint32_t mapHeader=(uint32_t) C[PK_WIDE_MAP_HEADER];
++    if (solidRom==0x4b3d4957u && s->group==3 && s->num==10 && mapHeader && r32(mapHeader)==0x0831e8d4u && ox==MAP_OFFSET && oy==MAP_OFFSET) {
++        // Preserve the same authored margin NPC as the wide flat view.
++        // takeGhosts suppresses it when a live object is present.
++        if (s->primary==0x082d4a94u && s->secondary==0x082d4b9cu &&
++            x==64 && y==13 && r8(t)==34 && gfx==152 && flag==0 &&
++            images==0x08ec4e24u && w==32 && h==32) g->projectedPickup=true;
++    }
+     g->projectedPickup |= solidRom==0xb9465c5au && s->group==3 && s->num==0 &&
+         mapHeader && r32(mapHeader)==0x088ae42cu &&
+         s->primary==0x082d4a94u && s->secondary==0x082d4aacu &&
+@@ -10441,7 +10448,7 @@
+     SCENERY_FRAME_ADD(5,cost5,cost6);
+     drawObjects(s, cx, cy, left, top, right, bottom, texture, w, alpha, &voxel);
+     // Reviewed unspawned pickups use the same terrain depth as live objects.
+-    if (scenerySeaglassRoute104PickupMap(s)
++    if ((solidRom==0x4b3d4957u && s->group==3 && s->num==10 && F.mapHeader && r32(F.mapHeader)==0x0831e8d4u) || scenerySeaglassRoute104PickupMap(s)
+ #if SCENERY_GAIA_MARINE_ROCKS
+         || nativeWaterline
+ #endif
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -234,7 +234,11 @@
+                 voxelPropBoxMaterial(view,foot-3,y-3,2,2,z,3,barkDark,NULL);
+                 // An offset bark ridge interrupts the uninterrupted face.
+                 voxelPropBoxMaterial(view,foot+1,y+1,1,2,z+3,4,barkLight,NULL);
+-                voxelPropBoxMaterial(view,foot-2,y-1,4,2,z+7,1,cap,NULL);
++                const uint32_t cut=climateMix(cap,0xffa2c7e6u,66u);
++                voxelPropBoxMaterial(view,foot-4,y-3,8,6,z+5,2,barkDark,NULL);
++                voxelPropBoxMaterial(view,foot-3,y-3,6,6,z+7,1,cut,NULL);
++                voxelPropBoxMaterial(view,foot-4,y-2,8,4,z+7,1,cut,NULL);
++
+                 voxelPropBoxMaterial(view,foot-1,y-2,2,4,z+7,1,cap,NULL);
+                 voxelPropBoxMaterial(view,foot-1,y-1,2,2,z+8,1,voxelShade(cap,224),NULL);
+                 continue;

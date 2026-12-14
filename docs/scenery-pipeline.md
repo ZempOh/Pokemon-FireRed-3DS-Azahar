@@ -3972,3 +3972,14 @@ bounds (179,130) through (209,148). A host-only night-color control uses the
 two observed Thor petal RGB values; it is not a physical night test. Inspect
 the exact signed successor on Thor at full size before giving flower sample
 credit, including actor and tree overlap. Retain the 143ef7b A24 hold.
+
+Ash Gray Route 12's top boundary has a second source tree pattern at exact
+CRC `63478921`, primary tileset `082d4a94`: complete 2×3 crowns are
+`180,181 / 30,31 / 38,39`; vertically stacked crowns replace the last pair
+with `22,23`. Patch 0775 only recognized the `22,23` upper pair, so exact
+bd28 A1 left broad teal and white cards along the top row and was rejected.
+For a faithful host replay, bind the private Route 12 state, climate config 1,
+the December 13 RTC phase, and the centered 480×270 field view. The earlier
+climate 62 and November host view hid this failure. The guarded 0776 host A/B
+replaces the cards with separate tiered crowns, leaves native 2D and FireRed
+byte-identical, and awaits independent full-size Thor review on a successor.

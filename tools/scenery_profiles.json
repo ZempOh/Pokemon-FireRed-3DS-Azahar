@@ -927,6 +927,15 @@
       "rom_crc32": "63478921",
       "rom_sha256": "a08055484c8366768d3e98e2dbed0998641abd2899ffbfc8d7f132925875f7a1",
       "notes": "Expansion candidate; no Thor qualification. Consult tools/scenery-profiles/expansion-transfer.json; no automatic asset inheritance.",
+      "route12_boundary_tree_profile": {
+        "map_group": 3,
+        "map_number": 38,
+        "primary_tileset": "082d4a94",
+        "complete_tree_metatiles_2x3": [180, 181, 30, 31, 38, 39],
+        "stacked_tree_metatiles_2x3": [180, 181, 30, 31, 22, 23],
+        "fixture": "private: dashboard-grass-batch/thor-live-grass/runtime-map/ash-gray",
+        "status": "Host A/B only; exact bd28 Thor boundary hold remains"
+      },
       "interaction_qa": {
         "mode": "custom_tools_and_scripted_scene",
         "field_tools": {

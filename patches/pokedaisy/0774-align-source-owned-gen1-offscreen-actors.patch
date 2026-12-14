@@ -1,0 +1,38 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -510,5 +510,13 @@
+         bool tall = (gbLcdc & 4) != 0;
+         int wx = ox + o->x;
++        const bool bluePalletOffscreen=gbGen1BattleCrc==0xd6da8a1au &&
++            k>=gbNativeObjCount && o->tile<120 &&
++            gbRam(gbCfg[GB_YCOORD]-3)==0 && snap->tileset==0 &&
++            snap->w==10 && snap->h==9;
+         int foot = oy + o->y + (tall && !(o->attr & 0x100) ? 16 : 8);
++        // Generated 8x8 quads belong to one 16x16 source actor. Anchor
++        // both rows to the same physical foot before perspective projection.
++        if (bluePalletOffscreen)
++            foot=oy+o->y+(((k-gbNativeObjCount)&3)<2 ? 16 : 8);
+         if (commonActorFoot && actorFeet[k]) foot=actorFeet[k];
+         if (foot < view->top || foot >= view->top + view->rows * VOXEL_TILE) continue;
+@@ -603,5 +611,20 @@
+                     voxelSpritePixel(view,x0+xx,y,foot,k,color);
+                 } else {
+-                    voxelActorPixel(view,x0+xx,y0+yy,foot,k,color);
++                    const int ax=x0+xx, ay=y0+yy;
++                    if (bluePalletOffscreen && o->y>=GBH && !(o->attr&0x80) &&
++                        (unsigned)ax<(unsigned)view->width &&
++                        (unsigned)ay<(unsigned)view->height) {
++                        const int at=ay*view->width+ax;
++                        const uint32_t actorDepth=(uint32_t)(foot-view->top+1)*512u+511u-(unsigned)k;
++                        const uint32_t covered=view->depth[at];
++                        voxelActorPixel(view,ax,ay,foot,k,color);
++                        // The native OBJ is in front of this source BG. Preserve
++                        // its opaque face where a raised background surface won
++                        // the projected depth test.
++                        if (covered>actorDepth && !(covered&511u)) {
++                            view->out[at]=color;
++                            view->depth[at]=actorDepth;
++                        }
++                    } else voxelActorPixel(view,ax,ay,foot,k,color);
+                 }
+                 if (gbGen1BattleCrc==0x7d527d62u && gbRoute12BoardwalkProfile &&

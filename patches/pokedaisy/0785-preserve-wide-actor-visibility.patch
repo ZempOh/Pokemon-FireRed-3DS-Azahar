@@ -1,0 +1,31 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -447,6 +447,10 @@
+     g->projectedPickup |= scenerySeaglassRoute104PickupMap(s) && ox==MAP_OFFSET && oy==MAP_OFFSET &&
+         x==39 && y==15 && r8(t)==21 && gfx==59 && flag==0x03ea && r32(t+0x10)==0x0832e451u &&
+         images==0x085cfb20u && inanimate && w==16 && h==32;
++    // Use the native wide-view standing frame after its flag, bounds,
++    // local object ownership and sprite sheet checks have passed.
++    g->projectedPickup |= ox==MAP_OFFSET && oy==MAP_OFFSET && !inanimate &&
++        h==32 && (w==16 || w==32);
+     g->prio = C[PK_WIDE_ELEVATION_PRIO] ? (int) (r8((uint32_t) C[PK_WIDE_ELEVATION_PRIO] + (r8(t + 8) & 15)) & 3) : 2;
+     g->palTag = r16(info + 2);
+ }
+@@ -10447,15 +10451,8 @@
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);
+     drawObjects(s, cx, cy, left, top, right, bottom, texture, w, alpha, &voxel);
+-    // Reviewed unspawned pickups use the same terrain depth as live objects.
+-    if ((solidRom==0x4b3d4957u && s->group==3 && s->num==10 && F.mapHeader && r32(F.mapHeader)==0x0831e8d4u) || scenerySeaglassRoute104PickupMap(s)
+-#if SCENERY_GAIA_MARINE_ROCKS
+-        || nativeWaterline
+-#endif
+-        || (solidRom==0xb9465c5au && s->group==3 && s->num==0 &&
+-            F.mapHeader && r32(F.mapHeader)==0x088ae42cu &&
+-            s->primary==0x082d4a94u && s->secondary==0x082d4aacu)
+-    )
++    // Eligible NPCs and reviewed pickups use the same terrain depth as live objects.
++    if (s->nghosts)
+         drawGhosts(s,cx,cy,left,top,right,bottom,texture,w,alpha,&voxel);
+ 
+     // Rusturf Tunnel's native weather 6 is a screen-space fog sprite. Source

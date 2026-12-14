@@ -1,0 +1,40 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6572,6 +6572,14 @@
+         t->surface.rise=voxelRise(v,col,row+2);
+         memcpy(t->surface.art,leafArt[top==198],sizeof(t->surface.art));
+         t->bark=climateMix(barkBase,barkLive,64u);
++        int owner=-1;
++        if (top==198 && row>0 && count<cap &&
++            blockIn(s,cellX+col,cellY+row-1,&owner,false)==14 && owner<0) {
++            struct ModernSmallTree* rear=&trees[count++];
++            *rear=*t;
++            rear->surface.y-=14;
++            memcpy(rear->surface.art,leafArt[0],sizeof(rear->surface.art));
++        }
+     }
+     return count;
+ }
+@@ -10173,6 +10181,22 @@
+         waterLayer.wallShade=156u;
+         voxel.waterLayer=&waterLayer;
+     }
++    if (solidRom==0x263a1187u && s->group==0 && s->num==31 && s->primary==0x08bb3ac8u &&
++        F.mapHeader && r32(F.mapHeader)==0x08c4c98cu && solidGroundAligned(href,vref)) {
++        for (int r=0;r+1<rows;++r) for (int c=0;c+1<cols;++c) {
++            int owner=-1;
++            const int mx=cellX+c,my=cellY+r;
++            const int nw=blockIn(s,mx,my,&owner,false);
++            if ((nw!=454 && nw!=462) || owner>=0) continue;
++            const int ne=blockIn(s,mx+1,my,&owner,false);
++            if ((ne!=455 && ne!=463) || owner>=0) continue;
++            const int left=blockIn(s,mx,my+1,&owner,false);
++            if ((left!=468 && left!=470) || owner>=0 ||
++                blockIn(s,mx+1,my+1,&owner,false)!=469 || owner>=0) continue;
++            for(int y=0;y<16;y++) for(int x=0;x<32;x++)
++                texture[(r*16+y)*voxel.stride+c*16+x]=climateGround(solidMaterialPixel(s,1,x&15,y,alpha),2);
++        }
++    }
+     if (modernSmallTreeCount)
+         modernRoute116SmallTreesErase(s,&voxel,cellX,cellY,texture,alpha,modernSmallTrees,modernSmallTreeCount);
+     if (woodsFloor) sceneryWoodsFloorMaterial(s,&voxel,cellX,cellY,alpha,texture);

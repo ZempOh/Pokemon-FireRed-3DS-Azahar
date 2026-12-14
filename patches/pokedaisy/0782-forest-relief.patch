@@ -1,0 +1,21 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -603,7 +603,18 @@
+                 uint32_t color=gbObjColor((uint8_t)o->attr,idx,alpha);
+                 if (grassRustle) color=climateCanopyColor(color,idx==3 ? 90u : 155u);
+                 if (rounded) {
++                    const int ax=x0+xx,ay=y0+yy;
++                    const bool front=forest && k>=4 && !(o->attr&0x80) &&
++                        (unsigned)(o->x+xx)<GBW && (unsigned)(o->y+sourceRow)<GBH &&
++                        (unsigned)ax<(unsigned)view->width && (unsigned)ay<(unsigned)view->height;
++                    const uint32_t covered=front ? view->depth[ay*view->width+ax] : 0;
++                    const uint32_t actorDepth=(uint32_t)(foot-view->top+1)*512u+511u-(unsigned)k;
+                     gbActorReliefPixel(view,shell,x0+xx,y0+yy,foot,k,qx+xx,qy+sourceRow,color,offsetX,offsetY);
++                    if (front && covered>actorDepth && !(covered&511u) &&
++                        redCanopyAtDepth(view,forest,ax,ay,covered)) {
++                        view->out[ay*view->width+ax]=color;
++                        view->depth[ay*view->width+ax]=actorDepth;
++                    }
+                 } else if (northTrail && y0+yy-3<northTrailFloor) {
+                     const int y=y0+yy;
+                     if (foot>=view->top+4 && y-2>=northTrailFloor)

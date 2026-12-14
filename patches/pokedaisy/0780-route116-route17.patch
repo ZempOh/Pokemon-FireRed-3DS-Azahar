@@ -1,0 +1,46 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6562,13 +6562,17 @@
+     }
+     return count;
+ }
+-static void modernRoute116SmallTreesErase(const struct Snap* s,const struct VoxelView* v,
++static void modernRoute116SmallTreesErase(const struct Snap* s,const struct VoxelView* v,int cellX,int cellY,
+                                          uint32_t* texture,uint32_t alpha,
+                                          const struct ModernSmallTree* trees,int count) {
+     for (int i=0;i<count;++i) {
+         const int left=trees[i].surface.x-v->left;
+         const int top=trees[i].surface.y-32-v->top;
+-        for (int y=0;y<32;++y) for (int x=0;x<16;++x) {
++        int owner=-1;
++        const int mx=cellX+left/16,my=cellY+top/16;
++        const bool stacked=top>=16 && blockIn(s,mx,my,&owner,false)==198 &&
++            blockIn(s,mx,my-1,&owner,false)==14 && owner<0;
++        for (int y=stacked?-16:0;y<32;++y) for (int x=0;x<16;++x) {
+             const uint32_t native=solidMaterialPixel(s,1,x,y&15,alpha);
+             texture[(top+y)*v->stride+left+x]=climateGround(native,2);
+         }
+@@ -9453,6 +9457,14 @@
+     const bool fiveIsleWater=solidGroundAligned(href,vref) && sceneryFiveIsleWaterMap(s);
+     if (fiveIsleWater) sceneryFiveIsleOceanPrepare(s,&voxel,cellX,cellY,rises);
+     if (solidGroundAligned(href,vref)) sceneryRoute17GrassShelfPrepare(s,&voxel,cellX,cellY,rises);
++    if (solidGroundAligned(href,vref) && sceneryRoute17GrassShelfMap(s)) {
++        const int mx=48+MAP_OFFSET,my=16+MAP_OFFSET,c=mx-cellX,r=my-cellY;
++        int owner=-1;
++        if ((unsigned)c<(unsigned)cols && (unsigned)r<(unsigned)rows &&
++            blockIn(s,mx,my,&owner,false)==8 && blockIn(s,mx,my-1,&owner,false)==494 &&
++            blockIn(s,mx+1,my,&owner,false)==511 && blockIn(s,mx,my+1,&owner,false)==14)
++            rises[r*cols+c]=16;
++    }
+     struct UnboundWetRock unboundWetRocks[275];
+     int unboundWetRockCount=solidGroundAligned(href,vref)
+         ? unboundWetRocksPrepare(s,&voxel,cellX,cellY,alpha,texture,unboundWetRocks,275):0;
+@@ -10140,7 +10152,7 @@
+         voxel.waterLayer=&waterLayer;
+     }
+     if (modernSmallTreeCount)
+-        modernRoute116SmallTreesErase(s,&voxel,texture,alpha,modernSmallTrees,modernSmallTreeCount);
++        modernRoute116SmallTreesErase(s,&voxel,cellX,cellY,texture,alpha,modernSmallTrees,modernSmallTreeCount);
+     if (woodsFloor) sceneryWoodsFloorMaterial(s,&voxel,cellX,cellY,alpha,texture);
+     if (groundMask && aligned) {
+         uint8_t groundCells[sizeof(rises)];

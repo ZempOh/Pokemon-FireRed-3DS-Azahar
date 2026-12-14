@@ -1,0 +1,81 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -467,8 +467,10 @@
+     }
+ }
+ 
+-static void redVoxelActors(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy,
+-                           uint32_t alpha, bool commonActorFoot, bool townMapOnTable, bool route23Wall) {
++static bool redCanopyAtDepth(const struct VoxelView*,const uint8_t*,int,int,uint32_t);
++
++static void redVoxelActorsWithForest(const struct GbSnap* snap, const struct VoxelView* view, int ox, int oy,
++                           uint32_t alpha, bool commonActorFoot, bool townMapOnTable, bool route23Wall, const uint8_t* forest) {
+     const int johtoPlayer=gbJohtoOwnedPlayer(snap);
+     const int northEdgeNpc=crystalNewBarkNorthEdgeNpc(ox,oy);
+     const int nativeWindowTop=view->centreY-view->height/2-oy;
+@@ -611,7 +613,9 @@
+                     voxelSpritePixel(view,x0+xx,y,foot,k,color);
+                 } else {
+                     const int ax=x0+xx, ay=y0+yy;
+-                    if (bluePalletOffscreen && o->y>=GBH && !(o->attr&0x80) &&
++                    const bool forestNpc=forest && k>=4 && (unsigned)(o->x+xx)<GBW &&
++                        (unsigned)(o->y+sourceRow)<GBH;
++                    if (((bluePalletOffscreen && o->y>=GBH) || forestNpc) && !(o->attr&0x80) &&
+                         (unsigned)ax<(unsigned)view->width &&
+                         (unsigned)ay<(unsigned)view->height) {
+                         const int at=ay*view->width+ax;
+@@ -621,7 +625,8 @@
+                         // The native OBJ is in front of this source BG. Preserve
+                         // its opaque face where a raised background surface won
+                         // the projected depth test.
+-                        if (covered>actorDepth && !(covered&511u)) {
++                        if (covered>actorDepth && !(covered&511u) &&
++                            (!forestNpc || redCanopyAtDepth(view,forest,ax,ay,covered))) {
+                             view->out[at]=color;
+                             view->depth[at]=actorDepth;
+                         }
+@@ -650,6 +655,11 @@
+             }
+         }
+     }
++}
++
++static void redVoxelActors(const struct GbSnap* snap,const struct VoxelView* view,int ox,int oy,
++                           uint32_t alpha,bool commonFoot,bool townMap,bool wall) {
++    redVoxelActorsWithForest(snap,view,ox,oy,alpha,commonFoot,townMap,wall,NULL);
+ }
+ 
+ /* Draw the lit surfaces of an axis-aligned solid through the same depth
+@@ -1787,6 +1797,19 @@
+     *x-=dx*16;
+     *y-=dy*16;
+     return true;
++}
++
++// Accept only raised canopy fragments from verified forest cells. Ground,
++ // stumps, other actors and the base of the trunk keep normal depth ordering.
++static bool redCanopyAtDepth(const struct VoxelView* v,const uint8_t* forest,
++                             int sx,int sy,uint32_t depth) {
++    int y=(int)(depth>>9)-1;
++    if((unsigned)y>=(unsigned)(v->rows*16))return false;
++    int x=sx-voxelX(v,v->left,v->top+y);
++    if((unsigned)x>=(unsigned)(v->cols*16))return false;
++    int part=forest[(y/16)*v->cols+x/16];
++    return part>=RED_FOREST_TREE_NW && part<=RED_FOREST_TREE_SE &&
++        voxelY(v,v->top+y,0)-sy>=7;
+ }
+ 
+ static unsigned redForestSproutMask(uint32_t signature) {
+@@ -3360,8 +3383,10 @@
+     for (int i=0; i<furnitureCount; ++i)
+         redRenderFurniture(&view,furniture[i],alpha,homeSeating,viridianMart);
+     for (int i=0; i<planterCount; ++i) redDrawPlanter(&view,planters[i],alpha);
+-    redVoxelActors(snap, &view, ox, oy, alpha, homeSeating || stockMart,
+-                   map==39 && stockHouseRear && homeSeating, route23Wall);
++    const bool redForestActors=gbGen1BattleCrc==0x9f7fdd53u && map==0x33 &&
++        snap->tileset==3 && snap->w==17 && snap->h==24;
++    redVoxelActorsWithForest(snap, &view, ox, oy, alpha, homeSeating || stockMart,
++                   map==39 && stockHouseRear && homeSeating, route23Wall, redForestActors ? forestProps : NULL);
+     climateAtmosphere(view.out,view.depth,view.width,view.height);
+     return true;
+ }

@@ -1,0 +1,47 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6100,6 +6100,19 @@
+ 
+ static const uint8_t* sceneryTerrainFaces(const struct Snap* s,int cellX,int cellY,
+                                          int cols,int rows,uint8_t* cells,int* rockTile) {
++    if (F.mapHeader && solidRom==0xe4deb9beu && s->group==7 && s->num==0 &&
++        s->primary==0x084ad600u && s->secondary==0x084ad7c8u && r32(F.mapHeader)==0x08593cd8u) {
++        memset(cells,0,rows*cols);
++        *rockTile=665;
++        for (int r=0;r+1<rows;++r) for (int c=0;c<cols;++c) {
++            int owner=-1;
++            int upper=blockIn(s,cellX+c,cellY+r,&owner,false);
++            if (owner<0 && (upper==737 || upper==791 || upper==738) &&
++                blockIn(s,cellX+c,cellY+r+1,&owner,false)==665 && owner<0)
++                cells[r*cols+c]=VOXEL_FACE_SOUTH_STRATA;
++        }
++        return cells;
++    }
+     if (!F.mapHeader) return NULL;
+     for (size_t m=0; m<sizeof(sceneryTerrainFaceMaps)/sizeof(*sceneryTerrainFaceMaps); ++m) {
+         const struct SceneryTerrainFaceMap* map=&sceneryTerrainFaceMaps[m];
+@@ -9464,6 +9477,15 @@
+             blockIn(s,mx,my,&owner,false)==8 && blockIn(s,mx,my-1,&owner,false)==494 &&
+             blockIn(s,mx+1,my,&owner,false)==511 && blockIn(s,mx,my+1,&owner,false)==14)
+             rises[r*cols+c]=16;
++    }
++
++    if (F.mapHeader && solidGroundAligned(href,vref) &&
++        solidRom==0xcec21496u && s->group==1 && s->num==27 && r32(F.mapHeader)==0x08890688u) {
++        for (int r=0;r<rows;r++) for(int c=0;c<cols;c++) {
++            int owner=-1;
++            const int id=blockIn(s,cellX+c,cellY+r,&owner,false);
++            if (solidRom==0xcec21496u && (id==298 || id==299)) rises[r*cols+c]=8;
++        }
+     }
+     struct UnboundWetRock unboundWetRocks[275];
+     int unboundWetRockCount=solidGroundAligned(href,vref)
+@@ -10387,7 +10409,7 @@
+             const int x=voxel.left+col*16+8,y=voxel.top+row*16+11;
+             const int rise=voxelRise(&voxel,col,row);
+             const uint32_t wood=solidMaterialPixel(s,0xe6,2,2,alpha);
+-            voxelPropBox(&voxel,x,y,2,16,rise+5,1,wood);
++            voxelPropBox(&voxel,x-4,y-2,3,17,rise+5,2,wood);
+         }
+     }
+     for (int i=0;i<diningChairCount;++i) sceneryDiningChairDraw(&voxel,&diningChairs[i]);

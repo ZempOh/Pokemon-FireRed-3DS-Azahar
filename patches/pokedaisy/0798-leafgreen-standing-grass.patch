@@ -1,0 +1,10 @@
+--- a/app/src/main/cpp/pk_scenery_grass_effects.h
++++ b/app/src/main/cpp/pk_scenery_grass_effects.h
+@@ -61,6 +61,7 @@
+     {0xcec21496,0x08ba5d78,0x08ba5d34,SCENERY_GRASS_CARD},
+     {0xcec21496,0x08ba5de0,0x08ba5d90,SCENERY_GRASS_CARD},
+     {0xcec21496,0x08ba62c4,0x08ba62a4,SCENERY_GRASS_CARD},
++    {0xdaffecec,0x083a5470,0x083a542c,SCENERY_GRASS_STANDING_BLADES},
+     {0xdd88761c,0x083a5420,0x083a53dc,SCENERY_GRASS_STANDING_BLADES},
+     {0xdd88761c,0x083a5698,0x083a5660,SCENERY_GRASS_CARD},
+     {0xdd88761c,0x083a593c,0x083a58f8,SCENERY_GRASS_CARD},

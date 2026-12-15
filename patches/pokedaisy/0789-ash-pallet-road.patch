@@ -1,0 +1,28 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9845,6 +9845,25 @@
+ #if SCENERY_SAFARI_CANOPY
+             plainGround &= safariWest==NULL;
+ #endif
++            // Ash Gray Pallet uses secondary path tiles. Keep their night palette
++            // from being split into turf and road by per-pixel hue checks.
++            if (plainGround && climateWinterCanopyBlend() && solidRom==0x63478921u &&
++                conn<0 && primary==0x082d4a94 && secondary==0x082d4aac &&
++                s->group==3 && s->num==66 &&
++                (id==0x2ae || id==0x2af || id==0x286 || id==0x28e || id==0x296 ||
++                 id==0x29e || id==0x2a7 || id==0x2b6 || id==0x288)) {
++                const unsigned frost=climateWinterCanopyBlend()*95u/256u;
++                for (int y=0;y<16;++y) {
++                    uint32_t* dst=texture+(size_t)(row*16+y)*w+col*16;
++                    const unsigned turf=y<capRows ? 0xffffu : landMask ? landMask[y] : 0u;
++                    for (int x=0;x<16;++x) {
++                        const uint32_t snow=climateGroundCached(groundColors,dst[x],2);
++                        dst[x]=(turf&(1u<<x)) ? snow :
++                            climateMix(climateGroundCached(groundColors,dst[x],1),snow,frost);
++                    }
++                }
++                continue;
++            }
+             if (plainGround && forestSlots) {
+                 for (int y=0;y<16;++y) {
+                     const int sy=row*16+y;

@@ -1,0 +1,42 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -10106,6 +10106,21 @@
+     if (scenerySabuloCaveSandBevel(s,&voxel,cellX,cellY,&sandBevel) && solidGroundAligned(href,vref))
+         voxel.southBevel=&sandBevel;
+ #endif
++    // Route 104 south bank. Lift the original sign face off the path.
++    const int boardCol=17+MAP_OFFSET-cellX, boardRow=23+MAP_OFFSET-cellY;
++    bool southBoard=false;
++    if (solidRom==0x14465a33u && s->group==0 && s->num==19 &&
++        s->primary==0x08a2e6acu && s->secondary==0x08a2e6dcu &&
++        (unsigned)boardCol<(unsigned)cols && (unsigned)boardRow<(unsigned)rows) {
++        int conn=-1;
++        southBoard=blockIn(s,17+MAP_OFFSET,23+MAP_OFFSET,&conn,false)==0x1b && conn<0;
++        if(southBoard) for(int py=0;py<16;++py) for(int px=0;px<16;++px){
++            int sx=boardCol*16+px,sy=boardRow*16+py;
++            const int donor=sx+(boardCol>0?-16:16);
++            if((unsigned)donor<(unsigned)w && !holeBuf[sy][donor])
++                texture[sy*w+sx]=texture[sy*w+donor];
++        }
++    }
+     // Reusable masked water layer: keep mixed shore pixels on the native
+     // z=0 floor while sampling source-owned water from a lower bed plane.
+     static uint8_t waterLayerMask[BUF_W*BUF_H];
+@@ -10468,6 +10483,17 @@
+             voxelPropBox(&voxel,x-4,y-2,3,17,rise+5,2,wood);
+         }
+     }
++    if(southBoard){
++        int x=voxel.left+boardCol*16, y=voxel.top+boardRow*16+11;
++        int z=voxelRise(&voxel,boardCol,boardRow);
++        const uint32_t wood=solidMaterialPixel(s,0x1b,8,13,alpha);
++        voxelPropBox(&voxel,x+6,y-2,4,4,z,7,wood);
++        voxelPropBox(&voxel,x+1,y-2,14,3,z+6,11,wood);
++        for(int py=0;py<11;++py) for(int px=1;px<15;++px){
++            unsigned ink=solidMaterialPaletteIndex(s,0x1b,px,py);
++            if(ink/16==3) voxelPropBox(&voxel,x+px,y+1,1,1,z+16-py,1,color(P[ink],alpha));
++        }
++    }
+     for (int i=0;i<diningChairCount;++i) sceneryDiningChairDraw(&voxel,&diningChairs[i]);
+     SCENERY_FRAME_MARK(cost6);
+     SCENERY_FRAME_ADD(5,cost5,cost6);

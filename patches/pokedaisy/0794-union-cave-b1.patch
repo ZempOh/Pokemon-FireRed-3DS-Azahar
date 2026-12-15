@@ -1,0 +1,60 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1858,10 +1858,14 @@
+ static bool gbStockJohtoDraw(const struct GbSnap* snap, int ox, int oy,
+                               struct PkWideView v, uint32_t alpha) {
+     if (gbGen != 2 || !gbCgb || !voxelViewportFits(v.w,v.h)) return false;
++    // Union Cave B1F: preserve authored ladder tiles, project solid wall bands and rock quads.
++    const bool unionB1=gbGoldSilver && gbRam(0xda00)==3 && gbRam(0xda01)==30 &&
++        snap->tileset==21 && snap->w==10 && snap->h==18 &&
++        snap->blockset==0x1f34cu && snap->palMap==0x8397u && !snap->battle && !snap->text;
+     const struct JohtoVoxelMap* profile = johtoVoxelMap(snap);
+-    if (!profile) return false;
+-    const bool coast = profile->number==JOHTO_CHERRYGROVE;
+-    const bool town = profile->number==JOHTO_NEW_BARK || coast;
++    if (!profile && !unionB1) return false;
++    const bool coast = profile && profile->number==JOHTO_CHERRYGROVE;
++    const bool town = profile && profile->number==JOHTO_NEW_BARK || coast;
+     const struct VoxelSourceWindow window=voxelSourceWindow(ox,oy,v.x,v.y,v.w,v.h,0);
+     const int w=window.right-window.left, h=window.bottom-window.top;
+     if (w<=0 || h<=0 || w>PK_WIDE_MAX_VIEW_W || h>PK_WIDE_MAX_VIEW_H) return false;
+@@ -1875,6 +1879,39 @@
+         .left=left, .top=top, .cols=w/VOXEL_TILE, .rows=h/VOXEL_TILE, .stride=w, .rises=flat
+     };
+     gbDraw(snap,ox,oy,window.left,window.top,w,h,floor,w,alpha,false,true);
++    if (unionB1) {
++        climateUpdate(false,0);
++        memset(material,0,(size_t)view.cols*view.rows);
++        for (int cy=0;cy<view.rows;cy++) for (int cx=0;cx<view.cols;cx++) {
++            const int tx=(left+cx*16)>>3,ty=(top+cy*16)>>3;
++            if (gbTile(snap,tx,ty)==1 && gbTile(snap,tx+1,ty)==1 &&
++                gbTile(snap,tx,ty+1)==1 && gbTile(snap,tx+1,ty+1)==1)
++                material[cy*view.cols+cx]=2;
++        }
++        const struct VoxelGroundMaterial caveFloor={material,0,0};
++        voxelTerrainWithGround(&view,floor,&caveFloor);
++        for (int y=(-top)&7;y+8<=h;y+=8) for (int x=(-left)&7;x+8<=w;x+=8) {
++            const int tx=(left+x)>>3,ty=(top+y)>>3;
++            const int id=gbTile(snap,tx,ty);
++            const bool wall=id==0x26 || id==0x0a || id==0x0b;
++            const bool stone=id==0x0c && x+16<=w && y+16<=h &&
++                gbTile(snap,tx+1,ty)==0x0d && gbTile(snap,tx,ty+1)==0x1c && gbTile(snap,tx+1,ty+1)==0x1d;
++            if (!wall && !stone) continue;
++            const int size=stone?16:8;
++            for (int j=0;j<size;j++) for (int i=0;i<size;i++) {
++                const int dx=2*i-15,dy=2*j-15,r=dx*dx+dy*dy;
++                if (stone && r>226) continue;
++                const int height=stone ? 2+(226-r)*6/226 : 7;
++                const int z=top+y+j,sx=voxelX(&view,left+x+i,z),sy=voxelY(&view,z,0);
++                const uint32_t ink=floor[(y+j)*w+x+i];
++                for(int v=0;v<height;v++)
++                    voxelPixel(&view,sx,sy-v,z,voxelShade(ink,132u+v*7u+(v==3?30u:0u)));
++                voxelPixel(&view,sx,sy-height,z,voxelShade(ink,stone?260-i*3-j:235));
++            }
++        }
++        redVoxelActors(snap,&view,ox,oy,alpha,false,false,false);
++        return true;
++    }
+     climateUpdate(true,0);
+     struct ClimateGroundEntry cache[CLIMATE_GROUND_CACHE_SLOTS]={0};
+     uint32_t meadow[64];

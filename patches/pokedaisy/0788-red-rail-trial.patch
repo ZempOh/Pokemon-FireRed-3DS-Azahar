@@ -1,0 +1,20 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -643,7 +643,7 @@
+                         }
+                     } else voxelActorPixel(view,ax,ay,foot,k,color);
+                 }
+-                if (gbGen1BattleCrc==0x7d527d62u && gbRoute12BoardwalkProfile &&
++                if ((gbGen1BattleCrc==0x7d527d62u || gbGen1BattleCrc==0x9f7fdd53u) && gbRoute12BoardwalkProfile &&
+                     gbRam(gbCfg[GB_YCOORD]-3)==0x17 && k<4 && view->actorCoverage &&
+                     voxelSurfaceCoversActor(view,x0+xx,y0+yy)) {
+                     // The source 2D player is in front of this near deck rail.
+@@ -3170,7 +3170,7 @@
+         }
+     }
+     struct VoxelActorCoverage route12Rail={0};
+-    if (boardwalkVolume && gbGen1BattleCrc==0x7d527d62u &&
++    if (boardwalkVolume && (gbGen1BattleCrc==0x7d527d62u || gbGen1BattleCrc==0x9f7fdd53u) &&
+         redStockOverworldPlayerPose(snap)) {
+         const struct GbObj* player=&gbObjs[0];
+         const bool tall=(gbLcdc&4)!=0;

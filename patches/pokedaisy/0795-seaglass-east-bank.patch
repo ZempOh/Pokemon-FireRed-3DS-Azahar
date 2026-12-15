@@ -1,0 +1,11 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7999,7 +7999,7 @@
+ 
+ static bool scenerySeaglassMixedWater(int id) {
+     switch (id) {
+-    case 0x0b1: case 0x0b8: case 0x0c0:
++    case 0x0b1: case 0x0b2: case 0x0b8: case 0x0ba: case 0x0c0:
+     case 0x333: case 0x334: case 0x3a0:
+     case 0x3a1: case 0x3a8: case 0x3b0:
+         return true;

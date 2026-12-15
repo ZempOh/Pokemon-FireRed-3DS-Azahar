@@ -2963,5 +2963,47 @@
     "reviewed": true,
     "climate_foliage": true,
     "review": "Exact own-ROM source matches the existing runtime-approved grass template and image pair."
+  },
+  {
+    "game": "leafgreen-en",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "field_table": "0x83a0060",
+    "index": 4,
+    "template": "0x83a5470",
+    "images": "0x83a542c",
+    "palette_tag": "0x1005",
+    "template_sha256": "d8081ce9055ba5ac924aa6148fac45305e4df6ffc9ffc572254745ff7fd37e50",
+    "frames": [
+      {
+        "pointer": "0x839a058",
+        "bytes": 128,
+        "sha256": "a04fb0db353777d1af1a2dd586d497b37cec0019a55714507758b1f674ebc35b"
+      },
+      {
+        "pointer": "0x839a0d8",
+        "bytes": 128,
+        "sha256": "1f3519247d88961e304a9cb2a8db4e9740de6368bcb7fcda628631f93d5972ff"
+      },
+      {
+        "pointer": "0x839a158",
+        "bytes": 128,
+        "sha256": "af8ba5ddf1c92b8cdc2730532e839984681ebac2ce9428df8361bff8204045b0"
+      },
+      {
+        "pointer": "0x839a1d8",
+        "bytes": 128,
+        "sha256": "13e312fd8fc8f424d796db4d688b0b3232e9660001114ca9066053f537e706e9"
+      },
+      {
+        "pointer": "0x839a258",
+        "bytes": 128,
+        "sha256": "a820ceda1cf2ef42b2f9387f092a56d6f7cfbf2324a342e64cdd901647b5c372"
+      }
+    ],
+    "reviewed": true,
+    "climate_foliage": true,
+    "review": "Route 2 walk slots 58-60. Five exact FireRed standing blade frames. Host only, Thor pending.",
+    "projection": "standing_blades"
   }
 ]

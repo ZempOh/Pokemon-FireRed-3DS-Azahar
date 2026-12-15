@@ -1,0 +1,20 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6417,6 +6417,8 @@
+     int snow = solidRom == 0x4b3d4957 && s->primary == 0x08725ab4;
+     int kanto = sceneryKanto(solidRom,s->primary);
+     int reviewedGround=sceneryTallTreeGround(solidRom,s->primary,0);
++    const bool leafRoute2=solidRom==0xdaffececu && s->num==20 && stockKantoForestClimate(s,-1);
++    if (leafRoute2) kanto=1;
+     if (!snow && !kanto && reviewedGround<0) return solidQuadTreesPrepare(s,v,cx,cy,texture,trees,cap,alpha,winterLeafOpacity);
+     int n=0, cellX=(cx+v->left)/16, cellY=(cy+v->top)/16;
+     bool ashBoundaryStacked[256]={0};
+@@ -10356,7 +10358,7 @@
+         }
+         // Keep the authored tree stable through dialogue, movement and pickup.
+         if (&trees[i]==revealCanopy) solidTreeScaledDraw(&voxel,&trees[i],revealCanopyHeight);
+-        else if (solidRom==0x63478921u && s->primary==0x082d4a94u)
++        else if ((solidRom==0x63478921u && s->primary==0x082d4a94u) || (solidRom==0xdaffececu && s->num==20 && stockKantoForestClimate(s,-1)))
+             solidTreeLitDraw(&voxel,&trees[i],1.05f,24,true,
+                              voxelClimate.season==3 ? voxelClimate.seasonBlend : 0u);
+         else solidTreeDraw(&voxel,&trees[i]);

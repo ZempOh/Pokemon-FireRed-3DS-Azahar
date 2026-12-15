@@ -1,0 +1,44 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -10106,6 +10106,22 @@
+     if (scenerySabuloCaveSandBevel(s,&voxel,cellX,cellY,&sandBevel) && solidGroundAligned(href,vref))
+         voxel.southBevel=&sandBevel;
+ #endif
++    const bool palletWood=solidRom==0x25c3d89fu && s->group==3 && s->num==0 &&
++        s->width==40 && s->height==20 && s->primary==0x082d4a94u &&
++        s->secondary==0x082d4aacu && F.mapHeader && r32(F.mapHeader)==0x08735388u;
++    int timberSides=0;
++    if(palletWood){
++        int col=5+MAP_OFFSET-cellX;
++        for(int i=0;i<3;i++){
++            int row=11+i+MAP_OFFSET-cellY,conn=-1;
++            if((unsigned)col>=(unsigned)cols || (unsigned)row>=(unsigned)rows)continue;
++            int id=blockIn(s,5+MAP_OFFSET,11+i+MAP_OFFSET,&conn,false);
++            if(conn>=0 || id!=0xe8+i*8)continue;
++            timberSides|=1<<i;
++            for(int y=0;y<16;y++)for(int x=0;x<16;x++)
++                texture[(row*16+y)*w+col*16+x]=climateGround(solidPlantGroundPixel(s,id,x,y,alpha,1),2);
++        }
++    }
+     // Route 104 south bank. Lift the original sign face off the path.
+     const int boardCol=17+MAP_OFFSET-cellX, boardRow=23+MAP_OFFSET-cellY;
+     bool southBoard=false;
+@@ -10468,6 +10484,18 @@
+             const uint32_t wood=solidMaterialPixel(s,0xe6,2,2,alpha);
+             voxelPropBox(&voxel,x+11,y,16,2,rise+5,1,wood);
+         }
++        for(int i=0;i<3;i++)if(timberSides&(1<<i)){
++            int col=sideX-cellX,row=11+i+MAP_OFFSET-cellY;
++            int x=voxel.left+col*16,y=voxel.top+row*16,z=voxelRise(&voxel,col,row);
++            uint32_t sides=solidMaterialPixel(s,0xe6,1,4,alpha),cap=solidMaterialPixel(s,0xe6,3,3,alpha);
++            if(i==2)voxelPropBox(&voxel,x+4,y+8,9,2,z+5,2,sides);
++            for(int n=0;n<2;n++){
++                int tx=x+4+(i==2 && n?8:0),ty=y+(i==2?9:5+8*n);
++                voxelPropBox(&voxel,tx-3,ty-2,6,5,z,6,sides);
++                voxelPropBox(&voxel,tx-2,ty-2,4,4,z+6,1,cap);
++                voxelPropBox(&voxel,tx-1,ty-1,2,2,z+7,1,voxelShade(cap,224));
++            }
++        }
+         for (int my=11;my<13;++my) {
+             int upperConn=-1,lowerConn=-1;
+             const int upperId=blockIn(s,sideX,my+MAP_OFFSET,&upperConn,false);

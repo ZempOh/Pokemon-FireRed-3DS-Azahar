@@ -1,0 +1,20 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -521,6 +521,17 @@
+         if (bluePalletOffscreen)
+             foot=oy+o->y+(((k-gbNativeObjCount)&3)<2 ? 16 : 8);
+         if (commonActorFoot && actorFeet[k]) foot=actorFeet[k];
++        // New Bark standing NPC: project the four source tiles from one foot.
++        if (gbGoldSilver && gbRam(0xda00)==24 && gbRam(0xda01)==4 &&
++            k>=4 && k<=7 && gbNativeObjCount>=8) {
++            const struct GbObj* a=&gbObjs[4];
++            const int t=a->tile;
++            if ((t==24 || t==28 || t==32) &&
++                a[1].tile==t+1 && a[2].tile==t+2 && a[3].tile==t+3 &&
++                a[1].x==a->x+8 && a[2].x==a->x && a[3].x==a->x+8 &&
++                a[1].y==a->y && a[2].y==a->y+8 && a[3].y==a->y+8)
++                foot=oy+a->y+16;
++        }
+         if (foot < view->top || foot >= view->top + view->rows * VOXEL_TILE) continue;
+         int x0 = voxelX(view, wx, foot);
+         int y0 = voxelY(view, foot, foot - oy - o->y);

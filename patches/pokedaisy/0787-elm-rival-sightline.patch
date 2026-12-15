@@ -1,0 +1,40 @@
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1721,19 +1721,22 @@
+     return true;
+ }
+ 
+-static void johtoSignDraw(const struct VoxelView* view,int x,int y,uint32_t alpha) {
++static void johtoSignDraw(const struct VoxelView* view,int x,int y,uint32_t alpha,bool low) {
++    // Elm lab post sits immediately in front of the rival. Keep its face below the sightline.
++    if (low) y+=2;
+     const int front=y+13;
+     const uint32_t leg=gbOpaque(gbWorldColor(3),alpha);
+     const uint32_t border=gbOpaque(gbWorldColor(1),alpha);
+     voxelPropBox(view,x+2,y+9,2,3,0,6,leg);
+     voxelPropBox(view,x+12,y+9,2,3,0,6,leg);
+-    voxelPropBox(view,x,y+8,16,5,3,14,border);
+-    const int screenX=voxelX(view,x,front), screenY=voxelY(view,front,17);
+-    for (int row=1;row<15;++row) {
++    voxelPropBox(view,x,y+8,16,5,3,low?10:14,border);
++    const int screenX=voxelX(view,x,front), screenY=voxelY(view,front,low?12:17);
++    for (int line=1;line<=(low?9:14);++line) {
++        const int row=low?1+(line-1)*13/8:line;
+         for (int col=0;col<16;++col) {
+             const int tile=0x4e + col/8 + 0x10*(row/8);
+             const int ink=gbTilePixel(gbBgTileBase(tile,0),col&7,row&7);
+-            voxelPixel(view,screenX+col,screenY+row-1,front,gbOpaque(gbWorldColor(ink),alpha));
++            voxelPixel(view,screenX+col,screenY+line-1,front,gbOpaque(gbWorldColor(ink),alpha));
+         }
+     }
+ }
+@@ -2056,7 +2059,7 @@
+             if (!town && route29LedgeAt(tx,ty,tile,attr))
+                 route29LedgeDraw(&view,left+x,top+y,tile,rock,frost);
+             if (tile==0x4e && x+16<=w && y+16<=h && johtoSignAt(snap,tx,ty))
+-                johtoSignDraw(&view,left+x,top+y,alpha);
++                johtoSignDraw(&view,left+x,top+y,alpha,profile->number==JOHTO_NEW_BARK && tx==18 && ty==18);
+             if (town && tile==3 && attr==1 &&
+                 gbBlock(snap,tx>>2,ty>>2)==0x04) {
+                 const struct JohtoFlowerInk bloom=flowerInk[(y/8)*(w/8)+x/8];

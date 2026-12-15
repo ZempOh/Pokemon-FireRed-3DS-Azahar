@@ -1,0 +1,129 @@
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1805,7 +1805,7 @@
+     }
+ }
+ 
+-enum { JOHTO_ROUTE29 = 3, JOHTO_NEW_BARK = 4 };
++enum { JOHTO_ROUTE29 = 3, JOHTO_NEW_BARK = 4, JOHTO_CHERRYGROVE = 0x83 };
+ static const struct JohtoVoxelMap {
+     uint8_t number, width, height;
+ } johtoVoxelMaps[] = {
+@@ -1817,6 +1817,13 @@
+     const uint16_t location = gbGoldSilver ? 0xda00 : 0xdcb5;
+     const uint32_t blockset = gbGoldSilver ? 0x19006u : 0x19c0eu;
+     const uint32_t palettes = gbGoldSilver ? 0x080c7u : 0x4c0e5u;
++    // Gold, Silver and Crystal use this coastal layout. Verify each ROM-specific blockset and palette. Group 26 map 3
++    // must never fall through to group 24 map 3 (Route 29).
++    if (gbRam(location)==26 && gbRam(location+1)==3) {
++        static const struct JohtoVoxelMap coast = {JOHTO_CHERRYGROVE,20,9};
++        return snap->tileset==1 && snap->blockset==blockset && snap->palMap==palettes &&
++            snap->bgBlock==0x35 && snap->w==coast.width && snap->h==coast.height ? &coast : NULL;
++    }
+     if (gbRam(location) != 24 || snap->tileset != 1 ||
+         snap->blockset != blockset || snap->palMap != palettes) return NULL;
+     int number = gbRam(location + 1);
+@@ -1850,7 +1857,8 @@
+     if (gbGen != 2 || !gbCgb || !voxelViewportFits(v.w,v.h)) return false;
+     const struct JohtoVoxelMap* profile = johtoVoxelMap(snap);
+     if (!profile) return false;
+-    const bool town = profile->number==JOHTO_NEW_BARK;
++    const bool coast = profile->number==JOHTO_CHERRYGROVE;
++    const bool town = profile->number==JOHTO_NEW_BARK || coast;
+     const struct VoxelSourceWindow window=voxelSourceWindow(ox,oy,v.x,v.y,v.w,v.h,0);
+     const int w=window.right-window.left, h=window.bottom-window.top;
+     if (w<=0 || h<=0 || w>PK_WIDE_MAX_VIEW_W || h>PK_WIDE_MAX_VIEW_H) return false;
+@@ -1904,6 +1912,23 @@
+             const int tx=(left+x)/8, ty=(top+y)/8;
+             const int tile=gbTile(snap,tx,ty), attr=gbAttrAt(snap,tx,ty,tile);
+             const int at=y*w+x;
++            if (coast && tile==0x14 && attr==3) {
++                // Distance from the four native bank cells, in pixels.
++                const int n=gbTile(snap,tx,ty-1)==6, b=gbTile(snap,tx,ty+1)==6;
++                const int l=gbTile(snap,tx-1,ty)==6, r=gbTile(snap,tx+1,ty)==6;
++                for (int v=0;v<8;v++) for (int u=0;u<8;u++) {
++                    int dist=n?v:8;
++                    if (b && 7-v<dist) dist=7-v;
++                    if (l && u<dist) dist=u;
++                    if (r && 7-u<dist) dist=7-u;
++                    const unsigned grain=voxelGroundGrain((unsigned)(tx*8+u)/3u,(unsigned)(ty*8+v)/2u);
++                    uint32_t* ink=&floor[at+v*w+u];
++                    const uint32_t bed=gbOpaque(gbWorldColor(13),alpha);
++                    *ink=climateMix(voxelShade(*ink,194u+grain),bed,dist<6 ? 150u-dist*22u : 14u);
++                    if (dist==0) *ink=voxelShade(*ink,156u);
++                }
++                continue;
++            }
+             if (!town && route29LedgeAt(tx,ty,tile,attr)) {
+                 for (int iy=0;iy<8;++iy)
+                     memcpy(floor+at+iy*w,meadow+iy*8,8*sizeof(*floor));
+@@ -1993,6 +2018,41 @@
+             const int tx=(left+x)/8, ty=(top+y)/8;
+             const int tile=gbTile(snap,tx,ty);
+             const int attr=gbAttrAt(snap,tx,ty,tile);
++            // Cherrygrove's nine cliff cells share an authored rim, fill and foot.
++            if (coast && attr==5 && (tile&15)>=11 && (tile&15)<=13 &&
++                (tile>>4)>=2 && (tile>>4)<=4 &&
++                gbTile(snap,tx&~3,ty&~3)==0x2b &&
++                gbTile(snap,(tx&~3)+3,ty&~3)==0x2d &&
++                gbTile(snap,tx&~3,(ty&~3)+3)==0x4b &&
++                gbTile(snap,(tx&~3)+3,(ty&~3)+3)==0x4d) {
++                const int row=tile>>4, col=tile&15;
++                for (int v=0;v<8;v++) for (int u=0;u<8;u++) {
++                    const int depth=top+y+v, sx=voxelX(&view,left+x+u,depth);
++                    const int ground=voxelY(&view,depth,0);
++                    const int lip=row==4 && v>=5;
++                    int height=lip ? 3 : 7;
++                    if ((col==11 && u<2)||(col==13 && u>5)) height-=2;
++                    const uint32_t art=floor[(y+v)*w+x+u];
++                    const unsigned grain=voxelGroundGrain((unsigned)(left+x+u)/3u,(unsigned)depth/3u);
++                    for(int z=0;z<height;z++)
++                        voxelPixel(&view,sx,ground-z,depth,voxelShade(art,132u+z*12u+grain));
++                    const uint32_t cap=climateMix(art,0x00eee6dfu,lip?0u:frost*145u/256u);
++                    voxelPixel(&view,sx,ground-height,depth,cap);
++                }
++            }
++            if (coast && tile==6 && attr==0) {
++                const bool n=gbTile(snap,tx,ty-1)==0x14, b=gbTile(snap,tx,ty+1)==0x14;
++                const bool l=gbTile(snap,tx-1,ty)==0x14, r=gbTile(snap,tx+1,ty)==0x14;
++                if (n||b||l||r) for (int v=0;v<8;v++) for (int u=0;u<8;u++) {
++                    if (!((n&&v<2)||(b&&v>=6)||(l&&u<2)||(r&&u>=6))) continue;
++                    const int depth=top+y+v, sx=voxelX(&view,left+x+u,depth);
++                    const int ground=voxelY(&view,depth,0);
++                    const uint32_t cap=floor[(y+v)*w+x+u];
++                    for (int z=0;z<3;z++)
++                        voxelPixel(&view,sx,ground-z,depth,voxelShade(cap,140u+32u*z));
++                    voxelPixel(&view,sx,ground-3,depth,cap);
++                }
++            }
+             if (!town && route29LedgeAt(tx,ty,tile,attr))
+                 route29LedgeDraw(&view,left+x,top+y,tile,rock,frost);
+             if (tile==0x4e && x+16<=w && y+16<=h && johtoSignAt(snap,tx,ty))
+@@ -2026,7 +2086,26 @@
+             propBlade(&view,&blades,wx+1.5f,wy+1,0,2.5f,.9f,0,0);
+         }
+     }
++    // Cherrygrove's island resident is unloaded at the native viewport edge.
++    // Use only its fixed, unmasked event and the verified loaded sprite slot.
++    const int beforeCoast=gbNObjs;
++    if (coast && gbGoldSilver && !snap->battle && !snap->text && (gbLcdc&2) && gbNObjs+4<=GB_MAX_OBJS &&
++        !gbRam(0xd54b) && gbRam(0xd063)==0x3a && gbRam(0xd064)==0x24) {
++        uint8_t event[14];
++        gbRamCopy(event,0xd4a5,14);
++        const int sx=32+16*event[3]-ox, sy=28+16*event[2]-oy;
++        const bool fixed=event[1]==58 && event[2]==16 && event[3]==11 && event[4]==9 &&
++            !event[5] && event[6]==255 && event[7]==255 && event[8]==0xa0 &&
++            event[12]==255 && event[13]==255;
++        const int actor=0xd1fd+40*event[0];
++        const bool eligible=event[0]==255 || (event[0]>0 && event[0]<13 &&
++            gbRam(actor)==58 && gbRam(actor+1)==6 && !(gbRam(actor+4)&1) &&
++            gbRam(actor+16)==11 && gbRam(actor+17)==16);
++        if (fixed && eligible && sx<=-16 && !gbOamHas(sx,sy,beforeCoast))
++            gbAddStanding(sx,sy,3,0x24,2,0);
++    }
+     redVoxelActors(snap,&view,ox,oy,alpha,false,false,false);
++    gbNObjs=beforeCoast;
+     climateAtmosphere(view.out,view.depth,view.width,view.height);
+     return true;
+ }

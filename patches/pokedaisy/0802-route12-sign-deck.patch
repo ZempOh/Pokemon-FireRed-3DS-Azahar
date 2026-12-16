@@ -1,0 +1,18 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2962,7 +2962,14 @@
+                 int at = (y*VOXEL_TILE+dy)*w + x*VOXEL_TILE;
+                 for (int dx = 0; dx < VOXEL_TILE; ++dx) {
+                     uint32_t color = art[at+dx];
+-                    if (redCeladonWallSign(detail)) {
++                    // The board owns the glyphs. Its support stands on the same
++                    // uninterrupted deck as the adjacent three apron cells.
++                    if (route12Source && (unsigned)(left+x-18)<2u && (unsigned)(top+y-18)<2u &&
++                        signature==0x57564746u && material==RED_SIGN) {
++                        floor[at+dx]=redRoute12DockTop(alpha|RED_COLOR(190,190,190),
++                            (left+x)*16+dx,(top+y)*16+dy,voxelDeckTexture(),true);
++                    }
++                    else if (redCeladonWallSign(detail)) {
+                         floor[at+dx]=celadonSignWall[dy/8][(dy&7)*8+(dx&7)];
+                     }
+                     else if (stockSlab) {

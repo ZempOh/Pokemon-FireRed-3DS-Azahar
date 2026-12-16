@@ -1,0 +1,19 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -481,6 +481,7 @@
+     const int northTrailFirst=yellowForestNorthTrail(snap,shells[0].first);
+     const int northTrailFloor=northTrailFirst>=0 ? voxelY(view,oy+gbObjs[0].y+16,0)+1 : 0;
+     const int count=gbFieldActorShells(snap,shells,originalFollower ? 1 : 0);
++    if (gbGen==1 && forest) commonActorFoot=true;
+     int actorFeet[GB_MAX_OBJS];
+     if (commonActorFoot) {
+         memset(actorFeet,0,sizeof(actorFeet));
+@@ -518,7 +519,7 @@
+         int foot = oy + o->y + (tall && !(o->attr & 0x100) ? 16 : 8);
+         // Generated 8x8 quads belong to one 16x16 source actor. Anchor
+         // both rows to the same physical foot before perspective projection.
+-        if (bluePalletOffscreen)
++        if (bluePalletOffscreen || (forest && k>=gbNativeObjCount && o->tile<120))
+             foot=oy+o->y+(((k-gbNativeObjCount)&3)<2 ? 16 : 8);
+         if (commonActorFoot && actorFeet[k]) foot=actorFeet[k];
+         // Native mirrored Johto actors fall through when the relief sheet

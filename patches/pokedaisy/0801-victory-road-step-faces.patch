@@ -1,0 +1,56 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9425,6 +9425,26 @@
+     uint8_t hiddenSouthFaces[sizeof(rises)], terrainFaceCells[sizeof(rises)];
+     int rockTile=0;
+     const uint8_t* faceCells=sceneryTerrainFaces(s,cellX,cellY,cols,rows,terrainFaceCells,&rockTile);
++    // Victory Road: the checker lip belongs to the upper floor only.
++    // Continue the lower stair and rock artwork across the four-pixel drop.
++    if (!faceCells && s->group==1 && s->num==39 && s->height==22 && F.mapHeader &&
++        ((solidRom==0xdaffececu && s->width==48 && r32(F.mapHeader)==0x0830441cu &&
++          s->primary==0x082d4ae4u && s->secondary==0x082d4c4cu) ||
++         (solidRom==0x964763c0u && s->width==26 && r32(F.mapHeader)==0x08346184u &&
++          s->primary==0x08316a4cu && s->secondary==0x08316bb4u))) {
++        memset(terrainFaceCells,0,sizeof(terrainFaceCells));
++        int r=15+MAP_OFFSET-cellY;
++        if (r>=0 && r+1<rows) for(int x=7;x<=15;x++){
++            int c=x+MAP_OFFSET-cellX;
++            if(c<0 || c>=cols || rises[r*cols+c]!=12 || rises[(r+1)*cols+c]!=8) continue;
++            int owner;
++            int upper=blockIn(s,cellX+c,cellY+r,&owner,false);
++            if(owner>=0 || upper!=(x==7?0x2d8:x==12?0x317:x==15?0x2e2:0x2e1)) continue;
++            if(blockIn(s,cellX+c,cellY+r+1,&owner,false)!=(x==7?0x284:0x299) || owner>=0) continue;
++            terrainFaceCells[r*cols+c]=VOXEL_FACE_SOUTH_NATIVE;
++            faceCells=terrainFaceCells;
++        }
++    }
+     uint32_t faceRock[VOXEL_TILE*VOXEL_TILE];
+     if (rockTile)
+         for (int y=0; y<VOXEL_TILE; ++y) for (int x=0; x<VOXEL_TILE; ++x)
+--- a/app/src/main/cpp/pk_wide_voxel.h
++++ b/app/src/main/cpp/pk_wide_voxel.h
+@@ -28,6 +28,7 @@
+     VOXEL_FACE_WEST_ROCK = 4,
+     VOXEL_FACE_SOUTH_STRATA = 8,
+     VOXEL_FACE_SOUTH_SHOAL = 16,
++    VOXEL_FACE_SOUTH_NATIVE = 32,
+ };
+ struct VoxelTerrainFaces {
+     const uint8_t* cells;
+@@ -534,7 +535,15 @@
+                         voxelPixel(v,x+i,top+layer,y1,voxelNativeBankColor(bank,bank->south[bankCell],x0+i+bank->offsetX,layer,height,240));
+                 } else
+ #if VOXEL_LEDGE_TEXTURE_SIZE
+-                if ((face & VOXEL_FACE_SOUTH_SHOAL) && row+1<v->rows) {
++                if ((face & VOXEL_FACE_SOUTH_NATIVE) && row+1<v->rows) {
++                    // Continue the authored stair or stone pattern through the shallow drop.
++                    for (int layer=0;layer<rise-front;++layer) {
++                        int sy=(row+1)*VOXEL_TILE+(layer%4);
++                        const uint32_t* material=v->texture+sy*v->stride+col*VOXEL_TILE;
++                        for(int i=0;i<width;++i)
++                            voxelPixel(v,x+i,top+layer,y1,voxelShade(material[i],235u));
++                    }
++                } else if ((face & VOXEL_FACE_SOUTH_SHOAL) && row+1<v->rows) {
+                     // A shallow pale bank sits beside an animated lower water
+                     // tile. Its vertical band transitions between those exact
+                     // owners; extending only the blue edge makes a solid bar.

@@ -1,0 +1,81 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1869,12 +1869,15 @@
+ static bool gbStockJohtoDraw(const struct GbSnap* snap, int ox, int oy,
+                               struct PkWideView v, uint32_t alpha) {
+     if (gbGen != 2 || !gbCgb || !voxelViewportFits(v.w,v.h)) return false;
+-    // Union Cave B1F: preserve authored ladder tiles, project solid wall bands and rock quads.
+-    const bool unionB1=gbGoldSilver && gbRam(0xda00)==3 && gbRam(0xda01)==30 &&
+-        snap->tileset==21 && snap->w==10 && snap->h==18 &&
+-        snap->blockset==0x1f34cu && snap->palMap==0x8397u && !snap->battle && !snap->text;
++    // Union Cave only. Both engines share the authored stone and wall quads.
++    const bool caveRoom=gbGoldSilver ?
++        (gbRam(0xda00)==3 && (gbRam(0xda01)==29 || gbRam(0xda01)==30) &&
++         snap->tileset==21 && snap->blockset==0x1f34cu && snap->palMap==0x8397u) :
++        (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==3 && gbRam(0xdcb6)==37 &&
++         snap->tileset==24 && snap->blockset==0x1ee1cu && snap->palMap==0x4c775u);
++    const bool unionCave=caveRoom && snap->w==10 && snap->h==18 && !snap->battle && !snap->text;
+     const struct JohtoVoxelMap* profile = johtoVoxelMap(snap);
+-    if (!profile && !unionB1) return false;
++    if (!profile && !unionCave) return false;
+     const bool coast = profile && profile->number==JOHTO_CHERRYGROVE;
+     const bool town = profile && profile->number==JOHTO_NEW_BARK || coast;
+     const struct VoxelSourceWindow window=voxelSourceWindow(ox,oy,v.x,v.y,v.w,v.h,0);
+@@ -1890,7 +1893,7 @@
+         .left=left, .top=top, .cols=w/VOXEL_TILE, .rows=h/VOXEL_TILE, .stride=w, .rises=flat
+     };
+     gbDraw(snap,ox,oy,window.left,window.top,w,h,floor,w,alpha,false,true);
+-    if (unionB1) {
++    if (unionCave) {
+         climateUpdate(false,0);
+         memset(material,0,(size_t)view.cols*view.rows);
+         for (int cy=0;cy<view.rows;cy++) for (int cx=0;cx<view.cols;cx++) {
+@@ -1899,12 +1902,38 @@
+                 gbTile(snap,tx,ty+1)==1 && gbTile(snap,tx+1,ty+1)==1)
+                 material[cy*view.cols+cx]=2;
+         }
++        // Union Cave surround uses a single non-walkable filler. Fade only
++        // its authored texture, leaving water, paths, warp pads and actors intact.
++        // Tile 0x16 also appears inside walkable pockets. Follow only the
++        // four-connected component reachable from the actual map border.
++        enum { caveW=64, caveH=96 };
++        uint8_t cells[caveH][caveW];
++        for(int ty=0;ty<caveH;ty++) for(int tx=0;tx<caveW;tx++)
++            cells[ty][tx]=gbTile(snap,tx,ty)!=0x16 ? 0 :
++                (tx<12 || tx>=52 || ty<12 || ty>=84 ? 2 : 1);
++        bool changed=true;
++        while(changed) {
++            changed=false;
++            for(int ty=12;ty<84;ty++) for(int tx=12;tx<52;tx++)
++                if(cells[ty][tx]==1 && (cells[ty-1][tx]==2 || cells[ty+1][tx]==2 ||
++                   cells[ty][tx-1]==2 || cells[ty][tx+1]==2)) {
++                    cells[ty][tx]=2; changed=true;
++                }
++        }
++        for (int y=-(int)((unsigned)top&7u);y<h;y+=8) for(int x=-(int)((unsigned)left&7u);x<w;x+=8) {
++            int tx=(left+x)>>3,ty=(top+y)>>3;
++            if((unsigned)tx<caveW && (unsigned)ty<caveH && cells[ty][tx]!=2) continue;
++            for(int yy=y<0?0:y;yy<y+8 && yy<h;yy++)
++                for(int xx=x<0?0:x;xx<x+8 && xx<w;xx++)
++                    floor[yy*w+xx]=voxelShade(floor[yy*w+xx],45);
++        }
+         const struct VoxelGroundMaterial caveFloor={material,0,0};
+         voxelTerrainWithGround(&view,floor,&caveFloor);
+         for (int y=(-top)&7;y+8<=h;y+=8) for (int x=(-left)&7;x+8<=w;x+=8) {
+             const int tx=(left+x)>>3,ty=(top+y)>>3;
+             const int id=gbTile(snap,tx,ty);
+-            const bool wall=id==0x26 || id==0x0a || id==0x0b;
++            const bool side=id==0x15 || id==0x17 || id==0x25 || id==0x27;
++            const bool wall=side || id==0x26 || id==0x0a || id==0x0b;
+             const bool stone=id==0x0c && x+16<=w && y+16<=h &&
+                 gbTile(snap,tx+1,ty)==0x0d && gbTile(snap,tx,ty+1)==0x1c && gbTile(snap,tx+1,ty+1)==0x1d;
+             if (!wall && !stone) continue;
+@@ -1912,7 +1941,7 @@
+             for (int j=0;j<size;j++) for (int i=0;i<size;i++) {
+                 const int dx=2*i-15,dy=2*j-15,r=dx*dx+dy*dy;
+                 if (stone && r>226) continue;
+-                const int height=stone ? 2+(226-r)*6/226 : 7;
++                const int height=stone ? 2+(226-r)*7/226 : side ? 5 : 7;
+                 const int z=top+y+j,sx=voxelX(&view,left+x+i,z),sy=voxelY(&view,z,0);
+                 const uint32_t ink=floor[(y+j)*w+x+i];
+                 for(int v=0;v<height;v++)

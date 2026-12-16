@@ -1,0 +1,46 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -601,11 +601,13 @@
+         const bool northTrail=northTrailFirst>=0 && k>=northTrailFirst && k-northTrailFirst<4;
+         int rows=8;
+         if (northTrail) {
+-            const int projectedFoot=voxelY(view,foot,0);
+-            y0=projectedFoot-6;
+-            if (y0<northTrailFloor) y0=northTrailFloor;
+-            rows=projectedFoot-y0;
+-            if (rows<=0) continue;
++            // Project one intact native pose. Both rows share the same
++            // ground anchor and remain below the player's contour.
++            const int firstY=gbObjs[northTrailFirst].y;
++            const int anchor=oy+firstY+16;
++            foot=anchor;
++            x0=voxelX(view,wx,anchor);
++            y0=northTrailFloor+o->y-firstY;
+         }
+         int qx=0,qy=0,offsetX[3],offsetY[3];
+         if (rounded) {
+@@ -615,6 +617,7 @@
+                 int back=foot-2*(i+1);
+                 offsetX[i]=voxelX(view,wx,back)-x0;
+                 offsetY[i]=voxelY(view,back,0)-voxelY(view,foot,0);
++                if (northTrail) { offsetX[i]=0; offsetY[i]=y0>northTrailFloor ? -1 : 0; }
+                 if (northTrail && y0+offsetY[i]<northTrailFloor)
+                     offsetY[i]=northTrailFloor-y0;
+             }
+@@ -657,6 +660,16 @@
+                 }
+                 uint32_t color=gbObjColor((uint8_t)o->attr,idx,alpha);
+                 if (grassRustle) color=climateCanopyColor(color,idx==3 ? 90u : 155u);
++                // At the Forest grass exit, the projected blades may extend
++                // over the native foreground pose. Preserve opaque pixels only.
++                if (northTrail && !(o->attr&0x80) &&
++                    (unsigned)(x0+xx)<(unsigned)view->width &&
++                    (unsigned)(y0+yy)<(unsigned)view->height) {
++                    const int at=(y0+yy)*view->width+x0+xx;
++                    const uint32_t d=view->depth[at], baseDepth=(uint32_t)(foot-view->top+1)*512u;
++                    if (!(d&511u) && d>baseDepth && d<=baseDepth+12u*512u)
++                        view->depth[at]=baseDepth;
++                }
+                 if (johtoWalk) {
+                     const int ax=x0+xx,ay=y0+yy;
+                     johtoWalkDepth(view,ax,ay,foot);

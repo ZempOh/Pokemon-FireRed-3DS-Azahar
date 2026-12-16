@@ -1,0 +1,70 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9434,6 +9434,24 @@
+         for (int x = 0; x < cols; x++)
+             rises[y * cols + x] = (uint8_t) terrainRise(s, cellX + x, cellY + y);
+ 
++    // The two pier lamps straddle native water and elevated deck cells.
++    // Require both complete signatures before separating the water plane.
++    bool pier=solidRom==0xdaffececu && s->group==3 && s->num==5 &&
++        F.mapHeader && r32(F.mapHeader)==0x082e1584u && s->primary==0x082d4ae4u &&
++        s->secondary==0x082d4b74u && s->width==48 && s->height==40 &&
++        solidGroundAligned(href,vref) && s->vw>MAP_OFFSET+26 && s->vh>MAP_OFFSET+35;
++    static const uint16_t pierWords[2][8]={
++        {0x128f,0x128d,0x0697,0x06df,0x069f,0x06e7,0x02e6,0x02ee},
++        {0x128f,0x128d,0x06cf,0x068e,0x06d7,0x06af,0x02ef,0x02e6}
++    };
++    if(pier) for(int side=0;side<2;side++) for(int j=0;j<8;j++){
++        const int at=(MAP_OFFSET+32+j/2)*s->vw+MAP_OFFSET+20+5*side+(j&1);
++        if(s->vmap[at]!=pierWords[side][j]) pier=false;
++    }
++    if(pier) for(int side=0;side<2;side++) for(int j=0;j<8;j++){
++        int c=MAP_OFFSET+20+5*side+(j&1)-cellX,r=MAP_OFFSET+32+j/2-cellY;
++        if((unsigned)c<(unsigned)cols && (unsigned)r<(unsigned)rows) rises[r*cols+c]=0;
++    }
+     const bool woodsFloor=sceneryLazarusWoodsNativeWeather(s) && solidGroundAligned(href,vref);
+     if (woodsFloor) sceneryWoodsStoneCaps(s,cellX,cellY,cols,rows,rises);
+ 
+@@ -9532,6 +9550,12 @@
+         int sy = v.y - top + y, sx = v.x - left;
+         memcpy(raw[y], texture + sy * w + sx, (size_t) v.w * sizeof(uint32_t));
+         memcpy(rawHole[y], holeBuf[sy] + sx, (size_t) v.w);
++    }
++    if(pier) for(int side=0;side<2;side++) for(int j=0;j<8;j++){
++        int c=MAP_OFFSET+20+5*side+(j&1)-cellX,r=MAP_OFFSET+32+j/2-cellY;
++        if((unsigned)c>=(unsigned)cols || (unsigned)r>=(unsigned)rows) continue;
++        for(int py=0;py<16;py++) for(int px=0;px<16;px++)
++            texture[(r*16+py)*w+c*16+px]=solidMaterialPixel(s,0x12b,px,py,alpha);
+     }
+     fireRedPalletWater(s,&voxel,cellX,cellY,texture);
+     bool caveContact=sceneryCaveContactReady(s,href,vref);
+@@ -10384,6 +10408,29 @@
+         const struct VoxelGroundMaterial groundMaterial = {groundCells,cx,cy};
+         voxelTerrainSurfaces(&voxel,texture,&groundMaterial,span,coast);
+     } else voxelTerrainSurfaces(&voxel,texture,NULL,span,coast);
++    if(pier) for(int side=0;side<2;side++){
++        int x=left+(MAP_OFFSET+21+5*side-cellX)*16;
++        int y=top+(MAP_OFFSET+35-cellY)*16;
++        if(x<left-16 || x>=left+w+16 || y<top+12 || y>=top+h+16) continue;
++        const uint32_t stone=color(18|(20<<5)|(24<<10),alpha);
++        voxelPropBox(&voxel,x-15,y-10,30,22,0,6,voxelShade(stone,175));
++        voxelPropBox(&voxel,x-14,y-10,28,21,6,3,stone);
++        for(int z=9;z<=46;z++){
++            int radius=z<12?10:z<15?9:z<31?6:z<34?8:z<37?9:z<40?7:z<42?5:z<44?3:1;
++            uint32_t ink=z==13?color(29|(11<<5)|(10<<10),alpha):stone;
++            for(int v=-radius;v<=radius;v++)for(int u=-radius;u<=radius;u++){
++                int rr=u*u+v*v;
++                if(rr>radius*radius) continue;
++                unsigned light=245-9*u-5*v+(z==11||z==33||z==36||z>=43?65:0);
++                if(rr>=(radius-1)*(radius-1))light=light*3/4;
++                if(z>=15 && z<30 && (u==-3 || u==2))light+=34;
++                if(z==12 || z==30 || z==34)light=light/2;
++                const unsigned limit=z==13?256u:320u;
++                if(light>limit) light=limit;
++                voxelPixel(&voxel,voxelX(&voxel,x+u,y+v),voxelY(&voxel,y+v,z),y+v,voxelShade(ink,light));
++            }
++        }
++    }
+     uint8_t ashCells[sizeof(rises)];
+     if(ashLayer){
+         for(int row=0;row<rows;row++)for(int col=0;col<cols;col++){

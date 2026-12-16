@@ -1,0 +1,48 @@
+--- a/app/src/main/cpp/pk_scenery_route17_grass_shelf.h
++++ b/app/src/main/cpp/pk_scenery_route17_grass_shelf.h
+@@ -34,7 +34,7 @@
+                                            int cellX,int cellY) {
+     if (!sceneryRoute17GrassShelfMap(s)) return;
+     static const struct { uint8_t x,y,rise; uint16_t north,south; } joins[] = {
+-        {48,20,12,0x4008u,0x00d4u}, {47,21,12,0x40d3u,0x00e3u},
++        {47,16,12,0x428cu,0x06acu}, {48,20,12,0x4008u,0x00d4u}, {47,21,12,0x40d3u,0x00e3u},
+         {48,17,16,0x500eu,0x041eu}, {49,17,16,0x500fu,0x041fu},
+         {55,20,16,0x500eu,0x041eu}, {56,20,16,0x500fu,0x041fu},
+     };
+@@ -76,6 +76,8 @@
+                                           int cellX,int cellY) {
+     if (!sceneryRoute17GrassShelfMap(s)) return;
+     static const struct { uint8_t x,y; uint16_t west,east; } joins[] = {
++        {48,14,0x049fu,0x5004u}, {48,15,0x0008u,0x51eeu},
++        {48,16,0x428cu,0x0008u}, {48,17,0x06acu,0x500eu},
+         {50,19,0x0427u,0x5210u}, {50,20,0x0008u,0x5205u},
+         {49,21,0x00d4u,0x50d5u}, {48,22,0x00e3u,0x50e4u},
+     };
+@@ -83,7 +85,7 @@
+         const int mx=MAP_OFFSET+joins[i].x,my=MAP_OFFSET+joins[i].y;
+         const int col=mx-cellX,row=my-cellY;
+         if (col<=0 || col>=v->cols || row<0 || row>=v->rows || mx>=s->vw || my>=s->vh ||
+-            voxelRise(v,col,row)!=16 || voxelRise(v,col-1,row)!=8 ||
++            voxelRise(v,col,row)!=16 || voxelRise(v,col-1,row)!=(joins[i].y==16?12:8) ||
+             !sceneryCellVisible(col,row) || !sceneryCellVisible(col-1,row)) continue;
+         const uint16_t* pair=s->vmap+my*s->vw+mx;
+         if (pair[-1]!=joins[i].west || pair[0]!=joins[i].east) continue;
+@@ -93,7 +95,7 @@
+             if ((unsigned)x>=(unsigned)v->width) continue;
+             const int start=v->centreY+4*(x-(v->width/2+wx-v->centreX));
+             const int end=start+3<wy+15 ? start+3 : wy+15;
+-            const int top=voxelY(v,start>wy?start:wy,16),bottom=voxelY(v,end,8);
++            const int top=voxelY(v,start>wy?start:wy,16),bottom=voxelY(v,end,joins[i].y==16?12:8);
+             const uint32_t depth=(unsigned)(end-v->top+1)*512u;
+             const uint32_t* edge=v->texture+(end-v->top)*v->stride+col*16;
+             const uint32_t shaded=voxelShade(edge[0],155u);
+@@ -102,7 +104,8 @@
+                 const int at=y*v->width+x;
+                 if (v->depth[at]!=depth || v->out[at]!=shaded) continue;
+                 const unsigned mix=(unsigned)(y-top+1)*256u/(unsigned)(bottom-top+2);
+-                v->out[at]=voxelShade(climateMix(edge[0],edge[-1],mix),246u);
++                const uint32_t joined=climateMix(edge[0],edge[-1],mix);
++                v->out[at]=joins[i].y<18 ? joined : voxelShade(joined,246u);
+             }
+         }
+     }

@@ -1,0 +1,21 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -522,15 +522,15 @@
+         if (bluePalletOffscreen || (forest && k>=gbNativeObjCount && o->tile<120))
+             foot=oy+o->y+(((k-gbNativeObjCount)&3)<2 ? 16 : 8);
+         if (commonActorFoot && actorFeet[k]) foot=actorFeet[k];
+-        // Native mirrored Johto actors fall through when the relief sheet
++        // Native side-facing Johto actors fall through when the relief sheet
+         // does not match. Project the upper row from the lower row's foot.
+-        if (gbGen==2 && k<gbNativeObjCount && (o->attr&0x20)) {
++        if (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) || (k<4 && !(o->attr&0x40)))) {
+             const int first=k&~3;
+             if (first+3<gbNativeObjCount) {
+                 const struct GbObj* a=&gbObjs[first];
+                 bool quad=true;
+                 for (int i=0;i<4;++i)
+-                    if (a[i].tile!=a->tile+i || a[i].x!=a->x-8*(i&1) ||
++                    if (a[i].tile!=a->tile+i || a[i].x!=a->x+((a->attr&0x20)?-8:8)*(i&1) ||
+                         a[i].y!=a->y+8*(i/2) || (a[i].attr&~0x80)!=(a->attr&~0x80))
+                         quad=false;
+                 if (quad) foot=oy+a->y+16;

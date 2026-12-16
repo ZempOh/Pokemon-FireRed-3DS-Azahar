@@ -1,0 +1,49 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9427,20 +9427,35 @@
+     const uint8_t* faceCells=sceneryTerrainFaces(s,cellX,cellY,cols,rows,terrainFaceCells,&rockTile);
+     // Victory Road: the checker lip belongs to the upper floor only.
+     // Continue the lower stair and rock artwork across the four-pixel drop.
+-    if (!faceCells && s->group==1 && s->num==39 && s->height==22 && F.mapHeader &&
++    const bool classicVictory=F.mapHeader && solidRom==0xe4deb9beu &&
++        s->group==7 && s->num==0 && s->width==30 && s->height==22 &&
++        s->primary==0x084ad600u && s->secondary==0x084ad7c8u && r32(F.mapHeader)==0x08593cd8u;
++    if (classicVictory || (!faceCells && s->group==1 && s->num==39 && s->height==22 && F.mapHeader &&
+         ((solidRom==0xdaffececu && s->width==48 && r32(F.mapHeader)==0x0830441cu &&
+           s->primary==0x082d4ae4u && s->secondary==0x082d4c4cu) ||
+          (solidRom==0x964763c0u && s->width==26 && r32(F.mapHeader)==0x08346184u &&
+-          s->primary==0x08316a4cu && s->secondary==0x08316bb4u))) {
+-        memset(terrainFaceCells,0,sizeof(terrainFaceCells));
+-        int r=15+MAP_OFFSET-cellY;
+-        if (r>=0 && r+1<rows) for(int x=7;x<=15;x++){
+-            int c=x+MAP_OFFSET-cellX;
+-            if(c<0 || c>=cols || rises[r*cols+c]!=12 || rises[(r+1)*cols+c]!=8) continue;
+-            int owner;
+-            int upper=blockIn(s,cellX+c,cellY+r,&owner,false);
+-            if(owner>=0 || upper!=(x==7?0x2d8:x==12?0x317:x==15?0x2e2:0x2e1)) continue;
+-            if(blockIn(s,cellX+c,cellY+r+1,&owner,false)!=(x==7?0x284:0x299) || owner>=0) continue;
++          s->primary==0x08316a4cu && s->secondary==0x08316bb4u)))) {
++        if (!faceCells) memset(terrainFaceCells,0,sizeof(terrainFaceCells));
++        // All three layouts share these eight native ledge/stair pairs, including
++        // the northern platform revealed after moving the Strength boulder.
++        for (int r=0;r+1<rows;r++) for(int c=0;c<cols;c++){
++            if (rises[r*cols+c]!=12 || rises[(r+1)*cols+c]!=8) continue;
++            int mx=cellX+c, my=cellY+r, owner;
++            if ((unsigned)(mx-MAP_OFFSET)>=(unsigned)s->width ||
++                (unsigned)(my-MAP_OFFSET)>=(unsigned)(s->height-1)) continue;
++            int upper=blockIn(s,mx,my,&owner,false);
++            if(owner>=0) continue;
++            int lower=blockIn(s,mx,my+1,&owner,false);
++            if(owner>=0) continue;
++            switch (((unsigned)upper<<10)|(unsigned)lower) {
++                case (0x2d8<<10)|0x284: case (0x2d9<<10)|0x284:
++                case (0x2e0<<10)|0x299: case (0x2e1<<10)|0x299:
++                case (0x2e1<<10)|0x29b: case (0x2e1<<10)|0x29c:
++                case (0x2e2<<10)|0x299: case (0x317<<10)|0x299: break;
++                default: continue;
++            }
++            // Keep the existing authored strata where Classic already has rock.
++            if (classicVictory && terrainFaceCells[r*cols+c] && lower!=0x284) continue;
+             terrainFaceCells[r*cols+c]=VOXEL_FACE_SOUTH_NATIVE;
+             faceCells=terrainFaceCells;
+         }

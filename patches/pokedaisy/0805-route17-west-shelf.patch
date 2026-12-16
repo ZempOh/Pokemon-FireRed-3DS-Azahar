@@ -1,0 +1,46 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6037,6 +6037,7 @@
+ 
+ struct Route17WallVolume {
+     int x[17], corner[17], count, front, stairX, stairY;
++    unsigned char shelf[17];
+     uint32_t art[17][32][16];
+ };
+ 
+@@ -6062,6 +6063,14 @@
+         const int slot=wall->count++;
+         wall->x[slot]=v->left+col*16;
+         wall->corner[slot]=corner;
++        // The elevated turf immediately west of the stair owns the bottom
++        // sixteen lines. Stop the cliff at the actual foot of that shelf.
++        static const int shelfIds[3]={4,0x210,0x211};
++        wall->shelf[slot]=0;
++        if (x>=48 && x<=50 && row+2<v->rows && y+2<s->vh &&
++            (native[2*s->vw]&0x3ffu)==shelfIds[x-48] && voxelRise(v,col,row+2)==16) wall->shelf[slot]=16;
++        if (corner && row+2<v->rows && y+2<s->vh && (native[2*s->vw]&0x3ffu)==0x09fu &&
++            voxelRise(v,col,row+2)==8) wall->shelf[slot]=8;
+         for (int yy=0;yy<32;++yy) for (int xx=0;xx<16;++xx) {
+             uint32_t* pixel=texture+(row*16+yy)*v->stride+col*16+xx;
+             wall->art[slot][yy][xx]=*pixel;
+@@ -6082,12 +6091,18 @@
+     for (int slot=0;slot<wall->count;++slot) {
+         const int left=voxelX(v,wall->x[slot],front);
+         for (int layer=0;layer<32;++layer) {
+-            const int source=layer;
++            const int shelf=wall->shelf[slot];
++            const bool join=shelf==16 && slot>0 && wall->shelf[slot-1]==8;
++            const int height=32-shelf+(join?8:0);
++            if(layer>=height) break;
+             const unsigned light=255u-24u*(unsigned)layer/32u;
+             for (int xx=0;xx<16;++xx) {
++                const int edge=join && xx<8 ? 24-xx : 32-shelf;
++                if (layer>=edge) continue;
++                const int source=(layer*31+(edge-1)/2)/(edge-1);
+                 if (wall->corner[slot]) {
+ 
+-                    if (xx<route17CornerRockLeft[layer]) continue;
++                    if (xx<route17CornerRockLeft[source]) continue;
+                 }
+                 const int sx=left+xx, sy=base-32+layer;
+                 const int wy=voxelWorldY(v,sy,0);

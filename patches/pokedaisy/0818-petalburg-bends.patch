@@ -1,0 +1,50 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9542,6 +9542,9 @@
+     const bool viridianBank=solidRom==0x5e704d77u && s->group==3 && s->num==1 &&
+         s->width==48 && s->height==40 && F.mapHeader && r32(F.mapHeader)==0x082de3e4u &&
+         s->primary==0x082d4a94u && s->secondary==0x082d4ac4u;
++    const bool petalburgBank=solidRom==0x263a1187u && !s->group && !s->num &&
++        s->width==30 && s->height==30 && F.mapHeader && r32(F.mapHeader)==0x08c2e6ecu &&
++        s->primary==0x08bb3ac8u && s->secondary==0x08bb3ae0u;
+     static const struct BankSource {
+         int x,y,width,rows;
+         uint16_t water,east,lip[6],ground[6];
+@@ -9549,15 +9552,18 @@
+         {7,17,4,10,0x112b,0x112c,{0x12d1,0x1123,0x1123,0x12d2},{0x30dc,0x30dc,0x30dc,0x30dc}},
+         {8,35,4,9,0x112b,0x112c,{0x1122,0x1123,0x1123,0x1124},{0x3001,0x3001,0x3001,0x3001}},
+         {11,26,6,5,0x11ae,0x11af,{0x11a5,0x11a6,0x11a6,0x11a6,0x11a6,0x11a7},
+-            {0x3011,0x0426,0x0427,0x3009,0x3008,0x3009}}
++            {0x3011,0x0426,0x0427,0x3009,0x3008,0x3009}},
++        {22,2,4,7,0x10a1,0x10ba,{0x10b0,0x10b1,0x10b1,0x10b2},{0x05e4,0x05e5,0x05e4,0x05e5}},
++        {19,3,3,0,0,0,{0x10b0,0x10b1,0x10b1},{0x3001,0x3001,0x3001}}
+     };
+-    if ((ashBank || letsBank || viridianBank) && solidGroundAligned(href,vref)) {
+-        const struct BankSource* b=&banks[viridianBank?2:ashBank?1:0];
++    if ((ashBank || letsBank || viridianBank || petalburgBank) && solidGroundAligned(href,vref)) {
++        memset(pondSouth,0,sizeof(pondSouth));
++        memset(pondWest,0,sizeof(pondWest));
++        for(int segment=0;segment<(petalburgBank?2:1);++segment) {
++        const struct BankSource* b=&banks[petalburgBank?3+segment:viridianBank?2:ashBank?1:0];
+         const int x0=MAP_OFFSET+b->x,y0=MAP_OFFSET+b->y;
+         if (x0+b->width<s->vw && y0<s->vh &&
+             !memcmp(s->vmap+y0*s->vw+x0,b->lip,b->width*sizeof(uint16_t))) {
+-            memset(pondSouth,0,sizeof(pondSouth));
+-            memset(pondWest,0,sizeof(pondWest));
+             for (int r=0;r<rows;r++) for (int c=0;c<cols;c++) {
+                 const int x=cellX+c,y=cellY+r,k=r*cols+c;
+                 if (rises[k]!=8 || (unsigned)y>=(unsigned)s->vh) continue;
+@@ -9574,11 +9580,12 @@
+             pond.ink[2]=color(19|(14<<5)|(10<<10),alpha);
+             pond.ink[3]=color(12|(8<<5)|(6<<10),alpha);
+             pond.ink[4]=color(8|(6<<5)|(6<<10),alpha);
+-            if(ashBank || viridianBank) {
++            if(ashBank || viridianBank || petalburgBank) {
+                 static const unsigned char clay[5][3]={{20,13,12},{17,10,10},{13,8,9},{10,6,8},{7,5,6}};
+                 for(int n=0;n<5;n++)pond.ink[n]=color(clay[n][0]|(clay[n][1]<<5)|(clay[n][2]<<10),alpha);
+             }
+             voxel.nativeBank=&pond;
++        }
+         }
+     }
+     SCENERY_FRAME_MARK(cost0);

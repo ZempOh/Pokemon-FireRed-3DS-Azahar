@@ -1,0 +1,28 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9452,6 +9452,25 @@
+         int c=MAP_OFFSET+20+5*side+(j&1)-cellX,r=MAP_OFFSET+32+j/2-cellY;
+         if((unsigned)c<(unsigned)cols && (unsigned)r<(unsigned)rows) rises[r*cols+c]=0;
+     }
++    // Route 219: native crossing flags on the two abutments do not
++    // represent a raised curb between the level walkway and the deck.
++    if(solidRom==0x2be557a3u && !s->group && s->num==35 && F.mapHeader &&
++       r32(F.mapHeader)==0x08404924u && s->primary==0x083df704u && s->secondary==0x083df7c4u &&
++       s->vw>MAP_OFFSET+33 && s->vh>MAP_OFFSET+68 && solidGroundAligned(href,vref)){
++        static const uint16_t ends[2][6]={
++            {0x4001,0x42fb,0xf285,0xf286,0x42fc,0x4001},
++            {0x4001,0x4303,0xf28d,0xf28e,0x4304,0x4001}
++        };
++        for(int j=0;j<2;j++){
++            int y=MAP_OFFSET+67+j,r=y-cellY;
++            const uint16_t* src=s->vmap+y*s->vw+MAP_OFFSET;
++            if((unsigned)r>=(unsigned)rows || memcmp(src+22,ends[j],6) || memcmp(src+31,ends[j]+3,6)) continue;
++            for(int i=0;i<4;i++){
++                int c=MAP_OFFSET+22+(i&1)+(i>=2?10:0)-cellX;
++                if((unsigned)c<(unsigned)cols) rises[r*cols+c]=8;
++            }
++        }
++    }
+     const bool woodsFloor=sceneryLazarusWoodsNativeWeather(s) && solidGroundAligned(href,vref);
+     if (woodsFloor) sceneryWoodsStoneCaps(s,cellX,cellY,cols,rows,rises);
+ 

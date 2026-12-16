@@ -1,0 +1,16 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -552,6 +552,13 @@
+         // does not match. Project the upper row from the lower row's foot.
+         if (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) ||
+             (k<4 && !(o->attr&0x40)) ||
++            // Gold Route 29: anchor the green-clothed walkers' two OAM
++            // rows together. Geometry and tile order are validated below.
++            (gbGen1BattleCrc==0x6bde3c3eu && gbGoldSilver &&
++             snap->w==30 && snap->h==9 && gbRam(0xda00)==24 && gbRam(0xda01)==3 &&
++             k>=4 && (o->attr&0x7f)==2 &&
++             (((o->tile&127)>=24 && (o->tile&127)<36) ||
++              ((o->tile&127)>=60 && (o->tile&127)<72))) ||
+             (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==24 && gbRam(0xdcb6)==4 &&
+              k>=4 && k<8 && !(o->attr&0x40)))) {
+             const int first=k&~3;

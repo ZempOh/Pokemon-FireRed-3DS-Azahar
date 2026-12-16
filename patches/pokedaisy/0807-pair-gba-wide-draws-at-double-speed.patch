@@ -1,0 +1,29 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -1351,6 +1351,7 @@
+         var pokemonDetailApplied = false
+         var wideFaultReported = false
+         var lastWideDraw = 0L
++        var reuseWideFrame = false
+         var frame = 0L
+         // Read across a frame's stages (were the loop's locals).
+         var frameStart = 0L
+@@ -1430,7 +1431,17 @@
+                     // Fast-forward runs several frames per screen refresh: only one of them is ever seen, so only
+                     // that one has its window drawn (the rest just keep the RAM after them) - it was most of the CPU.
+                     val now = System.nanoTime()
+-                    val draw = effectiveSpeed() <= 1f || (if (ffPerTick > 0) ffGroup <= 1 else now - lastWideDraw >= WIDE_DRAW_NANOS)
++                    val wideSpeed = effectiveSpeed()
++                    // At 2x on a 120 Hz screen each emulated frame gets its own tick.
++                    // Keep running the core on every tick, publishing one complete GBA view per pair.
++                    val pairWide = camera.frameW == 240 && wideSpeed == 2f && ffPerTick == 1 && refreshHz >= 100f
++                    val draw = when {
++                        pairWide -> !reuseWideFrame
++                        wideSpeed <= 1f -> true
++                        ffPerTick > 0 -> ffGroup <= 1
++                        else -> now - lastWideDraw >= WIDE_DRAW_NANOS
++                    }
++                    reuseWideFrame = pairWide && draw
+                     if (draw) lastWideDraw = now
+                     MgbaCore.pkWideSetDraw(draw)
+                     camera.walking = input.mask and DIRECTIONS != 0

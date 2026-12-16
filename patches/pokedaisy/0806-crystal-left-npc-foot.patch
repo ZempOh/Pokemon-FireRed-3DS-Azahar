@@ -1,0 +1,14 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -524,7 +524,10 @@
+         if (commonActorFoot && actorFeet[k]) foot=actorFeet[k];
+         // Native side-facing Johto actors fall through when the relief sheet
+         // does not match. Project the upper row from the lower row's foot.
+-        if (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) || (k<4 && !(o->attr&0x40)))) {
++        if (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) ||
++            (k<4 && !(o->attr&0x40)) ||
++            (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==24 && gbRam(0xdcb6)==4 &&
++             k>=4 && k<8 && !(o->attr&0x40)))) {
+             const int first=k&~3;
+             if (first+3<gbNativeObjCount) {
+                 const struct GbObj* a=&gbObjs[first];

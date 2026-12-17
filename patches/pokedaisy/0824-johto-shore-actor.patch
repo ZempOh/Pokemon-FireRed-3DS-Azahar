@@ -1,0 +1,40 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -513,6 +513,13 @@
+     const int playerFoot=revealPlayer ? oy+gbObjs[0].y+16 : 0;
+     for (int k = 0; k < gbNObjs; ++k) {
+         const struct GbObj* o = &gbObjs[k];
++        // A raised Cherrygrove bank extends three source pixels into the
++        // south-facing player's footprint. Identify both bank and water.
++        const bool shoreFront=gbGoldSilver && k<4 && k<gbNativeObjCount &&
++            !snap->text && !snap->battle && gbRam(0xda00)==26 && gbRam(0xda01)==3 &&
++            o->tile==k && !o->attr && o->x==64+8*(k&1) && o->y==60+8*(k/2) &&
++            gbTile(snap,(ox+72)>>3,(oy+76)>>3)==6 &&
++            gbTile(snap,(ox+72)>>3,(oy+80)>>3)==0x14;
+         const bool johtoWalk=gbGen==2 && snap->w==30 && snap->h==9 &&
+             k<gbNativeObjCount && (o->tile&127)<12 && !(o->attr&0x80) &&
+             (o->x==64 || o->x==72) && (o->y==60 || o->y==68) &&
+@@ -560,6 +567,10 @@
+                                      ((o->tile&127)>=20 && (o->tile&127)<24))));
+         if (caveWalker || (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) ||
+             (k<4 && !(o->attr&0x40)) ||
++            // Crystal Route 29 Youngster, palette 2 in VRAM bank 1.
++            (gbGen1BattleCrc==0x3358e30au && snap->w==30 && snap->h==9 &&
++             gbRam(0xdcb5)==24 && gbRam(0xdcb6)==3 &&
++             k>=4 && (o->attr&0x7f)==10 && (o->tile&127)>=60 && (o->tile&127)<68) ||
+             // Gold Route 29: anchor the green-clothed walkers' two OAM
+             // rows together. Geometry and tile order are validated below.
+             (gbGen1BattleCrc==0x6bde3c3eu && gbGoldSilver &&
+@@ -684,6 +695,12 @@
+                     const uint32_t d=view->depth[at], baseDepth=(uint32_t)(foot-view->top+1)*512u;
+                     if (!(d&511u) && d>baseDepth && d<=baseDepth+12u*512u)
+                         view->depth[at]=baseDepth;
++                }
++                if (shoreFront && (unsigned)(x0+xx)<(unsigned)view->width &&
++                    (unsigned)(y0+yy)<(unsigned)view->height) {
++                    const int at=(y0+yy)*view->width+x0+xx;
++                    const uint32_t z=view->depth[at], ground=(uint32_t)(foot-view->top+1)*512u;
++                    if (!(z&511u) && z>ground && z<=ground+3u*512u) view->depth[at]=ground;
+                 }
+                 if (johtoWalk) {
+                     const int ax=x0+xx,ay=y0+yy;

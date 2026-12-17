@@ -1,0 +1,33 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -10061,6 +10061,30 @@
+                 }
+                 continue;
+             }
++            // Dense Kanto crowns need only the five ink ramp and ground fallback.
++            // Keep masked and overlapping materials on the full compositing path.
++            if (solidRom==0xdaffececu && canopy && !forestSlots && !mossCover &&
++                !leafMask && !drySnow && !pavingRows && !pondWet && !radicalLeaves &&
++                !classicGrass && !classicCrown && !route17FoliageSnow && !redwoodPad &&
++                !redwoodMask && !redwoodPuddle && !keepLazarusGround && !safariWinterSoil &&
++                !safariRtcInk && !safariRootSeamRows && !safariFenceGround &&
++                !safariRtcShadow && !safariRootContactCell && !safariRootRimCell) {
++                for (int y=0;y<16;++y) {
++                    const int sy=row*16+y;
++                    uint32_t* dst=texture+(size_t)sy*w+col*16;
++                    const unsigned turf=y<capRows ? 0xffffu : landMask ? landMask[y] : 0u;
++                    for (int x=0;x<16;++x) {
++                        const uint32_t native=dst[x], rgb=native&0xffffffu;
++                        unsigned ink=0;
++                        if (!holeBuf[sy][col*16+x])
++                            while (ink<5 && rgb!=kantoCrownInk[ink]) ++ink;
++                        else ink=5;
++                        dst[x]=ink<5 ? canopy[ink]|(native&0xff000000u) :
++                            climateGroundCached(groundColors,native,turf&(1u<<x) ? 2 : path);
++                    }
++                }
++                continue;
++            }
+             if (plainGround) {
+                 for (int y=0;y<16;++y) {
+                     uint32_t* dst=texture+(size_t)(row*16+y)*w+col*16;

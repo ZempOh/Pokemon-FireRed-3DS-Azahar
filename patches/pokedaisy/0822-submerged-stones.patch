@@ -1,0 +1,134 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -8123,6 +8123,36 @@
+     default:return -1;
+     }
+ }
++#if VOXEL_WATERBED_TEXTURE_SIZE
++static uint32_t scenerySubmergedStone(const uint8_t* bedArt,unsigned wx,unsigned wy,unsigned depth) {
++    const unsigned near=depth<40?depth:40;
++    const unsigned u=((wx*2u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++    const unsigned v=((wy*2u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
++    const int grit=(int)bedArt[v*VOXEL_WATERBED_TEXTURE_SIZE+u]-28;
++    int r=174-(int)near*40/40+grit/2;
++    int g=184-(int)near*25/40+grit/2;
++    int b=150-(int)near*12/40+grit/3;
++    // Original, world-locked submerged cobbles are separate from
++    // the animated surface. Their shaded rims remain below it.
++    const unsigned bx=wx/30u,by=wy/26u;
++    const unsigned seed=(bx*73u+by*151u)^(bx*by*19u);
++    const int cx=(int)(bx*30u+9u+(seed&7u));
++    const int cy=(int)(by*26u+9u+((seed>>3)&7u));
++    const int dx=(int)wx-cx,dy=(int)wy-cy;
++    const int oval=dx*dx*4+dy*dy*9;
++    if(oval<110 && (seed&3u)!=3u) {
++        const int rim=oval>76 ? -23 : 0;
++        const int light=14-dx*2-dy*3;
++        r=113+light+rim;
++        g=142+light+rim;
++        b=127+light/2+rim;
++    }
++    if(r<0)r=0;if(r>255)r=255;
++    if(g<0)g=0;if(g>255)g=255;
++    if(b<0)b=0;if(b>255)b=255;
++    return 0xff000000u|(unsigned)r|((unsigned)g<<8)|((unsigned)b<<16);
++}
++#endif
+ static bool ashPalletPond(const struct Snap* s) {
+     return solidRom==0x63478921u && s->group==3 && s->num==66 &&
+         F.mapHeader && r32(F.mapHeader)==0x087458f0u &&
+@@ -8235,7 +8265,7 @@
+                 const int grain=((int)waterbed[v*VOXEL_WATERBED_TEXTURE_SIZE+u]-28)/2;
+                 const int bank=waterNearer(waterNearer((x-MAP_OFFSET-8)*16+px,
+                     (MAP_OFFSET+11-x)*16+15-px),(y-MAP_OFFSET-35)*16+py);
+-                const unsigned weight=bank<8 ? 154u : bank<20 ? 136u : 116u;
++                const unsigned weight=bank<8 ? 228u : bank<20 ? 218u : 208u;
+                 uint32_t* pixel=&texture[sy*view->stride+sx];
+                 const uint32_t live=*pixel;
+                 const int r=(int)waterMix(live&255u,96u,weight)+(grain/3);
+@@ -10295,9 +10325,11 @@
+         F.mapHeader && r32(F.mapHeader)==0x08aab674u &&
+         s->primary==0x08a2e6acu && s->secondary==0x08a2e6dcu &&
+         s->width==40 && s->height==80;
++#if VOXEL_WATERBED_TEXTURE_SIZE
++    static uint32_t sediment[BUF_W*BUF_H];
++#endif
+     if (seaglassLayer) {
+ #if VOXEL_WATERBED_TEXTURE_SIZE
+-        static uint32_t sediment[BUF_W*BUF_H];
+         const uint8_t* bedArt=voxelWaterbedTexture();
+         int minCol=cols,maxCol=-1,minRow=rows,maxRow=-1;
+         memset(waterLayerMask,0,(size_t)w*h);
+@@ -10313,33 +10345,7 @@
+                 const int at=sy*w+sx;
+                 waterLayerMask[at]=1;
+                 const unsigned depth=scenerySeaglassSampleDepth(col,row,px,py);
+-                const unsigned near=depth<40?depth:40;
+-                const unsigned wx=(unsigned)(mx*16+px),wy=(unsigned)(my*16+py);
+-                const unsigned u=((wx*2u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
+-                const unsigned v=((wy*2u)&255u)*VOXEL_WATERBED_TEXTURE_SIZE/256u;
+-                const int grit=(int)bedArt[v*VOXEL_WATERBED_TEXTURE_SIZE+u]-28;
+-                int r=174-(int)near*40/40+grit/2;
+-                int g=184-(int)near*25/40+grit/2;
+-                int b=150-(int)near*12/40+grit/3;
+-                // Original, world-locked submerged cobbles are separate from
+-                // the animated surface. Their shaded rims remain below it.
+-                const unsigned bx=wx/30u,by=wy/26u;
+-                const unsigned seed=(bx*73u+by*151u)^(bx*by*19u);
+-                const int cx=(int)(bx*30u+9u+(seed&7u));
+-                const int cy=(int)(by*26u+9u+((seed>>3)&7u));
+-                const int dx=(int)wx-cx,dy=(int)wy-cy;
+-                const int oval=dx*dx*4+dy*dy*9;
+-                if(oval<110 && (seed&3u)!=3u) {
+-                    const int rim=oval>76 ? -23 : 0;
+-                    const int light=14-dx*2-dy*3;
+-                    r=113+light+rim;
+-                    g=142+light+rim;
+-                    b=127+light/2+rim;
+-                }
+-                if(r<0)r=0;if(r>255)r=255;
+-                if(g<0)g=0;if(g>255)g=255;
+-                if(b<0)b=0;if(b>255)b=255;
+-                sediment[at]=0xff000000u|(unsigned)r|((unsigned)g<<8)|((unsigned)b<<16);
++                sediment[at]=scenerySubmergedStone(bedArt,mx*16+px,my*16+py,depth);
+                 if(col<minCol)minCol=col;if(col>maxCol)maxCol=col;
+                 if(row<minRow)minRow=row;if(row>maxRow)maxRow=row;
+             }
+@@ -10361,6 +10367,9 @@
+ #endif
+     }
+     if (ashLayer) {
++#if VOXEL_WATERBED_TEXTURE_SIZE
++        const uint8_t* bedArt=voxelWaterbedTexture();
++#endif
+         int minCol=cols,maxCol=-1,minRow=rows,maxRow=-1;
+         memset(waterLayerMask,0,(size_t)w*h);
+         for (int row=0;row<rows;++row) for(int col=0;col<cols;++col) {
+@@ -10376,7 +10385,14 @@
+             for (int py=0;py<16;++py) for(int px=0;px<16;++px) {
+                 const bool owns=(ashPalletWaterMask[ashIndex][py]&(1u<<px))!=0;
+                 if(owns && !holeBuf[row*16+py][col*16+px]) {
+-                    waterLayerMask[(row*16+py)*w+col*16+px]=1;
++                    const int at=(row*16+py)*w+col*16+px;
++                    waterLayerMask[at]=1;
++#if VOXEL_WATERBED_TEXTURE_SIZE
++                    const int wx=mx*16+px, wy=my*16+py;
++                    const int near=waterNearer(waterNearer(wx-(MAP_OFFSET+8)*16,
++                        (MAP_OFFSET+12)*16-1-wx),wy-(MAP_OFFSET+35)*16);
++                    sediment[at]=scenerySubmergedStone(bedArt,wx,wy,near<0?40u:(unsigned)near);
++#endif
+                     if(col<minCol)minCol=col; if(col>maxCol)maxCol=col;
+                     if(row<minRow)minRow=row; if(row>maxRow)maxRow=row;
+                 }
+@@ -10389,6 +10405,11 @@
+         waterLayer.maxY=voxel.top+(maxRow+1)*16-1;
+         waterLayer.drop=3;
+         waterLayer.bedShade=210u;
++#if VOXEL_WATERBED_TEXTURE_SIZE
++        waterLayer.preserveDry=true;
++        waterLayer.bedTexture=sediment;
++        waterLayer.bedWeight=132u;
++#endif
+         waterLayer.wallShade=156u;
+         voxel.waterLayer=&waterLayer;
+     }

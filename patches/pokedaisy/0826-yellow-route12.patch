@@ -1,0 +1,17 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -555,6 +555,14 @@
+         if (bluePalletOffscreen || (forest && k>=gbNativeObjCount && o->tile<120))
+             foot=oy+o->y+(((k-gbNativeObjCount)&3)<2 ? 16 : 8);
+         if (commonActorFoot && actorFeet[k]) foot=actorFeet[k];
++        // Yellow Route 12: keep the cap and eyes on the same projection
++        // plane as the feet for the south-facing standing pose.
++        if (gbGen1BattleCrc==0x7d527d62u && gbRoute12BoardwalkProfile &&
++            gbRam(gbCfg[GB_YCOORD]-3)==0x17 && k<2 && gbNativeObjCount>=4 &&
++            o->tile==k && !o->attr && o->x==64+8*k && o->y==60 &&
++            gbObjs[k+2].tile==k+2 && !gbObjs[k+2].attr &&
++            gbObjs[k+2].x==o->x && gbObjs[k+2].y==68)
++            foot=oy+76;
+         // Native side-facing Johto actors fall through when the relief sheet
+         // does not match. Project the upper row from the lower row's foot.
+         // Union Cave 1F: project both rows of palette-3 walkers from one foot.

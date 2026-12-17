@@ -1,0 +1,25 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2380,6 +2380,13 @@
+         s->group==0 && s->num==35 && s->width==40 && s->height==100 &&
+         mapHeader && r32(mapHeader)==0x08c52aecu;
+     for (int i = 0; i < npieces[shown]; i++) {
++        // Native translucent footprint objects must blend with the shaded
++        // winter floor. OBJ_BELOW still holds the summer source palette.
++        const bool snowFoot=voxel && p[i].mode==1 && p[i].world && !p[i].rot &&
++            p[i].w==16 && p[i].h==8 && p[i].pal==0 && solidRom==0x558ae42fu &&
++            s->group==0 && s->num==65 && s->primary==0x08e3e21cu &&
++            s->secondary==0x08e3e92cu && s->width==44 && s->height==47 &&
++            voxelClimate.season==3 && voxelClimate.seasonBlend;
+         if (p[i].mode == 2) continue;   // an OBJ window shape, not drawn
+         if (nativeWeatherOverlayPass && !p[i].nativeWeatherSprite) continue;
+         if (voxel && p[i].copy) continue;
+@@ -2601,7 +2608,7 @@
+                         c=rustInk[ci==4 || ci==12 ? 2 : ci==3 || ci==1 ? 1 : 0];
+                     }
+                 } else if(voxel && p[i].world && (p[i].vegetation || frostBerry)) c=climateLeafColor(c);
+-                c = p[i].mode == 1 ? blend(c, nativeWeatherOverlayPass ? dst[J*stride+X] : OBJ_BELOW(J, X), OBJ_LAYER(J, X)) : wl & 0x20 ? brightness(c, 4) : c;
++                c = p[i].mode == 1 ? blend(c, (nativeWeatherOverlayPass || snowFoot) ? dst[J*stride+X] : OBJ_BELOW(J, X), OBJ_LAYER(J, X)) : wl & 0x20 ? brightness(c, 4) : c;
+                 if (!voxel) {
+                     dst[J * stride + X] = c;
+                     if (!nativeWeatherOverlayPass) holeBuf[J][X] = 0;

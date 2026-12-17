@@ -1,0 +1,117 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2389,12 +2389,13 @@
+             voxelClimate.season==3 && voxelClimate.seasonBlend;
+         if (p[i].mode == 2) continue;   // an OBJ window shape, not drawn
+         if (nativeWeatherOverlayPass && !p[i].nativeWeatherSprite) continue;
++        if (voxel && p[i].nativeWeatherSprite && modernRusturfNativeFog(s)) continue;
+         if (voxel && p[i].copy) continue;
+         int sw = p[i].w, sh = p[i].h;
+         int bw = p[i].rot == 3 ? 2 * sw : sw, bh = p[i].rot == 3 ? 2 * sh : sh;   // the box it covers on screen
+         if (p[i].x + bw <= x0 || p[i].x >= x1 || p[i].y + bh <= y0 || p[i].y >= y1) continue;
+         // Wholly on the frame: nothing of it reaches the margins (Route 113's ash is dozens of these, a 3DS's whole frame).
+-        if ((frameTaken || nativeWeatherOverlayPass) && p[i].x >= 0 && p[i].y >= 0 && p[i].x + bw <= PK_WIDE_W && p[i].y + bh <= PK_WIDE_H) continue;
++        if ((frameTaken && !nativeWeatherOverlayPass) && p[i].x >= 0 && p[i].y >= 0 && p[i].x + bw <= PK_WIDE_W && p[i].y + bh <= PK_WIDE_H) continue;
+         int m = p[i].mat;   // an affine sprite's matrix: the frame's OAM affineParams from entry 4 * m
+         int pa = (int16_t) oam[(4 * m) * 4 + 3], pb = (int16_t) oam[(4 * m + 1) * 4 + 3];
+         int pc = (int16_t) oam[(4 * m + 2) * 4 + 3], pd = (int16_t) oam[(4 * m + 3) * 4 + 3];
+@@ -2456,17 +2457,19 @@
+ #endif
+         }
+         const bool leafGreenHm = solidRom==0xdaffececu && p[i].solidKind>=7 && p[i].solidKind<=9;
+-        bool leafGreenHmDepth = false;
+-        if (leafGreenHm && voxel && p[i].world && !(p[i].rot&1) && p[i].mode==0 && sw==16 && sh==16) {
++        const bool tunnelRock=voxel && p[i].solidKind==8 && p[i].pal==2 &&
++            modernRusturfNativeFog(s);
++        bool sourceHmDepth = false;
++        if ((leafGreenHm || tunnelRock) && voxel && p[i].world && !(p[i].rot&1) && p[i].mode==0 && sw==16 && sh==16) {
+             // Require the same steady indexed frame as the reviewed live-object source.
+             // Advance/removal animations and any unrecognized frames keep native drawing.
+             static const uint32_t frameHash[3] = {0x740cddcfu, 0x158b53d0u, 0x1b5e7d1cu};
+             uint32_t hash=2166136261u;
+             for (unsigned j=0; j<128; ++j)
+                 hash=(hash^vram[0x10000+((p[i].tile*32u+j) & 0x7fffu)])*16777619u;
+-            leafGreenHmDepth = hash==frameHash[p[i].solidKind-7];
+-        }
+-        if(!leafGreenHm && voxel && p[i].world && (p[i].solidKind==7 || p[i].solidKind==8 || p[i].solidKind==9 || p[i].solidKind==12) &&
++            sourceHmDepth = tunnelRock ? hash==0xde5da4ceu : hash==frameHash[p[i].solidKind-7];
++        }
++        if(!leafGreenHm && !sourceHmDepth && voxel && p[i].world && (p[i].solidKind==7 || p[i].solidKind==8 || p[i].solidKind==9 || p[i].solidKind==12) &&
+            !(p[i].rot&1) && p[i].mode==0 && sw>=16 && sh>=16) {
+             struct SolidProp prop={.kind=p[i].solidKind,.materialRom=p[i].rockMaterial?solidRom:0};
+             struct SolidTree* t=&prop.surface;
+@@ -2548,7 +2551,7 @@
+             for (int xx = x0 > p[i].x ? x0 - p[i].x : 0; xx < bw; xx++) {
+                 int X = p[i].x + xx - x0;
+                 if (X >= w) break;
+-                if ((frameTaken || nativeWeatherOverlayPass) && onFrame(p[i].x + xx, Y)) {
++                if ((frameTaken && !nativeWeatherOverlayPass) && onFrame(p[i].x + xx, Y)) {
+                     xx = PK_WIDE_W - p[i].x - 1;   // on past the frame
+                     continue;
+                 }
+@@ -2631,7 +2634,7 @@
+                         else
+                             voxelSpritePixel(voxel,sx,sy,foot,i,c);
+                     }
+-                    else if (leafGreenHmDepth) {
++                    else if (sourceHmDepth) {
+                         // Keep the projected authored face and cutout. This closed extrusion
+                         // gives the true source silhouette sides behind its normal OAM foot.
+                         const bool tree=p[i].solidKind==9;
+@@ -6133,6 +6136,17 @@
+ 
+ static const uint8_t* sceneryTerrainFaces(const struct Snap* s,int cellX,int cellY,
+                                          int cols,int rows,uint8_t* cells,int* rockTile) {
++    if (modernRusturfNativeFog(s)) {
++        memset(cells,0,(size_t)cols*rows);
++        *rockTile=0x211;
++        for (int r=0;r+1<rows;++r) for (int c=0;c<cols;++c) {
++            int owner=-1;
++            int tile=blockIn(s,cellX+c,cellY+r,&owner,false);
++            if(owner<0 && tile>=0x210 && tile<=0x21f)
++                cells[r*cols+c]=VOXEL_FACE_SOUTH_STRATA;
++        }
++        return cells;
++    }
+     if (F.mapHeader && solidRom==0xe4deb9beu && s->group==7 && s->num==0 &&
+         s->primary==0x084ad600u && s->secondary==0x084ad7c8u && r32(F.mapHeader)==0x08593cd8u) {
+         memset(cells,0,rows*cols);
+@@ -9470,6 +9484,17 @@
+     for (int y = 0; y < rows; y++)
+         for (int x = 0; x < cols; x++)
+             rises[y * cols + x] = (uint8_t) terrainRise(s, cellX + x, cellY + y);
++    // Keep the tunnel floor and exit on the native plane. Extrude the
++    // contiguous rock courses before the weather sprites are composited.
++    if(modernRusturfNativeFog(s)){
++        for(int y=0;y<rows;++y) for(int x=0;x<cols;++x){
++            int owner=-1;
++            const int tile=blockIn(s,cellX+x,cellY+y,&owner,false);
++            if(owner>=0)continue;
++            if(tile>=0x210 && tile<=0x21f)rises[y*cols+x]=15;
++            else if(tile==0x203 || tile==0x204)rises[y*cols+x]=12;
++        }
++    }
+ 
+     // The two pier lamps straddle native water and elevated deck cells.
+     // Require both complete signatures before separating the water plane.
+@@ -10762,15 +10787,11 @@
+         if (sx>=0 && sy>=0 && sx+v.w<=w && sy+v.h<=h) {
+             for (int y=0;y<v.h;++y)
+                 memcpy(texture+(sy+y)*w+sx,out+y*v.w,(size_t)v.w*sizeof(uint32_t));
+-            // The volume pass has already marked actor pixels in takenBuf.
+-            // Weather is the last native OBJ plane here: start fresh OAM
+-            // arbitration in the margins so overlapping fog tiles cannot
+-            // blend repeatedly over the same pixel.
+-            for (int y=0;y<h;++y) {
+-                int screenY=top+y;
+-                for (int x=0;x<w;++x)
+-                    if (!onFrame(left+x,screenY)) takenBuf[y][x]=0;
+-            }
++            // Replay fog once against the projected floor across the full
++            // viewport. Actor depth keeps the original foreground priority.
++            for (int y=0;y<v.h;++y)
++                for (int x=0;x<v.w;++x)
++                    takenBuf[sy+y][sx+x]=(depth[y*v.w+x]&511u)!=0;
+             nativeWeatherOverlayPass=true;
+             drawObjects(s,cx,cy,left,top,right,bottom,texture,w,alpha,NULL);
+             nativeWeatherOverlayPass=false;

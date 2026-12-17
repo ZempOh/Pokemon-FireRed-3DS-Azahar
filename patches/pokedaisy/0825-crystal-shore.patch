@@ -1,0 +1,17 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -515,9 +515,11 @@
+         const struct GbObj* o = &gbObjs[k];
+         // A raised Cherrygrove bank extends three source pixels into the
+         // south-facing player's footprint. Identify both bank and water.
+-        const bool shoreFront=gbGoldSilver && k<4 && k<gbNativeObjCount &&
+-            !snap->text && !snap->battle && gbRam(0xda00)==26 && gbRam(0xda01)==3 &&
+-            o->tile==k && !o->attr && o->x==64+8*(k&1) && o->y==60+8*(k/2) &&
++        const bool shoreFront=k<4 && k<gbNativeObjCount && !snap->text && !snap->battle &&
++            ((gbGoldSilver && gbRam(0xda00)==26 && gbRam(0xda01)==3 && !o->attr) ||
++             (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==26 && gbRam(0xdcb6)==3 &&
++              o->attr==8)) &&
++            o->tile==k && o->x==64+8*(k&1) && o->y==60+8*(k/2) &&
+             gbTile(snap,(ox+72)>>3,(oy+76)>>3)==6 &&
+             gbTile(snap,(ox+72)>>3,(oy+80)>>3)==0x14;
+         const bool johtoWalk=gbGen==2 && snap->w==30 && snap->h==9 &&

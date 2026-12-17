@@ -1,0 +1,50 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -2048,6 +2048,21 @@
+         for (int y=(-top)&7;y+8<=h;y+=8) for (int x=(-left)&7;x+8<=w;x+=8) {
+             const int tx=(left+x)>>3,ty=(top+y)>>3;
+             const int id=gbTile(snap,tx,ty);
++            // B1F south stair at the Union Cave platform. Both native
++            // 36/37 tread pairs lie between wall faces. Step down to grade.
++            if (gbGoldSilver && gbRam(0xda01)==30 && tx>=26 && tx<=27 && ty>=54 && ty<=55 &&
++                gbTile(snap,26,54)==0x36 && gbTile(snap,27,54)==0x37 &&
++                gbTile(snap,26,55)==0x36 && gbTile(snap,27,55)==0x37) {
++                for(int j=0;j<8;j++) for(int i=0;i<8;i++) {
++                    const int row=(ty-54)*8+j, rise=6-2*(row/4);
++                    const int z=top+y+j,sx=voxelX(&view,left+x+i,z),sy=voxelY(&view,z,0);
++                    const uint32_t ink=floor[(y+j)*w+x+i];
++                    for(int lift=0;lift<rise;lift++)
++                        voxelPixel(&view,sx,sy-lift,z,voxelShade(ink,115u));
++                    voxelPixel(&view,sx,sy-rise,z,voxelShade(ink,(row&3)==2?284u:242u));
++                }
++                continue;
++            }
+             const bool side=id==0x15 || id==0x17 || id==0x25 || id==0x27;
+             const bool wall=side || id==0x26 || id==0x0a || id==0x0b;
+             const bool stone=id==0x0c && x+16<=w && y+16<=h &&
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -584,7 +584,13 @@
+              (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==3 && gbRam(0xdcb6)==37 &&
+               (o->attr&0x5f)==11 && (((o->tile&127)>=12 && (o->tile&127)<16) ||
+                                      ((o->tile&127)>=20 && (o->tile&127)<24))));
+-        if (iceItem || iceBoulder || caveWalker || (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) ||
++        // West Route 29 Youngster outside the stock PPU rectangle. The
++        // synthetic quad has the same art as the native palette-2 walker.
++        // Anchor all four tiles before projection so the chin cannot overwrite the eyes.
++        const bool westYoungster=gbGen1BattleCrc==0x3358e30au && snap->w==30 && snap->h==9 &&
++            gbRam(0xdcb5)==24 && gbRam(0xdcb6)==3 && k>=gbNativeObjCount &&
++            (o->attr&0x7f)==10 && (o->tile&127)>=60 && (o->tile&127)<64;
++        if (westYoungster || iceItem || iceBoulder || caveWalker || (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) ||
+             (k<4 && !(o->attr&0x40)) ||
+             // Crystal Route 29 Youngster, palette 2 in VRAM bank 1.
+             (gbGen1BattleCrc==0x3358e30au && snap->w==30 && snap->h==9 &&
+@@ -600,7 +606,7 @@
+             (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==24 && gbRam(0xdcb6)==4 &&
+              k>=4 && k<8 && !(o->attr&0x40))))) {
+             const int first=k&~3;
+-            if (first+3<(caveWalker ? gbNObjs : gbNativeObjCount)) {
++            if (first+3<((caveWalker || westYoungster) ? gbNObjs : gbNativeObjCount)) {
+                 const struct GbObj* a=&gbObjs[first];
+                 bool quad=true;
+                 for (int i=0;i<4;++i)

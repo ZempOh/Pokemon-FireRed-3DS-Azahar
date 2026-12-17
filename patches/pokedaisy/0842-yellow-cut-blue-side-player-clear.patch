@@ -1,0 +1,32 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1758,15 +1758,20 @@
+         const uint8_t attr=gbAttrSeen[0x2d] ? gbTileAttr[0x2d] : gbAttrDefault;
+         const uint32_t lobe=gbBgColor(attr,2,alpha,true);
+         const uint32_t rim=gbBgColor(attr,3,alpha,true);
+-        const uint32_t snowLobe=climateCanopyColor(lobe,164);
+-        const uint32_t shadedRim=climateCanopyColor(rim,48);
+-        voxelPropBox(view,x+7,y+9,3,4,0,10,shadedRim);
+-        voxelPropBox(view,x+2,y+7,6,5,6,4,shadedRim);
+-        voxelPropBox(view,x+8,y+7,6,5,6,4,shadedRim);
+-        voxelPropBox(view,x+3,y+7,4,5,7,3,snowLobe);
+-        voxelPropBox(view,x+9,y+7,4,5,7,3,snowLobe);
+-        voxelPropBox(view,x+5,y+5,7,6,8,4,snowLobe);
+-        voxelPropBox(view,x+7,y+6,3,3,12,2,climateCanopyColor(lobe,224));
++        // Expand only inside the native 16-pixel Cut cell. The original
++        // black ink remains on the trunk and lobe sides, so snow cannot
++        // dissolve the interaction cue against Vermilion's pale ground.
++        const uint32_t side=climateCanopyColor(voxelShade(lobe,151),72);
++        const uint32_t shoulder=climateCanopyColor(lobe,112);
++        const uint32_t snowTop=climateCanopyColor(lobe,208);
++        voxelPropBox(view,x+7,y+9,3,4,0,11,rim);
++        voxelPropBox(view,x+2,y+7,6,6,5,5,side);
++        voxelPropBox(view,x+8,y+7,7,6,5,5,side);
++        voxelPropBox(view,x+3,y+6,5,5,7,4,shoulder);
++        voxelPropBox(view,x+9,y+6,6,5,7,4,shoulder);
++        voxelPropBox(view,x+5,y+4,8,7,9,4,side);
++        voxelPropBox(view,x+6,y+4,6,6,10,3,shoulder);
++        voxelPropBox(view,x+6,y+4,5,4,13,2,snowTop);
+         return;
+     }
+     uint32_t bark=alpha|RED_COLOR(117,91,61);

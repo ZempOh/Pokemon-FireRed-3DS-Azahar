@@ -1,0 +1,44 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1952,7 +1952,9 @@
+             if((id&15)>=12 && id<0x40) {
+                 const int dx=(id&3)*8+((left+x)&7)-16;
+                 const int dy=(id>>4)*8+((top+y)&7);
+-                if(dy<20 || (dy<26 && abs(dx)>7)) {
++                // Keep the native trunk. The two lower outside tiles also
++                // carry bright meadow wedges right through row 31.
++                if(dy<20 || abs(dx)>7) {
+                     const unsigned pal=(gbAttrAt(snap,tx,ty,1)&7)*4;
+                     floor[y*w+x]=climateGroundCached(parkCache,gbOpaque(gbWorldColor(pal+1),alpha),2);
+                 }
+@@ -2121,6 +2123,16 @@
+                         const unsigned tone=tile==0x31 ? (i==0 ? 110u : 155u+j*5u) :
+                             (j%4==3 ? 160u : 220u+voxelGroundGrain(tx*8+i,ty*8+j)%36u);
+                         floor[atp]=voxelShade(floor[atp],tone);
++                    }
++                }
++                const bool cut12=(tile==0x2d || tile==0x2e || tile==0x3d || tile==0x3e);
++                if((tile&0xee)==0x40 || cut12) {
++                    // Route 12 uses repeated 2x2 hedge cells, with a lower
++                    // skirt right against the walkable strip and the water.
++                    for(int j=0;j<8;j++) for(int i=0;i<8;i++) {
++                        const int atp=at+j*w+i;
++                        // Keep the native Cut silhouette distinct from hedge crowns.
++                        floor[atp]=cut12 ? climateCanopyColor(floor[atp],144) : climateGroundCached(cache,floor[atp],2);
+                     }
+                 }
+                 if(tile==0x39 || tile==0x2c) {
+@@ -2281,6 +2293,13 @@
+                     voxelPropBox(&view,wx,wy,8,2,0,3,beam);
+                     if(!(tx&1))voxelPropBox(&view,wx+1,wy+1,4,5,0,4,voxelShade(beam,202));
+                 }
++                if (pier12 && tile==0x40 && gbTile(snap,tx+1,ty)==0x41 &&
++                    gbTile(snap,tx,ty+1)==0x50 && gbTile(snap,tx+1,ty+1)==0x51) {
++                    struct SolidTree hedge;
++                    const int pal=4*(attr&7);
++                    crystalFoliageInk(&hedge,gbOpaque(gbWorldColor(pal+2),alpha),gbOpaque(gbWorldColor(pal+1),alpha),192);
++                    propMound(&view,&hedge,wx+8,wy+10,4.f,7.9f,6.5f,0,-1,0,NULL);
++                }
+                 if (pier12) continue;
+             }
+             // Cherrygrove's nine cliff cells share an authored rim, fill and foot.

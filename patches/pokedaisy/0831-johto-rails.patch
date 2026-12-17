@@ -1,0 +1,138 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1808,7 +1808,7 @@
+     }
+ }
+ 
+-enum { JOHTO_ROUTE29 = 3, JOHTO_NEW_BARK = 4, JOHTO_CHERRYGROVE = 0x83 };
++enum { JOHTO_ROUTE29 = 3, JOHTO_NEW_BARK = 4, JOHTO_CHERRYGROVE = 0x83, JOHTO_ROUTE38 = 0x84, JOHTO_ROUTE12 = 0x85 };
+ static const struct JohtoVoxelMap {
+     uint8_t number, width, height;
+ } johtoVoxelMaps[] = {
+@@ -1826,6 +1826,17 @@
+         static const struct JohtoVoxelMap coast = {JOHTO_CHERRYGROVE,20,9};
+         return snap->tileset==1 && snap->blockset==blockset && snap->palMap==palettes &&
+             snap->bgBlock==0x35 && snap->w==coast.width && snap->h==coast.height ? &coast : NULL;
++    }
++    if ((gbGoldSilver || gbGen1BattleCrc==0x3358e30au) && gbRam(location)==1 && gbRam(location+1)==12) {
++        static const struct JohtoVoxelMap route38 = {JOHTO_ROUTE38,20,9};
++        return snap->tileset==1 && snap->blockset==blockset && snap->palMap==palettes &&
++            snap->bgBlock==5 && snap->w==route38.width && snap->h==route38.height ? &route38 : NULL;
++    }
++    if ((gbGoldSilver || gbGen1BattleCrc==0x3358e30au) && gbRam(location)==18 && gbRam(location+1)==2) {
++        static const struct JohtoVoxelMap route12 = {JOHTO_ROUTE12,10,27};
++        return snap->tileset==3 && snap->blockset==(gbGoldSilver ? 0x18000u : 0x18606u) &&
++            snap->palMap==(gbGoldSilver ? 0x8097u : 0x4c075u) && snap->bgBlock==67 &&
++            snap->w==route12.width && snap->h==route12.height ? &route12 : NULL;
+     }
+     if (gbRam(location) != 24 || snap->tileset != 1 ||
+         snap->blockset != blockset || snap->palMap != palettes) return NULL;
+@@ -1878,6 +1889,8 @@
+     const bool unionCave=caveRoom && snap->w==10 && snap->h==18 && !snap->battle && !snap->text;
+     const struct JohtoVoxelMap* profile = johtoVoxelMap(snap);
+     if (!profile && !unionCave) return false;
++    const bool rail38=profile && profile->number==JOHTO_ROUTE38;
++    const bool pier12=profile && profile->number==JOHTO_ROUTE12;
+     const bool coast = profile && profile->number==JOHTO_CHERRYGROVE;
+     const bool town = profile && profile->number==JOHTO_NEW_BARK || coast;
+     const struct VoxelSourceWindow window=voxelSourceWindow(ox,oy,v.x,v.y,v.w,v.h,0);
+@@ -1968,7 +1981,7 @@
+                 meadow[y*8+x]=climateMix(nativeInk,meadow[y*8+x],172);
+         }
+     uint32_t trail[64];
+-    if (town) {
++    if (town || rail38) {
+         const unsigned art=gbBgTileBase(6,0);
+         for (int i=0; i<64; ++i) {
+             const int ink=gbTilePixel(art,i&7,i>>3);
+@@ -1983,7 +1996,7 @@
+     for (int y=0; y<h; y+=8)
+         for (int x=0; x<w; x+=8) {
+             const int tx=(left+x)/8, ty=(top+y)/8;
+-            const int height=crystalTreeHeight(snap,tx,ty);
++            const int height=pier12 ? 0 : crystalTreeHeight(snap,tx,ty);
+             if (height && x+16<=w && y+height*8<=h)
+                 trees[(y/8)*(w/8)+x/8]=(uint8_t)height;
+         }
+@@ -1992,6 +2005,39 @@
+             const int tx=(left+x)/8, ty=(top+y)/8;
+             const int tile=gbTile(snap,tx,ty), attr=gbAttrAt(snap,tx,ty,tile);
+             const int at=y*w+x;
++            if (pier12) {
++                if (tile==0x14) {
++                    for(int j=0;j<8;j++)for(int i=0;i<8;i++) {
++                        const int atp=at+j*w+i;
++                        const bool edge=gbTile(snap,tx,ty-1)!=0x14 && j<4;
++                        const unsigned grain=voxelGroundGrain(tx*8+i,ty*8+j);
++                        floor[atp]=voxelShade(floor[atp],(edge?146u+j*14u:205u)+(grain&15u));
++                    }
++                }
++                if (tile==0x4b || tile==0x31) {
++                    for(int j=0;j<8;j++) for(int i=0;i<8;i++) {
++                        const int atp=at+j*w+i;
++                        const unsigned tone=tile==0x31 ? (i==0 ? 110u : 155u+j*5u) :
++                            (j%4==3 ? 160u : 220u+voxelGroundGrain(tx*8+i,ty*8+j)%36u);
++                        floor[atp]=voxelShade(floor[atp],tone);
++                    }
++                }
++                if(tile==0x39 || tile==0x2c) {
++                    for(int j=0;j<8;j++) for(int i=0;i<8;i++) {
++                        const int atp=at+j*w+i;
++                        floor[atp]=climateGroundCached(cache,floor[atp],tile==0x39 ? 1 : 2);
++                    }
++                }
++                if(tile==0x0e && gbTile(snap,tx,ty+1)==0x55) {
++                    for(int j=0;j<8;j++)for(int i=0;i<8;i++)floor[at+j*w+i]=y>=8 ? floor[at+(j-8)*w+i] : gbOpaque(gbWorldColor(1),alpha);
++                }
++                continue;
++            }
++            if (rail38 && ((tile==0x5a && gbTile(snap,tx,ty+1)==0x59) ||
++                (tile==0x59 && gbTile(snap,tx,ty-1)==0x5a))) {
++                for(int j=0;j<8;j++) memcpy(floor+at+j*w,trail+j*8,8*sizeof(*floor));
++                continue;
++            }
+             if (coast && tile==0x14 && attr==3) {
+                 // Distance from the four native bank cells, in pixels.
+                 const int n=gbTile(snap,tx,ty-1)==6, b=gbTile(snap,tx,ty+1)==6;
+@@ -2015,7 +2061,7 @@
+                     floor[at+j*w+k]=meadow[(j&7)*8+(k&7)];
+                 continue;
+             }
+-            if (!town && route29LedgeAt(tx,ty,tile,attr)) {
++            if (!town && !rail38 && route29LedgeAt(tx,ty,tile,attr)) {
+                 for (int iy=0;iy<8;++iy)
+                     memcpy(floor+at+iy*w,meadow+iy*8,8*sizeof(*floor));
+                 continue;
+@@ -2119,6 +2165,23 @@
+             const int tx=(left+x)/8, ty=(top+y)/8;
+             const int tile=gbTile(snap,tx,ty);
+             const int attr=gbAttrAt(snap,tx,ty,tile);
++            if (pier12 || rail38) {
++                const int wx=left+x, wy=top+y;
++                if ((rail38 && tile==0x5a && gbTile(snap,tx,ty+1)==0x59) ||
++                    (pier12 && tile==0x0e && gbTile(snap,tx,ty+1)==0x55)) {
++                    const uint32_t wood=gbOpaque(gbWorldColor((attr&7)*4+2),alpha);
++                    const uint32_t cap=gbOpaque(gbWorldColor((attr&7)*4+1),alpha);
++                    voxelPropBox(&view,wx+2,wy+6,4,4,0,10,wood);
++                    voxelPropBox(&view,wx+2,wy+6,4,4,10,2,cap);
++                    if(rail38)voxelPropBox(&view,wx,wy+8,8,2,5,3,cap);
++                }
++                if (pier12 && tile==0x31 && gbTile(snap,tx,ty-1)==0x4b) {
++                    const uint32_t beam=gbOpaque(gbWorldColor((attr&7)*4+2),alpha);
++                    voxelPropBox(&view,wx,wy,8,2,0,3,beam);
++                    if(!(tx&1))voxelPropBox(&view,wx+1,wy+1,4,5,0,4,voxelShade(beam,202));
++                }
++                if (pier12) continue;
++            }
+             // Cherrygrove's nine cliff cells share an authored rim, fill and foot.
+             if (coast && attr==5 && (tile&15)>=11 && (tile&15)<=13 &&
+                 (tile>>4)>=2 && (tile>>4)<=4 &&
+@@ -2166,7 +2229,7 @@
+                     propMound(&view,&upperCanopy,bx,cy-1,8.f,3.5f,side<0?7.f:5.f,0,-1,0,NULL);
+                 }
+             }
+-            if (!town && route29LedgeAt(tx,ty,tile,attr))
++            if (!town && !rail38 && route29LedgeAt(tx,ty,tile,attr))
+                 route29LedgeDraw(&view,left+x,top+y,tile,rock,frost);
+             if (tile==0x4e && x+16<=w && y+16<=h && johtoSignAt(snap,tx,ty))
+                 johtoSignDraw(&view,left+x,top+y,alpha,profile->number==JOHTO_NEW_BARK && tx==18 && ty==18);

@@ -1,0 +1,100 @@
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -562,7 +562,7 @@
+     if (!parents || !roomRead(nds, parents) || roomRead(nds, parents + 4)) return 0;
+     const u32 location = roomRead(nds, fs + profile->offLocation);
+     const u32 map = roomRead(nds, location);
+-    return map == 60 || map == 64 ? map : 0;
++    return map == 33 || map == 60 || map == 64 ? map : 0;
+ }
+ 
+ struct NativeMaterialBanks {
+@@ -712,7 +712,7 @@
+ {
+     auto& nds = *static_cast<NDS*>(context);
+     const u32 map = newBarkScene(nds, gl.roomField);
+-    const u32 owners = map ? newBarkMaterialContent(gpu, map) : 0;
++    const u32 owners = (map == 60 || map == 64) ? newBarkMaterialContent(gpu, map) : 0;
+     const u32 mask = owners & ~kNewBarkWinterGround;
+     if (mask != gl.roomMaterials) {
+         gl.roomMaterials = mask;
+@@ -763,6 +763,15 @@
+             LOGI("DS New Bark flower relief crc=%08x map=60 owners=%u source=16x16", gl.roomCartCrc, flowers);
+         else
+             LOGI("DS New Bark flower relief inactive crc=%08x", gl.roomCartCrc);
++    }
++    // Route 29 only. 0x04000000 is a standalone discriminator, never a
++    // climate combination (climate has bit 27), battle or New Bark owner.
++    if (map == 33 && gl.scale > 1 && !battle) {
++        const auto [tex, pal] = nativeMaterialBanks(gpu);
++        if (tex && pal && crc32(0, tex + 0xae0*8, 128) == 0x09c84233u &&
++            crc32(0, tex + 0xaf0*8, 512) == 0x4ce2f5adu &&
++            crc32(0, pal + 0x30*16, 32) == 0x64147270u)
++            return 0x04000000u;
+     }
+     return mask | climate | battle | winterGround | flowers;
+ }
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -1627,7 +1627,7 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -591,6 +607,223 @@
++@@ -591,6 +607,242 @@
+      return ret;
+  }
+  
+@@ -1779,6 +1779,25 @@
+ +
+ +vec4 PokeDaisyFieldMaterial(vec4 color, float depth)
+ +{
+++    if (uFieldMaterial == 0x04000000)
+++    {
+++        uint wallTex = uint(fPolygonAttr.y);
+++        if (uint(fPolygonAttr.z) != 0x30u || color.a < 30.5/31.0 ||
+++            (wallTex != 0x2c930ae0u && wallTex != 0x2d230af0u)) return color;
+++        // Native v runs from the sunlit upper lip down to the recessed foot.
+++        // The upper and lower atlas quadrants cap the same rotated strip.
+++        vec2 uv = mod(fTexcoord, 16.0);
+++        float rim = uv.y;
+++        if (wallTex == 0x2d230af0u)
+++            rim = fTexcoord.y >= 16.0 ? uv.y : max(uv.y, uv.x);
+++        float t = rim / 16.0;
+++        float cap = smoothstep(0.21, 0.48, t) * (1.0 - smoothstep(0.49, 0.64, t));
+++        float foot = smoothstep(0.55, 0.85, t);
+++        float grain = abs(fract(uv.x * 0.25 + 0.08 * uv.y) - 0.5);
+++        float seam = smoothstep(0.32, 0.47, grain) * smoothstep(0.39, 0.67, t);
+++        return vec4(clamp(color.rgb * (1.0 + 0.35 * cap - 0.24 * foot - 0.14 * seam)
+++                        + cap * vec3(0.055, 0.038, 0.022), 0.0, 1.0), color.a);
+++    }
+ +    if (uFieldMaterial == 0) return color;
+ +    uint tex = uint(fPolygonAttr.y);
+ +    uint palette = uint(fPolygonAttr.z);
+@@ -1851,7 +1870,7 @@
+  vec4 FinalColor()
+  {
+      vec4 col;
+-@@ -602,7 +835,7 @@
++@@ -602,7 +854,7 @@
+          if ((uDispCnt & (1<<1)) == 0)
+          {
+              // toon
+@@ -1860,7 +1879,7 @@
+              vcol.rgb = tooncolor;
+          }
+          else
+-@@ -639,7 +872,7 @@
++@@ -639,7 +891,7 @@
+      {
+          if ((uDispCnt & (1<<1)) != 0)
+          {
+@@ -1869,7 +1888,7 @@
+              col.rgb = min(col.rgb + tooncolor, 1.0);
+          }
+      }
+-@@ -700,88 +933,88 @@
++@@ -700,88 +952,88 @@
+  void main()
+  {
+      vec4 col = FinalColor();

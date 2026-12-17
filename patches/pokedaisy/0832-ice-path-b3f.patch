@@ -1,0 +1,103 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1888,7 +1888,14 @@
+          snap->tileset==24 && snap->blockset==0x1ee1cu && snap->palMap==0x4c775u);
+     const bool unionCave=caveRoom && snap->w==10 && snap->h==18 && !snap->battle && !snap->text;
+     const struct JohtoVoxelMap* profile = johtoVoxelMap(snap);
+-    if (!profile && !unionCave) return false;
++    // Ice Path B3F. Do not reuse the nominal floor or wall IDs across tilesets.
++    const bool iceB3=!snap->battle && !snap->text && snap->w==10 && snap->h==9 &&
++        snap->bgBlock==0x19 && (gbGoldSilver ?
++        (gbRam(0xda00)==3 && gbRam(0xda01)==57 && snap->tileset==26 &&
++         snap->blockset==0x331d0u && snap->palMap==0x8577u) :
++        (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==3 && gbRam(0xdcb6)==65 &&
++         snap->tileset==29 && snap->blockset==0x1af3eu && snap->palMap==0x4cbd5u));
++    if (!profile && !unionCave && !iceB3) return false;
+     const bool rail38=profile && profile->number==JOHTO_ROUTE38;
+     const bool pier12=profile && profile->number==JOHTO_ROUTE12;
+     const bool coast = profile && profile->number==JOHTO_CHERRYGROVE;
+@@ -1906,6 +1913,29 @@
+         .left=left, .top=top, .cols=w/VOXEL_TILE, .rows=h/VOXEL_TILE, .stride=w, .rises=flat
+     };
+     gbDraw(snap,ox,oy,window.left,window.top,w,h,floor,w,alpha,false,true);
++    if (iceB3) {
++        climateUpdate(false,0);
++        voxelTerrainWithGround(&view,floor,NULL);
++        for (int y=0;y<h;y+=8) for (int x=0;x<w;x+=8) {
++            const int tx=(left+x)>>3, ty=(top+y)>>3;
++            const int tile=gbTile(snap,tx,ty);
++            const int row=tile>>4, col=tile&15;
++            const bool crag=(tile==6 || tile==7 || tile==0x16 || tile==0x17);
++            const bool ice=!gbGoldSilver && (((unsigned)(row-8)<4 && (col==4 || col==5 || col==6 || col==7)) ||
++                ((row==12 || row==13) && col<6));
++            if (!crag && !ice) continue;
++            for (int j=0;j<8;j++) for (int i=0;i<8;i++) {
++                const int wy=top+y+j, px=voxelX(&view,left+x+i,wy), py=voxelY(&view,wy,0);
++                const int dx=((tx&1)*8+i)-8, dy=((ty&1)*8+j)-8;
++                const int lift=ice ? 6 : 7-(dx*dx+dy*dy)/28;
++                const uint32_t tex=floor[(y+j)*w+x+i];
++                for (int k=0;k<lift;k++) voxelPixel(&view,px,py-k,wy,voxelShade(tex,120+k*12));
++                voxelPixel(&view,px,py-lift,wy,voxelShade(tex,201-dx*3-dy*2));
++            }
++        }
++        redVoxelActors(snap,&view,ox,oy,alpha,false,false,false);
++        return true;
++    }
+     if (unionCave) {
+         climateUpdate(false,0);
+         memset(material,0,(size_t)view.cols*view.rows);
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -515,6 +515,15 @@
+         const struct GbObj* o = &gbObjs[k];
+         // A raised Cherrygrove bank extends three source pixels into the
+         // south-facing player's footprint. Identify both bank and water.
++        const bool iceScene=gbGen==2 && snap->w==10 && snap->h==9 &&
++            !snap->battle && !snap->text && (gbGoldSilver ?
++                gbRam(0xda00)==3 && gbRam(0xda01)==57 && snap->tileset==26 :
++                gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==3 &&
++                gbRam(0xdcb6)==65 && snap->tileset==29);
++        const bool iceItem=iceScene && k>=4 && k<gbNativeObjCount && (gbGoldSilver ?
++            !o->attr && (o->tile&~3)==120 : o->attr==8 && (o->tile&~3)==12);
++        const bool iceBoulder=iceScene && k>=4 && k<gbNativeObjCount && (gbGoldSilver ?
++            o->attr==23 && (o->tile&~3)==124 : o->attr==31 && (o->tile&~3)==16);
+         const bool shoreFront=k<4 && k<gbNativeObjCount && !snap->text && !snap->battle &&
+             ((gbGoldSilver && gbRam(0xda00)==26 && gbRam(0xda01)==3 && !o->attr) ||
+              (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==26 && gbRam(0xdcb6)==3 &&
+@@ -575,7 +584,7 @@
+              (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==3 && gbRam(0xdcb6)==37 &&
+               (o->attr&0x5f)==11 && (((o->tile&127)>=12 && (o->tile&127)<16) ||
+                                      ((o->tile&127)>=20 && (o->tile&127)<24))));
+-        if (caveWalker || (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) ||
++        if (iceItem || iceBoulder || caveWalker || (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) ||
+             (k<4 && !(o->attr&0x40)) ||
+             // Crystal Route 29 Youngster, palette 2 in VRAM bank 1.
+             (gbGen1BattleCrc==0x3358e30au && snap->w==30 && snap->h==9 &&
+@@ -615,6 +624,9 @@
+         if (foot < view->top || foot >= view->top + view->rows * VOXEL_TILE) continue;
+         int x0 = voxelX(view, wx, foot);
+         int y0 = voxelY(view, foot, foot - oy - o->y);
++        // Ice Path: align the visible player with the north edge of the
++        // compressed footprint, clear of the smashable rock in front.
++        if (iceScene && k<4) y0-=3;
+         // Crystal New Bark: keep this source-owned NPC above the adjacent sign. The
+         // stock wide 2D scene has an eight-pixel clearance at this exact OAM pose.
+         if (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==24 && gbRam(0xdcb6)==4 &&
+@@ -695,6 +707,17 @@
+                         continue;
+                 }
+                 uint32_t color=gbObjColor((uint8_t)o->attr,idx,alpha);
++                if (iceBoulder) {
++                    // Only native non-transparent boulder pixels. The script
++                    // owns the sprite lifetime during impact and removal.
++                    const int dx=(o->tile&1)*8+xx-8, dy=((o->tile>>1)&1)*8+yy-8;
++                    const int face=1+(128-dx*dx-dy*dy)/38;
++                    const int py=y0+yy+3;
++                    for (int z=0;z<face;z++)
++                        voxelSpritePixel(view,x0+xx,py-z,foot,k,voxelShade(color,145+z*16));
++                    voxelSpritePixel(view,x0+xx,py-face,foot,k,voxelShade(color,265-dx*6-dy*4));
++                    continue;
++                }
+                 if (grassRustle) color=climateCanopyColor(color,idx==3 ? 90u : 155u);
+                 // At the Forest grass exit, the projected blades may extend
+                 // over the native foreground pose. Preserve opaque pixels only.

@@ -1,0 +1,11 @@
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1873,7 +1873,7 @@
+     const bool caveRoom=gbGoldSilver ?
+         (gbRam(0xda00)==3 && (gbRam(0xda01)==29 || gbRam(0xda01)==30) &&
+          snap->tileset==21 && snap->blockset==0x1f34cu && snap->palMap==0x8397u) :
+-        (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==3 && gbRam(0xdcb6)==37 &&
++        (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==3 && (gbRam(0xdcb6)==37 || gbRam(0xdcb6)==38) &&
+          snap->tileset==24 && snap->blockset==0x1ee1cu && snap->palMap==0x4c775u);
+     const bool unionCave=caveRoom && snap->w==10 && snap->h==18 && !snap->battle && !snap->text;
+     const struct JohtoVoxelMap* profile = johtoVoxelMap(snap);

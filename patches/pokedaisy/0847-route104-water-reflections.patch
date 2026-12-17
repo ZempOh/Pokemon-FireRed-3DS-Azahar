@@ -1,0 +1,60 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2426,9 +2426,10 @@
+         const bool roofReveal=roundActor && voxel->actorCoverage && nativeRoofReadablePlayer(&p[i]);
+         const bool redwoodMossCue=voxel && sceneryRedwoodNativeMossCue(s,&p[i],vram);
+         struct FieldActorShell shell;
+-        // Fourth Stratum: the native water reflection shares its owner's
++        // Fourth Stratum and Route 104: the native water reflection shares its owner's
+         // tiles but is inverted. A reflected head is not a ground contact.
+         int mirrorBank=-1;
++        bool seaMirror=false;
+         const bool route120PondFoam = route120UpperPond && p[i].world && !p[i].actor &&
+                 p[i].tile==132 && p[i].pal==3 && bw==64 && bh==64 && p[i].y<64;
+         int vx = 0, vy = 0;
+@@ -2441,21 +2442,26 @@
+             if (route120PondFoam) z=-8;
+             vx = voxelX(voxel, p[i].x, foot);
+             vy = voxelY(voxel, foot, z) - bh + 1;
+-            if (solidRom==0x6c5ee1b2u && s->group==1 && s->num==117 &&
+-                s->width==60 && s->height==80 && s->vw>MAP_OFFSET+23 && s->vh>MAP_OFFSET+36 &&
+-                p[i].rot==1 && pd<0 && sw==16 && sh==32 && p[i].pal==4) {
+-                const int bankY=(MAP_OFFSET+35)*16-cy;
+-                const int mapX=(cx+center)/16;
+-                if (mapX>=MAP_OFFSET+18 && mapX<=MAP_OFFSET+20 &&
++            if (p[i].rot==1 && pd<0 && sh==32) {
++                const bool fourth=solidRom==0x6c5ee1b2u && s->group==1 && s->num==117 &&
++                    s->width==60 && s->height==80 && sw==16 && p[i].pal==4;
++                const bool sea=(sw==16 || sw==32) && (p[i].pal==6 || p[i].pal==9) &&
++                    scenerySeaglassRoute104PickupMap(s);
++                const int bank=MAP_OFFSET+(sea?17:35);
++                const int bankY=bank*16-cy, mapX=(cx+center)/16;
++                if ((fourth || sea) && mapX>=MAP_OFFSET+(sea?26:18) &&
++                    mapX<=MAP_OFFSET+(sea?29:20) && mapX<s->vw && bank<s->vh &&
+                     p[i].y>=bankY-4 && p[i].y<=bankY+2) {
+-                    const uint16_t* water=s->vmap+(MAP_OFFSET+35)*s->vw+mapX;
+-                    if (*water==0x05aeu && water[-s->vw]==0x42e3u) {
++                    const uint16_t* water=s->vmap+bank*s->vw+mapX;
++                    if (*water==(sea?0x1334u:0x05aeu) && water[-s->vw]==(sea?0x33b0u:0x42e3u)) {
+                         for (int j=0;j<npieces[shown];++j) {
+                             if (p[j].rot || p[j].tile!=p[i].tile || p[j].x!=p[i].x ||
+-                                p[j].y+sh!=bankY || !p[j].world) continue;
++                                abs(p[j].y+sh-bankY)>(sea?2:0) || !p[j].world) continue;
+                             mirrorBank=bankY;
++                            seaMirror=sea;
+                             vx=voxelX(voxel,p[j].x,bankY-1);
+-                            vy=voxelY(voxel,bankY,8);
++                            vy=voxelY(voxel,bankY,sea?0:8);
++                            if (sea) foot+=16;
+                             break;
+                         }
+                     }
+@@ -2642,7 +2648,7 @@
+                     const int sx=vx+xx,sy=vy+yy,nativeX=p[i].x+xx;
+                     // Keep this animated OBJ on its source-owned water plane. The
+                     // lower pond uses the original projection and remains untouched.
+-                    if (mirrorBank>=0) {
++                    if (mirrorBank>=0 && !seaMirror) {
+                         const int mx=(cx+nativeX)/16;
+                         if (mx<MAP_OFFSET+18 || mx>MAP_OFFSET+20 ||
+                             s->vmap[(MAP_OFFSET+35)*s->vw+mx]!=0x05aeu ||

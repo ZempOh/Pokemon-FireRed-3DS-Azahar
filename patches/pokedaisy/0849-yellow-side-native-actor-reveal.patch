@@ -1,0 +1,19 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -813,12 +813,11 @@
+                         voxelActorCoverageWrite(view->actorCoverage,ax,ay,false);
+                     }
+                 }
+-                // The exact Vermilion Cut cell is one source tile north of
+-                // Yellow's ready pose. In native 2D, opaque player ink wins
+-                // the near-tree overlap. Keep that source priority only for
+-                // this pose; distant or side views retain normal depth.
++                // Preserve opaque player pixels at the two Vermilion approaches
++                // where the raised crown and Gym roof project into the trainer.
+                 if (gbGen1BattleCrc==0x7d527d62u && k<4 &&
+-                    gbRam(gbCfg[GB_YCOORD]-3)==5 && snap->px==15 && snap->py==17) {
++                    gbRam(gbCfg[GB_YCOORD]-3)==5 &&
++                    ((snap->px==15 && snap->py==17) || (snap->px==14 && snap->py==18))) {
+                     const int ax=x0+xx,ay=y0+yy;
+                     if ((unsigned)ax<(unsigned)view->width && (unsigned)ay<(unsigned)view->height) {
+                         const int at=ay*view->width+ax;

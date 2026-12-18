@@ -1,0 +1,89 @@
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -771,7 +771,14 @@
+         if (tex && pal && crc32(0, tex + 0xae0*8, 128) == 0x09c84233u &&
+             crc32(0, tex + 0xaf0*8, 512) == 0x4ce2f5adu &&
+             crc32(0, pal + 0x30*16, 32) == 0x64147270u)
++        {
++            // This standalone Route 29 tag leaves all low material-owner
++            // bits clear. Verify the loaded 32x32 sapling and its 16 colors.
++            if (crc32(0, tex + 0x3dbe*8, 512) == 0xd7134419u &&
++                crc32(0, pal + 0xea*16, 32) == 0x8184a4b5u)
++                return 0x04000040u;
+             return 0x04000000u;
++        }
+     }
+     return mask | climate | battle | winterGround | flowers;
+ }
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -1627,7 +1627,7 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -591,6 +607,242 @@
++@@ -591,6 +607,267 @@
+      return ret;
+  }
+  
+@@ -1779,7 +1779,32 @@
+ +
+ +vec4 PokeDaisyFieldMaterial(vec4 color, float depth)
+ +{
+-+    if (uFieldMaterial == 0x04000000)
+++    if (uFieldMaterial == 0x04000040 && uint(fPolygonAttr.y) == 0x2d233dbeu &&
+++        uint(fPolygonAttr.z) == 0xeau && color.a >= 30.5/31.0)
+++    {
+++        // Exact Route 29 Cut sapling. Keep the native ink and alpha. Two
+++        // independently lit leaf lobes meet at the fork above a slim trunk.
+++        vec2 at = fTexcoord;
+++        if (at.y < 25.0 && color.g > color.r && color.g > color.b)
+++        {
+++            vec2 a = (at - vec2(12.5, 17.6)) / vec2(4.2, 3.4);
+++            vec2 b = (at - vec2(20.0, 20.0)) / vec2(3.7, 4.4);
+++            vec2 p = dot(a,a) < dot(b,b) ? a : b;
+++            float z = sqrt(max(0.0, 1.0 - dot(p,p)));
+++            float light = max(0.0, dot(vec3(p,z), vec3(-0.46,-0.58,0.66)));
+++            float gloss = smoothstep(0.77, 0.98, light);
+++            float edge = smoothstep(0.13, 0.31, color.g);
+++            vec3 lit = color.rgb * (0.62 + 0.74 * light) + gloss * vec3(0.17,0.15,0.045);
+++            return vec4(clamp(mix(color.rgb,lit,edge),0.0,1.0),color.a);
+++        }
+++        if (at.y > 19.0 && color.r > color.g && color.g > color.b)
+++        {
+++            float ridge = 1.0 - smoothstep(0.15,1.25,abs(at.x-15.7));
+++            return vec4(color.rgb * (0.76 + 0.55 * ridge), color.a);
+++        }
+++        return color;
+++    }
+++    if (uFieldMaterial == 0x04000000 || uFieldMaterial == 0x04000040)
+ +    {
+ +        uint wallTex = uint(fPolygonAttr.y);
+ +        if (uint(fPolygonAttr.z) != 0x30u || color.a < 30.5/31.0 ||
+@@ -1870,7 +1895,7 @@
+  vec4 FinalColor()
+  {
+      vec4 col;
+-@@ -602,7 +854,7 @@
++@@ -602,7 +879,7 @@
+          if ((uDispCnt & (1<<1)) == 0)
+          {
+              // toon
+@@ -1879,7 +1904,7 @@
+              vcol.rgb = tooncolor;
+          }
+          else
+-@@ -639,7 +891,7 @@
++@@ -639,7 +916,7 @@
+      {
+          if ((uDispCnt & (1<<1)) != 0)
+          {
+@@ -1888,7 +1913,7 @@
+              col.rgb = min(col.rgb + tooncolor, 1.0);
+          }
+      }
+-@@ -700,88 +952,88 @@
++@@ -700,88 +977,88 @@
+  void main()
+  {
+      vec4 col = FinalColor();

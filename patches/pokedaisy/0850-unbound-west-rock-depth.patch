@@ -1,0 +1,21 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7289,6 +7289,18 @@
+         if (kind==4 && groundProp && groundProp->nativeCollision) p->kind=SOLID_LAYERED_SHRUB;
+         struct SolidTree* t=&p->surface;
+         t->x=v->left+col*16;t->y=v->top+row*16;t->rise=voxelRise(v,col,row);
++        // Route 17 west rock belongs to the lower snow cell, not the upper
++        // cliff. Keep a closed mound while moving its smaller foot clear of
++        // the shelf face; the source 0x049f card remains untouched in 2D.
++        if (kind==3 && id==0x9f && solidRom==0x4b3d4957u &&
++            s->group==3 && s->num==10 && F.mapHeader &&
++            r32(F.mapHeader)==0x0831e8d4u && s->width==118 && s->height==33 &&
++            s->primary==0x082d4a94u && s->secondary==0x082d4b9cu &&
++            cellX+col==MAP_OFFSET+47 && cellY+row==MAP_OFFSET+14 &&
++            s->vmap[(cellY+row)*s->vw+cellX+col]==0x049fu) {
++            p->kind=8;
++            t->y+=1;
++        }
+         // Celanto flowers have authored upper/lower art. The composed field
+         // texture can contain the terrain behind their transparent pixels.
+         const bool gaiaSourceFlower=groundProp && kind==13 && solidRom==0xb9465c5au &&

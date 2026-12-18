@@ -1,0 +1,44 @@
+--- a/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
++++ b/app/src/main/cpp/pk_scenery_sabulo_wet_faces.h
+@@ -19,6 +19,7 @@
+     {57,37,0,0x069fu,0x112bu,0xf800u},
+     {47,47,0,0x069fu,0x112bu,0xf800u},
+     {66,49,0,0x069fu,0x112bu,0xf800u},
++    {17,29,0,0x120au,0x112bu,0xffffu},
+     {8,30,0,0x311cu,0x112bu,0xffffu},
+     {9,30,0,0x3218u,0x1204u,0xffffu},
+     /* Continue the open-water footing under the north reef's own live tops. */
+@@ -141,6 +142,9 @@
+     int8_t waterRowOffset;
+ };
+ static const struct SabuloWetWestFace sabuloWetWestFaces[] = {
++    {9,26,0x11fdu,0x112bu,0xffffu},
++    {8,28,0x3114u,0x05dcu,0xffffu,false,0,-2},
++    {8,29,0x3114u,0x05e4u,0xffffu,false,0,-3},
+     {8,27,0x310cu,0x112bu,0xffffu},
+     {8,30,0x311cu,0x112bu,0xffffu},
+     {9,31,0x1204u,0x112bu,0xffffu},
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -10450,6 +10450,21 @@
+     int stoneCount=solidGroundAligned(href,vref)
+         ? sceneryAcrisiaStonesPrepare(s,&voxel,cellX,cellY,alpha,texture,stones) : 0;
+ #if SCENERY_GAIA_MARINE_CLUSTER
++    // Match mixed foam tiles to the connected shoreline before and after map entry.
++    if (solidRom==0xb9465c5au && s->group==3 && s->num==26 && F.mapHeader &&
++        r32(F.mapHeader)==0x0888f998u && s->primary==0x082d4a94u && s->secondary==0x082d4b24u &&
++        s->width==72 && s->height==54) {
++        static const struct { int x,y; uint16_t word; } lip[] = {
++            {9,26,0x11fdu},{9,31,0x1204u},{9,32,0x120cu},{10,32,0x11fbu},{13,32,0x120au},
++            {17,26,0x11feu},{17,27,0x1202u},{17,28,0x1202u},{17,29,0x120au}
++        };
++        for(unsigned k=0;k<sizeof(lip)/sizeof(*lip);k++) {
++            int x=lip[k].x,y=lip[k].y,col=MAP_OFFSET+x-cellX,row=MAP_OFFSET+y-cellY;
++            if ((unsigned)col<(unsigned)voxel.cols && (unsigned)row<(unsigned)voxel.rows &&
++                marineAerousReefWord(s,NULL,x,y)==lip[k].word && sceneryCellVisible(col,row))
++                rises[row*voxel.cols+col]=8;
++        }
++    }
+     struct VoxelSouthBevel sandBevel;
+     if (scenerySabuloCaveSandBevel(s,&voxel,cellX,cellY,&sandBevel) && solidGroundAligned(href,vref))
+         voxel.southBevel=&sandBevel;

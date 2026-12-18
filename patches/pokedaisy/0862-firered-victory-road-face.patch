@@ -1,0 +1,13 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9640,7 +9640,9 @@
+         s->group==7 && s->num==0 && s->width==30 && s->height==22 &&
+         s->primary==0x084ad600u && s->secondary==0x084ad7c8u && r32(F.mapHeader)==0x08593cd8u;
+     if (classicVictory || (!faceCells && s->group==1 && s->num==39 && s->height==22 && F.mapHeader &&
+-        ((solidRom==0xdaffececu && s->width==48 && r32(F.mapHeader)==0x0830441cu &&
++        (((solidRom==0xdd88761cu || solidRom==0x5e704d77u) && s->width==48 && r32(F.mapHeader)==0x083043ccu &&
++          s->primary==0x082d4a94u && s->secondary==0x082d4bfcu) ||
++         (solidRom==0xdaffececu && s->width==48 && r32(F.mapHeader)==0x0830441cu &&
+           s->primary==0x082d4ae4u && s->secondary==0x082d4c4cu) ||
+          (solidRom==0x964763c0u && s->width==26 && r32(F.mapHeader)==0x08346184u &&
+           s->primary==0x08316a4cu && s->secondary==0x08316bb4u)))) {

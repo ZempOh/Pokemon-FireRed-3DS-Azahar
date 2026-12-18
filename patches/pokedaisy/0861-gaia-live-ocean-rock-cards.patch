@@ -1,0 +1,110 @@
+--- a/app/src/main/cpp/pk_scenery_marine_rocks.h
++++ b/app/src/main/cpp/pk_scenery_marine_rocks.h
+@@ -42,6 +42,36 @@
+     return (shape->relief[y][x / 2] >> ((x & 1) * 4)) & 15u;
+ }
+ 
++/* A registered mixed rock card owns both the rock and its square water halo.
++ * Keep only its modeled rock pixels. Read the animated ocean at the same 16px
++ * source phase from a neighboring cell whose exact metatile is pure water. */
++static void marineRockRoundWetHalo(const struct Snap* s,const struct VoxelView* view,
++                                   int cellX,int cellY,int col,int row,uint32_t* texture,
++                                   const struct MarineRockShape* shape) {
++    // Resolve donors once per tile. Keep the original pixel if all are masked.
++    for (int dy=0;dy<2;++dy) for (int dx=0;dx<2;++dx) {
++        int donorX[20],donorY[20],count=0;
++        for (int r=2;r<=6;++r) for (int side=0;side<4;++side) {
++            int tx=col+dx+(side==0?-r:side==1?r:0);
++            int ty=row+dy+(side==2?-r:side==3?r:0);
++            if ((unsigned)tx>=(unsigned)view->cols || (unsigned)ty>=(unsigned)view->rows) continue;
++            int owner=-1;
++            if (blockIn(s,cellX+tx,cellY+ty,&owner,false)!=0x12b) continue;
++            donorX[count]=tx*16; donorY[count++]=ty*16;
++        }
++        for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
++            int sx=(col+dx)*16+x,sy=(row+dy)*16+y;
++            if (marineRockHeight(shape,dx*16+x,dy*16+y) || holeBuf[sy][sx]) continue;
++            for (int i=0;i<count;++i) {
++                int rx=donorX[i]+x,ry=donorY[i]+y;
++                if (holeBuf[ry][rx]) continue;
++                texture[(size_t)sy*view->stride+sx]=texture[(size_t)ry*view->stride+rx];
++                break;
++            }
++        }
++    }
++}
++
+ /* The Aerous shoreline connects east to another native map. Only consume
+  * this side of a rock; confirm the expected foreign strip without drawing it. */
+ static bool marineRockEastGuard(const struct Snap* s,int x,int y,const uint16_t* edge) {
+@@ -78,7 +108,7 @@
+ }
+ 
+ static bool marineRockPrepare(const struct Snap* s,const struct VoxelView* view,
+-                              int col,int row,uint32_t alpha,uint8_t* rises,uint32_t* texture,
++                              int cellX,int cellY,int col,int row,uint32_t alpha,uint8_t* rises,uint32_t* texture,
+                               const struct MarineRockShape* shape,const uint16_t* words,
+                               bool retainCoast,struct MarineRock* rock) {
+     for (int y=0;y<32;++y) for (int x=0;x<32;++x)
+@@ -94,6 +124,7 @@
+         // Sample the original animated lower layer only beneath owned pixels.
+         texture[at]=solidPlantGroundPixel(s,tile,x&15,y&15,alpha,1);
+     }
++    if (!retainCoast) marineRockRoundWetHalo(s,view,cellX,cellY,col,row,texture,shape);
+     return true;
+ }
+ 
+@@ -120,7 +151,7 @@
+         // or rock surface, including the off-screen source safety margin.
+         if (col<0 || row<0 || col+1>=view->cols || row+1>=view->rows ||
+             !marineRockPlacementMatches(s,mx,my,shape->words,p)) continue;
+-        if (marineRockPrepare(s,view,col,row,alpha,rises,texture,shape,shape->words,false,&rocks[count]))
++        if (marineRockPrepare(s,view,cellX,cellY,col,row,alpha,rises,texture,shape,shape->words,false,&rocks[count]))
+             ++count;
+     }
+     const struct MarineRockPlacement* p=&marineRockCoastPlacement;
+@@ -128,7 +159,7 @@
+     if (col>=0 && row>=0 && col+1<view->cols && row+1<view->rows &&
+         marineRockPlacementMatches(s,mx,my,marineRockCoastWords,p) &&
+         marineRockSourceCoastMatches(s,mx,my) &&
+-        marineRockPrepare(s,view,col,row,alpha,rises,texture,&marineRockShapes[p->shape],
++        marineRockPrepare(s,view,cellX,cellY,col,row,alpha,rises,texture,&marineRockShapes[p->shape],
+                           marineRockCoastWords,true,&rocks[count])) {
+         *coast=(struct VoxelRaisedStrip){col,row,2,marineRockCoastWidth};
+         ++count;
+--- a/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
++++ b/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
+@@ -39,7 +39,7 @@
+         if (col<0 || row<0 || col+1>=view->cols || row+1>=view->rows ||
+             !marineAerousReefMatches(s,owner,p,shape->words)) continue;
+         /* The exact primary tiles and palette are shared by both maps. */
+-        if (marineRockPrepare(s,view,col,row,alpha,rises,texture,shape,shape->words,false,&rocks[count]))
++        if (marineRockPrepare(s,view,cellX,cellY,col,row,alpha,rises,texture,shape,shape->words,false,&rocks[count]))
+             ++count;
+     }
+     return count;
+@@ -85,13 +85,13 @@
+         const int col=MAP_OFFSET+p->x-cellX,row=MAP_OFFSET+p->y-cellY;
+         if (col>=0 && row>=0 && col+1<view->cols && row+1<view->rows &&
+             marineAerousReefMatches(s,-1,p,sabuloWetRingWords) &&
+-            marineRockPrepare(s,view,col,row,alpha,rises,texture,&marineRockShapes[p->shape],
++            marineRockPrepare(s,view,cellX,cellY,col,row,alpha,rises,texture,&marineRockShapes[p->shape],
+                               sabuloWetRingWords,false,&rocks[count]))
+             ++count;
+         if (scenerySabuloWallRingVisible(s,view,cellX,cellY)) {
+             const struct MarineRockPlacement* east=&sabuloWallRingPlacement;
+             const int eastCol=MAP_OFFSET+east->x-cellX,eastRow=MAP_OFFSET+east->y-cellY;
+-            if (marineRockPrepare(s,view,eastCol,eastRow,alpha,rises,texture,&marineRockShapes[east->shape],
++            if (marineRockPrepare(s,view,cellX,cellY,eastCol,eastRow,alpha,rises,texture,&marineRockShapes[east->shape],
+                                   sabuloWallRingWords,false,&rocks[count]))
+                 ++count;
+         }
+@@ -100,7 +100,7 @@
+             const int reefCol=MAP_OFFSET+reef->x-cellX,reefRow=MAP_OFFSET+reef->y-cellY;
+             if (reefCol<0 || reefRow<0 || reefCol+1>=view->cols || reefRow+1>=view->rows ||
+                 !marineAerousReefMatches(s,-1,reef,sabuloSouthReefWords)) continue;
+-            if (marineRockPrepare(s,view,reefCol,reefRow,alpha,rises,texture,&marineRockShapes[reef->shape],
++            if (marineRockPrepare(s,view,cellX,cellY,reefCol,reefRow,alpha,rises,texture,&marineRockShapes[reef->shape],
+                                   sabuloSouthReefWords,false,&rocks[count])) ++count;
+         }
+         return count;

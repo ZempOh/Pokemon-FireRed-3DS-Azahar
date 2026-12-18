@@ -1,0 +1,13 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -515,8 +515,8 @@
+ #if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS
+         if (p->materialRom) relief=voxelLedgeTexture();
+ #endif
+-        unsigned sampled=propMound(v,t,x,y,z,p->kind==8?6.2f:7.2f,
+-            p->kind==7?13.0f:p->kind==8?8.5f:10.5f,1,-1,0,relief);
++        unsigned sampled=propMound(v,t,x,y,z,p->kind==7?8.4f:p->kind==8?6.2f:7.2f,
++            p->kind==7?8.6f:p->kind==8?8.5f:10.5f,1,-1,0,relief);
+ #ifdef __ANDROID__
+         if (sampled && (p->kind==7 || p->kind==8)) {
+             static uint32_t previous[2];

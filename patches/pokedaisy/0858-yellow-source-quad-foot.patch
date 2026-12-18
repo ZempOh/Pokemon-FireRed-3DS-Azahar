@@ -1,0 +1,12 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -532,7 +532,8 @@
+         }
+     }
+     const bool yellowTreeApproach=yellowTreeFollowerFirst>=0;
+-    if ((gbGen==1 && forest) || yellowTreeApproach) commonActorFoot=true;
++    if ((gbGen==1 && forest) || yellowTreeApproach ||
++        (gbGen1BattleCrc==0x7d527d62u && gbNativeObjCount>=4)) commonActorFoot=true;
+     int actorFeet[GB_MAX_OBJS];
+     if (commonActorFoot) {
+         memset(actorFeet,0,sizeof(actorFeet));

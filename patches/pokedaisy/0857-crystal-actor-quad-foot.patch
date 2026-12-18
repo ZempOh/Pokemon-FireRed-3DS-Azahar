@@ -1,0 +1,27 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -632,7 +632,14 @@
+         const bool eastTownsman=gbGen1BattleCrc==0x3358e30au && snap->w==10 && snap->h==9 &&
+             gbRam(0xdcb5)==24 && gbRam(0xdcb6)==4 && k>=gbNativeObjCount &&
+             (o->attr&0x7f)==10 && (o->tile&127)>=84 && (o->tile&127)<88;
+-        if (eastTownsman || westYoungster || iceItem || iceBoulder || caveWalker || (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) ||
++        // Crystal Route 12 and National Park expose both native and synthesized
++        // standing actor quads. Anchor their validated four tiles to one foot
++        // so lower-row face ink cannot cover the original eyes.
++        const bool crystalSceneActor=gbGen1BattleCrc==0x3358e30au &&
++            ((gbRam(0xdcb5)==18 && gbRam(0xdcb6)==2) ||
++             (gbRam(0xdcb5)==3 && gbRam(0xdcb6)==15)) &&
++            !(o->attr&0xc0);
++        if (crystalSceneActor || eastTownsman || westYoungster || iceItem || iceBoulder || caveWalker || (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) ||
+             (k<4 && !(o->attr&0x40)) ||
+             // Crystal Route 29 Youngster, palette 2 in VRAM bank 1.
+             (gbGen1BattleCrc==0x3358e30au && snap->w==30 && snap->h==9 &&
+@@ -648,7 +655,7 @@
+             (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==24 && gbRam(0xdcb6)==4 &&
+              k>=4 && k<8 && !(o->attr&0x40))))) {
+             const int first=k&~3;
+-            if (first+3<((caveWalker || westYoungster || eastTownsman) ? gbNObjs : gbNativeObjCount)) {
++            if (first+3<((crystalSceneActor || caveWalker || westYoungster || eastTownsman) ? gbNObjs : gbNativeObjCount)) {
+                 const struct GbObj* a=&gbObjs[first];
+                 bool quad=true;
+                 for (int i=0;i<4;++i)

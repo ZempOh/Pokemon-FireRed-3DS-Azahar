@@ -1,0 +1,26 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -640,7 +640,13 @@
+             ((gbRam(0xdcb5)==18 && gbRam(0xdcb6)==2) ||
+              (gbRam(0xdcb5)==3 && gbRam(0xdcb6)==15)) &&
+             !(o->attr&0xc0);
+-        if (crystalSceneActor || eastTownsman || westYoungster || iceItem || iceBoulder || caveWalker || (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) ||
++        // Stock Yellow Center nurse is synthesized beyond native OAM. Keep
++        // her source-owned 16x16 pose together behind the counter.
++        const bool yellowCenterNurse=gbGen1BattleCrc==0x7d527d62u &&
++            snap->tileset==6 && snap->w==7 && snap->h==4 &&
++            k>=gbNativeObjCount && (o->tile&127)>=60 && (o->tile&127)<64 &&
++            !(o->attr&0xe0);
++        if (yellowCenterNurse || crystalSceneActor || eastTownsman || westYoungster || iceItem || iceBoulder || caveWalker || (gbGen==2 && k<gbNativeObjCount && ((o->attr&0x20) ||
+             (k<4 && !(o->attr&0x40)) ||
+             // Crystal Route 29 Youngster, palette 2 in VRAM bank 1.
+             (gbGen1BattleCrc==0x3358e30au && snap->w==30 && snap->h==9 &&
+@@ -656,7 +662,7 @@
+             (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==24 && gbRam(0xdcb6)==4 &&
+              k>=4 && k<8 && !(o->attr&0x40))))) {
+             const int first=k&~3;
+-            if (first+3<((crystalSceneActor || caveWalker || westYoungster || eastTownsman) ? gbNObjs : gbNativeObjCount)) {
++            if (first+3<((yellowCenterNurse || crystalSceneActor || caveWalker || westYoungster || eastTownsman) ? gbNObjs : gbNativeObjCount)) {
+                 const struct GbObj* a=&gbObjs[first];
+                 bool quad=true;
+                 for (int i=0;i<4;++i)

@@ -1,0 +1,81 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7101,6 +7101,16 @@
+                 s->vmap[(cellY+row)*s->vw+cellX+col]!=0x069fu)
+                 groundProp=NULL;
+         }
++        // Exact LeafGreen Safari pond shrubs: retain the authored 0x069f
++        // pair only. Other uses of metatile 0x29f keep native handling.
++        if (groundProp && solidRom==0xdaffececu && id==0x29f) {
++            const int mx=cellX+col-MAP_OFFSET,my=cellY+row-MAP_OFFSET;
++            if (conn>=0 || s->group!=1 || s->num!=63 || my!=19 ||
++                (mx!=30 && mx!=31) ||
++                (unsigned)mx>=(unsigned)s->width || (unsigned)my>=(unsigned)s->height ||
++                s->vmap[(cellY+row)*s->vw+cellX+col]!=0x069fu)
++                groundProp=NULL;
++        }
+         if (groundProp && groundProp->secondary && conn>=0 && s->conn[conn].secondary!=s->secondary)
+             groundProp=NULL;
+         if (groundProp && groundProp->nativeCollision &&
+@@ -7350,7 +7360,7 @@
+         if(!kind||count==cap)continue;
+         struct SolidProp* p=&props[count++];p->kind=kind;
+         if (kind==4 && groundProp && groundProp->nativeCollision) p->kind=SOLID_LAYERED_SHRUB;
+-        if (solidRom==0x63478921u && id==0x29f && groundProp) { p->materialRom=solidRom; p->plantProfile=0x069f; }
++        if ((solidRom==0x63478921u || solidRom==0xdaffececu) && id==0x29f && groundProp) { p->materialRom=solidRom; p->plantProfile=0x069f; }
+         struct SolidTree* t=&p->surface;
+         t->x=v->left+col*16;t->y=v->top+row*16;t->rise=voxelRise(v,col,row);
+         // Route 17 west rock belongs to the lower snow cell, not the upper
+@@ -7407,7 +7417,7 @@
+             } else {
+                 if (kind==13 && solidRom==0xdaffececu)
+                     c=(r>g+30u && r>110u) ? climateBloomColor(c) : climateLeafColor(c);
+-                t->art[y*32+x]=kind==4 && solidRom==0x63478921u && id==0x29f
++                t->art[y*32+x]=kind==4 && (solidRom==0x63478921u || solidRom==0xdaffececu) && id==0x29f
+                     ? climateMix(c,climateLeafColor(c),climateWinterCanopyBlend()*54u/256u)
+                     : kind==13 && solidRom==0xdaffececu ? c : plantMaterial
+                     ? (kind==13 && solidRom==0x964763c0u
+@@ -7420,11 +7430,11 @@
+         if (p->kind==SOLID_LAYERED_SHRUB) {
+             for (int ink=0;ink<3;++ink) {
+                 uint32_t source=solidMaterialPixel(s,id,groundProp->ink[ink*2],groundProp->ink[ink*2+1],alpha);
+-                t->art[ink]=solidRom==0x63478921u && id==0x29f
++                t->art[ink]=(solidRom==0x63478921u || solidRom==0xdaffececu) && id==0x29f
+                     ? climateMix(source,climateLeafColor(source),climateWinterCanopyBlend()*48u/256u)
+                     : climateLeafColor(source);
+             }
+-            t->art[3]=solidRom==0x63478921u && id==0x29f
++            t->art[3]=(solidRom==0x63478921u || solidRom==0xdaffececu) && id==0x29f
+                 ? climateMix(t->art[2],climateFlowerFrostMaterial(t->art[2],climateFlowerFrostBlend()),
+                              climateWinterCanopyBlend()*188u/256u)
+                 : climateFlowerFrostMaterial(t->art[2],climateFlowerFrostBlend());
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -339,7 +339,7 @@
+     static const float dx[8]={1,.7071f,0,-.7071f,-1,-.7071f,0,.7071f};
+     static const float dy[8]={0,.7071f,1,.7071f,0,-.7071f,-1,-.7071f};
+     const bool route17Shrub=prop->materialRom==0x4b3d4957u && prop->plantProfile==0x51ee;
+-    const bool ashPondShrub=prop->materialRom==0x63478921u && prop->plantProfile==0x069f;
++    const bool ashPondShrub=(prop->materialRom==0x63478921u || prop->materialRom==0xdaffececu) && prop->plantProfile==0x069f;
+     static const float ashPondRadius[4]={3.6f,6.15f,5.2f,0};
+     static const float ordinaryRadius[4]={3.6f,6.15f,4.0f,0};
+     static const float route17Radius[4]={2.6f,4.4f,3.1f,0};
+@@ -359,7 +359,7 @@
+     }
+     const uint8_t* atlas=NULL;
+ #if VOXEL_PLANT_ATLAS_SIZE
+-    if (!(prop->materialRom==0x63478921u && prop->plantProfile==0x069f))
++    if (!((prop->materialRom==0x63478921u || prop->materialRom==0xdaffececu) && prop->plantProfile==0x069f))
+         atlas=voxelPlanterAtlas(true);
+ #endif
+     struct SolidVertex rings[4][8];
+--- a/app/src/main/cpp/pk_scenery_ground_props.h
++++ b/app/src/main/cpp/pk_scenery_ground_props.h
+@@ -45,6 +45,7 @@
+     {0x964763c0,0x8316a4c,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
+     {0x964763c0,0x8316a4c,0x0,5,17,4,{0,0,0,0,0,0},{0,0,0},0,0,0},
+     {0xdaffecec,0x82d4ae4,0x0,4,8,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
++    {0xdaffecec,0x82d4ae4,0x82d4ba4,671,0,4,{8,13,8,8,8,3},{0,0,0},1,2,2},
+     {0xdd88761c,0x82d4a94,0x0,4,17,13,{3,10,5,1,4,4},{15,11,9},0,0,0},
+     {0xdd88761c,0x82d4a94,0x0,5,17,4,{0,0,0,0,0,0},{0,0,0},0,0,0},
+     {0x4b3d4957,0x08725ab4,0x0,36,0,3,{0,0,0,0,0,0},{0,0,0},0,0,0},

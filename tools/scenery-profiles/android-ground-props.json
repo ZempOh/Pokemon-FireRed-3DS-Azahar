@@ -909,6 +909,20 @@
     "palette_inks": [15, 11, 9]
   },
   {
+    "game": "leafgreen-en",
+    "rom_crc32": "daffecec",
+    "rom_sha256": "2f978f635b9593f6ca26ec42481c53a6b39f6cddd894ad5c062c1419fac58825",
+    "primary": "0x82d4ae4",
+    "secondary": "0x82d4ba4",
+    "id": 671,
+    "kind": 4,
+    "source_floor": {"clear_layer": 1, "surface": "turf"},
+    "ink": [8, 13, 8, 8, 8, 3],
+    "source_sha256": "056c116538727b81615943b316b0a3672fe76cbdd13a03a5d7ddb0e3e306cb59",
+    "reviewed": true,
+    "native_collision": 1
+  },
+  {
     "game": "firered",
     "rom_crc32": "dd88761c",
     "rom_sha256": "3d0c79f1627022e18765766f6cb5ea067f6b5bf7dca115552189ad65a5c3a8ac",

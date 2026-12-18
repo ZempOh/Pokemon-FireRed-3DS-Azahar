@@ -1,0 +1,68 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -503,18 +503,36 @@
+     const int northTrailFirst=yellowForestNorthTrail(snap,shells[0].first);
+     const int northTrailFloor=northTrailFirst>=0 ? voxelY(view,oy+gbObjs[0].y+16,0)+1 : 0;
+     const int count=gbFieldActorShells(snap,shells,originalFollower ? 1 : 0);
+-    const bool yellowSidePose=gbGen1BattleCrc==0x7d527d62u &&
+-        gbRam(gbCfg[GB_YCOORD]-3)==5 && snap->px==14 && snap->py==18 &&
+-        gbNativeObjCount>=12 && gbObjs[8].x==64 && gbObjs[8].y==44 &&
+-        gbObjs[8].tile==12 && !(gbObjs[8].attr&0x40);
+-    bool yellowSideFollower=false;
+-    if (yellowSidePose) {
++    // Identify the live source-owned Pikachu quartet at each approach. Its
++    // native OAM slot and facing may change as it follows the trainer.
++    int yellowTreeFollowerFirst=-1;
++    const bool yellowTreeScene=gbGen1BattleCrc==0x7d527d62u &&
++        gbRam(gbCfg[GB_YCOORD]-3)==5 && snap->py>=17 && snap->py<=18 &&
++        snap->px>=14 && snap->px<=16;
++    if (yellowTreeScene) {
+         const uint8_t* source=gbRom(0xfe7efu,0x180);
+-        const uint8_t* live=gbVram+((gbObjs[8].attr&8)?0x2000:0)+gbObjs[8].tile*16;
+-        if (source) for (int off=0;off<0x180;off+=0x40)
+-            if (!memcmp(live,source+off,0x40)) yellowSideFollower=true;
+-    }
+-    if (gbGen==1 && forest) commonActorFoot=true;
++        if (source) for (int first=4;first+3<gbNativeObjCount;first+=4) {
++            const struct GbObj* f=&gbObjs[first];
++            const bool mirrored=(f->attr&0x20)!=0;
++            if ((f->tile&3) || (f->attr&0x40)) continue;
++            bool quartet=true;
++            for (int q=1;q<4;++q)
++                if (f[q].tile!=f->tile+q ||
++                    f[q].x!=f->x+(mirrored?-8:8)*(q&1) ||
++                    f[q].y!=f->y+8*(q>>1) ||
++                    ((f[q].attr^f->attr)&0x7f)) quartet=false;
++            if (!quartet) continue;
++            const uint8_t* live=gbVram+((f->attr&8)?0x2000:0)+f->tile*16;
++            for (int off=0;off<0x180;off+=0x40)
++                if (!memcmp(live,source+off,0x40)) {
++                    yellowTreeFollowerFirst=first;
++                    break;
++                }
++            if (yellowTreeFollowerFirst>=0) break;
++        }
++    }
++    const bool yellowTreeApproach=yellowTreeFollowerFirst>=0;
++    if ((gbGen==1 && forest) || yellowTreeApproach) commonActorFoot=true;
+     int actorFeet[GB_MAX_OBJS];
+     if (commonActorFoot) {
+         memset(actorFeet,0,sizeof(actorFeet));
+@@ -826,14 +844,14 @@
+                 }
+                 // Preserve opaque player pixels at the two Vermilion approaches
+                 // where the raised crown and Gym roof project into the trainer.
+-                if (gbGen1BattleCrc==0x7d527d62u && (k<4 || (yellowSideFollower && k>=8 && k<12)) &&
++                if (yellowTreeApproach && (k<4 || (k>=yellowTreeFollowerFirst && k<yellowTreeFollowerFirst+4)) &&
+                     gbRam(gbCfg[GB_YCOORD]-3)==5 &&
+-                    ((snap->px==15 && snap->py==17) || (snap->px==14 && snap->py==18))) {
++                    (snap->px>=14 && snap->px<=16)) {
+                     const int ax=x0+xx,ay=y0+yy;
+                     if ((unsigned)ax<(unsigned)view->width && (unsigned)ay<(unsigned)view->height) {
+                         const int at=ay*view->width+ax;
+                         const uint32_t actorDepth=(uint32_t)(foot-view->top+1)*512u+511u-(unsigned)k;
+-                        if (view->depth[at]>actorDepth) {
++                        if (view->depth[at]>actorDepth && !(view->depth[at]&511u)) {
+                             view->out[at]=color;
+                             view->depth[at]=actorDepth;
+                         }

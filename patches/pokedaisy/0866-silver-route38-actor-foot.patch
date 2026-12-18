@@ -1,0 +1,15 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -652,6 +652,12 @@
+             (gbGen1BattleCrc==0x3358e30au && snap->w==30 && snap->h==9 &&
+              gbRam(0xdcb5)==24 && gbRam(0xdcb6)==3 &&
+              k>=4 && (o->attr&0x7f)==10 && (o->tile&127)>=60 && (o->tile&127)<68) ||
++            // Silver Route 38 spinning blue-cap actor, unflipped south,
++            // north and west poses. The mirrored east pose is covered above.
++            // Validate the native 2x2 tile layout below before sharing its foot.
++            (gbGen1BattleCrc==0x8ad48636u && gbGoldSilver &&
++             snap->w==20 && snap->h==9 && gbRam(0xda00)==1 && gbRam(0xda01)==12 &&
++             k>=4 && k<8 && o->attr==1 && o->tile>=72 && o->tile<84) ||
+             // Gold Route 29: anchor the green-clothed walkers' two OAM
+             // rows together. Geometry and tile order are validated below.
+             (gbGen1BattleCrc==0x6bde3c3eu && gbGoldSilver &&

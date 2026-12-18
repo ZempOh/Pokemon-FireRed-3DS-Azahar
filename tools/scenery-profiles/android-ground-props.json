@@ -429,6 +429,30 @@
     "rom_crc32": "63478921",
     "rom_sha256": "a08055484c8366768d3e98e2dbed0998641abd2899ffbfc8d7f132925875f7a1",
     "primary": "0x082d4a94",
+    "secondary": "0x082d4b54",
+    "id": 671,
+    "kind": 4,
+    "source_floor": {
+      "clear_layer": 1,
+      "surface": "turf"
+    },
+    "ink": [
+      8,
+      13,
+      8,
+      8,
+      8,
+      3
+    ],
+    "source_sha256": "4639b75a479e9a94742427c28fc763ce120bc25c0f1391abc99467bfa5aa2e0a",
+    "reviewed": true,
+    "native_collision": 1
+  },
+  {
+    "game": "ash-gray",
+    "rom_crc32": "63478921",
+    "rom_sha256": "a08055484c8366768d3e98e2dbed0998641abd2899ffbfc8d7f132925875f7a1",
+    "primary": "0x082d4a94",
     "id": 159,
     "kind": 3,
     "ground": 1,

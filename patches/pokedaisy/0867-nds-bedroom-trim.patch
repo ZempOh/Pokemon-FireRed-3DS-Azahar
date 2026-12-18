@@ -1,0 +1,154 @@
+diff --git a/third_party/patches/melonds-pokedaisy.patch b/third_party/patches/melonds-pokedaisy.patch
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -915,7 +915,23 @@
+      }
+      else
+      {
+-@@ -476,6 +1063,45 @@
++@@ -459,6 +1046,15 @@
++         }
++     }*/
++ 
+++    // New Bark bedroom: close the trim against the exterior mask at 2x.
+++    if (CurScale == 2 && ShaderConfig.uFieldMaterial == 3 && poly->TexParam == 0x08930000 &&
+++        poly->TexPalette == 0 && vtx->TexCoords[1] == -219 && y > 1)
+++    {
+++        // Only the roof masks continue toward negative V. The side masks
+++        // share these vertices but run to V=0 and must stay in place.
+++        for (int i = 0; i < poly->NumVertices; ++i)
+++            if (poly->Vertices[i]->TexCoords[1] < -219) { y -= 2; break; }
+++    }
++     *vptr++ = x | (y << 16);
++     *vptr++ = z | (w << 16);
++ 
++@@ -476,6 +1072,45 @@
+      return vptr;
+  }
+  
+@@ -961,7 +977,7 @@
+  void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys)
+  {
+      u32* vptr = &VertexBuffer[0];
+-@@ -488,6 +1114,15 @@
++@@ -488,6 +1123,15 @@
+      {
+          RendererPolygon* rp = &polygons[i];
+          Polygon* poly = rp->PolyData;
+@@ -977,7 +993,7 @@
+  
+          rp->IndicesOffset = iidx;
+          rp->NumIndices = 0;
+-@@ -501,6 +1136,8 @@
++@@ -501,6 +1145,8 @@
+          u32 vtxattr = polyattr & 0x1F00C8F0;
+          if (poly->FacingView) vtxattr |= (1<<8);
+          if (poly->WBuffer)    vtxattr |= (1<<9);
+@@ -986,7 +1002,7 @@
+  
+          // assemble vertices
+          if (poly->Type == 1) // line
+-@@ -625,8 +1262,8 @@
++@@ -625,8 +1271,8 @@
+                  cS *= cW;
+                  cT *= cW;
+  
+@@ -997,7 +1013,7 @@
+  
+                  u32 w = (u32)cW;
+  
+-@@ -677,6 +1314,14 @@
++@@ -677,6 +1323,14 @@
+              }
+          }
+  
+@@ -1012,7 +1028,7 @@
+          rp->EdgeIndicesOffset = eidx;
+          rp->NumEdgeIndices = 0;
+  
+-@@ -752,9 +1397,9 @@
++@@ -752,9 +1406,9 @@
+  void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+  {
+      u32 flags = 0;
+@@ -1025,7 +1041,7 @@
+  
+      GLboolean fogenable = (gpu3d.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;
+  
+-@@ -1054,6 +1699,7 @@
++@@ -1054,6 +1708,7 @@
+  
+      if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
+      {
+@@ -1033,7 +1049,7 @@
+          glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+          glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+  
+-@@ -1115,14 +1761,41 @@
++@@ -1115,14 +1770,41 @@
+  
+  void GLRenderer::RenderFrame(GPU& gpu)
+  {
+@@ -1077,7 +1093,7 @@
+  
+      for (int i = 0; i < 32; i++)
+      {
+-@@ -1171,9 +1844,7 @@
++@@ -1171,9 +1853,7 @@
+      ShaderConfig.uFogShift = gpu.GPU3D.RenderFogShift;
+  
+      glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
+@@ -1088,7 +1104,7 @@
+  
+      // SUCKY!!!!!!!!!!!!!!!!!!
+      // TODO: detect when VRAM blocks are modified!
+-@@ -1204,14 +1875,28 @@
++@@ -1204,14 +1884,28 @@
+          else if (mask & (1<<5)) vram = gpu.VRAM_F;
+          else if (mask & (1<<6)) vram = gpu.VRAM_G;
+  
+@@ -1119,7 +1135,7 @@
+  
+      glDisable(GL_BLEND);
+      glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+-@@ -1252,20 +1937,84 @@
++@@ -1252,20 +1946,84 @@
+          glDrawArrays(GL_TRIANGLES, 0, 2*3);
+      }
+  
+@@ -1214,7 +1230,7 @@
+                  firsttrans = npolys;
+  
+              npolys++;
+-@@ -1282,7 +2031,8 @@
++@@ -1282,7 +2040,8 @@
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
+  
+@@ -1224,7 +1240,7 @@
+      }
+  }
+  
+-@@ -1296,16 +2046,30 @@
++@@ -1296,16 +2055,30 @@
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+      glReadBuffer(GL_COLOR_ATTACHMENT0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+@@ -1257,7 +1273,7 @@
+      CurGLCompositor.RenderFrame(gpu, *this);
+  }
+  
+-@@ -1321,9 +2085,24 @@
++@@ -1321,9 +2094,24 @@
+      if (line == 0)
+      {
+          glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+@@ -1282,7 +1298,7 @@
+      }
+  
+      u64* ptr = (u64*)&Framebuffer[stride * line];
+-@@ -1340,7 +2119,7 @@
++@@ -1340,7 +2128,7 @@
+  
+  void GLRenderer::SetupAccelFrame()
+  {

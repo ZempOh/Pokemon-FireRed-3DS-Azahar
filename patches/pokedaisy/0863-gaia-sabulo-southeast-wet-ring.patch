@@ -1,0 +1,37 @@
+--- a/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
++++ b/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
+@@ -88,6 +88,34 @@
+             marineRockPrepare(s,view,cellX,cellY,col,row,alpha,rises,texture,&marineRockShapes[p->shape],
+                               sabuloWetRingWords,false,&rocks[count]))
+             ++count;
++        /* Second source-owned wet-ring rock beside Sabulo's southeast sand edge. */
++        const struct MarineRockPlacement southeastWetRing = {
++            11, 32, 0, {0x3115u,0x3115u,0x112bu,0x112bu,0x11fbu,0x112bu,0x120au,0x0510u}
++        };
++        const int seCol=MAP_OFFSET+southeastWetRing.x-cellX;
++        const int seRow=MAP_OFFSET+southeastWetRing.y-cellY;
++        if (seCol>=0 && seRow>=0 && seCol+1<view->cols && seRow+1<view->rows &&
++            marineAerousReefMatches(s,-1,&southeastWetRing,sabuloWetRingWords)) {
++            /* Leave the north 12px of authored sand/foam and the white rock intact. */
++            for (int y=0;y<32;++y) for (int x=0;x<32;++x) {
++                if (y<12 || marineRockHeight(&marineRockShapes[0],x,y)) continue;
++                const int sx=seCol*16+x,sy=seRow*16+y;
++                for(int radius=32;radius<=160;radius+=16) {
++                    bool found=false;
++                    for(int side=0;side<4;++side) {
++                        int rx=sx+(side==0?-radius:side==1?radius:0);
++                        int ry=sy+(side==2?-radius:side==3?radius:0);
++                        if((unsigned)rx>=(unsigned)(view->cols*16) ||
++                           (unsigned)ry>=(unsigned)(view->rows*16))continue;
++                        int owner=-1;
++                        if(holeBuf[ry][rx] || blockIn(s,cellX+rx/16,cellY+ry/16,&owner,false)!=0x12b)continue;
++                        texture[(size_t)sy*view->stride+sx]=texture[(size_t)ry*view->stride+rx];
++                        found=true;break;
++                    }
++                    if(found)break;
++                }
++            }
++        }
+         if (scenerySabuloWallRingVisible(s,view,cellX,cellY)) {
+             const struct MarineRockPlacement* east=&sabuloWallRingPlacement;
+             const int eastCol=MAP_OFFSET+east->x-cellX,eastRow=MAP_OFFSET+east->y-cellY;

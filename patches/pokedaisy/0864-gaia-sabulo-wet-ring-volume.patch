@@ -1,0 +1,45 @@
+--- a/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
++++ b/app/src/main/cpp/pk_scenery_aerous_east_rocks.h
+@@ -97,6 +97,7 @@
+         if (seCol>=0 && seRow>=0 && seCol+1<view->cols && seRow+1<view->rows &&
+             marineAerousReefMatches(s,-1,&southeastWetRing,sabuloWetRingWords)) {
+             /* Leave the north 12px of authored sand/foam and the white rock intact. */
++            rocks[count++] = (struct MarineRock){&marineRockShapes[0],sabuloWetRingWords,view->left+seCol*16,view->top+seRow*16,true};
+             for (int y=0;y<32;++y) for (int x=0;x<32;++x) {
+                 if (y<12 || marineRockHeight(&marineRockShapes[0],x,y)) continue;
+                 const int sx=seCol*16+x,sy=seRow*16+y;
+--- a/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
++++ b/app/src/main/cpp/pk_scenery_marine_rock_profiles.h
+@@ -254,6 +254,6 @@
+     {11, 51, 0, {0x0479u, 0x0479u, 0x112bu, 0x112bu, 0x0501u, 0x0519u, 0x11fbu, 0x112bu}},
+ };
+ 
+-enum { marineRockCapacity=2+sizeof(sabuloSouthReefPlacements)/sizeof(*sabuloSouthReefPlacements)+
++enum { marineRockCapacity=3+sizeof(sabuloSouthReefPlacements)/sizeof(*sabuloSouthReefPlacements)+
+     sizeof(marineRockPlacements)/sizeof(*marineRockPlacements)+1+
+     sizeof(marineAerousEastPlacements)/sizeof(*marineAerousEastPlacements) };
+--- a/app/src/main/cpp/pk_scenery_marine_rocks.h
++++ b/app/src/main/cpp/pk_scenery_marine_rocks.h
+@@ -35,6 +35,7 @@
+     const struct MarineRockShape* shape;
+     const uint16_t* words;
+     int x, y;
++    bool seRock;
+ };
+ 
+ static unsigned marineRockHeight(const struct MarineRockShape* shape, int x, int y) {
+@@ -179,7 +180,13 @@
+         int tile=rock->words[y/16*2+x/16]&1023;
+         uint32_t ink=solidMaterialPixel(s,tile,x&15,y&15,alpha);
+         unsigned west=marineRockHeight(shape,x-1,y), south=marineRockHeight(shape,x,y+1);
+-        marineRockDrawSample(view,rock->x+x,rock->y+y,height,west,south,ink);
++        if (rock->seRock) {
++            int wx=rock->x+x,wy=rock->y+y,rx=voxelX(view,wx,wy);
++            unsigned seam=west<south?west:south;
++            for (unsigned z=seam;z<height;++z)
++                voxelPixel(view,rx,voxelY(view,wy,(int)z),wy+10,voxelShade(ink,z?205u:159u));
++            voxelPixel(view,rx,voxelY(view,wy,(int)height),wy+10,voxelShade(ink,west<height?236u:256u));
++        } else marineRockDrawSample(view,rock->x+x,rock->y+y,height,west,south,ink);
+     }
+ }
+ #endif

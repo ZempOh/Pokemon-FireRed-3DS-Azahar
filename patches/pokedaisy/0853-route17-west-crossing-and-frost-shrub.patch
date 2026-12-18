@@ -1,0 +1,81 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -7255,12 +7255,21 @@
+                 struct SolidProp* prop=&props[count++];
+                 prop->kind=SOLID_LAYERED_SHRUB;
+                 prop->materialRom=solidRom;
++                prop->plantProfile=0x51ef;
+                 struct SolidTree* shrub=&prop->surface;
+                 shrub->x=v->left+col*16; shrub->y=v->top+row*16; shrub->rise=voxelRise(v,col,row);
+                 shrub->art[0]=climateCanopyColor(solidMaterialPixel(s,id,4,14,alpha),116u);
+                 shrub->art[1]=climateCanopyColor(solidMaterialPixel(s,id,8,5,alpha),164u);
+                 shrub->art[2]=climateCanopyColor(solidMaterialPixel(s,id,6,9,alpha),210u);
+                 shrub->art[3]=climateFlowerFrostMaterial(shrub->art[2],climateFlowerFrostBlend());
++                const unsigned snowBlend=climateWinterCanopyBlend();
++                if (snowBlend) {
++                    const uint32_t frost=alpha|0x00dbe3ebu;
++                    shrub->art[0]=climateMix(shrub->art[0],frost,snowBlend*125u/256u);
++                    shrub->art[1]=climateMix(shrub->art[1],frost,snowBlend*175u/256u);
++                    shrub->art[2]=climateMix(shrub->art[2],frost,snowBlend*215u/256u);
++                    shrub->art[3]=climateMix(shrub->art[3],frost,snowBlend*240u/256u);
++                }
+                 for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
+                     const int sx=col*16+x,sy=row*16+y;
+                     if (!(shrubRows[y]&(1u<<x)) || holeBuf[sy][sx]) continue;
+@@ -10831,6 +10840,27 @@
+     // Eligible NPCs and reviewed pickups use the same terrain depth as live objects.
+     if (s->nghosts)
+         drawGhosts(s,cx,cy,left,top,right,bottom,texture,w,alpha,&voxel);
++    // Exact Route17 northwest diagonal crossing has source-owned white bars.
++    if (solidRom==0x4b3d4957u && s->group==3 && s->num==10 &&
++        F.mapHeader && r32(F.mapHeader)==0x0831e8d4u &&
++        s->primary==0x082d4a94u && s->secondary==0x082d4b9cu &&
++        s->width==118 && s->height==33) {
++        const int mx=MAP_OFFSET+48,my=MAP_OFFSET+6;
++        if (mx+1<s->vw && my+1<s->vh &&
++            s->vmap[my*s->vw+mx]==0x02c7u &&
++            s->vmap[my*s->vw+mx+1]==0x02bfu &&
++            s->vmap[(my+1)*s->vw+mx]==0x32e7u &&
++            s->vmap[(my+1)*s->vw+mx+1]==0x06d6u) {
++            const int wx=voxel.left+(mx-cellX)*16, wy=voxel.top+(my-cellY)*16;
++            const uint32_t tread=(alpha | 0x00ebe3dbu);
++            for (int step=0;step<8;++step) {
++                const int px=wx+28-step*4,py=wy+step*4;
++                voxelPropBox(&voxel,px,py,16,4,16-step,4,
++                    voxelShade(tread,step&1 ? 210u : 247u));
++            }
++        }
++    }
++
+ 
+     // Rusturf Tunnel's native weather 6 is a screen-space fog sprite. Source
+     // geometry is sampled before OAM, so replay only those live weather pieces
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -323,10 +323,24 @@
+ enum { SOLID_GRASS_INK_Y=36 };
+ 
+ static void solidLayeredShrubDraw(const struct VoxelView* view,const struct SolidProp* prop) {
++    if (prop->materialRom==0x4b3d4957u && prop->plantProfile==0x51ef) {
++        struct SolidProp lobe=*prop;
++        lobe.plantProfile=0x51ee;
++        lobe.surface.x-=3; lobe.surface.y+=1;
++        solidLayeredShrubDraw(view,&lobe);
++        lobe.surface.x+=7; lobe.surface.y-=2;
++        solidLayeredShrubDraw(view,&lobe);
++        return;
++    }
+     static const float dx[8]={1,.7071f,0,-.7071f,-1,-.7071f,0,.7071f};
+     static const float dy[8]={0,.7071f,1,.7071f,0,-.7071f,-1,-.7071f};
+-    static const float radius[4]={3.6f,6.15f,4.0f,0};
+-    static const float height[4]={0,3.9f,8.7f,12.7f};
++    const bool route17Shrub=prop->materialRom==0x4b3d4957u && prop->plantProfile==0x51ee;
++    static const float ordinaryRadius[4]={3.6f,6.15f,4.0f,0};
++    static const float route17Radius[4]={2.6f,4.4f,3.1f,0};
++    const float* radius=route17Shrub ? route17Radius : ordinaryRadius;
++    static const float ordinaryHeight[4]={0,3.9f,8.7f,12.7f};
++    static const float route17Height[4]={0,3.4f,7.8f,11.5f};
++    const float* height=route17Shrub ? route17Height : ordinaryHeight;
+     static const unsigned light[8]={193,177,188,213,242,254,224,207};
+     const struct SolidTree* leaf=&prop->surface;
+     const int x=leaf->x+8,y=leaf->y+9,z=leaf->rise;

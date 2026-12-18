@@ -1,0 +1,29 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -503,6 +503,17 @@
+     const int northTrailFirst=yellowForestNorthTrail(snap,shells[0].first);
+     const int northTrailFloor=northTrailFirst>=0 ? voxelY(view,oy+gbObjs[0].y+16,0)+1 : 0;
+     const int count=gbFieldActorShells(snap,shells,originalFollower ? 1 : 0);
++    const bool yellowSidePose=gbGen1BattleCrc==0x7d527d62u &&
++        gbRam(gbCfg[GB_YCOORD]-3)==5 && snap->px==14 && snap->py==18 &&
++        gbNativeObjCount>=12 && gbObjs[8].x==64 && gbObjs[8].y==44 &&
++        gbObjs[8].tile==12 && !(gbObjs[8].attr&0x40);
++    bool yellowSideFollower=false;
++    if (yellowSidePose) {
++        const uint8_t* source=gbRom(0xfe7efu,0x180);
++        const uint8_t* live=gbVram+((gbObjs[8].attr&8)?0x2000:0)+gbObjs[8].tile*16;
++        if (source) for (int off=0;off<0x180;off+=0x40)
++            if (!memcmp(live,source+off,0x40)) yellowSideFollower=true;
++    }
+     if (gbGen==1 && forest) commonActorFoot=true;
+     int actorFeet[GB_MAX_OBJS];
+     if (commonActorFoot) {
+@@ -815,7 +826,7 @@
+                 }
+                 // Preserve opaque player pixels at the two Vermilion approaches
+                 // where the raised crown and Gym roof project into the trainer.
+-                if (gbGen1BattleCrc==0x7d527d62u && k<4 &&
++                if (gbGen1BattleCrc==0x7d527d62u && (k<4 || (yellowSideFollower && k>=8 && k<12)) &&
+                     gbRam(gbCfg[GB_YCOORD]-3)==5 &&
+                     ((snap->px==15 && snap->py==17) || (snap->px==14 && snap->py==18))) {
+                     const int ax=x0+xx,ay=y0+yy;

@@ -1,0 +1,114 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -110,7 +110,7 @@
+ 
+ #include "pk_voxel_botanical.h"
+ 
+-enum { SOLID_SMALL_FIXTURE = 14, SOLID_TIMBER_PALING = 15, SOLID_STACKED_FENCE = 16 };
++enum { SOLID_SMALL_FIXTURE = 14, SOLID_TIMBER_PALING = 15, SOLID_STACKED_FENCE = 16, SOLID_GAIA_STUMP_SMALL = 17, SOLID_GAIA_STUMP_LARGE = 18 };
+ 
+ /* A freestanding sign is a timber post and an extruded live face. The
+  * source mask keeps cut corners and holes in hand-authored sign artwork. */
+@@ -507,6 +507,47 @@
+         solidSmallFixtureDraw(v,p);
+         return;
+     }
++    if (p->kind==SOLID_GAIA_STUMP_SMALL || p->kind==SOLID_GAIA_STUMP_LARGE) {
++        // One twelve-sided barrel owns either the 1x1 or source-joined 2x2
++        // stump. The live cut/bark colors remain distinct around the entire
++        // silhouette; the low roots connect it to the original ground.
++        const struct SolidTree* stump=&p->surface;
++        const float cx=stump->x+(p->kind==SOLID_GAIA_STUMP_LARGE?16.f:8.f);
++        const float cy=stump->y+(p->kind==SOLID_GAIA_STUMP_LARGE?17.f:9.f);
++        const float z=(float)stump->rise;
++        const float radius=p->kind==SOLID_GAIA_STUMP_LARGE?12.7f:5.4f;
++        const float high=p->kind==SOLID_GAIA_STUMP_LARGE?8.2f:5.1f;
++        const float pi=3.14159265358979323846f;
++        for (int i=0;i<12;++i) {
++            const float a=2.f*pi*(float)i/12.f;
++            const float b=2.f*pi*(float)(i+1)/12.f;
++            const float ax=cosf(a),ay=sinf(a),bx=cosf(b),by=sinf(b);
++            const float r0=radius*(i%3==0?1.04f:1.f);
++            const float r1=radius*((i+1)%3==0?1.04f:1.f);
++            struct SolidVertex lo0={cx+ax*r0,cy+ay*r0*.76f,z,1.5f,.5f};
++            struct SolidVertex lo1={cx+bx*r1,cy+by*r1*.76f,z,1.5f,.5f};
++            struct SolidVertex hi0={cx+ax*radius*.91f,cy+ay*radius*.69f,z+high,1.5f,.5f};
++            struct SolidVertex hi1={cx+bx*radius*.91f,cy+by*radius*.69f,z+high,1.5f,.5f};
++            const unsigned sideShade=174u+(unsigned)(i<6?26:8)+(unsigned)((i%3)*8);
++            solidTriangle(v,stump,lo0,lo1,hi1,sideShade,0);
++            solidTriangle(v,stump,lo0,hi1,hi0,sideShade,0);
++            hi0.u=hi1.u=.5f;
++            struct SolidVertex center={cx,cy,z+high+.02f,.5f,.5f};
++            solidTriangle(v,stump,center,hi0,hi1,245u,0);
++            // A narrow dark saw ring leaves the pale native center legible.
++            struct SolidVertex ring0={cx+ax*radius*.58f,cy+ay*radius*.43f,z+high+.30f,2.5f,.5f};
++            struct SolidVertex ring1={cx+bx*radius*.58f,cy+by*radius*.43f,z+high+.30f,2.5f,.5f};
++            struct SolidVertex core0={cx+ax*radius*.38f,cy+ay*radius*.28f,z+high+.35f,2.5f,.5f};
++            struct SolidVertex core1={cx+bx*radius*.38f,cy+by*radius*.28f,z+high+.35f,2.5f,.5f};
++            solidTriangle(v,stump,ring0,ring1,core1,245u,0);
++            solidTriangle(v,stump,ring0,core1,core0,245u,0);
++            core0.u=core1.u=.5f;
++            struct SolidVertex coreCenter={cx,cy,z+high+.40f,.5f,.5f};
++            solidTriangle(v,stump,coreCenter,core0,core1,245u,0);
++        }
++        return;
++    }
++
+     const struct SolidTree* t=&p->surface;
+     float x=t->x+8,y=t->y+9,z=t->rise;
+     if (p->kind==SCENERY_GROUND_GRASS_EDGE) {
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -6913,6 +6913,27 @@
+     return ((raw>>10)&3u)+1u==prop->nativeCollision;
+ }
+ 
++// Exact Gaia source family. The high six bits encode behavior/layer, so guard
++// the raw metatile words as well as their decoded IDs. The large 2x2 stump has
++// one owner at its northwest cell; the other three cells keep their native art.
++static int sceneryGaiaStumpKind(const struct Snap* s,int mx,int my,int id) {
++    if (solidRom!=0xb9465c5au || s->group!=3 || s->num!=4 ||
++        s->primary!=0x082d4a94u || s->secondary!=0x082d4b6cu ||
++        !F.mapHeader || r32(F.mapHeader)!=0x082e4e28u ||
++        (unsigned)(mx-MAP_OFFSET)>=(unsigned)s->width ||
++        (unsigned)(my-MAP_OFFSET)>=(unsigned)s->height ||
++        mx>=s->vw || my>=s->vh) return 0;
++    const uint16_t* raw=s->vmap+my*s->vw+mx;
++    if (id==0x02f && raw[0]==0x042fu) return SOLID_GAIA_STUMP_SMALL;
++    if (id==0x2f8 && raw[0]==0x06f8u &&
++        (unsigned)(mx-MAP_OFFSET+1)<(unsigned)s->width &&
++        (unsigned)(my-MAP_OFFSET+1)<(unsigned)s->height &&
++        mx+1<s->vw && my+1<s->vh &&
++        raw[1]==0x06f9u && raw[s->vw]==0x0700u &&
++        raw[s->vw+1]==0x0701u) return SOLID_GAIA_STUMP_LARGE;
++    return 0;
++}
++
+ static int solidPropsPrepare(const struct Snap* s,struct VoxelView* v,int cx,int cy,
+                              uint32_t* texture,struct SolidProp* props,int cap,uint32_t alpha) {
+     int letsgo=solidRom==0x25c3d89f && s->primary==0x082d4a94;
+@@ -6989,6 +7010,24 @@
+             for (int y=0;y<16;y++) for (int x=0;x<16;x++)
+                 texture[(row*16+y)*v->stride+col*16+x]=
+                     climateGround(solidPlantGroundPixel(s,id,x,y,alpha,1),2);
++            continue;
++        }
++        const int gaiaStump=conn<0 && count<cap ?
++            sceneryGaiaStumpKind(s,cellX+col,cellY+row,id) : 0;
++        if (gaiaStump) {
++            struct SolidProp* p=&props[count++];
++            p->kind=gaiaStump;
++            struct SolidTree* t=&p->surface;
++            t->x=v->left+col*16; t->y=v->top+row*16;
++            t->rise=voxelRise(v,col,row);
++            t->art[0]=solidMaterialPixel(s,id,gaiaStump==SOLID_GAIA_STUMP_LARGE?12:6,
++                                         gaiaStump==SOLID_GAIA_STUMP_LARGE?4:2,alpha);
++            t->art[1]=solidMaterialPixel(s,gaiaStump==SOLID_GAIA_STUMP_LARGE?0x300:id,
++                                         gaiaStump==SOLID_GAIA_STUMP_LARGE?5:7,
++                                         gaiaStump==SOLID_GAIA_STUMP_LARGE?8:10,alpha);
++            t->art[2]=voxelShade(t->art[0],172u);
++            // Keep the native cut face and bark source pixels as a fidelity
++            // control underneath the new depth-tested side geometry.
+             continue;
+         }
+         if (smallFixtures && count<cap && (conn<0 || s->conn[conn].secondary==s->secondary ||

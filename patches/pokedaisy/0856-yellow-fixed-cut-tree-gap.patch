@@ -1,0 +1,27 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1824,10 +1824,11 @@
+         if (nearHero) {
+             // Source tile directly north of the hero: compact the near crown
+             // so the live actor remains distinct, while keeping shaded volume.
+-            voxelPropBox(view,x+7,y+9,3,3,0,7,rim);
+-            voxelPropBox(view,x+3,y+3,10,5,4,3,side);
+-            voxelPropBox(view,x+4,y+2,8,5,6,2,shoulder);
+-            voxelPropBox(view,x+5,y+2,6,3,8,1,snowTop);
++            y+=6;
++            voxelPropBox(view,x+7,y+7,3,3,0,5,rim);
++            voxelPropBox(view,x+3,y+3,10,5,2,3,side);
++            voxelPropBox(view,x+4,y+2,8,5,4,2,shoulder);
++            voxelPropBox(view,x+5,y+2,6,3,5,1,snowTop);
+             return;
+         }
+         voxelPropBox(view,x+7,y+9,3,4,0,11,rim);
+@@ -3503,7 +3504,7 @@
+                 redLedgeRiser(&view,floor,x,y,detail);
+             if (material==RED_SIGN && detail!=RED_MART_END_DIRECTORY &&
+                 detail!=RED_LAB_WALL_SIGN) redLiveSign(&view,art,x,y,alpha);
+-            if (material==RED_CUT_TREE) redCutTree(&view,x,y,alpha, map==5 && left+col==snap->px+6 && top+row==snap->py+7);
++            if (material==RED_CUT_TREE) redCutTree(&view,x,y,alpha, map==5 && left+col==21 && top+row==24);
+             if (material==RED_TREE) redTree(&view,x+8,y+8,alpha);
+             if (material==RED_ROUND_TREE) redRoundTree(&view,x+8,y+8,alpha);
+             if (material==RED_PLATEAU_BORDER_SHRUB)

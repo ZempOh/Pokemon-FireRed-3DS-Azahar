@@ -1,0 +1,42 @@
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -1825,6 +1825,24 @@
+                 voxelPixel(view,sx+col,sy+row,front,ink);
+         }
+     }
++}
++
++/* Read only the screen-owned BG cells for Yellow's Vermilion Cut tree.
++ * During Cut the native engine paints the four tiles 0x2c while its world
++ * block remains a stale tree. Unknown/off-screen tiles retain source art. */
++static bool redYellowCutLiveAt(int tx,int ty,int ox,int oy) {
++    if (!gbVram || gbWinPart) return true;
++    const int firstTx=(ox-(gbSrcX&7))/8;
++    const int firstTy=(oy-(gbSrcY&7))/8;
++    const int i=tx-firstTx, j=ty-firstTy;
++    if (i<0 || i+1>=20 || j<0 || j+1>=18) return true;
++    const int col=((gbSrcX>>3)+i)&31, row=((gbSrcY>>3)+j)&31;
++    const uint8_t* bg=gbVram+gbMapBase;
++    const uint8_t a=bg[row*32+col];
++    const uint8_t b=bg[row*32+((col+1)&31)];
++    const uint8_t c=bg[((row+1)&31)*32+col];
++    const uint8_t d=bg[((row+1)&31)*32+((col+1)&31)];
++    return !(a==0x2c && b==0x2c && c==0x2c && d==0x2c);
+ }
+ 
+ static void redCutTree(const struct VoxelView* view, int x, int y, uint32_t alpha, bool nearHero) {
+@@ -3524,7 +3542,13 @@
+                 redLedgeRiser(&view,floor,x,y,detail);
+             if (material==RED_SIGN && detail!=RED_MART_END_DIRECTORY &&
+                 detail!=RED_LAB_WALL_SIGN) redLiveSign(&view,art,x,y,alpha);
+-            if (material==RED_CUT_TREE) redCutTree(&view,x,y,alpha, map==5 && left+col==21 && top+row==24);
++            if (material==RED_CUT_TREE) {
++                const bool nearHero=map==5 && left+col==21 && top+row==24;
++                if (gbGen1BattleCrc==0x7d527d62u && nearHero) {
++                    if (redYellowCutLiveAt((left+col)*2,(top+row)*2,ox,oy))
++                        redCutTree(&view,x,y,alpha,false);
++                } else redCutTree(&view,x,y,alpha,nearHero);
++            }
+             if (material==RED_TREE) redTree(&view,x+8,y+8,alpha);
+             if (material==RED_ROUND_TREE) redRoundTree(&view,x+8,y+8,alpha);
+             if (material==RED_PLATEAU_BORDER_SHRUB)

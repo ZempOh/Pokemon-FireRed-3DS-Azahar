@@ -1,0 +1,60 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2541,12 +2541,30 @@
+                     else if(!ci||(!p[i].solidLeaf&&!solidCutLeaf(P[256+p[i].pal*16+ci])))ci=leaf;
+                 } else if(!ci)ci=1;
+                 uint32_t ink=color(P[256+p[i].pal*16+ci],alpha);
++                if (solidRom==0x5e704d77u && p[i].solidKind==9 && y<36) {
++                    // Retain the live sprite's leaf variation, but lift its
++                    // darker indexed side pixels toward the native lime crown.
++                    const uint16_t source=P[256+p[i].pal*16+ci];
++                    const uint16_t lit=P[256+p[i].pal*16+leaf];
++                    const int r=((source&31)+3*(lit&31))/4+8;
++                    const int g=(((source>>5)&31)+3*((lit>>5)&31))/4+5;
++                    const int b=(((source>>10)&31)+3*((lit>>10)&31))/4+6;
++                    ink=color((r>31?31:r)|((g>31?31:g)<<5)|((b>31?31:b)<<10),alpha);
++                }
+                 if (p[i].solidKind==9 && y<36) {
+                     // Snow sits on exposed crown ridges. Lower faces retain
+                     // foliage contrast against the snow-covered path.
+                     unsigned exposure=p[i].ashCanalSnow ? 232u-5u*(unsigned)y : 256u;
+                     ink=climateCanopyColor(ink,exposure);
++                    if (solidRom==0x5e704d77u && voxelClimate.season!=3) {
++                        const unsigned red=((ink&255u)+3u*200u)/4u;
++                        const unsigned green=(((ink>>8)&255u)+3u*255u)/4u;
++                        const unsigned blue=(((ink>>16)&255u)+3u*105u)/4u;
++                        ink=(ink&0xff000000u)|red|(green<<8)|(blue<<16);
++                    }
+                 }
++                if (solidRom==0x5e704d77u && p[i].solidKind==9 && y>=36)
++                    ink=color(20u|(15u<<5)|(4u<<10),alpha);
+                 t->art[y*32+x]=ink;
+             }
+             if(p[i].solidKind!=9||leaf) {
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -749,13 +749,19 @@
+         for(int e=0;e<6;e++) {
+             struct SolidVertex a={x+dx[e]*1.15f,y+dy[e]*1.15f,z,8.5f,40.5f};
+             struct SolidVertex b={x+dx[e+1]*1.15f,y+dy[e+1]*1.15f,z,8.5f,40.5f};
+-            struct SolidVertex c={x+dx[e+1]*1.1f,y+dy[e+1]*1.1f,z+5,8.5f,40.5f};
+-            struct SolidVertex d={x+dx[e]*1.1f,y+dy[e]*1.1f,z+5,8.5f,40.5f};
++            struct SolidVertex c={x+dx[e+1]*1.1f,y+dy[e+1]*1.1f,z+10,8.5f,40.5f};
++            struct SolidVertex d={x+dx[e]*1.1f,y+dy[e]*1.1f,z+10,8.5f,40.5f};
+             propFace(v,t,a,b,c,d,184+(e<3?24:0));
+         }
+-        propMound(v,t,x-3.2f,y,z+4.4f,3.7f,5.7f,0,5,18,NULL);
+-        propMound(v,t,x+2.9f,y-.4f,z+4.7f,3.7f,5.3f,0,10,18,NULL);
+-        propMound(v,t,x,y+1.0f,z+5.3f,4.0f,5.6f,0,8,14,NULL);
++        for(int side=-1;side<=1;side+=2) {
++            struct SolidVertex a={x-.8f,y-.7f,z+7,8.5f,40.5f};
++            struct SolidVertex b={x+.8f,y-.7f,z+7,8.5f,40.5f};
++            struct SolidVertex c={x+side*3.7f+.8f,y-.7f,z+12,8.5f,40.5f};
++            struct SolidVertex d={x+side*3.7f-.8f,y-.7f,z+12,8.5f,40.5f};
++            propFace(v,t,a,b,c,d,205);
++        }
++        propMound(v,t,x-4.0f,y+1.0f,z+11.4f,3.2f,5.9f,0,5,18,NULL);
++        propMound(v,t,x+3.8f,y+2.0f,z+11.6f,3.2f,5.9f,0,10,18,NULL);
+         return;
+     }
+     if(p->kind==9) {

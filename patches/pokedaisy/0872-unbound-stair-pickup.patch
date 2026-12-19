@@ -1,0 +1,15 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -434,6 +434,12 @@
+     // takeGhosts suppresses this copy as soon as the actor spawns live.
+     const uint32_t mapHeader=(uint32_t) C[PK_WIDE_MAP_HEADER];
+     if (solidRom==0x4b3d4957u && s->group==3 && s->num==10 && mapHeader && r32(mapHeader)==0x0831e8d4u && ox==MAP_OFFSET && oy==MAP_OFFSET) {
++        // Route 17 west stair item. The native flag and live-object checks
++        // above suppress collected pickups and prevent double projection.
++        if (s->primary==0x082d4a94u && s->secondary==0x082d4b9cu &&
++            x==47 && y==6 && r8(t)==13 && gfx==92 && flag==0x110c &&
++            r32(t+0x10)==0x09e77848u && images==0x08885a60u && w==16 && h==16)
++            g->projectedPickup=true;
+         // Preserve the same authored margin NPC as the wide flat view.
+         // takeGhosts suppresses it when a live object is present.
+         if (s->primary==0x082d4a94u && s->secondary==0x082d4b9cu &&

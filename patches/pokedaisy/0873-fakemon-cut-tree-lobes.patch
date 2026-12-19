@@ -1,0 +1,75 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2425,6 +2425,11 @@
+                                      nativeFieldActors[p[i].nativeActor-1].shadeRestoredFace;
+         const bool roofReveal=roundActor && voxel->actorCoverage && nativeRoofReadablePlayer(&p[i]);
+         const bool redwoodMossCue=voxel && sceneryRedwoodNativeMossCue(s,&p[i],vram);
++        const bool fakemonNativeCue=voxel && solidRom==0x5e704d77u &&
++            s->group==3 && s->num==1 && s->posX==17 && s->posY==5 &&
++            s->width==48 && s->height==40 && s->primary==0x082d4a94u && s->secondary==0x082d4ac4u &&
++            p[i].nativeActor && nativeFieldActors[p[i].nativeActor-1].crc==0x5e704d77u &&
++            nativeFieldActors[p[i].nativeActor-1].images==0x083a00a0u;
+         struct FieldActorShell shell;
+         // Fourth Stratum and Route 104: the native water reflection shares its owner's
+         // tiles but is inverted. A reflected head is not a ground contact.
+@@ -2500,12 +2505,12 @@
+         }
+         if(!leafGreenHm && !sourceHmDepth && voxel && p[i].world && (p[i].solidKind==7 || p[i].solidKind==8 || p[i].solidKind==9 || p[i].solidKind==12) &&
+            !(p[i].rot&1) && p[i].mode==0 && sw>=16 && sh>=16) {
+-            struct SolidProp prop={.kind=p[i].solidKind,.materialRom=p[i].rockMaterial?solidRom:0};
++            struct SolidProp prop={.kind=p[i].solidKind,.materialRom=(p[i].rockMaterial || (p[i].solidKind==9 && solidRom==0x5e704d77u))?solidRom:0};
+             struct SolidTree* t=&prop.surface;
+             t->x=p[i].x+bw/2-8; t->y=foot-9;
+             t->rise=voxelRiseAt(voxel,p[i].x+bw/2,foot);
+             int leaf=p[i].solidLeaf,bark=p[i].solidBark;unsigned counts[16]={0};
+-            if(p[i].solidKind==9 && !leaf) {
++            if(p[i].solidKind==9 && (!leaf || solidRom==0x5e704d77u)) {
+                 // Narrow cut-tree sprites have transparent centers beside their
+                 // trunk. Never turn palette index zero into the black outline.
+                 for(int y=0;y<sh;y++)for(int x=0;x<sw;x++) {
+@@ -2516,7 +2521,9 @@
+                 for(int ci=1;ci<16;ci++) {
+                     uint16_t rgb=P[256+p[i].pal*16+ci];
+                     int r=rgb&31,g=(rgb>>5)&31,b=(rgb>>10)&31;
+-                    if(solidCutLeaf(rgb)&&counts[ci]>counts[leaf])leaf=ci;
++                    if(solidRom==0x5e704d77u) {
++                        if(ci!=bark && g>r+2 && g>b+1 && counts[ci]>0 && (leaf==0 || g>((P[256+p[i].pal*16+leaf]>>5)&31)))leaf=ci;
++                    } else if(solidCutLeaf(rgb)&&counts[ci]>counts[leaf])leaf=ci;
+                     if(r>g&&g>=b&&counts[ci]>counts[bark])bark=ci;
+                 }
+             }
+@@ -2685,7 +2692,7 @@
+                     }
+                     else if (solidActor || volumetricGrass) voxelActorPixel(voxel, vx + xx, vy + yy, foot, i, c);
+                     else voxelSpritePixel(voxel, vx + xx, vy + yy, foot, i, c);
+-                    if (redwoodMossCue && onFrame(nativeX,Y) &&
++                    if ((redwoodMossCue || fakemonNativeCue) && onFrame(nativeX,Y) &&
+                         (c&0xffffffu)==(realFrame[Y*PK_WIDE_W+nativeX]&0xffffffu))
+                         voxelRestoreNativeActorPixel(voxel,sx,sy,c);
+                     if (ownsPixel && voxelSurfaceCoversActor(voxel,sx,sy)) {
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -741,6 +741,23 @@
+         }
+         return;
+     }
++    if(p->kind==9 && p->materialRom==0x5e704d77u) {
++        // Fakemon's native Cut tree is a compact three-lobed canopy with
++        // exposed brown stem. Keep its live OBJ material and collision foot.
++        const float dx[7]={1,.5f,-.5f,-1,-.5f,.5f,1};
++        const float dy[7]={0,.866025f,.866025f,0,-.866025f,-.866025f,0};
++        for(int e=0;e<6;e++) {
++            struct SolidVertex a={x+dx[e]*1.15f,y+dy[e]*1.15f,z,8.5f,40.5f};
++            struct SolidVertex b={x+dx[e+1]*1.15f,y+dy[e+1]*1.15f,z,8.5f,40.5f};
++            struct SolidVertex c={x+dx[e+1]*1.1f,y+dy[e+1]*1.1f,z+5,8.5f,40.5f};
++            struct SolidVertex d={x+dx[e]*1.1f,y+dy[e]*1.1f,z+5,8.5f,40.5f};
++            propFace(v,t,a,b,c,d,184+(e<3?24:0));
++        }
++        propMound(v,t,x-3.2f,y,z+4.4f,3.7f,5.7f,0,5,18,NULL);
++        propMound(v,t,x+2.9f,y-.4f,z+4.7f,3.7f,5.3f,0,10,18,NULL);
++        propMound(v,t,x,y+1.0f,z+5.3f,4.0f,5.6f,0,8,14,NULL);
++        return;
++    }
+     if(p->kind==9) {
+         const float dx[7]={1,.5f,-.5f,-1,-.5f,.5f,1},dy[7]={0,.866025f,.866025f,0,-.866025f,-.866025f,0};
+         const float radius[5]={1.8f,1.8f,8.3f,6.8f,0},height[5]={0,5,6,14,20};

@@ -1,0 +1,53 @@
+diff --git a/app/src/main/cpp/nds/pk_nds_gl.cpp b/app/src/main/cpp/nds/pk_nds_gl.cpp
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -562,7 +562,7 @@
+     if (!parents || !roomRead(nds, parents) || roomRead(nds, parents + 4)) return 0;
+     const u32 location = roomRead(nds, fs + profile->offLocation);
+     const u32 map = roomRead(nds, location);
+-    return map == 33 || map == 60 || map == 64 ? map : 0;
++    return map == 33 || map == 60 || map == 63 || map == 64 ? map : 0;
+ }
+ 
+ struct NativeMaterialBanks {
+@@ -780,6 +780,8 @@
+             return 0x04000000u;
+         }
+     }
++    // HGSS New Bark downstairs only. Geometry tag, no material or climate bits.
++    if (map == 63 && gl.scale == 2 && !battle) return 0x04000080u;
+     return mask | climate | battle | winterGround | flowers;
+ }
+ 
+diff --git a/third_party/patches/melonds-pokedaisy.patch b/third_party/patches/melonds-pokedaisy.patch
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -919,14 +919,14 @@
+          }
+      }*/
+  
+-+    // New Bark bedroom: close the trim against the exterior mask at 2x.
+-+    if (CurScale == 2 && ShaderConfig.uFieldMaterial == 3 && poly->TexParam == 0x08930000 &&
+++    const bool downstairs = ShaderConfig.uFieldMaterial == 0x04000080 && poly->Attr == 0x001F8080;
+++    if (CurScale == 2 && (ShaderConfig.uFieldMaterial == 3 || downstairs) && poly->TexParam == 0x08930000 &&
+ +        poly->TexPalette == 0 && vtx->TexCoords[1] == -219 && y > 1)
+ +    {
+-+        // Only the roof masks continue toward negative V. The side masks
+-+        // share these vertices but run to V=0 and must stay in place.
+++        // New Bark trim: one row at the horizontal wall, two upstairs.
+++        // Move only roof-mask edges. The shared side masks run to V=0.
+ +        for (int i = 0; i < poly->NumVertices; ++i)
+-+            if (poly->Vertices[i]->TexCoords[1] < -219) { y -= 2; break; }
+++            if (poly->Vertices[i]->TexCoords[1] < -219) { y -= downstairs ? 1 : 2; break; }
+ +    }
+      *vptr++ = x | (y << 16);
+      *vptr++ = z | (w << 16);
+@@ -1839,7 +1839,7 @@
+ +        return vec4(clamp(color.rgb * (1.0 + 0.35 * cap - 0.24 * foot - 0.14 * seam)
+ +                        + cap * vec3(0.055, 0.038, 0.022), 0.0, 1.0), color.a);
+ +    }
+-+    if (uFieldMaterial == 0) return color;
+++    if (uFieldMaterial == 0 || uFieldMaterial == 0x04000080) return color;
+ +    uint tex = uint(fPolygonAttr.y);
+ +    uint palette = uint(fPolygonAttr.z);
+ +    if ((uint(fPolygonAttr.x) & 8u) != 0u && color.a >= 30.5/31.0)

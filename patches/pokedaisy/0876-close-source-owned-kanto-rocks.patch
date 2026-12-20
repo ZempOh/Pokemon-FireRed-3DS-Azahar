@@ -1,0 +1,30 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -814,6 +814,27 @@
+         if((unsigned)px<(unsigned)v->width&&(unsigned)py<(unsigned)v->height)
+             voxelPixel(v,px,py,(int)y+dy,voxelShade(v->out[py*v->width+px],shortGrass ? 237+distance/29 : 225));
+     }
++    if ((p->kind==7 || p->kind==8) && (p->materialRom==0xdd88761cu || p->materialRom==0x964763c0u)) {
++        // The indexed live rock has a transparent top row. Model a sealed,
++        // uneven stone from its opaque middle ink, rather than extruding the
++        // transparent index as a dark open cup. Restrict to verified ROMs.
++        static const float dx[8]={1.f,.70f,0.f,-.75f,-1.f,-.65f,0.f,.76f};
++        static const float dy[8]={0.f,.72f,1.f,.68f,0.f,-.70f,-1.f,-.72f};
++        static const float edge[8]={.85f,1.f,.91f,.95f,.81f,.99f,.89f,.93f};
++        const float radius=p->kind==7?8.1f:6.5f;
++        const float high=p->kind==7?9.5f:8.4f;
++        for (int e=0;e<8;++e) {
++            int j=(e+1)&7;
++            struct SolidVertex a={x+dx[e]*radius*edge[e],y+dy[e]*radius*edge[e],z,8.5f+dx[e]*3.5f,39.5f};
++            struct SolidVertex b={x+dx[j]*radius*edge[j],y+dy[j]*radius*edge[j],z,8.5f+dx[j]*3.5f,39.5f};
++            struct SolidVertex c={x+dx[j]*radius*.81f*edge[j],y+dy[j]*radius*.81f*edge[j],z+high*.57f,8.5f+dx[j]*3.0f,34.5f};
++            struct SolidVertex d={x+dx[e]*radius*.81f*edge[e],y+dy[e]*radius*.81f*edge[e],z+high*.57f,8.5f+dx[e]*3.0f,34.5f};
++            struct SolidVertex peak={x+.35f,y+.25f,z+high,8.5f,30.5f};
++            propFace(v,t,a,b,c,d,172u+(e<4?36u:6u));
++            solidTriangle(v,t,d,c,peak,208u+(e<4?30u:0u),0);
++        }
++        return;
++    }
+     if(p->kind==3 || p->kind==7 || p->kind==8) {
+         const uint8_t* relief=NULL;
+ #if VOXEL_LEDGE_TEXTURE_SIZE && SCENERY_ROCK_SAMPLE_TEXELS

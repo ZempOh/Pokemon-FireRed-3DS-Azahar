@@ -1,0 +1,37 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -9943,6 +9943,9 @@
+     const bool radicalPalletLeaves=solidRom==0xfba55dd8u && s->group==3 && s->num==0 &&
+         F.mapHeader && r32(F.mapHeader)==0x082dd4c0u &&
+         s->primary==0x082d4a94u && s->secondary==0x082d4aacu;
++    const bool fakemonViridianTurf=solidRom==0x5e704d77u && s->group==3 && s->num==1 &&
++        s->width==48 && s->height==40 && F.mapHeader && r32(F.mapHeader)==0x082de3e4u &&
++        s->primary==0x082d4a94u && s->secondary==0x082d4ac4u;
+     const bool radicalViridian=solidRom==0xfba55dd8u && s->group==3 && s->num==1 &&
+         F.mapHeader && r32(F.mapHeader)==0x082de3e4u &&
+         s->primary==0x082d4a94u && s->secondary==0x082d4ac4u;
+@@ -10062,7 +10065,7 @@
+             int kanto=sceneryKanto(solidRom,primary);
+             // The exact Viridian lawn includes fully opaque lighter grass,
+             // which the live midnight palette makes bluer than common turf.
+-            const bool viridianTurf=radicalViridian && conn<0 && ((id>=0xbd && id<=0xbf) ||
++            const bool viridianTurf=(radicalViridian || fakemonViridianTurf) && conn<0 && ((id>=0xbd && id<=0xbf) ||
+                 (id>=0xc4 && id<=0xc7) || id==0xcb || (id>=0xcd && id<=0xcf));
+             int path=(viridianTurf||sceneryLand(solidRom,primary,id)||scenerySecondaryLand(solidRom,primary,secondary,id))?2:(kanto && id>=0 && (id<=0x0d || climateKantoPath(id)));
+             if(path!=2 && sceneryPatternLand(solidRom,primary,secondary,id,cellX+col,cellY+row,s,sceneryGroundRead))path=2;
+@@ -10080,6 +10083,15 @@
+             if (redwoodOwned && id==0x280) path=2;
+             int capRows=sceneryLandCapRows(solidRom,primary,id);
+             const uint16_t* landMask=path==2?0:scenerySecondaryLandMask(solidRom,primary,secondary,id);
++            if (fakemonViridianTurf && conn<0) {
++                // Only turf above the native ledge and below the two-pixel pond rim.
++                const int tx=cellX+col-MAP_OFFSET, ty=cellY+row-MAP_OFFSET;
++                static const uint16_t south[16]={0,0,65535,65535,65535,65535,65535,65535,
++                    65535,65535,65535,65535,65535,65535,65535,65535};
++                if (ty==31 && tx>=11 && tx<=16 && id==0x133) landMask=south;
++                if (ty==30 && ((id==0x295 && (tx==9 || tx==18)) ||
++                    (id==0x28f && tx==10) || (id==0x28e && tx==17))) capRows=8;
++            }
+             if (!landMask && paving && paving->layout==0x08c39e2cu && id==0x1c6 && conn<0 &&
+                 (unsigned)(cellX+col-MAP_OFFSET)<(unsigned)s->width &&
+                 (unsigned)(cellY+row-MAP_OFFSET)<(unsigned)s->height)

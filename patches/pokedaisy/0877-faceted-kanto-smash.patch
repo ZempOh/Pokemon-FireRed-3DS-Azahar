@@ -1,0 +1,52 @@
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -814,6 +814,49 @@
+         if((unsigned)px<(unsigned)v->width&&(unsigned)py<(unsigned)v->height)
+             voxelPixel(v,px,py,(int)y+dy,voxelShade(v->out[py*v->width+px],shortGrass ? 237+distance/29 : 225));
+     }
++    if (p->kind==8 && (p->materialRom==0xdd88761cu || p->materialRom==0x964763c0u)) {
++        // Guarded Kanto Smash stone: an irregular foot and split crag, not a
++        // smooth round boulder. Preserve the two source variants and native mode.
++        static const float dx[10]={1.f,.78f,.24f,-.38f,-.94f,-1.f,-.72f,-.07f,.62f,.92f};
++        static const float dy[10]={-.25f,.57f,1.f,.85f,.33f,-.35f,-.85f,-1.f,-.78f,-.60f};
++        static const float edge[10]={.91f,1.03f,.86f,1.08f,.97f,.88f,1.02f,.93f,1.09f,.84f};
++        // The composed map tile here is ground, not the event's live face.
++        // Keep an authored Kanto stone palette tied to these two exact ROMs.
++        struct SolidTree facets=*t;
++        for (int n=0;n<32*48;++n) facets.art[n]=0x0062bad6u;
++        facets.art[43*32+15]=0x000b1a28u;
++        t=&facets;
++        const float radius=8.1f;
++        static const float top[10]={6.0f,7.2f,9.3f,8.3f,6.4f,5.7f,7.3f,8.1f,6.5f,5.2f};
++        static const unsigned edgeLight[10]={104,161,114,218,180,245,175,221,149,120};
++        for (int e=0;e<10;++e) {
++            int j=(e+1)%10;
++            struct SolidVertex a={x+dx[e]*radius*edge[e],y+dy[e]*radius*.84f*edge[e],z,8.5f,40.5f};
++            struct SolidVertex b={x+dx[j]*radius*edge[j],y+dy[j]*radius*.84f*edge[j],z,8.5f,40.5f};
++            struct SolidVertex c={x+dx[j]*radius*.84f*edge[j],y+dy[j]*radius*.72f*edge[j],z+3.8f,8.5f,35.5f};
++            struct SolidVertex d={x+dx[e]*radius*.84f*edge[e],y+dy[e]*radius*.72f*edge[e],z+3.8f,8.5f,35.5f};
++            struct SolidVertex crown={x+dx[e]*4.7f,y+dy[e]*3.8f,z+top[e],8.5f,31.5f};
++            struct SolidVertex next={x+dx[j]*4.7f,y+dy[j]*3.8f,z+top[j],8.5f,31.5f};
++            struct SolidVertex ridge={x-.4f,y-.1f,z+10.0f,8.5f,30.5f};
++            propFace(v,t,a,b,c,d,70u+edgeLight[e]/4u);
++            propFace(v,t,d,c,next,crown,edgeLight[e]);
++            solidTriangle(v,t,crown,next,ridge,162u+edgeLight[e]/3u,0);
++        }
++        // Broad broken front face with a stepped fissure, not a black dot.
++        struct SolidVertex ca={x-5.0f,y+7.0f,z+3.3f,8.5f,35.5f};
++        struct SolidVertex cb={x+4.3f,y+7.0f,z+3.5f,8.5f,35.5f};
++        struct SolidVertex cc={x+2.5f,y+6.7f,z+7.8f,8.5f,30.5f};
++        struct SolidVertex cd={x-2.5f,y+6.7f,z+8.6f,8.5f,30.5f};
++        solidTriangle(v,t,ca,cb,cc,122u,0);
++        solidTriangle(v,t,ca,cc,cd,212u,0);
++        struct SolidVertex f0={x-4.0f,y+8.8f,z+8.5f,8.5f,43.5f};
++        struct SolidVertex f1={x+3.7f,y+8.8f,z+5.6f,8.5f,43.5f};
++        struct SolidVertex f2={x+4.0f,y+8.8f,z+6.8f,8.5f,43.5f};
++        struct SolidVertex f3={x-3.6f,y+8.8f,z+10.0f,8.5f,43.5f};
++        solidTriangle(v,t,f0,f1,f2,255u,1);
++        solidTriangle(v,t,f0,f2,f3,255u,1);
++        return;
++    }
+     if ((p->kind==7 || p->kind==8) && (p->materialRom==0xdd88761cu || p->materialRom==0x964763c0u)) {
+         // The indexed live rock has a transparent top row. Model a sealed,
+         // uneven stone from its opaque middle ink, rather than extruding the

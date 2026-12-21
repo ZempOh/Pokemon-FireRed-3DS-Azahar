@@ -4051,3 +4051,35 @@ See [the motion pipeline](motion-sources.md) for the pinned inputs, per-game
 routes and fixture checks. Regenerate the owner table when the actor registry
 changes. Keep unsupported routes visible in the report. Verify field weather
 on both sides of a battle and require a native 2D control for each profile.
+
+
+## 0886 · Solid field actors and real-time weather
+
+The native pose, OAM bounds, owner, live map, source table and palette must
+agree before using a solid figure. Keep the cartridge's ordinary character
+renderer for unknown variants, partial native frames, palette transitions,
+and roof-specific masks. The initial registry has 17 scene and owner rows
+in five GBA profiles. All other games keep their existing field path.
+
+The model is constructed at runtime from original geometric primitives and
+colors read from the player's cartridge. It has separate head, body, arm
+and leg transforms. Cull an interior face only when the adjacent voxel
+belongs to the same joint. Check mirrored steps and opposing side views
+for holes. Anchor the sole at the native depth row. A voxel overlapping a
+foreground surface must lose the depth test.
+
+The emulation thread generates 160 × 180 tiles over 32 × 36 field pixels.
+The ordinary frame keeps a compact version for filters. The nearest-filter
+GL path reads tiles from the same published frame. The higher density is
+local to recognized figures. Check the native activation and GL draw logs
+separately. Review the result at the final screen size, including menu
+transitions, held frames, corner clipping and motion.
+
+Short seasonal weather events use the same real-time clock as automatic
+fronts. Test clear intervals, rain, mist and winter flurries with fixed
+local timestamps. Brief snow leaves the existing snowpack unchanged.
+Keep indoor and scripted weather tests separate. Trainer Trail milestones
+are shared companion progress. Do not infer changes to cartridge saves
+from a team goal or rematch.
+
+Host runs and exact signed Android reviews are separate evidence.

@@ -1,0 +1,1165 @@
+diff --git a/app/src/main/cpp/CMakeLists.txt b/app/src/main/cpp/CMakeLists.txt
+index 6e40f79..1beacf9 100644
+--- a/app/src/main/cpp/CMakeLists.txt
++++ b/app/src/main/cpp/CMakeLists.txt
+@@ -68,7 +68,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/nds/dsperate.cmake")
+ # ---------------------------------------------------------------------------
+ # Our JNI bridge.
+ # ---------------------------------------------------------------------------
+-add_library(pokedaisy SHARED pokedaisy_jni.c pokedaisy_ra.c pk_coop_lock_jni.c pk_link.c pk_link_jni.c pk_gb_field.c
++add_library(pokedaisy SHARED pk_miniature.c pokedaisy_jni.c pokedaisy_ra.c pk_coop_lock_jni.c pk_link.c pk_link_jni.c pk_gb_field.c
+     nds/pk_nds_core.cpp nds/pk_nds_dsp.cpp nds/pk_nds.cpp nds/pk_nds_platform.cpp nds/pk_nds_field.cpp nds/pk_nds_field_gpu.cpp nds/pk_nds_call.cpp nds/pk_nds_call_melonds.cpp nds/pk_nds_wide.cpp
+     nds/pk_nds_music.cpp nds/pk_nds_gl.cpp)
+ set_target_properties(pokedaisy PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+diff --git a/app/src/main/cpp/pk_battle_modern_stage.h b/app/src/main/cpp/pk_battle_modern_stage.h
+index dbcca22..0334222 100644
+--- a/app/src/main/cpp/pk_battle_modern_stage.h
++++ b/app/src/main/cpp/pk_battle_modern_stage.h
+@@ -14,7 +14,9 @@ static bool meadowStageMatches(const struct MeadowStageProfile* p, unsigned* dar
+     const unsigned mode=voxelClimate.config&3u;
+     const uint32_t header=(uint32_t)C[PK_WIDE_MAP_HEADER];
+     const uint32_t savePtr=(uint32_t)C[PK_WIDE_SAVE_BLOCK1_PTR];
+-    if(solidRom!=p->crc || (mode!=1 && mode!=2) || !header || !savePtr ||
++    // Climate off still draws the animated stage. meadowClimate handles
++    // weather independently. Leave the reserved mode on native artwork.
++    if(solidRom!=p->crc || mode==3u || !header || !savePtr ||
+        r32(header)!=p->layout || r8(header+22)!=2 || r8(header+23)!=3 ||
+        r16(p->battleWeather) || r32(p->battleType)!=4 || r8(p->terrain)!=0 ||
+        r8(p->count)!=2 || r8(p->positions)!=0 || r8(p->positions+1)!=1)return false;
+diff --git a/app/src/main/cpp/pk_miniature.c b/app/src/main/cpp/pk_miniature.c
+new file mode 100644
+index 0000000..942992a
+--- /dev/null
++++ b/app/src/main/cpp/pk_miniature.c
+@@ -0,0 +1,403 @@
++#include "pk_miniature.h"
++// Compact solid-voxel actor rasterizer, orthographic camera, single bone per voxel.
++// No dependency on GLES or Android. Half model units equal one quarter field texel.
++#include <stdint.h>
++#include <math.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <stdbool.h>
++#include <string.h>
++typedef struct {float x,y,z;} V;
++static V v(float x,float y,float z){return (V){x,y,z};}
++static V sum(V a,V b){return v(a.x+b.x,a.y+b.y,a.z+b.z);}
++static V times(V a,float f){return v(a.x*f,a.y*f,a.z*f);}
++static float dot(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;}
++static V norm(V a){float m=sqrtf(dot(a,a));return m>.0001f?times(a,1/m):v(0,1,0);}
++static V yaw(V a,float t){return v(a.x*cosf(t)+a.z*sinf(t),a.y,-a.x*sinf(t)+a.z*cosf(t));}
++static V pitch(V a,float t){return v(a.x,a.y*cosf(t)-a.z*sinf(t),a.y*sinf(t)+a.z*cosf(t));}
++static float cap(float x){return x<0?0:x>1?1:x;}
++static uint8_t q(float x){return (uint8_t)(cap(x/255)*255+.5);}
++typedef struct {int8_t x,y,z;uint8_t joint,r,g,b;} Cell;
++typedef struct {V p,n,albedo;int bone;float occlusion;} Face;
++typedef struct {V center,shift;float bend,twist;} Bone;
++static Bone skeleton[6];
++static uint8_t solid[64][64][64];
++static V direction[6]={{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
++static int at(int x,int y,int z){return (unsigned)(x+32)<64 && (unsigned)(y+8)<64 && (unsigned)(z+32)<64 ? solid[x+32][y+8][z+32]:0;}
++enum { WIDTH=160,HEIGHT=180 };
++static float depth[HEIGHT][WIDTH];
++static uint8_t target[HEIGHT][WIDTH][4];
++static float rot,cam,scale,step,look;
++static V spin(V a,int j){Bone b=skeleton[j];return yaw(yaw(pitch(a,b.bend),b.twist),rot);}
++static V world(V a,int j){
++ Bone b=skeleton[j];
++ return sum(spin(sum(a,times(b.center,-1)),j),yaw(sum(b.center,b.shift),rot));
++}
++static V proj(V a){a=pitch(a,cam);return v(WIDTH*.5f+a.x*scale,HEIGHT*.87f-a.y*scale,a.z);}
++static void quad(V p,V u,V w,V rgb){
++ V c=proj(p);
++ V a=sum(proj(sum(p,u)),times(c,-1)),b=sum(proj(sum(p,w)),times(c,-1));
++ float det=a.x*b.y-a.y*b.x;
++ if(fabsf(det)<.00001f)return;
++ float dx=(fabsf(a.x)+fabsf(b.x))*.501f,dy=(fabsf(a.y)+fabsf(b.y))*.501f;
++ int x0=fmaxf(0,floorf(c.x-dx)),x1=fminf(WIDTH-1,ceilf(c.x+dx));
++ int y0=fmaxf(0,floorf(c.y-dy)),y1=fminf(HEIGHT-1,ceilf(c.y+dy));
++ for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){
++  float sx=x+.5f-c.x,sy=y+.5f-c.y;
++  float s=(sx*b.y-sy*b.x)/det,t=(sy*a.x-sx*a.y)/det;
++  if(fabsf(s)>.501f||fabsf(t)>.501f)continue;
++  float z=c.z+a.z*s+b.z*t;
++  if(z<depth[y][x])continue;
++  depth[y][x]=z;
++  float bevel=cap((fmaxf(fabsf(s),fabsf(t))-.442f)*18.f);
++  float brightness=1.f-.035f*bevel;
++  uint8_t* tex=target[y][x];tex[3]=255;
++  tex[0]=q(rgb.x*brightness);tex[1]=q(rgb.y*brightness);tex[2]=q(rgb.z*brightness);
++ }
++}
++static V shades(Cell s,V normal,V normal2,V pt,V local,float ao){
++ V key=norm(v(-.58f,.85f,.46f));
++ float L=dot(key,normal),soft=dot(key,normal2);
++ float f=.732f+.17f*L+.29f*soft+.09f*normal2.y;
++ // A short directional visibility probe in the bind pose.
++ V ray=pitch(yaw(key,-rot-skeleton[s.joint].twist),-skeleton[s.joint].bend);
++ int block=0;
++ if(L>.02f)for(int i=2;i<=15;++i){
++   V b=sum(local,times(ray,i));
++   if(at(lroundf(b.x),lroundf(b.y),lroundf(b.z))){block=1;break;}
++ }
++ if(block)f*=.79f;
++ f*=1-.19f*ao;
++ if(s.joint==1 && s.r>165 && s.g>127 && pt.y<28.0f && pt.y>17)f=f*.73f+.295f;
++ float rim=cap(.72f*normal2.x+.46f*normal2.y-.58f*normal2.z);
++ float shine=cap(dot(normal2,norm(v(-.31f,1,.82f))));
++ float spec=powf(shine,18)*19;
++ int dark=s.r+s.g+s.b<160;
++ if(dark)spec*=.3f;
++ float bounce=cap((18-pt.y)/18);
++ return v(s.r*f+spec+15*rim+2,s.g*f+spec+26*rim+3+6*bounce,s.b*(f*.93f+.05f)+spec+36*rim+7+6*bounce);
++}
++static void render(Cell* cells,int count){
++ skeleton[0]=(Bone){v(0,8,0),v(0,.33f*fabsf(step),0),0,-step*.11f};
++ skeleton[1]=(Bone){v(0,18,1),v(0,.5f*fabsf(step),0),.022f*fabsf(step),look};
++ for(int side=-1;side<=1;side+=2){
++   skeleton[side<0?2:3]=(Bone){v(7*side,15,0),v(0,.33f*fabsf(step),0),.56f*step*side,0};
++   skeleton[side<0?4:5]=(Bone){v(side*3,7,0),v(0,.65f*fmaxf(step*side,0),0),-.48f*step*side,0};
++ }
++ for(int y=0;y<HEIGHT;y++)for(int x=0;x<WIDTH;x++)depth[y][x]=-1000;
++ for(int i=0;i<count;i++)solid[cells[i].x+32][cells[i].y+8][cells[i].z+32]=1+cells[i].joint;
++ for(int i=0;i<count;i++){
++  Cell cell=cells[i];int x=cell.x,y=cell.y,z=cell.z,j=cell.joint;
++  V local=v(x,y,z);
++  V smooth=v(0,0,0);
++  int faces=0;
++  for(int k=0;k<6;k++){V n=direction[k]; if(at(x+n.x,y+n.y,z+n.z)!=j+1)faces|=1<<k;}
++  if(!faces)continue;
++  for(int a=-2;a<=2;a++)for(int b=-2;b<=2;b++)for(int c=-2;c<=2;c++){
++   int len=a*a+b*b+c*c;
++   if(!len||len>7||!at(x+a,y+b,z+c))continue;
++   smooth=sum(smooth,times(v(-a,-b,-c),1.f/len));
++  }
++  smooth=spin(norm(smooth),j);
++  for(int k=0;k<6;k++)if(faces&(1<<k)){
++   V n=direction[k],nn=spin(n,j);
++   if(pitch(nn,cam).z<.0001f)continue;
++   V right=direction[(k+2)%6],up=direction[(k+4)%6];
++   V front=sum(local,n);
++   int occ=0;
++   for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){
++    V other=sum(front,sum(times(right,a),times(up,b)));
++    occ+=(at(other.x,other.y,other.z)!=0);
++   }
++   V pos=world(sum(local,times(n,.5f)),j);
++   quad(pos,spin(right,j),spin(up,j),shades(cell,nn,smooth,pos,front,occ*.22f));
++  }
++ }
++}
++
++// Source geometry uses material expressions. Colors come from the current cartridge's
++// object palette. No decoded art, save contents or pose atlas is embedded here.
++typedef struct { uint8_t r,g,b; } Paint;
++static Paint mixColor(Paint a,Paint b,double t){
++ return (Paint){a.r*(1-t)+b.r*t+.5,a.g*(1-t)+b.g*t+.5,a.b*(1-t)+b.b*t+.5};
++}
++static Paint lightColor(Paint a,double t){
++ return (Paint){fmin(255,round(a.r*t)),fmin(255,round(a.g*t)),fmin(255,round(a.b*t))};
++}
++enum { LIMIT=15000 };
++static Cell cells[LIMIT];
++static int nCells;
++static uint16_t indexCell[64][64][64];
++static void volume(double cx,double cy,double cz,double rx,double ry,double rz,double k,int joint,Paint c){
++ for(int x=ceil(cx-rx);x<=floor(cx+rx);x++)
++  for(int y=ceil(cy-ry);y<=floor(cy+ry);y++)
++   for(int z=ceil(cz-rz);z<=floor(cz+rz);z++) {
++    if(pow(fabs((x-cx)/rx),k)+pow(fabs((y-cy)/ry),k)+pow(fabs((z-cz)/rz),k)>1.00001)continue;
++    if((unsigned)(x+32)>=64||(unsigned)(y+8)>=64||(unsigned)(z+32)>=64||joint<0||joint>=6)continue;
++    uint16_t* idx=&indexCell[x+32][y+8][z+32];
++    if(!*idx){if(nCells>=LIMIT)continue;*idx=++nCells;}
++    cells[*idx-1]=(Cell){x,y,z,joint,c.r,c.g,c.b};
++   }
++}
++
++static void shape1(const Paint* pal) {
++    volume(0,11.3,0,6.7,6.9,4.45,3.1,0,pal[12]);
++    volume(0,7,0,6,2.4,4.3,3,0,mixColor(pal[6],mixColor(((Paint){17,19,32}),pal[8],0.12000000),0.34000000));
++    volume(0,17.5,0,3.6,3.5,3.1,2,0,pal[3]);
++    volume(-3.4,5,-0.2,2.8,3.2,3.1,3.5,4,pal[7]);
++    volume(-3.4,1,1,3.1,1.3,4.35,4,4,mixColor(((Paint){17,19,32}),pal[8],0.12000000));
++    volume(-3.4,2.2,1.15,3,1.72,4,3,4,pal[6]);
++    volume(-3.4,2.8,3.6,2.15,0.8,1.6,2,4,pal[7]);
++    volume(-3.4,1,4.9,2.05,0.55,0.62,8,4,pal[9]);
++    volume(-7.1,13.7,0,2.75,3.75,3.65,2.6,2,mixColor(pal[6],mixColor(((Paint){17,19,32}),pal[8],0.12000000),0.34000000));
++    volume(-7.8,11.8,0,2.3,2.1,3.1,3,2,mixColor(pal[6],mixColor(((Paint){17,19,32}),pal[8],0.12000000),0.34000000));
++    volume(-8.25,10,1,2.15,3.2,2.35,2,2,pal[2]);
++    volume(-8.25,8.3,1.3,2.4,2.65,2.3,2.6,2,pal[2]);
++    volume(-7.1,9.1,3.1,1.05,1.55,1.15,2,2,pal[3]);
++    volume(-4.5,14,2.85,1.25,4,1.3,3.5,0,pal[1]);
++    volume(-4.45,12.3,4,1.1,1.1,0.55,8,0,pal[10]);
++    volume(-2.7,12,3.5,1.85,3.9,1.1,3.2,0,pal[12]);
++    volume(3.4,5,-0.2,2.8,3.2,3.1,3.5,5,pal[7]);
++    volume(3.4,1,1,3.1,1.3,4.35,4,5,mixColor(((Paint){17,19,32}),pal[8],0.12000000));
++    volume(3.4,2.2,1.15,3,1.72,4,3,5,pal[6]);
++    volume(3.4,2.8,3.6,2.15,0.8,1.6,2,5,pal[7]);
++    volume(3.4,1,4.9,2.05,0.55,0.62,8,5,pal[9]);
++    volume(7.1,13.7,0,2.75,3.75,3.65,2.6,3,mixColor(pal[6],mixColor(((Paint){17,19,32}),pal[8],0.12000000),0.34000000));
++    volume(7.8,11.8,0,2.3,2.1,3.1,3,3,mixColor(pal[6],mixColor(((Paint){17,19,32}),pal[8],0.12000000),0.34000000));
++    volume(8.25,10,1,2.15,3.2,2.35,2,3,pal[2]);
++    volume(8.25,8.3,1.3,2.4,2.65,2.3,2.6,3,pal[2]);
++    volume(7.1,9.1,3.1,1.05,1.55,1.15,2,3,pal[3]);
++    volume(4.5,14,2.85,1.25,4,1.3,3.5,0,pal[1]);
++    volume(4.45,12.3,4,1.1,1.1,0.55,8,0,pal[10]);
++    volume(2.7,12,3.5,1.85,3.9,1.1,3.2,0,pal[12]);
++    volume(0,11.5,4.2,0.65,4.2,0.48,8,0,pal[9]);
++    volume(0,8.2,4.2,2.1,0.92,0.6,8,0,mixColor(((Paint){17,19,32}),pal[8],0.12000000));
++    volume(0,8.25,4.9,1.12,0.91,0.6,8,0,pal[7]);
++    volume(0,12.3,-4.7,6.9,6.5,3.45,3.7,0,mixColor(pal[1],pal[2],0.38000000));
++    volume(0,11.9,-8,4.75,3.25,0.65,8,0,pal[1]);
++    volume(0,14.8,-8.1,5.1,0.81,0.54,8,0,pal[8]);
++    volume(0,13.9,-9,1.25,1.15,0.53,8,0,pal[10]);
++    volume(0,25,-1.7,10.55,9,8.8,2.7,1,pal[8]);
++    volume(0,24.4,2.05,9.3,7.45,8.25,2.6,1,pal[2]);
++    volume(-9.6,23,1.8,1.85,2.58,2,2,1,pal[2]);
++    volume(-10.1,23,3.1,1.06,1.5,0.81,2,1,pal[3]);
++    volume(-8.7,26,4.2,1.65,3.5,2,2.4,1,pal[8]);
++    volume(-8.4,21.3,-3.4,2.6,1.68,3.2,2.4,1,mixColor(pal[8],pal[1],0.00000000));
++    volume(-9.05,22.95,-4.2,2.6,1.68,3.2,2.4,1,mixColor(pal[8],pal[1],0.15000000));
++    volume(-9.7,24.6,-5,2.6,1.68,3.2,2.4,1,mixColor(pal[8],pal[1],0.30000000));
++    volume(-4,23.6,10,1.05,2.2,0.65,8,1,mixColor(((Paint){17,19,32}),pal[8],0.12000000));
++    volume(-4,25.3,10.76,0.7,0.66,0.31,8,1,pal[9]);
++    volume(-6.5,21.4,9,1.6,0.8,0.55,2,1,mixColor(pal[3],pal[11],0.22000000));
++    volume(9.6,23,1.8,1.85,2.58,2,2,1,pal[2]);
++    volume(10.1,23,3.1,1.06,1.5,0.81,2,1,pal[3]);
++    volume(8.7,26,4.2,1.65,3.5,2,2.4,1,pal[8]);
++    volume(8.4,21.3,-3.4,2.6,1.68,3.2,2.4,1,mixColor(pal[8],pal[1],0.00000000));
++    volume(9.05,22.95,-4.2,2.6,1.68,3.2,2.4,1,mixColor(pal[8],pal[1],0.15000000));
++    volume(9.7,24.6,-5,2.6,1.68,3.2,2.4,1,mixColor(pal[8],pal[1],0.30000000));
++    volume(4,23.6,10,1.05,2.2,0.65,8,1,mixColor(((Paint){17,19,32}),pal[8],0.12000000));
++    volume(4,25.3,10.76,0.7,0.66,0.31,8,1,pal[9]);
++    volume(6.5,21.4,9,1.6,0.8,0.55,2,1,mixColor(pal[3],pal[11],0.22000000));
++    volume(0,20.2,9.6,1.18,0.7,0.56,2,1,pal[3]);
++    volume(0,30.4,0,11.75,2.7,10.5,3,1,pal[8]);
++    volume(0,33.7,-0.4,11.45,6.65,10.3,2.55,1,pal[12]);
++    volume(0,34,-0.4,11.18,6.41,10.08,2.55,1,mixColor(pal[12],pal[11],0.42000000));
++    volume(0,39.92,0,2.12,1.01,1.85,2.8,1,pal[12]);
++    volume(0,29.65,2.9,11.45,1.55,9.45,3.1,1,pal[9]);
++    volume(0,28.1,9.18,10.6,1.21,6.71,2.8,1,mixColor(pal[6],mixColor(((Paint){17,19,32}),pal[8],0.12000000),0.34000000));
++    volume(0,29.05,9.18,10.8,1,6.9,2.8,1,pal[10]);
++    volume(0,29.7,9.18,10.75,0.81,6.96,2.7,1,pal[9]);
++    volume(0,32.4,10.2,2.4,2.3,1.04,8,1,pal[9]);
++    volume(-1,32.1,11.2,1.05,1.1,0.85,8,1,pal[12]);
++}
++static void shape2(const Paint* pal) {
++    volume(0,11.3,0,6.7,6.9,4.45,3.1,0,pal[14]);
++    volume(0,7,0,6,2.4,4.3,3,0,pal[9]);
++    volume(0,17.5,0,3.6,3.5,3.1,2,0,pal[2]);
++    volume(-3.4,5,-0.2,2.8,3.2,3.1,3.5,4,pal[9]);
++    volume(-3.4,1,1,3.1,1.3,4.35,4,4,mixColor(((Paint){17,19,32}),pal[6],0.12000000));
++    volume(-3.4,2.2,1.15,3,1.72,4,3,4,pal[6]);
++    volume(-3.4,2.8,3.6,2.15,0.8,1.6,2,4,pal[2]);
++    volume(-3.4,1,4.9,2.05,0.55,0.62,8,4,pal[5]);
++    volume(-7.1,13.7,0,2.75,3.75,3.65,2.6,2,pal[11]);
++    volume(-7.8,11.8,0,2.3,2.1,3.1,3,2,pal[1]);
++    volume(-8.25,10,1,2.15,3.2,2.35,2,2,pal[1]);
++    volume(-8.25,8.3,1.3,2.4,2.65,2.3,2.6,2,pal[1]);
++    volume(-7.1,9.1,3.1,1.05,1.55,1.15,2,2,pal[2]);
++    volume(-5,14.7,2,1.9,2.85,1.65,2,0,pal[14]);
++    volume(3.4,5,-0.2,2.8,3.2,3.1,3.5,5,pal[9]);
++    volume(3.4,1,1,3.1,1.3,4.35,4,5,mixColor(((Paint){17,19,32}),pal[6],0.12000000));
++    volume(3.4,2.2,1.15,3,1.72,4,3,5,pal[6]);
++    volume(3.4,2.8,3.6,2.15,0.8,1.6,2,5,pal[2]);
++    volume(3.4,1,4.9,2.05,0.55,0.62,8,5,pal[5]);
++    volume(7.1,13.7,0,2.75,3.75,3.65,2.6,3,pal[11]);
++    volume(7.8,11.8,0,2.3,2.1,3.1,3,3,pal[1]);
++    volume(8.25,10,1,2.15,3.2,2.35,2,3,pal[1]);
++    volume(8.25,8.3,1.3,2.4,2.65,2.3,2.6,3,pal[1]);
++    volume(7.1,9.1,3.1,1.05,1.55,1.15,2,3,pal[2]);
++    volume(5,14.7,2,1.9,2.85,1.65,2,0,pal[14]);
++    volume(0,16,3.5,3.25,1.7,1.15,2,0,pal[2]);
++    volume(0,9,4,4.9,1.52,0.81,3.6,0,pal[14]);
++    volume(0,14,4,3.6,2,0.86,2,0,pal[11]);
++    volume(0,15,4,3.1,1.8,0.9,2,0,pal[1]);
++    volume(3,11.6,4.2,1.6,1.45,0.57,8,0,mixColor(pal[14],pal[11],0.44000000));
++    volume(3,12.55,4.6,1.6,0.54,0.68,8,0,pal[11]);
++    volume(0,25,-1.7,10.55,9,8.8,2.7,1,pal[6]);
++    volume(0,24.4,2.05,9.3,7.45,8.25,2.6,1,pal[1]);
++    volume(-9.6,23,1.8,1.85,2.58,2,2,1,pal[1]);
++    volume(-10.1,23,3.1,1.06,1.5,0.81,2,1,pal[2]);
++    volume(-8.7,26,4.2,1.65,3.5,2,2.4,1,pal[6]);
++    volume(-4,23.6,10,1.05,2.2,0.65,8,1,mixColor(((Paint){17,19,32}),pal[6],0.12000000));
++    volume(-4,25.3,10.76,0.7,0.66,0.31,8,1,pal[14]);
++    volume(-6.5,21.4,9,1.6,0.8,0.55,2,1,mixColor(pal[2],pal[3],0.22000000));
++    volume(9.6,23,1.8,1.85,2.58,2,2,1,pal[1]);
++    volume(10.1,23,3.1,1.06,1.5,0.81,2,1,pal[2]);
++    volume(8.7,26,4.2,1.65,3.5,2,2.4,1,pal[6]);
++    volume(4,23.6,10,1.05,2.2,0.65,8,1,mixColor(((Paint){17,19,32}),pal[6],0.12000000));
++    volume(4,25.3,10.76,0.7,0.66,0.31,8,1,pal[14]);
++    volume(6.5,21.4,9,1.6,0.8,0.55,2,1,mixColor(pal[2],pal[3],0.22000000));
++    volume(0,22.3,10,1.25,1.25,1.1,2,1,pal[1]);
++    volume(-4,27.6,9.35,2.35,0.7,0.7,8,1,pal[6]);
++    volume(4,27.6,9.35,2.35,0.7,0.7,8,1,pal[6]);
++    volume(0,19.7,9.3,1.7,0.58,0.55,2,1,pal[6]);
++    volume(0,31,-0.8,11,8,10.1,2.4,1,pal[5]);
++    volume(-7.8,31.64,4.9,3.74,3.4,4.1,2.4,1,mixColor(pal[6],pal[5],0.50000000));
++    volume(-7.3,34.4,4.2,3.44,4,4.4,2.4,1,lightColor(pal[5],0.98000000));
++    volume(-3.9,31.32,5.55,3.74,4,4.1,2.4,1,mixColor(pal[6],pal[5],0.68000000));
++    volume(-3.4,35.1,4.2,3.44,4,4.4,2.4,1,lightColor(pal[5],1.08000000));
++    volume(0,31,6.2,3.74,4.6,4.1,2.4,1,mixColor(pal[6],pal[5],0.86000000));
++    volume(0.5,34.4,4.2,3.44,4,4.4,2.4,1,lightColor(pal[5],0.98000000));
++    volume(3.9,31.32,5.55,3.74,4,4.1,2.4,1,mixColor(pal[6],pal[5],0.68000000));
++    volume(4.4,35.1,4.2,3.44,4,4.4,2.4,1,lightColor(pal[5],1.08000000));
++    volume(7.8,31.64,4.9,3.74,3.4,4.1,2.4,1,mixColor(pal[6],pal[5],0.50000000));
++    volume(8.3,34.4,4.2,3.44,4,4.4,2.4,1,lightColor(pal[5],0.98000000));
++    volume(-8.1,30,-1,3.2,5.8,7.15,2.4,1,mixColor(pal[5],pal[6],0.42000000));
++    volume(-6.5,34.3,-1.5,4,3.8,6.7,2.4,1,pal[5]);
++    volume(8.1,30,-1,3.2,5.8,7.15,2.4,1,mixColor(pal[5],pal[6],0.42000000));
++    volume(6.5,34.3,-1.5,4,3.8,6.7,2.4,1,pal[5]);
++    volume(-2.4,37,0,5.6,3.25,5.1,2.4,1,mixColor(pal[5],pal[14],0.12000000));
++}
++
++// One 160x180 tile per actor. At 5x field density only the changed rectangles
++// cross the JNI boundary. A 1x rendering remains available to custom filters.
++#ifdef __ANDROID__
++#include <android/log.h>
++#endif
++enum { MAX_MODELS=4, GRID=5, COLS=WIDTH/GRID, ROWS=HEIGHT/GRID };
++typedef struct { Paint pal[16]; bool ready[12]; uint8_t rgba[12][HEIGHT][WIDTH][4]; } PoseCache;
++typedef struct { int x,y,kind,pose; uint32_t level; Paint pal[16]; } Actor;
++typedef struct { int32_t x,y; uint32_t image[HEIGHT][WIDTH]; } Tile;
++static PoseCache cache[2];
++static Actor actors[MAX_MODELS];
++static Tile tiles[MAX_MODELS];
++static int requested,finished,frameW,frameH;
++static const uint32_t* currentFrame;
++static uint32_t seen;
++static int currentModel;
++void pk_mini_begin(void){requested=finished=0;currentFrame=NULL;}
++bool pk_mini_queue(int kind,int pose,int mirror,int x,int y,uint32_t level,const uint32_t palette[16]){
++ if(kind<1||kind>2||pose<0||pose>8||!palette||requested==MAX_MODELS)return false;
++ int heading=pose<3?pose:(pose-3)/2;
++ if(heading==2&&mirror)heading=3;
++ int stepIndex=pose<3?0:1+((pose-3)&1);
++ Actor a={x-COLS/2,y-33,kind,heading*3+stepIndex,level,{{0}}};
++ for(int i=0;i<16;i++){
++    uint32_t c=palette[i];
++    a.pal[i]=(Paint){c&255,(c>>8)&255,(c>>16)&255};
++ }
++ int insert=requested++;
++ while(insert>0&&actors[insert-1].level>level){actors[insert]=actors[insert-1];--insert;}
++ actors[insert]=a;
++ return true;
++}
++static void prepare(const Actor* a){
++ PoseCache* c=&cache[a->kind-1];
++ if(memcmp(a->pal,c->pal,sizeof c->pal)){
++    memcpy(c->pal,a->pal,sizeof c->pal);memset(c->ready,0,sizeof c->ready);
++    if(currentModel==a->kind)currentModel=0;
++ }
++ if(c->ready[a->pose])return;
++ if(currentModel!=a->kind){
++    nCells=0;memset(indexCell,0,sizeof indexCell);
++    if(a->kind==1)shape1(c->pal);else shape2(c->pal);
++    currentModel=a->kind;
++ }
++ static const int angle[4]={9,169,-69,69};
++ int heading=a->pose/3,phase=a->pose%3;
++ rot=angle[heading]*.01745329252f;cam=17*.01745329252f;
++ scale=GRID*.558f;step=phase==0?0:phase==1?.89f:-.89f;
++ look=(heading>=2?(heading==3?-7:7):4)*.01745329252f;
++ memset(target,0,sizeof target);memset(solid,0,sizeof solid);
++ render(cells,nCells);
++ memcpy(c->rgba[a->pose],target,sizeof target);c->ready[a->pose]=true;
++}
++static uint32_t shadePixel(uint32_t under,int x,int y,bool outline){
++ if(!outline&&(y<135||y>177||x<23||x>142))return under;
++ float amount=0;
++ if(!outline){
++    float u=(x-80)/(GRID*.558f),z=(y-158)/(GRID*.558f);
++    amount=.40f*expf(-u*u*.018f-z*z*.20f)+.26f*expf(-(u-5)*(u-5)*.0072f-(z+1.5f)*(z+1.5f)*.052f);
++ }
++ uint32_t c=0xff000000u;
++ for(int i=0;i<3;i++){
++    uint8_t u=(uint8_t)(under>>(8*i));
++    uint8_t k=q(outline?u*.24f+14+i*4:u*(1-amount)+amount*(i==2?34:7));
++    c|=(uint32_t)k<<(8*i);
++ }
++ return c;
++}
++void pk_mini_finish(uint32_t* image,const uint32_t* depth,int w,int h,uint32_t crc){
++ if(!requested||!image||!depth||w<1||h<1)return;
++ frameW=w;frameH=h;currentFrame=image;
++ for(int n=0;n<requested;n++){
++    const Actor* a=actors+n;
++    prepare(a);
++    Tile* t=tiles+n;t->x=a->x;t->y=a->y;
++    const uint8_t (*tex)[WIDTH][4]=cache[a->kind-1].rgba[a->pose];
++    for(int iy=0;iy<ROWS;iy++)for(int ix=0;ix<COLS;ix++){
++        int sx=t->x+ix,sy=t->y+iy,xx=ix*GRID,yy=iy*GRID;
++        bool visible=(unsigned)sx<(unsigned)w&&(unsigned)sy<(unsigned)h;
++        int pos=visible?sy*w+sx:0;
++        uint32_t base=visible?(image[pos]|0xff000000u):0u;
++        bool allow=visible&&depth[pos]<=a->level;
++        int dx=0,dy=0,under=-1;
++        for(int k=n-1;k>=0;k--){
++            dx=sx-tiles[k].x;dy=sy-tiles[k].y;
++            if((unsigned)dx<COLS&&(unsigned)dy<ROWS){under=k;break;}
++        }
++        for(int y=yy;y<yy+GRID;y++)for(int x=xx;x<xx+GRID;x++){
++            uint32_t c=under<0?base:tiles[under].image[dy*GRID+y-yy][dx*GRID+x-xx];
++            if(allow&&y>0&&x>0&&y<HEIGHT-1&&x<WIDTH-1){
++                if(tex[y][x][3])memcpy(&c,tex[y][x],4);
++                else c=shadePixel(c,x,y,tex[y][x+1][3]||tex[y][x-1][3]||tex[y-1][x][3]||tex[y+1][x][3]);
++            }
++            t->image[y][x]=c;
++        }
++        if(allow)image[pos]=(image[pos]&0xff000000u)|(t->image[yy+2][xx+2]&0x00ffffffu);
++    }
++ }
++ finished=requested;
++#ifdef __ANDROID__
++ if(seen!=crc){
++    seen=crc;
++    __android_log_print(ANDROID_LOG_INFO,"pokedaisy","miniature field crc=%08x actors=%d view=%dx%d density=5",crc,finished,w,h);
++ }
++#else
++ (void)crc;(void)seen;
++#endif
++}
++int pk_mini_export(void* buffer,size_t capacity,const uint32_t* frame,int w,int h){
++ if(!buffer||!frame||frame!=currentFrame||w!=frameW||h!=frameH||!finished||
++     capacity<sizeof(Tile)*finished)return 0;
++ // Preserve later HUD, cutscene, and animation writes. Never repaint through them.
++ for(int i=0;i<finished;i++){
++    Tile* t=tiles+i;
++    for(int y=0;y<ROWS;y++)for(int x=0;x<COLS;x++){
++        int u=t->x+x,r=t->y+y;
++        if((unsigned)u>=(unsigned)w||(unsigned)r>=(unsigned)h)continue;
++        if(((t->image[y*5+2][x*5+2]^frame[r*w+u])&0xffffffu)!=0){
++            for(int j=0;j<5;j++)for(int k=0;k<5;k++)t->image[y*5+j][x*5+k]=0;
++        }
++    }
++ }
++ memcpy(buffer,tiles,sizeof(Tile)*finished);return finished;
++}
+diff --git a/app/src/main/cpp/pk_miniature.h b/app/src/main/cpp/pk_miniature.h
+new file mode 100644
+index 0000000..f5b4c3c
+--- /dev/null
++++ b/app/src/main/cpp/pk_miniature.h
+@@ -0,0 +1,8 @@
++#pragma once
++#include <stdint.h>
++#include <stdbool.h>
++#include <stddef.h>
++void pk_mini_begin(void);
++bool pk_mini_queue(int kind,int pose,int mirror,int x,int y,uint32_t level,const uint32_t palette[16]);
++void pk_mini_finish(uint32_t* image,const uint32_t* depth,int w,int h,uint32_t crc);
++int pk_mini_export(void* buffer,size_t capacity,const uint32_t* frame,int w,int h);
+diff --git a/app/src/main/cpp/pk_miniature_profiles.h b/app/src/main/cpp/pk_miniature_profiles.h
+new file mode 100644
+index 0000000..6a7f46e
+--- /dev/null
++++ b/app/src/main/cpp/pk_miniature_profiles.h
+@@ -0,0 +1,46 @@
++#pragma once
++/* Generated from witnessed field owners and source-equivalent nine-frame art.
++ * Call after nativeFieldActorPose, full native OAM/window validation, and
++ * linePalN == 1. colors points to OBJ palette entry zero. */
++static int pdMiniatureRig(const struct NativeFieldActorProfile *b, int group,
++                          int map, int pose, const uint16_t *colors) {
++    if (!b || !colors || (unsigned)pose>=9 || !(b->poses & (1u<<pose)) ||
++        b->width!=16 || b->compact || (b->local!=255 &&
++        (b->group!=group || b->map!=map))) return 0;
++    static const struct {
++        uint32_t crc, images, paletteHash;
++        uint16_t poses;
++        uint8_t local, graphics, palette, group, map, rig;
++    } table[] = {
++        {0x964763c0u,0x08416b68u,0x263b21fbu,0x00bu,2,27,5,3,0,2},
++        {0x964763c0u,0x08416318u,0x09d79482u,0x1ffu,255,0,0,3,0,1},
++        {0x964763c0u,0x08416318u,0x09d79482u,0x1ffu,255,0,0,4,0,1},
++        {0x964763c0u,0x08416318u,0x09d79482u,0x1ffu,255,0,0,3,19,1},
++        {0xfba55dd8u,0x08eb3810u,0x09d79482u,0x1ffu,255,0,0,3,19,1},
++        {0xfba55dd8u,0x08eb3810u,0x09d79482u,0x1ffu,255,0,0,3,0,1},
++        {0xfba55dd8u,0x08eb3810u,0x09d79482u,0x1ffu,255,0,0,4,0,1},
++        {0x5e704d77u,0x083a07c0u,0x263b21fbu,0x006u,2,27,5,3,0,2},
++        {0x5e704d77u,0x083a00a0u,0x09d79482u,0x1ffu,255,0,0,3,0,1},
++        {0x5e704d77u,0x083a00a0u,0x09d79482u,0x1ffu,255,0,0,4,0,1},
++        {0x5e704d77u,0x083a00a0u,0x09d79482u,0x1ffu,255,0,0,3,19,1},
++        {0xdd88761cu,0x083a07c0u,0x263b21fbu,0x197u,2,27,5,3,0,2},
++        {0xdd88761cu,0x083a00a0u,0x09d79482u,0x1ffu,255,0,0,3,0,1},
++        {0xdd88761cu,0x083a00a0u,0x09d79482u,0x1ffu,255,0,0,4,0,1},
++        {0xdd88761cu,0x083a00a0u,0x09d79482u,0x1ffu,255,0,0,3,19,1},
++        {0xdaffececu,0x083a00f0u,0x09d79482u,0x1ffu,255,0,0,3,0,1},
++        {0xdaffececu,0x083a0810u,0x263b21fbu,0x197u,2,27,5,3,0,2},
++    };
++    for (unsigned k=0;k<sizeof table/sizeof table[0];++k) {
++        if (table[k].crc!=b->crc || table[k].images!=b->images ||
++            table[k].local!=b->local || table[k].graphics!=b->graphics ||
++            table[k].group!=group || table[k].map!=map ||
++            table[k].palette!=b->palette || !(table[k].poses & (1u<<pose))) continue;
++        uint32_t hash=2166136261u;
++        for (int i=1;i<16;++i) {
++            hash=(hash^(colors[i]&255u))*16777619u;
++            hash=(hash^(colors[i]>>8))*16777619u;
++        }
++        if (hash==table[k].paletteHash) return table[k].rig;
++    }
++    return 0;
++}
+diff --git a/app/src/main/cpp/pk_motion_profiles.h b/app/src/main/cpp/pk_motion_profiles.h
+index a5a7c9e..5a8415c 100644
+--- a/app/src/main/cpp/pk_motion_profiles.h
++++ b/app/src/main/cpp/pk_motion_profiles.h
+@@ -68,6 +68,7 @@ static const struct PdMotionOwner { uint32_t crc,images; unsigned char local,kin
+     {0x6c5ee1b2u,0x083a0770u,4,2},
+     {0xfba55dd8u,0x08eb4040u,1,2},
+     {0x4b3d4957u,0x083a0ba0u,8,2},
++    {0xcec21496u,0x08b9bfc0u,4,2},
+ };
+ static const int16_t pdClipIdle[][3] = {
+     {0,0,0},
+diff --git a/app/src/main/cpp/pk_scenery_field_actor_profiles.h b/app/src/main/cpp/pk_scenery_field_actor_profiles.h
+index 90d3d9d..25aae36 100644
+--- a/app/src/main/cpp/pk_scenery_field_actor_profiles.h
++++ b/app/src/main/cpp/pk_scenery_field_actor_profiles.h
+@@ -49,12 +49,13 @@ static const struct NativeFieldActorProfile nativeFieldActors[] = {
+     {0xb9465c5au,0x083a0c40u,0x004u,2,19,3,0,16,1,.taperedRear=true}, // gaia NPC
+     {0xb9465c5au,0x083a2908u,0x004u,1,88,4,0,16,1,.taperedRear=true}, // gaia NPC
+     {0xb9465c5au,0x083a0638u,0x004u,6,18,3,0,16,2,.taperedRear=true}, // gaia NPC
+-    {0x263a1187u,0x08802350u,0x003u,8,0,0,0,16,3,.taperedRear=true}, // modern-emerald NPC
++    {0x263a1187u,0x08802350u,0x007u,8,0,0,0,16,3,.taperedRear=true}, // modern-emerald NPC
+     {0x263a1187u,0x08802db8u,0x005u,4,0,0,17,16,2,.taperedRear=true}, // modern-emerald NPC
+-    {0x263a1187u,0x08802668u,0x085u,1,0,2,0,16,2,.taperedRear=true}, // modern-emerald NPC
++    {0x263a1187u,0x08802668u,0x1ffu,1,0,2,0,16,2,.taperedRear=true}, // modern-emerald NPC
+     {0x6c5ee1b2u,0x083a0770u,0x005u,4,20,3,1,16,3,.taperedRear=true}, // odyssey NPC
+-    {0xfba55dd8u,0x08eb4040u,0x002u,1,25,3,19,16,1,.taperedRear=true}, // radical NPC
++    {0xfba55dd8u,0x08eb4040u,0x033u,1,25,3,19,16,1,.taperedRear=true}, // radical NPC
+     {0x4b3d4957u,0x083a0ba0u,0x104u,8,41,3,71,32,3,.taperedRear=true}, // unbound NPC
++    {0xcec21496u,0x08b9bfc0u,0x184u,4,1,1,6,16,2,.taperedRear=true}, // Dragon's Den Celadon NPC
+ };
+ 
+ static uint8_t nativeFieldActorSource(const struct Snap* snap,const uint8_t* event,uint32_t images) {
+diff --git a/app/src/main/cpp/pk_voxel_calendar.h b/app/src/main/cpp/pk_voxel_calendar.h
+index 9244f7f..15d6310 100644
+--- a/app/src/main/cpp/pk_voxel_calendar.h
++++ b/app/src/main/cpp/pk_voxel_calendar.h
+@@ -13,15 +13,19 @@ struct VoxelCalendarSample {
+     int weather;  // Clear, rain, snow, fog are 1 through 4.
+     unsigned weatherBlend;
+     unsigned snowCover; // Persistent snowpack, separate from falling snow.
++    int passing; // Brief weather inside an otherwise clear, full-strength front.
+ };
+ 
+ /* Stable pseudo-random fronts. Equivalent to the FireRed pilot's hash,
+  * but with the three-hour slot passed directly. No gameplay RNG is used. */
+-static int voxelCalendarWeather(uint64_t slot, int season) {
+-    uint32_t x = (uint32_t)slot ^ 0x6d2b79f5u;
++static uint32_t voxelCalendarRoll(uint32_t x) {
+     x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15;
+     x *= 0x846ca68bu; x ^= x >> 16;
+-    unsigned roll = x % 100u;
++    return x;
++}
++
++static int voxelCalendarWeather(uint64_t slot, int season) {
++    unsigned roll = voxelCalendarRoll((uint32_t)slot ^ 0x6d2b79f5u) % 100u;
+     static const unsigned clear[4] = {50, 70, 45, 45};
+     if (season < 0 || season > 3) season = 0;
+     if (roll < clear[season]) return 1;
+@@ -29,6 +33,32 @@ static int voxelCalendarWeather(uint64_t slot, int season) {
+     return season == 3 ? 3 : 2;
+ }
+ 
++/* One possible passing shower, flurry or bank of mist per clear front.
++ * Draw the whole interval from a separate stream keyed by absolute slot.
++ * Only sustained snow fronts build snowpack. Short flurries do not reset
++ * its melt timer. Keep both ends clear of the 15-minute front fades. */
++static void voxelCalendarPassing(struct VoxelCalendarSample* sample,
++                                 uint64_t slot, unsigned phase, int season) {
++    static const struct { unsigned precip, mist; } chance[4] = {
++        {46, 8}, {18, 6}, {22, 26}, {36, 12}
++    }; // Percent of clear fronts in spring, summer, autumn and winter.
++    if (sample->weather != 1) return;
++    uint32_t draw = voxelCalendarRoll((uint32_t)slot ^ 0xa8c53b71u);
++    unsigned roll = draw % 100u;
++    if (roll >= chance[season].precip + chance[season].mist) return;
++
++    enum { margin = 20, ramp = 180 };
++    unsigned minutes = 12u + (draw / 100u) % 21u;
++    unsigned starts = CLIMATE_FRONT_SECONDS / 60u - 2u * margin - minutes + 1u;
++    unsigned begin = (margin + (draw / 2100u) % starts) * 60u;
++    unsigned end = begin + minutes * 60u;
++    if (phase < begin || phase >= end) return;
++    unsigned edge = phase - begin < end - phase ? phase - begin : end - phase;
++    sample->passing = 1;
++    sample->weather = roll < chance[season].precip ? (season == 3 ? 3 : 2) : 4;
++    sample->weatherBlend = edge < ramp ? edge * 192u / ramp : 192u;
++}
++
+ static int voxelCalendarSeason(unsigned month) {
+     return (int)(((month + 10u) % 12u) / 3u);
+ }
+@@ -53,13 +83,15 @@ static struct VoxelCalendarSample voxelCalendarAt(time_t now, const struct tm* l
+     uint64_t seconds = (uint64_t)now;
+     /* A local season boundary can occur partway through this absolute slot.
+      * Keep its weather preset tied to the local date when the slot opened. */
+-    sample.weather = voxelCalendarWeather(seconds / CLIMATE_FRONT_SECONDS,
+-                                          voxelCalendarSeason((unsigned)slotLocal->tm_mon));
++    int frontSeason = voxelCalendarSeason((unsigned)slotLocal->tm_mon);
++    uint64_t slot = seconds / CLIMATE_FRONT_SECONDS;
++    sample.weather = voxelCalendarWeather(slot, frontSeason);
+     unsigned phase = (unsigned)(seconds % CLIMATE_FRONT_SECONDS);
+     unsigned end = CLIMATE_FRONT_SECONDS - phase;
+     unsigned edge = phase < end ? phase : end;
+     sample.weatherBlend = edge < CLIMATE_FRONT_FADE_SECONDS
+         ? edge * 256u / CLIMATE_FRONT_FADE_SECONDS : 256u;
++    voxelCalendarPassing(&sample, slot, phase, frontSeason);
+     return sample;
+ }
+ 
+diff --git a/app/src/main/cpp/pk_voxel_climate.h b/app/src/main/cpp/pk_voxel_climate.h
+index 03ceec9..bc2cbf9 100644
+--- a/app/src/main/cpp/pk_voxel_climate.h
++++ b/app/src/main/cpp/pk_voxel_climate.h
+@@ -48,8 +48,11 @@ static void climateUpdateRaw(int outdoor, int nativeWeather) {
+         voxelClimate.seasonBlend = 256;
+         voxelClimate.season = sample.season;
+         voxelClimate.seasonTransition = sample.previousSeasonBlend;
+-        voxelClimate.weather = sample.weather;
+-        voxelClimate.blend = sample.weatherBlend;
++        // A native script keeps the underlying clear front even for material
++        // and wind consumers that do not draw the precipitation overlay.
++        int suppressPassing = nativeWeather && sample.passing;
++        voxelClimate.weather = suppressPassing ? 1 : sample.weather;
++        voxelClimate.blend = suppressPassing ? 256u : sample.weatherBlend;
+         voxelClimate.snowCover = sample.snowCover;
+         return;
+     }
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index 266d5ac..cc6d770 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -1576,6 +1576,10 @@ static const uint8_t OBJ_DIMS[3][4][2] = {
+ };
+ 
+ #include "pk_scenery_field_actor_profiles.h"
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++#include "pk_miniature.h"
++#include "pk_miniature_profiles.h"
++#endif
+ 
+ static struct Piece pieces[2][256];
+ static int npieces[2] = { 0, 0 };
+@@ -2567,6 +2571,25 @@ static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, in
+ #endif
+         }
+         const bool leafGreenHm = solidRom==0xdaffececu && p[i].solidKind>=7 && p[i].solidKind<=9;
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++        bool miniature=false;
++        if(roundActor && shell.sculpt && nativePose>=0 && p[i].nativeActor && !roofReveal &&
++           p[i].x>=0 && p[i].y>=0 && p[i].x+bw<=PK_WIDE_W && p[i].y+bh<=PK_WIDE_H &&
++           !p[i].rot && !p[i].mode && linePalN==1 && bw==16 && bh==32 &&
++           (unsigned)p[i].pal<16 && !nativeWeatherOverlayPass) {
++            const uint16_t* swatch=&linePalBuf[0][256+16*p[i].pal];
++            int rig=pdMiniatureRig(&nativeFieldActors[p[i].nativeActor-1],s->group,s->num,nativePose,swatch);
++#ifdef PK_MINIATURE_TEST
++            if(getenv("KEEP"))rig=0;
++#endif
++            if(rig) {
++                uint32_t palette[16];
++                for(int t=0;t<16;t++)palette[t]=color(swatch[t],0);
++                miniature=pk_mini_queue(rig,nativePose,p[i].hflip,vx+8,vy+31,
++                    (uint32_t)(foot-voxel->top+1)*512u+511u-(unsigned)i,palette);
++            }
++        }
++#endif
+         const bool tunnelRock=voxel && p[i].solidKind==8 && p[i].pal==2 &&
+             modernRusturfNativeFog(s);
+         bool sourceHmDepth = false;
+@@ -2760,6 +2783,9 @@ static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, in
+                          sy>=voxelY(voxel,(MAP_OFFSET+66)*16-cy,0))) continue;
+                     const bool ownsPixel=roofReveal &&
+                         onFrame(nativeX,Y) && (c&0xffffffu)==(realFrame[Y*PK_WIDE_W+nativeX]&0xffffffu);
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++                    if(miniature)continue;
++#endif
+                     if (roundActor) fieldActorPixel(voxel,&shell,vx+xx,vy+yy,foot,i,px,py,c);
+                     else if (longGrassCover)
+                         voxelLongGrassCover(voxel,sx,sy,foot,i,px,py,ci,color(ink,alpha),c);
+@@ -11530,6 +11556,9 @@ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+     SCENERY_FRAME_MARK(cost7);
+     SCENERY_FRAME_ADD(6,cost6,cost7);
+     climateAtmosphere(out, depth, v.w, v.h);
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    pk_mini_finish(out,depth,v.w,v.h,solidRom);
++#endif
+     voxelProbePixel=out[(v.h/2)*v.w+v.w/2];voxelProbeCx=cx;voxelProbeCy=cy;
+ 
+     // Keep the location-name sign at its original screen anchor. Menus, dialogue, and
+@@ -11550,6 +11579,9 @@ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+ }
+ 
+ static int viewInner(struct mCore* core, const uint32_t* frame, uint32_t* out, struct PkWideView v, uint32_t* centre) {
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    pk_mini_begin();
++#endif
+     if (laterJoin) laterJoin();
+     if (gbGame) {
+         needFrame();
+diff --git a/app/src/main/cpp/pokedaisy_jni.c b/app/src/main/cpp/pokedaisy_jni.c
+index 98ccb4e..3c7f1f0 100644
+--- a/app/src/main/cpp/pokedaisy_jni.c
++++ b/app/src/main/cpp/pokedaisy_jni.c
+@@ -443,6 +443,14 @@ Java_com_pokedaisy_app_MgbaCore_pkWideSetSpriteDetail(JNIEnv* env, jobject thiz,
+     if (!g.wideSpriteDetailEnabled) g.wideSpriteDetailReported = false;
+ }
+ 
++#include "pk_miniature.h"
++JNIEXPORT jint JNICALL
++Java_com_pokedaisy_app_MgbaCore_pkWideFigures(JNIEnv* env,jobject thiz,jobject target) {
++    if(!target||!g.wide||g.wideSpriteDetail||g.wideSkipped)return 0;
++    jlong bytes=(*env)->GetDirectBufferCapacity(env,target);
++    if(bytes<=0)return 0;
++    return pk_mini_export((*env)->GetDirectBufferAddress(env,target),(size_t)bytes,g.wide,g.wideW,g.wideH);
++}
+ JNIEXPORT jboolean JNICALL
+ Java_com_pokedaisy_app_MgbaCore_pkWideHasSpriteDetail(JNIEnv* env, jobject thiz) {
+     return g.wideSpriteDetail ? JNI_TRUE : JNI_FALSE;
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt b/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt
+index 470e59c..64b629a 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorView.kt
+@@ -434,6 +434,57 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
+         private var overlay: OverlayImage? = null
+         private var overlayProgram: Program? = null
+         private var overlayTex = 0
++        // Each patch has two 32-bit coordinates followed by 160 x 180 RGBA pixels.
++        // Keep the current and pending copies separate across held and skipped frames.
++        private val actorBytes = 8 + 160 * 180 * 4
++        private val actorPending = ByteBuffer.allocateDirect(4 * actorBytes).order(ByteOrder.nativeOrder())
++        private val actorShown = ByteBuffer.allocateDirect(4 * actorBytes).order(ByteOrder.nativeOrder())
++        private var actorCount = 0
++        private var actorOnScreen = 0
++        private var actorTex = 0
++        private var actorLogged = false
++        private val actorQuad = floats(0f,0f,0f,0f,0f,0f,0f,0f)
++
++        private fun acceptActors() {
++            actorOnScreen = actorCount
++            if (actorOnScreen == 0) return
++            actorPending.position(0)
++            actorPending.limit(actorCount * actorBytes)
++            actorShown.clear()
++            actorShown.put(actorPending)
++            actorPending.clear()
++        }
++
++        private fun drawActors() {
++            val shader = overlayProgram ?: return
++            if (actorOnScreen == 0 || texW <= 0 || texH <= 0 || actorTex == 0) return
++            val ux = (pos.get(2) - pos.get(0)) / texW
++            val uy = (pos.get(5) - pos.get(1)) / texH
++            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
++            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, actorTex)
++            GLES20.glEnable(GLES20.GL_BLEND)
++            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
++            for (i in 0 until actorOnScreen) {
++                val offset = i * actorBytes
++                val left = pos.get(0) + actorShown.getInt(offset) * ux
++                val top = pos.get(5) - actorShown.getInt(offset + 4) * uy
++                val right = left + 32 * ux
++                val bottom = top - 36 * uy
++                actorQuad.position(0)
++                actorQuad.put(left).put(bottom).put(right).put(bottom)
++                actorQuad.put(left).put(top).put(right).put(top)
++                actorQuad.position(0)
++                actorShown.position(offset + 8)
++                GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, 160, 180,
++                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, actorShown)
++                drawQuad(shader, actorTex, viewUv, actorQuad, false)
++            }
++            GLES20.glDisable(GLES20.GL_BLEND)
++            if (!actorLogged) {
++                Log.i("pokedaisy", "miniature GL patches=$actorOnScreen view=${texW}x$texH density=5 nearest")
++                actorLogged = true
++            }
++        }
+         /** [overlay]'s pixels are in [overlayTex] (a new overlay or a new GL context uploads them again). */
+         private var overlayUploaded = false
+         private var overlayPos: FloatBuffer? = null
+@@ -510,6 +561,9 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
+ 
+         fun bind(buf: ByteBuffer, wide: ByteBuffer?, w: Int, h: Int) = synchronized(lock) {
+             synchronized(frameLock) {
++                actorCount = 0
++                actorOnScreen = 0
++                actorLogged = false
+                 buffer = buf.also { it.order(ByteOrder.nativeOrder()) }
+                 wideBuffer = wide?.also { it.order(ByteOrder.nativeOrder()) }
+                 // A new one each time: a restarted core mustn't show the last game's frame first.
+@@ -566,6 +620,8 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
+             val w = if (wideSrc != null) wideW else frameW
+             val h = if (wideSrc != null) wideH else frameH
+             val offset = if (wideSrc != null) wideOffset else 0
++            actorCount = if (wideSrc != null && offset == 0)
++                MgbaCore.pkWideFigures(actorPending).coerceIn(0, 4) else 0
+             src.position(offset)
+             src.limit(minOf(src.capacity(), offset + dst.capacity(), offset + w * h * 4))
+             dst.position(0)
+@@ -644,6 +700,14 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
+             GLES20.glGenTextures(3, ids, 0)
+             texId = ids[0]
+             overlayTex = ids[1]
++            val detail = IntArray(1)
++            GLES20.glGenTextures(1, detail, 0)
++            actorTex = detail[0]
++            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, actorTex)
++            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
++            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
++            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 160, 180, 0,
++                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+             for (t in ids.take(2)) {
+                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t)
+                 GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+@@ -784,6 +848,7 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
+                         GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf,
+                     )
+                     texAllocated = true
++                    acceptActors()
+                     fresh = false
+                     shownWin = readyWin
+                     framesShown += 1
+@@ -797,6 +862,7 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
+                     )
+                     fresh = false
+                     shownWin = readyWin
++                    acceptActors()
+                     framesShown++
+                 }
+                 if (!fresh) (frameLock as Object).notifyAll()
+@@ -875,6 +941,8 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
+             // Keep the plain shader for enhanced DS frames even with nearest filtering.
+             if (last === plain && !smooth && !gpu) pixels?.let { last = it }
+             drawQuad(last, input, viewUv, pos, smooth, smoothed = readsPicture && !prescaled)
++            if (!gpu && win != null && !readsPicture && !prescaled && !gbaColors &&
++                (last === plain || last === pixels)) drawActors()
+             if (gpu && dsLinear != null) {
+                 val w = gpuTarget.w
+                 val h = gpuTarget.h
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+index 004207b..2e103a1 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+@@ -285,7 +285,7 @@ internal class LanLinkAdventure(
+         if (offer == null) {
+             val duel = peer.duel.status()
+             builder.setNeutralButton(if (duel.finished) "Result" else "Party spar") { _, _ -> battleMenu(peer) }
+-            builder.setMessage(info + "\n\nTeam up against three trainers on the Trainer Trail." + if (peer.host)
++            builder.setMessage(info + "\n\nExplore shared maps, face three trainers and replay cleared stages on the Trainer Trail." + if (peer.host)
+                 "\n\nIn a trainer battle, ask for a suggestion. With a supported cursor you can also highlight a move for your partner to play once."
+             else "\n\nYour partner can ask for advice or let you play one move in their trainer battle.")
+             if (peer.host && session.canAssist(view())) builder.setPositiveButton("Ask for help") { _, _ ->
+@@ -401,20 +401,27 @@ internal class LanLinkAdventure(
+         fun trailPage(status: TrainerTrail.Status) {
+             line(status.summary)
+             if (status.join != null || !status.active) {
++                line("Only maps visited by both trainers count. Beat all three in one connection for a team sweep. " +
++                    "Rematches need a new invitation and count once per trainer.")
+                 line("A cooperative challenge outside the game. Each player brings the first healthy Pokémon " +
+                     "with a supported attack. Both must agree before sharing its species and up to two attacking move IDs.")
+                 line("Each turn, choose an attack, cover the team or rally your partner. Win within 12 turns. " +
+                     "No game rewards or save changes.")
+                 line(if (peer.durable) "Shared wins are remembered for this trainer pair." else "This trail lasts for this session.")
+             }
+-            if (status.join != null) {
+-                button(if (status.active) "Accept and share lead" else "Invite to face ${status.join.trainer}") {
++            fun challenge(stage: TrainerTrail.Stage, label: String) {
++                button(label) {
+                     val sample = current()
+-                    if (sample == null || point(sample) == null || !session.joinTrail(sample.view, status)) {
+-                        message("Return to the field with a healthy Pokémon and a usable attack, then try again.")
++                    if (peer.session !== session || sample == null || point(sample) == null ||
++                        !session.joinTrail(sample.view, status, stage.number)) {
++                        message("Check the current invitation and return to the field with a healthy Pokémon and a usable attack.")
+                     }
+                 }
+             }
++            status.join?.let { stage ->
++                challenge(stage, if (status.active) "Accept and share lead" else "Invite to face ${stage.trainer}")
++            }
++            for (stage in status.rematches) challenge(stage, "Rematch ${stage.trainer}")
+             status.choices.forEachIndexed { index, label ->
+                 button(label) {
+                     if (!session.trailPick(status.stamp, index)) message("That turn has changed.")
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt b/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
+index 5e931bf..dd619ad 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
+@@ -198,6 +198,7 @@ object MgbaCore {
+     /** The last frame's window ([pkWideBuffer] holds [pkWideWidth] x [pkWideHeight]), or 0 if it wasn't drawn wide. Emu thread. */
+     external fun pkWideWidth(): Int
+     external fun pkWideHeight(): Int
++    external fun pkWideFigures(target: ByteBuffer): Int
+     external fun pkWideHasSpriteDetail(): Boolean
+     external fun pkWideSpriteDetailKnows(crc: Int): Boolean
+     external fun pkWideSetSpriteDetail(enabled: Boolean)
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
+index 0d66016..0fcd436 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
+@@ -101,6 +101,8 @@ class AdventureSession(
+     private var done = false
+     private var peerDone = false
+     private var trail: TrainerTrail? = null
++    // Session-only sweep. A restored record can unlock a rematch, never a new win.
++    private val trailWins = mutableSetOf<String>()
+ 
+     private fun trailStamp() = (generation.toLong() shl 32) + turn
+     internal val trailAction: String @Synchronized get() = when {
+@@ -130,29 +132,43 @@ class AdventureSession(
+                 choices = if (synced && !locked && !battle.finished) battle.choices() else emptyList())
+         }
+         val stages = TrainerTrail.stages
+-        val next = invited ?: stages.firstOrNull { it.record !in confirmed } ?: stages.last()
+-        val cleared = stages.count { it.record in confirmed }
++        // A partially reconciled journal must never skip an earlier trainer.
++        val cleared = stages.takeWhile { it.record in confirmed && it.requirement(confirmed) == null }
++        val frontier = stages.getOrNull(cleared.size) ?: stages.last()
++        val next = invited ?: frontier
+         val info = stages.joinToString("\n") {
+-            "${if (it.record in confirmed) "✓" else it.number}  ${it.trainer}"
++            val marker = if (it in cleared) "✓" else it.number.toString()
++            val result = if (it.record in trailWins) " · won this session" else ""
++            "$marker  ${it.trainer}$result"
+         }
+         val requirement = next.requirement(confirmed)
+         val message = when {
+             closed -> "Disconnected"
+             !idle() || received == 0 -> "Synchronizing…"
++            next.number > frontier.number -> "Finish the earlier stages together first."
+             requirement != null -> requirement
+             invited != null -> "Partner invites you to face ${next.trainer}."
+-            cleared == stages.size -> "Trail complete! Replay the final challenge together."
++            cleared.size == stages.size -> "Trail complete! Rematch any trainer together."
+             else -> "Next up · ${next.trainer}"
+         }
+-        val available = idle() && received > 0 && requirement == null && help.current() == null &&
++        val available = idle() && received > 0 && help.current() == null &&
+             offer == "-" && (peerOffer == "-" || invited != null)
+-        return TrainerTrail.Status(stamp, "$cleared/${stages.size} trainers cleared\n$info\n\n$message",
+-            trailAction, next.takeIf { available }, active = invited != null)
++        val join = next.takeIf { available && requirement == null && next.number <= frontier.number }
++        val rematches = if (available && invited == null) cleared.filter { it != join } else emptyList()
++        val campaign = TrainerTrail.campaign(confirmed, trailWins)
++        return TrainerTrail.Status(stamp, "${cleared.size}/${stages.size} trainers cleared\n$info\n\n$message\n\n$campaign",
++            trailAction, join, active = invited != null, rematches = rematches)
+     }
+ 
+-    @Synchronized internal fun joinTrail(view: SnapshotView, expected: TrainerTrail.Status): Boolean {
+-        val stage = expected.join ?: return false
+-        if (trailStatus() != expected) return false
++    @Synchronized internal fun joinTrail(
++        view: SnapshotView, expected: TrainerTrail.Status, number: Int? = expected.join?.number,
++    ): Boolean {
++        val live = trailStatus()
++        if (live != expected) return false
++        // The incoming invitation pins the only acceptable stage. Never trust
++        // a retained button or a caller-supplied stage definition.
++        val stage = live.join?.takeIf { it.number == number }
++            ?: live.rematches.firstOrNull { it.number == number } ?: return false
+         val lead = TrainerTrail.select(stage, view, game) ?: return false
+         if (!propose(stage.id)) return false
+         trail = TrainerTrail(stage, lead, host)
+@@ -200,7 +216,10 @@ class AdventureSession(
+         else -> "Waiting for partner"
+     }
+ 
+-    @Synchronized fun milestone(id: String): Boolean {
++    @Synchronized fun milestone(id: String): Boolean =
++        !id.startsWith("trail:") && reportLocal(id)
++
++    private fun reportLocal(id: String): Boolean {
+         if (closed || !ID.matches(id) || local.size >= MAX_MILESTONES || !local.add(id)) return false
+         unreported.addLast(id)
+         return true
+@@ -259,7 +278,12 @@ class AdventureSession(
+ 
+     private fun resetTurn(number: Int) {
+         // Only count a local victory after both D actions close the same turn.
+-        trail?.let { if (it.won && it.round == number) milestone(it.stage.record) }
++        trail?.let {
++            if (it.won && it.round == number) {
++                trailWins.add(it.stage.record)
++                reportLocal(it.stage.record)
++            }
++        }
+         turn = number
+         done = false
+         peerDone = false
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerTrail.kt b/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerTrail.kt
+index 78236f2..2d343f6 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerTrail.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerTrail.kt
+@@ -32,6 +32,7 @@ internal class TrainerTrail(val stage: Stage, val mine: Lead, private val host:
+         val stamp: Long, val summary: String, val action: String = "",
+         val join: Stage? = null, val active: Boolean = false, val finished: Boolean = false,
+         val choices: List<String> = emptyList(),
++        val rematches: List<Stage> = emptyList(),
+     )
+ 
+     data class Attack(val id: Int, val name: String, val damage: Int)
+@@ -47,6 +48,24 @@ internal class TrainerTrail(val stage: Stage, val mine: Lead, private val host:
+             Stage(2, "Surfer Kai", 7, 225, listOf(30, 58, 18), 2, 1),
+             Stage(3, "Ace Nova", 4, 300, listOf(28, 40, 70, 20), 4, 2),
+         )
++        // Derived exclusively from the agreed journal. Travel always works even
++        // on cartridges without badge data, and no local-only visit is exposed.
++        private val travelGoals = listOf(1, 2, 4, 8, 16, 32, 64)
++        fun campaign(progress: Set<String>, wins: Set<String>): String {
++            val maps = progress.count { it.startsWith("map:") }
++            val next = travelGoals.firstOrNull { it > maps }
++            val badges = (1..16).filter { "badge:$it" in progress }
++            return buildList {
++                add(if (next == null) "$maps shared maps · travel goals complete"
++                    else "Explore together · $maps/$next shared maps")
++                if (badges.isNotEmpty()) add("Shared badges · " + badges.joinToString(", ") { "#$it" })
++                if ("event:hall-of-fame" in progress) add("Both trainers reached the Hall of Fame")
++                val count = stages.count { it.record in wins }
++                add(if (count == stages.size) "Team sweep complete! All three trainers beaten this session."
++                    else "Team sweep · $count/${stages.size} trainers beaten this session")
++            }.joinToString("\n")
++        }
++
+         // Lazarus omits all three Kanto starters. Preserve each stage's type
+         // matchup with Bellsprout, Poliwag and Growlithe from its own tables.
+         private val opponentRosters = mapOf(
+diff --git a/app/src/test/kotlin/com/pokedaisy/app/adventure/TrainerTrailTest.kt b/app/src/test/kotlin/com/pokedaisy/app/adventure/TrainerTrailTest.kt
+index 3327593..1330081 100644
+--- a/app/src/test/kotlin/com/pokedaisy/app/adventure/TrainerTrailTest.kt
++++ b/app/src/test/kotlin/com/pokedaisy/app/adventure/TrainerTrailTest.kt
+@@ -5,6 +5,8 @@ import com.pokedaisy.app.companion.data.MonView
+ import com.pokedaisy.app.companion.data.MoveView
+ import com.pokedaisy.app.companion.data.SnapshotView
+ import com.pokedaisy.app.companion.data.activeGame
++import com.pokedaisy.app.companion.data.activeMoveData
++import com.pokedaisy.app.companion.data.activeSpeciesTypeData
+ import org.junit.After
+ import org.junit.Assert.*
+ import org.junit.Before
+@@ -214,4 +216,121 @@ class TrainerTrailTest {
+         assertEquals(setOf(field, "trail:1"), a.progress)
+         assertEquals(a.progress, b.progress)
+     }
++
++    @Test fun onlyJointMilestonesAppearAndRematchesNeverBypassTheCurrentOffer() {
++        tick(3)
++        val old = guest.trailStatus()
++        assertFalse(host.milestone("trail:1"))
++        assertFalse(guest.joinTrail(view(), old, 2))
++        val goals = listOf("map:3:8", "badge:5", "event:hall-of-fame")
++        goals.forEach { assertTrue(host.milestone(it)) }
++        tick(6)
++        assertEquals(old, guest.trailStatus())
++        assertEquals(old, host.trailStatus())
++        goals.forEach { assertTrue(guest.milestone(it)) }
++        tick(6)
++        assertFalse(guest.joinTrail(view(), old))
++        val board = host.trailStatus()
++        assertEquals(board, guest.trailStatus())
++        assertTrue(board.summary.contains("2/4 shared maps"))
++        assertTrue(board.summary.contains("#5"))
++        assertTrue(board.summary.contains("Hall of Fame"))
++        assertFalse(board.summary.contains("map:"))
++        start()
++        repeat(2) { play(0, 3) }
++        assertTrue(host.leaveTrail(host.trailStatus().stamp))
++        tick(4)
++        val menu = guest.trailStatus()
++        assertEquals(2, menu.join?.number)
++        assertEquals(listOf(1), menu.rematches.map { it.number })
++        assertTrue(host.joinTrail(view(), host.trailStatus(), 1))
++        tick(4)
++        val invite = guest.trailStatus()
++        assertTrue(invite.rematches.isEmpty())
++        assertFalse(guest.joinTrail(view(), menu, 2))
++        assertFalse(guest.joinTrail(view(), invite, 2))
++        assertFalse(guest.joinTrail(view(), invite, 3))
++        assertFalse(guest.joinTrail(view().copy(inBattle = true), invite, 1))
++        assertTrue(guest.joinTrail(view(), invite, 1))
++        tick(4)
++        repeat(2) { play(0, 3) }
++        assertTrue(guest.leaveTrail(guest.trailStatus().stamp))
++        tick(4)
++        assertTrue(host.trailStatus().summary.contains("Team sweep · 1/3"))
++        assertFalse("trail:2" in guest.progress)
++        assertEquals(host.progress, guest.progress)
++    }
++
++    @Test fun noFreeWinFromAPartialJournalOrForgedInvitation() {
++        val partial = setOf(field, "map:3:1", "map:3:2", "map:3:3", "trail:2")
++        val a = session(true, partial)
++        val b = session(false, partial)
++        repeat(8) {
++            val x = a.frame()
++            val y = b.frame()
++            assertTrue(a.receive(y) && b.receive(x))
++        }
++        assertEquals(1, a.trailStatus().join?.number)
++        assertTrue(a.trailStatus().rematches.isEmpty())
++        assertTrue(a.receive(b.frame().replace(".0.-.-", ".0.T:trail1:3.-")))
++        assertTrue(a.trailStatus().active)
++        assertNull(a.trailStatus().join)
++        assertFalse(a.joinTrail(view(), a.trailStatus(), 3))
++        assertTrue(a.trailStatus().summary.contains("Team sweep · 0/3"))
++    }
++
++    @Test fun playASweepInAnyOrderAcrossTheSupportedCompanionTables() {
++        val history = (0..3).map { "map:3:$it" }.toSet() + TrainerTrail.stages.map { it.record }
++        for (game in listOf(GameKind.FIRERED, GameKind.EMERALD, GameKind.GAIA, GameKind.RADICAL_RED,
++            GameKind.ODYSSEY, GameKind.EMERALD_SEAGLASS, GameKind.UNBOUND, GameKind.LAZARUS,
++            GameKind.RED, GameKind.BLUE, GameKind.YELLOW, GameKind.GOLD, GameKind.SILVER,
++            GameKind.CRYSTAL, GameKind.HEARTGOLD, GameKind.SOULSILVER, GameKind.TEAM_ROCKET)) {
++            activeGame = game
++            fun peer(first: Boolean) = AdventureSession(first, game.name, "a1".repeat(32), "sweep-test", history)
++            val a = peer(true)
++            val b = peer(false)
++            fun pump(count: Int = 6) = repeat(count) {
++                val x = a.frame()
++                val y = b.frame()
++                assertTrue(game.name, a.receive(y) && b.receive(x))
++            }
++            pump(10)
++            assertTrue(a.trailStatus().summary.contains("Team sweep · 0/3"))
++            val species = activeSpeciesTypeData.keys.filter { it in 1..65535 }.min()
++            val moves = activeMoveData.filter { it.key in 1..65535 && it.value.power > 0 }
++                .entries.sortedByDescending { it.value.power }
++            for (number in listOf(2, 3, 1)) {
++                val stage = TrainerTrail.stages[number - 1]
++                val lead = moves.asSequence().map { view(species, it.key).copy(game = game) }.first {
++                    (TrainerTrail.select(stage, it, game.name)?.attacks?.first()?.damage ?: 0) >= 30
++                }
++                assertTrue(game.name, a.joinTrail(lead, a.trailStatus(), number))
++                repeat(3) {
++                    val x = a.frame()
++                    assertFalse(x.contains("L:") || x.contains("Secret"))
++                    assertTrue(a.receive(b.frame()) && b.receive(x))
++                }
++                assertEquals(number, b.trailStatus().join?.number)
++                assertTrue(b.joinTrail(lead, b.trailStatus()))
++                pump()
++                repeat(5) {
++                    if (!a.trailStatus().finished) {
++                        val stamp = a.trailStatus().stamp
++                        assertTrue(a.trailPick(stamp, 0) && b.trailPick(stamp, 3))
++                        pump()
++                    }
++                }
++                assertTrue(game.name, a.trailStatus().summary.contains("Victory"))
++                assertTrue(a.leaveTrail(a.trailStatus().stamp))
++                pump()
++                assertEquals(a.trailStatus(), b.trailStatus())
++                assertEquals(history, b.progress)
++            }
++            assertTrue(game.name, a.trailStatus().summary.contains("Team sweep complete"))
++            a.close()
++            b.close()
++            assertFalse(a.joinTrail(view(), a.trailStatus(), 1))
++            assertTrue(peer(true).trailStatus().summary.contains("Team sweep · 0/3"))
++        }
++    }
+ }

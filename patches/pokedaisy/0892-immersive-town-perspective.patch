@@ -1,0 +1,379 @@
+diff --git a/app/src/main/cpp/pk_field_lens.h b/app/src/main/cpp/pk_field_lens.h
+--- a/app/src/main/cpp/pk_field_lens.h
++++ b/app/src/main/cpp/pk_field_lens.h
+@@ -1,11 +1,25 @@
+ #pragma once
+-// Pitch is measured downwards from the horizontal. Preserve square pixels.
+-// Depth limits apply only to the camera, never to map logic or game objects.
++// The downward pitch, focus and framing apply to the field only. Keep both
++// elevated geometry and the inverse terrain sampler on the same camera.
++#define PK_FIELD_PITCH 32
++#define PK_FIELD_SIN 0.529919264f
++#define PK_FIELD_COS 0.848048096f
++#define PK_FIELD_DIST 1.23000f
++#define PK_FIELD_MAG 1.30000f
++#define PK_FIELD_AXIS 0.45000f
++// Off-axis frustum. Shift the eye to the west and preserve the center
++// of the play plane. North remains up and horizontal roads stay level.
++#define PK_FIELD_EYE 0.105f
++static inline float pk_lens_ray_x(int width,float sample,float invScale){
++    const float eye=PK_FIELD_EYE*width;
++    return (sample-0.5f*width+eye)*invScale-eye/PK_FIELD_MAG;
++}
+ static inline float pk_lens_project(int width,int height,float world_dx,float world_dy,float z,float* sx,float* sy){
+-    const float distance=1.38f*height;
+-    const float denominator=distance-0.76604444f*world_dy-0.64278761f*z;
+-    const float scale=1.16f*distance/(denominator<0.32f*distance ? 0.32f*distance : denominator);
+-    *sx=0.5f*width+world_dx*scale;
+-    *sy=0.5f*height+(0.64278761f*world_dy-0.76604444f*z)*scale;
++    const float distance=PK_FIELD_DIST*height;
++    const float denominator=distance-PK_FIELD_COS*world_dy-PK_FIELD_SIN*z;
++    const float scale=PK_FIELD_MAG*distance/(denominator<0.32f*distance ? 0.32f*distance : denominator);
++    const float eye=PK_FIELD_EYE*width;
++    *sx=0.5f*width-eye+(world_dx+eye/PK_FIELD_MAG)*scale;
++    *sy=PK_FIELD_AXIS*height+(PK_FIELD_SIN*world_dy-PK_FIELD_COS*z)*scale;
+     return scale;
+ }
+diff --git a/app/src/main/cpp/pk_gba_field_lens.h b/app/src/main/cpp/pk_gba_field_lens.h
+--- a/app/src/main/cpp/pk_gba_field_lens.h
++++ b/app/src/main/cpp/pk_gba_field_lens.h
+@@ -5,7 +5,7 @@
+ static void pkGbaFieldScene(struct VoxelView* dst,const struct VoxelView* src,
+                             const struct SolidBuilding* houses,int n) {
+     const int w=dst->width,h=dst->height;
+-    const float pitch=.64278761f,ca=.76604444f,dist=1.38f*h;
++    const float pitch=PK_FIELD_SIN,ca=PK_FIELD_COS,dist=PK_FIELD_DIST*h;
+     int elevations[32],count=0;
+     for(int i=0;i<src->cols*src->rows;i++){
+         int rise=src->rises[i],j=0;
+@@ -13,27 +13,27 @@
+         if(j==count && count<32)elevations[count++]=rise;
+     }
+     for(int y=0;y<h;y++){
+-        float off=y+.5f-h*.5f;
+-        float denom=1.16f*dist*pitch+off*ca;
++        float off=y+.5f-h*PK_FIELD_AXIS;
++        float denom=PK_FIELD_MAG*dist*pitch+off*ca;
+         float step[32];
+         int row[32];
+         for(int i=0;i<count;i++){
+             int z=elevations[i];
+-            float ry=(off*(dist-pitch*z)+1.16f*dist*ca*z)/denom;
++            float ry=(off*(dist-pitch*z)+PK_FIELD_MAG*dist*ca*z)/denom;
+             row[i]=dst->centreY+(int)floorf(ry);
+-            step[i]=(dist-ca*ry-pitch*z)/(1.16f*dist);
++            step[i]=(dist-ca*ry-pitch*z)/(PK_FIELD_MAG*dist);
+         }
+         for(int x=0;x<w;x++){
+             int sy=dst->top-1,wx=0,z=0;
+             for(int j=0;j<count;j++){
+                 if(row[j]<=sy)continue;
+-                int tx=dst->centreX+(int)floorf((x+.5f-w*.5f)*step[j]);
++                int tx=dst->centreX+(int)floorf(pk_lens_ray_x(w,x+.5f,step[j]));
+                 if(voxelRiseAt(src,tx,row[j])!=elevations[j])continue;
+                 wx=tx;sy=row[j];z=elevations[j];
+             }
+             if(sy<dst->top){
+                 sy=dst->centreY+(int)floorf(off*dist/denom);
+-                wx=dst->centreX+(int)floorf((x+.5f-w*.5f)*(dist-ca*(sy-dst->centreY))/(1.16f*dist));
++                wx=dst->centreX+(int)floorf(pk_lens_ray_x(w,x+.5f,(dist-ca*(sy-dst->centreY))/(PK_FIELD_MAG*dist)));
+                 z=voxelRiseAt(src,wx,sy);
+             }
+             int k=y*w+x,a=wx-src->left,b=sy-src->top;
+diff --git a/app/src/main/cpp/pk_johto_lens.h b/app/src/main/cpp/pk_johto_lens.h
+--- a/app/src/main/cpp/pk_johto_lens.h
++++ b/app/src/main/cpp/pk_johto_lens.h
+@@ -99,13 +99,23 @@
+     for(int i=0;i<4;i++){
+         struct JohtoHome a=johtoHomes[i];
+         int x=a.tx*8,depth=a.half*8,y=a.ty*8+2*depth;
+-        int w=a.width*8,z=depth;
++        // The low homes face the narrow lane. Keep the doorway fixed and
++        // shorten the wall by four pixels to leave clearance behind the roof.
++        int w=a.width*8,z=depth==16 ? 12 : depth;
+         uint32_t* roof=johtoHomeArt[i],*wall=roof+w*depth;
+         struct PkLensPaint mat={v,wall};
+         uint32_t side=voxelShade(wall[w*3+10],174);
+-        pkLensFace(&mat,x,y,z,w,0,-z,8,0);
+-        int edge=v->centreX<x?x:x+w;
+-        if(v->centreX<x || v->centreX>x+w) {
++        // Sample the entire native wall, including the last row of the door.
++        struct PkLensUV a0=pkProjectVertex(v,(struct PkLensPoint){x,y,z},0,0);
++        struct PkLensUV b0=pkProjectVertex(v,(struct PkLensPoint){x+w,y,z},1,0);
++        struct PkLensUV c0=pkProjectVertex(v,(struct PkLensPoint){x+w,y,0},1,1);
++        struct PkLensUV d0=pkProjectVertex(v,(struct PkLensPoint){x,y,0},0,1);
++        mat.w=w;mat.h=depth;mat.kind=8;
++        pkLensTri(&mat,a0,b0,c0,w,depth,y,0);
++        pkLensTri(&mat,a0,c0,d0,w,depth,y,0);
++        const float eye=v->centreX-PK_FIELD_EYE*v->width/PK_FIELD_MAG;
++        int edge=eye<x?x:x+w;
++        if(eye<x || eye>x+w) {
+             pkLensFace(&mat,edge,y-depth,0,0,depth,z,0,side);
+             pkLensFace(&mat,edge,y-depth,0,0,depth,3,0,voxelShade(side,173));
+             pkLensFace(&mat,edge,y-depth,z-3,0,depth,3,0,voxelShade(side,141));
+diff --git a/app/src/main/cpp/pk_miniature.c b/app/src/main/cpp/pk_miniature.c
+--- a/app/src/main/cpp/pk_miniature.c
++++ b/app/src/main/cpp/pk_miniature.c
+@@ -476,6 +476,12 @@
+     float sx,sy;
+     a.zoom=pk_lens_project(lensW,lensH,worldFoot?mx:wx,worldFoot?my:wy,rise,&sx,&sy);
+     if(!(a.zoom>0) || !isfinite(a.zoom) || !isfinite(sx) || !isfinite(sy))return false;
++    // Fit all twelve poses of each rig in its fixed 160x180 export tile.
++    // A constant per-rig ceiling avoids breathing on stride changes. Reserve
++    // headroom for the outline and the half-grid rounding of the foot.
++    static const unsigned char topRow[16]={42,43,68,68,71,71,68,31,45,55,45,45,45,45,45,59};
++    const float limit=160.f/(166-topRow[kind-1]);
++    if(a.zoom>limit)a.zoom=limit;
+     // Pack a partially visible figure inside the same export rectangle.
+     // Keep the true projected center at subpixel precision inside it.
+     int ax=(int)floorf(fminf(lensW,fmaxf(0,sx))+.5f);
+diff --git a/app/src/main/cpp/pk_miniature_pallet.h b/app/src/main/cpp/pk_miniature_pallet.h
+--- a/app/src/main/cpp/pk_miniature_pallet.h
++++ b/app/src/main/cpp/pk_miniature_pallet.h
+@@ -21,7 +21,12 @@
+                             const uint8_t *vram,const uint16_t *oam,
+                             const uint16_t *colors,int *pose) {
+     const bool radical=solidRom==0xfba55dd8u;
+-    const bool common=solidRom==0x5e704d77u || radical;
++    // Stock FireRed resident 2 uses two additional northbound steps.
++    // Retain its registered owner and the complete native OAM/window test.
++    const bool stock=solidRom==0xdd88761cu;
++    if(stock && (!pkGbaLensTarget || !p->nativeActor || p->x<0 || p->x+16>PK_WIDE_W ||
++                 p->y<0 || p->y+32>PK_WIDE_H))return 0;
++    const bool common=solidRom==0x5e704d77u || radical || stock;
+     if ((!common && solidRom!=0xdaffececu) || s->group!=3 || s->num ||
+         s->width!=24 || s->height!=20 ||
+         s->primary!=(common?0x082d4a94u:0x082d4ae4u) ||
+@@ -57,6 +62,7 @@
+         uint16_t poses;
+         uint8_t local, graphics, movement, palette, rig;
+     } residents[] = {
++        {0xdd88761cu,0x083a07c0u,0x263b21fbu,0x060u,2,27,2,5,2},
+         {0x5e704d77u,0x083a0688u,0x759f6ef5u,0x1ffu,1,23,2,4,9},
+         {0x5e704d77u,0x083a07c0u,0x263b21fbu,0x007u,2,27,1,5,2},
+         {0xdaffececu,0x083a06d8u,0x759f6ef5u,0x1ffu,1,23,7,4,9},
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -3125,7 +3125,15 @@
+     if(lens){
+         int cx=v.x+v.w/2,cy=v.y+v.h/2;
+         v.w=(v.w*3/2)&~1;v.h=(v.h*8/5)&~1;
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++        // Center the source on the farthest ground row. The oblique
++        // source raster adds a quarter of the row offset in X.
++        const float farScale=PK_FIELD_MAG-PK_FIELD_AXIS*PK_FIELD_COS/(PK_FIELD_SIN*PK_FIELD_DIST);
++        const int shiftX=(int)roundf(PK_FIELD_EYE*original.w*(1.f/farScale-1.f/PK_FIELD_MAG));
++        v.x=cx-v.w/2-original.h*9/40+shiftX;
++#else
+         v.x=cx-v.w/2-original.h*9/40;
++#endif
+         v.y=cy-v.h/2-original.h*8/25;
+     }
+     climateUpdate(snap->tileset==0 || snap->tileset==3 || snap->tileset==23,0);
+@@ -3437,6 +3445,13 @@
+                 detail=classicTiles ? redTerrainDetail(snap,signature,map,left+x,top+y)
+                     : redHomeStair(snap,map,left+x,top+y);
+             }
++            // The north connection above Pallet exposes Route 1 ledges.
++            // Match the native grass cap and stone toe before continuing
++            // the same seasonal material into this distant field margin.
++            if (lens && top+y<0 && snap->conn[0].on && material==RED_NATIVE &&
++                (signature==0x37363939u || signature==0x37373939u) &&
++                redTerrainDetail(snap,signature,map,left+x,top+y)==RED_LEDGE_SOUTH)
++                detail=RED_VIRIDIAN_LEDGE_SOUTH;
+             if (viridianTerrace && (nativeY==9 || nativeY==27) &&
+                 detail==RED_LEDGE_SOUTH && material==RED_NATIVE &&
+                 (signature==0x37363939u || signature==0x37373939u ||
+@@ -4057,7 +4072,7 @@
+ #ifdef __ANDROID__
+         static unsigned lensFrames;
+         if(!(lensFrames++&255u))__android_log_print(ANDROID_LOG_INFO,"pokedaisy",
+-          "town perspective crc=%08x source=%dx%d view=%dx%d pitch=40",gbGen1BattleCrc,enlarged.width,enlarged.height,view.width,view.height);
++          "town perspective crc=%08x source=%dx%d view=%dx%d pitch=%d eye=west",gbGen1BattleCrc,enlarged.width,enlarged.height,view.width,view.height,PK_FIELD_PITCH);
+ #endif
+     }
+ #endif
+diff --git a/app/src/main/cpp/pk_town_lens.h b/app/src/main/cpp/pk_town_lens.h
+--- a/app/src/main/cpp/pk_town_lens.h
++++ b/app/src/main/cpp/pk_town_lens.h
+@@ -102,12 +102,14 @@
+     uint32_t wall=alpha|RED_COLOR(218,191,149);
+     uint32_t roof=alpha|(width>70?RED_COLOR(104,143,156):redCartridgeRoof(RED_COLOR(195,110,93)));
+     struct PkLensPaint mat={v,art,x,front,width,d,wall,0};
++    // Use the actual camera position to select visible walls and gables.
++    const float eyeX=v->centreX-PK_FIELD_EYE*v->width/PK_FIELD_MAG;
+     // Draw both far and near walls only when facing the camera.
+-    if(v->centreX<x)pkLensFace(&mat,x,y,0,0,d,26,2,wall);
+-    if(v->centreX>x+width)pkLensFace(&mat,x+width,y,0,0,d,26,2,voxelShade(wall,209));
++    if(eyeX<x)pkLensFace(&mat,x,y,0,0,d,26,2,wall);
++    if(eyeX>x+width)pkLensFace(&mat,x+width,y,0,0,d,26,2,voxelShade(wall,209));
+     // Expose the near gable as the camera passes the doorway.
+-    int edge=v->centreX<x?x:x+width;
+-    if(v->centreX<x||v->centreX>x+width) {
++    int edge=eyeX<x?x:x+width;
++    if(eyeX<x||eyeX>x+width) {
+         mat.color=voxelShade(wall,172);
+         pkLensTri(&mat,pkProjectVertex(v,(struct PkLensPoint){edge,y,26},0,0),
+             pkProjectVertex(v,(struct PkLensPoint){edge,mid,34},1,.5f),
+@@ -147,8 +149,8 @@
+     pkLensFace(&mat,x-2,front+2,26,width+4,0,1,0,voxelShade(roof,241));
+     // Close the gable overhang. The front fascia and ridge project
+     // beyond the wall. Join the slope to both the side and the soffit.
+-    if(v->centreX<x || v->centreX>x+width){
+-        const int side=v->centreX<x?x-2:x+width+2;
++    if(eyeX<x || eyeX>x+width){
++        const int side=eyeX<x?x-2:x+width+2;
+         const uint32_t underside=voxelShade(roof,177);
+         pkLensFace(&mat,side==x-2?side:side-3,y-2,24,3,d+4,0,0,underside);
+         mat.kind=0;mat.color=voxelShade(roof,222);
+@@ -157,8 +159,8 @@
+                        pkProjectVertex(v,(struct PkLensPoint){side,front+2,27},0,1),1,d+4,y-2,d+4);
+         pkLensFace(&mat,side,mid-2,33,0,4,1,0,mat.color);
+     }
+-    if(v->centreX<x)pkLensFace(&mat,x-2,y-2,24,0,d+4,3,4,roof);
+-    if(v->centreX>x+width)pkLensFace(&mat,x+width+2,y-2,24,0,d+4,3,4,roof);
++    if(eyeX<x)pkLensFace(&mat,x-2,y-2,24,0,d+4,3,4,roof);
++    if(eyeX>x+width)pkLensFace(&mat,x+width+2,y-2,24,0,d+4,3,4,roof);
+ }
+ static inline int pkLensShade(int wx,int wy, int bx,int by,int width,int depth){
+     // Intersection with the ground projection of the sun-facing eave.
+@@ -178,14 +180,14 @@
+     int w=dst->width,h=dst->height;
+     // Sample the receding ground with inverse rays. Near and far view extents
+     // are kept inside a separately rendered, overscanned source map rectangle.
+-    const float pitch=.64278761f,ca=.76604444f,dist=1.38f*h;
++    const float pitch=PK_FIELD_SIN,ca=PK_FIELD_COS,dist=PK_FIELD_DIST*h;
+     for(int y=0;y<h;y++){
+-        float off=y+.5f-h*.5f;
+-        float ratio=1.16f+off*ca/(pitch*dist);
++        float off=y+.5f-h*PK_FIELD_AXIS;
++        float ratio=PK_FIELD_MAG+off*ca/(pitch*dist);
+         float wy=dst->centreY+off/(pitch*ratio);
+         int sy=(int)floorf(wy),py=voxelY(src,sy,0);
+         for(int x=0;x<w;x++){
+-            int wx=(int)floorf(dst->centreX+(x+.5f-.5f*w)/ratio);
++            int wx=(int)floorf(dst->centreX+pk_lens_ray_x(w,x+.5f,1.f/ratio));
+             int px=voxelX(src,wx,sy);
+             int k=y*w+x;
+             uint32_t level=(uint32_t)(sy-dst->top+1)*512u;
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -10216,14 +10216,21 @@
+ 
+ // The perspective pass already stages an overscan image. Do not expand that
+ // image a second time with a generic orthographic margin and full house pad.
+-// Bound ground samples using the far and near plane intersections at 40 deg.
+-// Far edge y < 1.07H north, half width < .6875W. Near edge y < .49H south.
++// Cover the far and near ground rays of the pitched lens at either width.
++// The lowest terrain is z=0. Positive terrain rises move both rays inward.
+ // Include two tiles for terrain and tree sampling plus raised foreground roots.
+ // Always retain all of Pallet's own cells, so no wall or roof atlas is sliced.
+ static struct VoxelSourceWindow pkPalletSource(const struct Snap* s,int cx,int cy,struct PkWideView v,struct PkWideView stage){
+     int x=cx+v.x+v.w/2,y=cy+v.y+v.h/2;
+-    int side=(11*v.w+15)/16+32;
+-    int l=x-side,r=x+side,t=y-(15*v.h+13)/14-32,b=y+(v.h+1)/2+72;
++    const float horizon=PK_FIELD_MAG*PK_FIELD_SIN*PK_FIELD_DIST;
++    const float upper=horizon-PK_FIELD_AXIS*PK_FIELD_COS;
++    const float lower=horizon+(1.f-PK_FIELD_AXIS)*PK_FIELD_COS;
++    const float spread=PK_FIELD_SIN*PK_FIELD_DIST/upper;
++    int west=(int)floorf(pk_lens_ray_x(v.w,0,spread))-32;
++    int east=(int)ceilf(pk_lens_ray_x(v.w,v.w,spread))+32;
++    int north=(int)ceilf(v.h*PK_FIELD_AXIS*PK_FIELD_DIST/upper);
++    int south=(int)ceilf(v.h*(1.f-PK_FIELD_AXIS)*PK_FIELD_DIST/lower);
++    int l=x+west,r=x+east,t=y-north-32,b=y+south+72;
+     // The temporary terrain target reads every orthographic row, including
+     // points beyond the perspective frustum. Include the full shear as well.
+     int pad=(stage.h+5)/6+4;
+@@ -10260,9 +10267,9 @@
+     if(lens){
+         int dx=v.x+v.w/2,dy=v.y+v.h/2;
+         sourceView.w=(v.w*3/2)&~1;
+-        sourceView.h=(v.h*4/3+7)&~7;
+-        sourceView.x=dx-sourceView.w/2-v.h/5;
+-        sourceView.y=dy-sourceView.h/2-v.h/8-((v.h/8)&~3);
++        sourceView.h=((v.h*7+4)/5+7)&~7;
++        sourceView.x=dx-sourceView.w/2-v.h/5+(int)(PK_FIELD_EYE*v.w*.5f);
++        sourceView.y=dy-sourceView.h/2-((v.h*5/16)&~3);
+     }
+     struct VoxelSourceWindow source = lens ? pkPalletSource(s,cx,cy,v,sourceView)
+         : voxelSourceWindow(cx,cy,v.x,v.y,v.w,v.h,buildingMargin);
+@@ -11672,7 +11679,7 @@
+ #ifdef __ANDROID__
+         static unsigned lensTelemetry;
+         if(!(lensTelemetry++&255u))__android_log_print(ANDROID_LOG_INFO,"pokedaisy",
+-            "town perspective crc=%08x view=%dx%d pitch=40 family=GBA_LENS",solidRom,v.w,v.h);
++            "town perspective crc=%08x view=%dx%d pitch=%d eye=west family=GBA_LENS",solidRom,v.w,v.h,PK_FIELD_PITCH);
+ #endif
+     }
+ #endif
+diff --git a/app/src/main/cpp/pk_wide_buildings.h b/app/src/main/cpp/pk_wide_buildings.h
+--- a/app/src/main/cpp/pk_wide_buildings.h
++++ b/app/src/main/cpp/pk_wide_buildings.h
+@@ -159,6 +159,9 @@
+         const float sourceU=wa*a->u+wb*b->u+wc*c->u;
+         const float sourceV=wa*a->v+wb*b->v+wc*c->v;
+         int u=(int)sourceU,v=(int)sourceV;
++        // The lab's first facade texel is a single continuous dark post.
++        // The half-texel UV inset leaves it narrower than one screen sample.
++        if(lens && lab && facade && u==2 && sourceU<2.5f)u=1;
+         if(u<0)u=0;
+         if(v<0)v=0;
+         if(u>=width)u=width-1;
+@@ -188,7 +191,9 @@
+         }
+         if (view->actorCoverage && building->nativeActorRoofReveal) view->actorCoverage->drawingOccluder=roof!=NULL;
+         const unsigned lit=wall ? solidWallLight(shade,wa*a->y+wb*b->y+wc*c->y,shape->wallHeight) : shade;
+-        voxelPixel(view,x,y,(int)floorf(wa*wy[0]+wb*wy[1]+wc*wy[2]),voxelShade(color,lit));
++        const int level=lens && lab && facade ? (int)wy[0] :
++            (int)floorf(wa*wy[0]+wb*wy[1]+wc*wy[2]);
++        voxelPixel(view,x,y,level,voxelShade(color,lit));
+     }
+ }
+ static void pkGbaLensPrism(const struct VoxelView* v,const struct SolidBuilding* b,
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1930,7 +1930,7 @@
+     johtoLens=profile && profile->number==JOHTO_NEW_BARK && johtoLensAccept(snap,v);
+     if(johtoLens) {
+         v.w=480; v.h=288;
+-        v.x=original.x+original.w/2-280;
++        v.x=original.x+original.w/2-268;
+         v.y=original.y+original.h/2-201;
+         struct VoxelSourceWindow check=voxelSourceWindow(ox,oy,v.x,v.y,v.w,v.h,0);
+         if(!johtoLensFits(ox+check.left,oy+check.top,ox+check.right,oy+check.bottom)){
+@@ -2477,7 +2477,7 @@
+ #ifdef __ANDROID__
+         static unsigned lensTelemetry;
+         if(!(lensTelemetry++&255u))__android_log_print(ANDROID_LOG_INFO,"pokedaisy",
+-            "town perspective crc=%08x view=%dx%d pitch=40 family=JOHTO_LENS",gbGen1BattleCrc,target.width,target.height);
++            "town perspective crc=%08x view=%dx%d pitch=%d eye=west family=JOHTO_LENS",gbGen1BattleCrc,target.width,target.height,PK_FIELD_PITCH);
+ #endif
+         return true;
+     }
+diff --git a/app/src/main/cpp/pk_wide_solid.h b/app/src/main/cpp/pk_wide_solid.h
+--- a/app/src/main/cpp/pk_wide_solid.h
++++ b/app/src/main/cpp/pk_wide_solid.h
+@@ -161,13 +161,19 @@
+     const float abY=b.y-a.y,acY=c.y-a.y;
+     const float sx=b.x-a.x+.25f*abY,sy=.75f*abY-(b.z-a.z);
+     const float tx=c.x-a.x+.25f*acY,ty=.75f*acY-(c.z-a.z);
+-    if (sx*ty<=tx*sy) return;
++    if (view!=pkGbaLensTarget && sx*ty<=tx*sy) return;
+     // The foliage path has no secondary atlas. Clip the bounding rectangle
+     // to pixel centres and reject outside samples before texture interpolation.
+     // Match solidTriangleAtlas's edge tolerance and barycentric operation order.
+     float u[3],v[3];
+     const struct SolidVertex p[3]={a,b,c};
+     for(int i=0;i<3;i++) {
++        if(view==pkGbaLensTarget){
++            // The projected winding below accounts for the actual eye.
++            pk_lens_project(view->width,view->height,p[i].x-view->centreX,
++                            p[i].y-view->centreY,p[i].z,u+i,v+i);
++            continue;
++        }
+         u[i]=view->width*.5f+p[i].x-view->centreX+(p[i].y-view->centreY)*.25f;
+         v[i]=view->height*.5f+(p[i].y-view->centreY)*.75f-p[i].z;
+     }

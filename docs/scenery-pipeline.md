@@ -4180,3 +4180,27 @@ pending direction and verified rear pose before drawing that transition.
 Keep the actor at the current foot position. Compare Crystal and the
 original 2D controls. Inspect every capture frame near the turn, as a
 sparse contact sheet missed a 16 ms gap.
+
+### Lower field camera and edge checks
+
+The English Pallet and New Bark pilots share one off-axis lens. It looks
+down 32 degrees from horizontal. The eye is slightly west of the player's
+anchor. Roads running east and west stay level. A single projection places
+the player, walls, tree crowns and foreground details. The inverse rays
+include the same lateral shift on every ground elevation.
+
+Compile tools/test_field_camera.c with the patched app/src/main/cpp include
+directory and link libm. Run it with assertions enabled. It checks forward
+and inverse projection at nine viewport sizes. Compare the camera marker
+against the field output. Original 2D and native text must stay outside it.
+
+At the Pallet lab, follow the player's brim as they pass the near roof.
+Check both gable ends and the far right ground at the largest width.
+Look toward Route 1 in Yellow and verify the registered ledges in both
+seasons. For New Bark, check the small houses from the street behind them.
+Keep the player visible above the roof and the door aligned to its warp.
+Follow the east resident through the north turn and through natural edge
+clipping. At the FireRed lab, check the western trim, treetop contact and
+the resident beside the fence. Compare perspective movement on a straight
+walk with the previous 40 degree camera using matching viewports and inputs.
+Review stills, motion and pacing on the exact signed APK before release.

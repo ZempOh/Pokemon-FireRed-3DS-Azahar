@@ -4149,3 +4149,24 @@ changed-flag and changed-script controls. Only the registered item on its
 original sand tile is eligible. Test collection separately.
 A camera log confirms activation only. Device review and release remain separate.
 
+
+### Camera regression checks
+
+Bound the camera source once. The FireRed field already includes the
+projected margins. Applying a second orthographic expansion increased
+render time and caused audio underruns. Compare the same walk in summer
+and winter. Keep the native field, actor geometry and visible map limits.
+
+Check the eastern New Bark resident while walking right twice and back.
+Keep a single ground plane for every row of one character. Inspect the
+margin as the source engine loads and unloads the resident. At the lab in
+Pallet, look for ground showing through either end of the roof near the
+ridge and the overhang. Walk to the sign at (7,10), dismiss the text and
+confirm the return to the street. At the same time check that the flowers
+remain whole beside the player.
+
+In Radical Red, test the change from live to dormant ownership during the
+approach to the sign. Only known source art and positions are eligible.
+Check before and after the native dialogue. Narrow viewports and other
+owner flags still require independent review. No patch grants device credit.
+

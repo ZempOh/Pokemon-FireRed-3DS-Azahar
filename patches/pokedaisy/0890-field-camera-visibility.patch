@@ -1,0 +1,302 @@
+diff --git a/app/src/main/cpp/pk_johto_lens.h b/app/src/main/cpp/pk_johto_lens.h
+--- a/app/src/main/cpp/pk_johto_lens.h
++++ b/app/src/main/cpp/pk_johto_lens.h
+@@ -21,6 +21,36 @@
+            return false;
+     }
+     return true;
++}
++// New Bark event 3 is inside the lens when Gold/Silver unload it.
++// Only its home pose may be inferred. A live actor owns movement.
++static void johtoLensEast(const struct GbSnap* s,int ox,int oy){
++    if(!gbGoldSilver || s->masks[3] || gbNObjs+4>GB_MAX_OBJS)return;
++    const uint8_t* e=s->mapObjs+3*16;
++    static const uint8_t event[]={58,13,16,4,16,255,255,0xa0,0,0x9b,0x40,255,255};
++    if(memcmp(e+1,event,sizeof event) ||
++       s->used[6]!=58 || s->used[7]!=0x24)return;
++    int sx=32+16*e[3]-ox,sy=28+16*e[2]-oy;
++    if(sx<GBW || gbOamHas(sx,sy,gbNObjs))return;
++    const uint8_t* pose=gbRom(0xc51c0,64);
++    if(!pose || memcmp(gbVram+0x24*16,pose,64))return;
++    int face=0;
++    if(e[0]!=255){
++        // The object can be allocated a frame before the first OAM pose.
++        if(!e[0] || e[0]>=13)return;
++        const uint8_t* a=s->objs+40*e[0];
++        if(a[0]!=58 || a[1]!=3 || a[2]!=0x24 || a[3]!=4 ||
++           (a[4]&1) || (a[6]&0x87)!=2 || a[20]!=16 || a[21]!=13 ||
++           a[25] || a[26])return;
++        // During allocation, the current tile is unset for two frames,
++        // then the AI can briefly propose a step that it takes back.
++        if(a[13]==255){
++            if(a[16]!=16 || (a[17]!=13 && a[17]!=14) ||
++               !((!a[18] && !a[19]) || (a[18]==16 && a[19]==13)))return;
++        }else if(a[16]!=16 || a[17]!=13 || a[18]!=16 || a[19]!=13)return;
++        face=(a[13]<16 ? a[13]:a[8])>>2&3;
++    }
++    gbAddStanding(sx,sy,face,0x24,2,0);
+ }
+ // Only enable when every facade texel fits the overscanned input.
+ static bool johtoLensFits(int left,int top,int right,int bottom){
+diff --git a/app/src/main/cpp/pk_miniature_pallet.h b/app/src/main/cpp/pk_miniature_pallet.h
+--- a/app/src/main/cpp/pk_miniature_pallet.h
++++ b/app/src/main/cpp/pk_miniature_pallet.h
+@@ -45,7 +45,13 @@
+     }
+     if (!owner || owner[9]!=0 || owner[10]!=3) return 0;
+     unsigned flags=le16(owner);
+-    if (flags!=1 && flags!=3 && !(outside && (flags==0x4001u || flags==0x4003u))) return 0;
++    // One observed respawn frame. Keep all original art, owner, tint,
++    // orientation and full-viewport checks below and above this exception.
++    const bool returning=flags==0x4005u && s->residentReturning && outside &&
++        radicalPalletResidentMap(s) && owner[8]==1 && owner[5]==23 && owner[6]==2 &&
++        owner[0x18]==0x11 && le16(owner+16)==MAP_OFFSET+3 &&
++        le16(owner+18)==MAP_OFFSET+10 && p->x+16<=0 && !p->hflip;
++    if (flags!=1 && flags!=3 && !(outside && (flags==0x4001u || flags==0x4003u)) && !returning) return 0;
+     static const struct {
+         uint32_t crc, images, paletteHash;
+         uint16_t poses;
+@@ -82,6 +88,7 @@
+         }
+     }
+     if (match<0 || !(residents[r].poses&(1u<<match))) return 0;
++    if (returning && match>2) return 0;
+     *pose=match;
+     return residents[r].rig;
+ }
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -143,7 +143,13 @@
+ /* Use the lower quadrants as the stance plane of a complete native actor. */
+ static void redIndoorActorFeet(int* feet, int oy) {
+     if ((gbLcdc&6)!=2) return;
+-    for (int k=0; k+3<gbNativeObjCount; ++k) {
++    // The New Bark lens also projects verified margin quads.
++    int count=gbNativeObjCount;
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    if(gbJohtoMiniTarget)count=gbNObjs;
++#endif
++    for (int k=0; k+3<count; ++k) {
++        if(k<gbNativeObjCount && k+3>=gbNativeObjCount)continue;
+         const struct GbObj* o=&gbObjs[k];
+         int step=(o->attr&0x20) ? -8 : 8;
+         if ((o->tile&3) || o[3].tile!=o->tile+3 || o[2].tile!=o->tile+2 || o[1].tile!=o->tile+1 ||
+diff --git a/app/src/main/cpp/pk_town_lens.h b/app/src/main/cpp/pk_town_lens.h
+--- a/app/src/main/cpp/pk_town_lens.h
++++ b/app/src/main/cpp/pk_town_lens.h
+@@ -145,6 +145,18 @@
+     pkLensFace(&mat,x-2,front+2,23,width+4,0,4,4,roof);
+     pkLensFace(&mat,x-2,front+2,23,width+4,0,1,0,voxelShade(trim,149));
+     pkLensFace(&mat,x-2,front+2,26,width+4,0,1,0,voxelShade(roof,241));
++    // Close the gable overhang. The front fascia and ridge project
++    // beyond the wall. Join the slope to both the side and the soffit.
++    if(v->centreX<x || v->centreX>x+width){
++        const int side=v->centreX<x?x-2:x+width+2;
++        const uint32_t underside=voxelShade(roof,177);
++        pkLensFace(&mat,side==x-2?side:side-3,y-2,24,3,d+4,0,0,underside);
++        mat.kind=0;mat.color=voxelShade(roof,222);
++        pkLensTri(&mat,pkProjectVertex(v,(struct PkLensPoint){side,y-2,27},0,0),
++                       pkProjectVertex(v,(struct PkLensPoint){side,mid,34},1,.5f),
++                       pkProjectVertex(v,(struct PkLensPoint){side,front+2,27},0,1),1,d+4,y-2,d+4);
++        pkLensFace(&mat,side,mid-2,33,0,4,1,0,mat.color);
++    }
+     if(v->centreX<x)pkLensFace(&mat,x-2,y-2,24,0,d+4,3,4,roof);
+     if(v->centreX>x+width)pkLensFace(&mat,x+width+2,y-2,24,0,d+4,3,4,roof);
+ }
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -240,6 +240,7 @@
+     int x, y, w, h;      // its box, in VMap pixels
+     uint32_t pixels;     // its frame's 4bpp tiles (ROM)
+     bool hflip, projectedPickup, shorePickup;
++    uint8_t residentPose;   // 1 + the exact standing frame, zero for ordinary ghosts
+     int prio;            // OAM priority, from its elevation
+     uint32_t palTag;
+ };
+@@ -267,6 +268,7 @@
+     int coordX, coordY;
+     struct Ghost ghosts[MAX_GHOSTS];   // the map's objects the game hasn't spawned (far off), front first
+     int nghosts;
++    bool residentReturning;
+ };
+ 
+ static struct Snap snaps[2];
+@@ -387,6 +389,15 @@
+     return solidRom==0x14465a33u && s->group==0 && s->num==19 && mapHeader &&
+            r32(mapHeader)==0x08aab674u && s->width==40 && s->height==80 &&
+            s->primary==0x08a2e6acu && s->secondary==0x08a2e6dcu;
++}
++
++// The only reviewed unspawned character in this map is object 1.
++static bool radicalPalletResidentMap(const struct Snap* s) {
++    const uint32_t hdr=(uint32_t)C[PK_WIDE_MAP_HEADER];
++    return solidRom==0xfba55dd8u && s->group==3 && s->num==0 &&
++        hdr && r32(hdr)==0x082dd4c0u && r32(hdr+4)==0x087342f4u &&
++        s->primary==0x082d4a94u && s->secondary==0x082d4aacu &&
++        s->width==24 && s->height==20;
+ }
+ 
+ /** One object template (at `t`, its x / y relative to a map whose (0, 0) is VMap cell (ox, oy)) as a ghost, unless
+@@ -469,6 +480,16 @@
+         h==32 && (w==16 || w==32);
+     g->prio = C[PK_WIDE_ELEVATION_PRIO] ? (int) (r8((uint32_t) C[PK_WIDE_ELEVATION_PRIO] + (r8(t + 8) & 15)) & 3) : 2;
+     g->palTag = r16(info + 2);
++    g->residentPose=0;
++    // A last-seen live character was unloaded as the camera moved east.
++    // Use only the standing frame chosen by the existing native wide view.
++    if (seen && ox==MAP_OFFSET && oy==MAP_OFFSET && radicalPalletResidentMap(s) &&
++        r8(t)==1 && gfx==23 && r8(t+9)==2 && s16(t+4)==3 && s16(t+6)==10 &&
++        flag==0x0200 && r32(t+0x10)==0x09059c12u && info==0x08eb1748u &&
++        images==0x08eb3fa0u && g->palTag==0x1105 && g->prio==2 &&
++        !inanimate && w==16 && h==32 && seen->dir>=1 && seen->dir<=4 &&
++        img==0x08eca6ecu+256u*frame && r16(images+8*frame+4)==256)
++        g->residentPose=(uint8_t)(frame+1);
+ }
+ 
+ /** The objects the game hasn't spawned: the current map's templates (SaveBlock1 keeps them, positions as the game
+@@ -476,6 +497,7 @@
+  * ones it shows across the border are the current map's clones of them, spawned like any other). */
+ static void takeGhosts(struct Snap* s, uint32_t sb1, uint32_t hdr) {
+     s->nghosts = 0;
++    s->residentReturning=false;
+     if (!C[PK_WIDE_OBJ_GFX_INFO] || !C[PK_WIDE_SB1_TEMPLATES] || !sb1) return;
+     uint32_t events = r32(hdr + 4);
+     int count = events ? (int) r8(events) : 0;
+@@ -493,6 +515,13 @@
+             live = (oe[0] & 1) && oe[8] == localId && oe[9] == mapNum && oe[10] == mapGroup;
+         }
+         if (!live) addGhost(s, sb1, t, MAP_OFFSET, MAP_OFFSET, s->width, s->height, seenFind(mapGroup, mapNum, localId));
++        else if (localId==1 && radicalPalletResidentMap(s) && prev>=0 && snaps[prev].ok) {
++            // A one-frame owner transition is legal only immediately after
++            // this same actor was present in the previous snapshot.
++            const struct Snap* last=snaps+prev;
++            for (int i=0;i<last->nghosts;++i)
++                if (last->ghosts[i].residentPose) {s->residentReturning=true;break;}
++        }
+     }
+     for (int c = 0; c < s->nconn; c++) {
+         const struct Conn* k = &s->conn[c];
+@@ -2014,6 +2043,36 @@
+ #endif
+ 
+ /** The snapshot's ghosts over the rectangle, behind every real sprite and each other front first (takenBuf). */
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++// Keep the flat path whenever the original ink is clipped or masked.
++// Only a complete standing sprite may replace it with the matching rig.
++static bool queuePalletGhost(const struct VoxelView* v,const struct Ghost* g,int order,
++                             int gx,int gy,int vx,int vy,int x0,int y0,int x1,int y1,
++                             const uint8_t* pixels,const uint32_t palette[16]) {
++    if (gx< -64 || gx+16>0 || gy<0 || gy>=PK_WIDE_H+64 || linePalN!=1 ||
++        gx<x0 || gy<y0 || gx+16>x1 || gy+32>y1 ||
++        vx+8<10 || vx+18>v->width || vy+31<26 || vy+33>v->height ||
++        romPalette(g->palTag)!=0x0836d868u) return false;
++    for (int y=0;y<32;y++) {
++        int Y=gy+y,J=Y-y0;
++        useLine(Y);
++        if (!(io(0)&0x1000)) return false;
++        for (int x=0;x<16;x++) {
++            int px=g->hflip ? 15-x : x;
++            uint8_t b=pixels[(y/8*2+px/8)*32+(y&7)*4+(px&7)/2];
++            unsigned ci=px&1 ? b>>4 : b&15;
++            if (!ci) continue;
++            int X=gx+x-x0,wl=windowLayers(gx+x,Y);
++            if (!(wl&0x10) || takenBuf[J][X] || g->prio>OBJ_PRIO(J,X) ||
++                ((wl&0x20) && brightness(palette[ci],4)!=palette[ci])) return false;
++        }
++    }
++    // Same depth and priority as voxelSpritePixel for this dormant sprite.
++    uint32_t level=(uint32_t)(gy+32-v->top)*512u+511u-(unsigned)order;
++    return pk_mini_queue(9,g->residentPose-1,g->hflip,vx+8,vy+31,level,palette);
++}
++#endif
++
+ static void drawGhosts(const struct Snap* s, int cx, int cy, int x0, int y0, int x1, int y1, uint32_t* dst, int stride,
+                        uint32_t alpha, const struct VoxelView* voxel) {
+     int w = x1 - x0;
+@@ -2035,6 +2094,11 @@
+         const int foot=gy+g->h-1-(voxel && g->shorePickup ? 9 : 0);
+         const int vx=voxel ? voxelX(voxel,gx,foot) : 0;
+         const int vy=voxel ? voxelY(voxel,foot,voxelRiseAt(voxel,gx+g->w/2,foot))-g->h+1 : 0;
++        bool resident=false;
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++        if (voxel && g->residentPose)
++            resident=queuePalletGhost(voxel,g,256+i,gx,gy,vx,vy,x0,y0,x1,y1,px4,pal);
++#endif
+         for (int yy = 0; yy < g->h; yy++) {
+             int Y = gy + yy, J = Y - y0;
+             if (Y < y0 || Y >= y1) continue;
+@@ -2052,7 +2116,7 @@
+                 int ci = px & 1 ? v >> 4 : v & 15;
+                 if (!ci) continue;
+                 takenBuf[J][X] = 1;
+-                if (g->prio > OBJ_PRIO(J, X)) continue;
++                if (resident || g->prio > OBJ_PRIO(J, X)) continue;
+                 uint32_t ink=wl & 0x20 ? brightness(pal[ci],4) : pal[ci];
+                 if (voxel) voxelSpritePixel(voxel,vx+xx,vy+yy,foot,256+i,ink);
+                 else {
+@@ -10150,6 +10214,33 @@
+     }
+ }
+ 
++// The perspective pass already stages an overscan image. Do not expand that
++// image a second time with a generic orthographic margin and full house pad.
++// Bound ground samples using the far and near plane intersections at 40 deg.
++// Far edge y < 1.07H north, half width < .6875W. Near edge y < .49H south.
++// Include two tiles for terrain and tree sampling plus raised foreground roots.
++// Always retain all of Pallet's own cells, so no wall or roof atlas is sliced.
++static struct VoxelSourceWindow pkPalletSource(const struct Snap* s,int cx,int cy,struct PkWideView v,struct PkWideView stage){
++    int x=cx+v.x+v.w/2,y=cy+v.y+v.h/2;
++    int side=(11*v.w+15)/16+32;
++    int l=x-side,r=x+side,t=y-(15*v.h+13)/14-32,b=y+(v.h+1)/2+72;
++    // The temporary terrain target reads every orthographic row, including
++    // points beyond the perspective frustum. Include the full shear as well.
++    int pad=(stage.h+5)/6+4;
++    if(l>cx+stage.x-pad)l=cx+stage.x-pad;
++    if(r<cx+stage.x+stage.w+pad)r=cx+stage.x+stage.w+pad;
++    if(t>cy+stage.y-pad)t=cy+stage.y-pad;
++    if(b<cy+stage.y+stage.h+pad)b=cy+stage.y+stage.h+pad;
++    if(l>MAP_OFFSET*16)l=MAP_OFFSET*16;
++    if(t>MAP_OFFSET*16)t=MAP_OFFSET*16;
++    if(r<(MAP_OFFSET+s->width)*16)r=(MAP_OFFSET+s->width)*16;
++    if(b<(MAP_OFFSET+s->height)*16)b=(MAP_OFFSET+s->height)*16;
++    return (struct VoxelSourceWindow){
++        voxelFloor(l,16)*16-cx,voxelFloor(t,16)*16-cy,
++        voxelFloor(r+15,16)*16-cx,voxelFloor(b+15,16)*16-cy
++    };
++}
++
+ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+                       uint32_t* out, struct PkWideView v, uint32_t alpha) {
+     if (!voxelViewportFits(v.w, v.h)) return false;
+@@ -10169,11 +10260,12 @@
+     if(lens){
+         int dx=v.x+v.w/2,dy=v.y+v.h/2;
+         sourceView.w=(v.w*3/2)&~1;
+-        sourceView.h=(v.h*5/3)&~1;
++        sourceView.h=(v.h*4/3+7)&~7;
+         sourceView.x=dx-sourceView.w/2-v.h/5;
+-        sourceView.y=dy-sourceView.h/2-v.h/8;
+-    }
+-    struct VoxelSourceWindow source = voxelSourceWindow(cx, cy, sourceView.x,sourceView.y,sourceView.w,sourceView.h,buildingMargin);
++        sourceView.y=dy-sourceView.h/2-v.h/8-((v.h/8)&~3);
++    }
++    struct VoxelSourceWindow source = lens ? pkPalletSource(s,cx,cy,v,sourceView)
++        : voxelSourceWindow(cx,cy,v.x,v.y,v.w,v.h,buildingMargin);
+     int left = source.left, top = source.top, right = source.right, bottom = source.bottom;
+     int w = right - left, h = bottom - top;
+     if (w > BUF_W || h > BUF_H) return false;
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -2463,7 +2463,8 @@
+         target.centreY=oy+original.y+original.h/2;
+         gbJohtoMiniTarget=&target;
+         pk_mini_lens(target.width,target.height,1);
+-        redVoxelActors(snap,&view,ox,oy,alpha,false,false,false);
++        johtoLensEast(snap,ox,oy);
++        redVoxelActors(snap,&view,ox,oy,alpha,true,false,false);
+         gbJohtoMiniTarget=NULL;
+         gbNObjs=beforeCoast;
+         pkLensSceneBase(&target,&view,floor,NULL,alpha,false);

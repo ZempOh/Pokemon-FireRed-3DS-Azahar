@@ -1,0 +1,12 @@
+diff --git a/app/src/main/cpp/pk_adventure_visitor.h b/app/src/main/cpp/pk_adventure_visitor.h
+index 2377f80..42154b4 100644
+--- a/app/src/main/cpp/pk_adventure_visitor.h
++++ b/app/src/main/cpp/pk_adventure_visitor.h
+@@ -1,6 +1,7 @@
+ /* A guest is a render-only figure. It never enters scripts, save data,
+  * the collision grid, VRAM, or the local object table. Emu thread only. */
+ #pragma once
++#include <stdlib.h>
+ struct AdventureVisitor {
+     int group,map,x,y,oldX,oldY;
+     uint64_t at;

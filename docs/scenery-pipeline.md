@@ -4220,3 +4220,22 @@ foliage. Compare opaque pixels against the live pose and position in Gold,
 Silver and Crystal. The east resident can move two pixels in Crystal. Verify
 the native route and state hashes alongside any image comparisons. Retain
 FireRed and the original 2D views as controls.
+
+### Architectural relief and tree volume at the same pitch
+
+The seven town pilots keep the 32-degree lens. Use a fixed view, pose and
+season for the relief comparison. In Gen 1 Pallet, use the cartridge roof
+pigment, project the porch, ridge, masonry and window surrounds as separate
+surfaces and cap the foreground depth of overhanging trim at the wall plane.
+Test the small houses and lab approach, east passage and return. A high flue
+can clip feet in the rear lane. The lowered one sits on the front slope.
+Check the new layered crowns in both seasons and sample the actor mask
+separately from the contact shadow.
+
+New Bark uses the original sheets on pitched roofs. Keep the low homes low
+enough for the lane. A resident near the sign in Crystal requires one common
+anchor during a pan and the transition from staged to native movement. Compare
+both directions and the north approach with the original input sequence.
+For FireRed check the projecting lab awnings, raised roof, skylight, vent
+and pillars at the door and both side edges. A still view can miss a hat
+crossing a raised lip. Desktop replays do not count as a Thor pass.

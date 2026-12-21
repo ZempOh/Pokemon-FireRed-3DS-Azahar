@@ -1,0 +1,707 @@
+diff --git a/app/src/main/cpp/pk_johto_lens.h b/app/src/main/cpp/pk_johto_lens.h
+--- a/app/src/main/cpp/pk_johto_lens.h
++++ b/app/src/main/cpp/pk_johto_lens.h
+@@ -95,6 +95,62 @@
+         }
+     }
+ }
++// The lab, the eastern house and the two low homes share a timber frame.
++// All pigments come from the current roof and wall, including night palettes.
++static void johtoTimber(struct PkLensPaint* b,int x,int y,int z,int w,int d,int h,uint32_t c){
++    const struct VoxelView* v=b->v;
++    const float eye=v->centreX-PK_FIELD_EYE*v->width/PK_FIELD_MAG;
++    if(eye<x || eye>x+w)
++        pkLensFace(b,eye<x?x:x+w,y,z,0,d,h,0,voxelShade(c,148));
++    pkLensFace(b,x,y,z+h,w,d,0,0,c);
++    pkLensFace(b,x,y+d,z,w,0,h,0,voxelShade(c,201));
++}
++static void johtoAwning(struct PkLensPaint* b,int x,int y,int z,int width,
++                         uint32_t sheet,uint32_t copper,uint32_t edge){
++    johtoTimber(b,x-1,y,z,width+2,5,1,copper);
++    pkLensFace(b,x-1,y,z+4,width+2,6,-3,0,voxelShade(sheet,216));
++    for(int u=2;u<width-1;u+=4)
++        pkLensFace(b,x+u,y,z+4,1,6,-3,0,voxelShade(sheet,165));
++    pkLensFace(b,x-1,y+6,z,width+2,0,1,0,edge);
++    for(int dx=0;dx<=width;dx+=width){
++        johtoTimber(b,x+dx-1,y,z-2,2,4,2,copper);
++        pkLensFace(b,x+dx-1,y,z+4,2,6,-3,0,voxelShade(sheet,141));
++    }
++}
++static void johtoStandingSeam(struct PkLensPaint* b,int x,int y,int z,int w,int depth,
++                              const uint32_t* roof,uint32_t sheet,uint32_t edge) {
++    const struct VoxelView* v=b->v;
++    const bool low=depth==16;
++    const int back=y-depth,ridge=back+8,rise=low?3:11,lip=low?2:4,cap=z+rise;
++    const int left=x-3,span=w+6,dist=y+lip-ridge;
++    const float eye=v->centreX-PK_FIELD_EYE*v->width/PK_FIELD_MAG;
++    const int side=eye<x?left:left+span;
++    if(eye<left || eye>left+span){
++        pkLensFace(b,side,back,z-2,0,depth+lip,3,0,voxelShade(sheet,143));
++        b->color=voxelShade(sheet,169);b->kind=0;
++        pkLensTri(b,pkProjectVertex(v,(struct PkLensPoint){side,back,z+1},0,0),
++            pkProjectVertex(v,(struct PkLensPoint){side,ridge,cap},0,8.f/(depth+lip)),
++            pkProjectVertex(v,(struct PkLensPoint){side,y+lip,z+1},0,1),1,depth+lip,back,depth+lip);
++    }
++    pkLensFace(b,left,back,z+1,span,8,rise-1,0,voxelShade(sheet,180));
++    // Fixed texture extents are independent of the projected overhang.
++    b->art=roof;b->w=w;b->h=depth;b->kind=8;
++    struct PkLensUV A=pkProjectVertex(v,(struct PkLensPoint){left,ridge,cap},0,0),
++        B=pkProjectVertex(v,(struct PkLensPoint){left+span,ridge,cap},1,0),
++        C=pkProjectVertex(v,(struct PkLensPoint){left+span,y+lip,z+1},1,1),
++        D=pkProjectVertex(v,(struct PkLensPoint){left,y+lip,z+1},0,1);
++    pkLensTri(b,A,B,C,w,depth,ridge,dist);
++    pkLensTri(b,A,C,D,w,depth,ridge,dist);
++    johtoTimber(b,left-1,ridge-1,cap-1,span+2,3,low?1:3,voxelShade(sheet,190));
++    for(int i=0;i<=span-2;i+=span-2){
++        pkLensFace(b,left+i,ridge,cap,2,dist,1-rise,0,voxelShade(sheet,146));
++    }
++    for(int dx=4;dx<span-3;dx+=8)
++        pkLensFace(b,left+dx,y+lip,z-3,2,0,3,0,voxelShade(sheet,120));
++    pkLensFace(b,left,y+lip,z-2,span,0,3,0,edge);
++    pkLensFace(b,left,y+lip,z,span,0,1,0,voxelShade(sheet,184));
++}
++
+ static void johtoLensHomes(const struct VoxelView* v){
+     for(int i=0;i<4;i++){
+         struct JohtoHome a=johtoHomes[i];
+@@ -103,7 +159,17 @@
+         // shorten the wall by four pixels to leave clearance behind the roof.
+         int w=a.width*8,z=depth==16 ? 12 : depth;
+         uint32_t* roof=johtoHomeArt[i],*wall=roof+w*depth;
+-        struct PkLensPaint mat={v,wall};
++        // Shade only the visible source face. Relieve the overhangs even
++        // when looking directly at the door with both side faces hidden.
++        uint32_t recess[96*32];
++        const int entry=w==96?40:24;
++        for(int j=0;j<depth;j++)for(int u=0;u<w;u++){
++            int shade=j==0?145:j<3?173:j<5?216:256;
++            if(u<6||u>=w-6)shade-=28;
++            if(depth==32 && abs(u-entry)<=12 && j>=13 && j<21)shade-=(21-j)*8;
++            recess[j*w+u]=shade<256?voxelShade(wall[j*w+u],shade):wall[j*w+u];
++        }
++        struct PkLensPaint mat={v,recess};
+         uint32_t side=voxelShade(wall[w*3+10],174);
+         // Sample the entire native wall, including the last row of the door.
+         struct PkLensUV a0=pkProjectVertex(v,(struct PkLensPoint){x,y,z},0,0);
+@@ -120,10 +186,42 @@
+             pkLensFace(&mat,edge,y-depth,0,0,depth,3,0,voxelShade(side,173));
+             pkLensFace(&mat,edge,y-depth,z-3,0,depth,3,0,voxelShade(side,141));
+         }
+-        const uint32_t trim=voxelShade(roof[(depth-2)*w+12],163);
+-        pkLensFace(&mat,x,y,z-1,w,0,1,0,trim);
+-        mat.art=roof;
+-        pkLensFace(&mat,x,y-depth,z,w,depth,0,8,0);
+-        pkLensFace(&mat,x,y-depth,z,w,2,0,0,trim);
+-    }
+-}
++        const uint32_t timber=wall[3*w+1],cream=wall[3*w+4];
++        const uint32_t metal=roof[5*w+4],edgeColor=roof[5*w+1];
++        const int door=w==96?40:24;
++        const int tall=depth>16;
++        if(eye<x || eye>x+w){
++            // Turn the high side of the building into a series of bays.
++            for(int t=0;t<3;t++)
++                johtoTimber(&mat,edge-2,y-depth+2+t*(depth-4)/3,0,4,2,z-1,voxelShade(timber,190));
++            johtoTimber(&mat,edge-2,y-depth,1,4,depth,2,voxelShade(cream,159));
++        }
++        // The native entrance remains in place. Keep small roofs below
++        // the narrow rear walkway while increasing their depth toward us.
++        for(int q=0;q<2;q++){
++            int post=x+(q?w-5:1);
++            johtoTimber(&mat,post,y-2,0,4,4,z-1,timber);
++            johtoTimber(&mat,post-1,y-2,0,6,5,3,voxelShade(cream,167));
++            johtoTimber(&mat,post-1,y-2,z-5,6,5,2,voxelShade(timber,210));
++            if(eye<x || eye>x+w)
++                johtoTimber(&mat,edge-1,y-depth+q*(depth-5),0,2,4,z-1,voxelShade(timber,189));
++        }
++        johtoTimber(&mat,x+door-8,y,0,16,5,1,voxelShade(cream,211));
++        if(tall){
++            for(int p=0;p<2;p++){
++                const int tx=x+door+(p?7:-10);
++                johtoTimber(&mat,tx,y,0,3,4,17,timber);
++                johtoTimber(&mat,tx-1,y,0,5,5,3,voxelShade(cream,177));
++            }
++            johtoAwning(&mat,x+door-11,y,16,22,metal,timber,edgeColor);
++            for(int n=0;n<(w==96?2:1);n++){
++                const int wx=x+(n?8:w-24),sill=w==96?15:12;
++                johtoTimber(&mat,wx-1,y,sill-2,18,4,2,cream);
++                johtoTimber(&mat,wx-1,y,sill+8,18,3,2,timber);
++                for(int q=0;q<2;q++)johtoTimber(&mat,wx+(q?15:-1),y,sill,2,2,8,voxelShade(timber,188));
++            }
++        }
++        johtoStandingSeam(&mat,x,y,z,w,depth,roof,metal,edgeColor);
++
++    }
++}
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -294,6 +294,38 @@
+     }
+     return -1;
+ }
++
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++// The lens can see Crystal's fixed New Bark event 3 through both ownership
++// changes (map, allocated object, native OAM). Require a complete mirrored
++// pose with one foot, independent of the slot. Never create a missing actor.
++static int crystalNewBarkLensNpc(const struct GbSnap* s, int ox, const int* feet) {
++    if (gbGen1BattleCrc!=0x3358e30au || gbRam(0xdcb5)!=24 || gbRam(0xdcb6)!=4 ||
++        s->masks[3]) return -1;
++    const uint8_t* e=s->mapObjs+3*16;
++    static const uint8_t event[]={4,6,7,9,0,255,255,0,0,0x9e,0x40,0xbd,6};
++    if (memcmp(e+1,event,sizeof event) || s->used[18]!=4 || s->used[19]!=0x6c)
++        return -1;
++    bool allocating=false;
++    if (e[0]!=255) {
++        if (!e[0] || e[0]>=13) return -1;
++        const uint8_t* a=s->objs+40*e[0];
++        if (a[0]!=4 || a[1]!=3 || a[2]!=0x6c || a[3]!=9 || (a[4]&1) ||
++            a[16]!=7 || a[17]!=6 || a[25] || a[26]) return -1;
++        allocating=a[13]==255;
++    }
++    for (int k=0;k+3<gbNObjs;++k) {
++        const struct GbObj* o=&gbObjs[k];
++        if (o->tile!=116 || ox+o->x!=152 || o->attr!=0x28 ||
++            o[1].attr!=0x28 || o[2].attr!=0x28 || o[3].attr!=0x28) continue;
++        // redIndoorActorFeet validates all four tiles and their offsets.
++        // During allocation the sprite can lead the scroll by two pixels.
++        if (feet[k]==140 || (allocating && k>=gbNativeObjCount && feet[k]==142))
++            return k;
++    }
++    return -1;
++}
++#endif
+ 
+ static bool crystalNewBarkSignClearance(int k, const struct GbObj* o) {
+     return k>=12 && k<=15 && o->tile>=116 && o->tile<=119 &&
+@@ -554,6 +586,13 @@
+         memset(actorFeet,0,sizeof(actorFeet));
+         redIndoorActorFeet(actorFeet,oy);
+     }
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    const bool johtoLensActors=gbJohtoMiniTarget && commonActorFoot;
++    const int lensNpc=johtoLensActors ? crystalNewBarkLensNpc(snap,ox,actorFeet) : -1;
++#else
++    const bool johtoLensActors=false;
++    const int lensNpc=-1;
++#endif
+     const bool revealPlayer=route23Wall && redStockOverworldPlayerPose(snap);
+     const int playerFoot=revealPlayer ? oy+gbObjs[0].y+16 : 0;
+     for (int k = 0; k < gbNObjs; ++k) {
+@@ -719,6 +758,9 @@
+                 a[1].y==a->y && a[2].y==a->y+8 && a[3].y==a->y+8)
+                 foot=oy+a->y+16;
+         }
++        // Never gate the two halves of a head on separate screen positions.
++        const bool northPose=lensNpc>=0 && k>=lensNpc && k-lensNpc<4;
++        if (northPose) foot=140;
+         if (foot < view->top || foot >= view->top + view->rows * VOXEL_TILE) continue;
+         int x0 = voxelX(view, wx, foot);
+         int y0 = voxelY(view, foot, foot - oy - o->y);
+@@ -727,8 +769,10 @@
+         if (iceScene && k<4) y0-=3;
+         // Crystal New Bark: keep this source-owned NPC above the adjacent sign. The
+         // stock wide 2D scene has an eight-pixel clearance at this exact OAM pose.
+-        if (gbGen1BattleCrc==0x3358e30au && gbRam(0xdcb5)==24 && gbRam(0xdcb6)==4 &&
+-            crystalNewBarkSignClearance(k,o)) y0-=8;
++        if (northPose) y0=voxelY(view,foot,16-8*((k-lensNpc)/2))-8;
++        else if (!johtoLensActors && gbGen1BattleCrc==0x3358e30au &&
++                 gbRam(0xdcb5)==24 && gbRam(0xdcb6)==4 && crystalNewBarkSignClearance(k,o))
++            y0-=8;
+         if (northNpcTop<8 && k>=northEdgeNpc && k-northEdgeNpc<4) {
+             const int nativeY=o->y-nativeWindowTop;
+             // Keep gradual native clipping at the viewport edge. Blend in the
+@@ -3090,6 +3134,79 @@
+     pkLensFace(&paint,x,y+d,z,w,0,h,0,voxelShade(ink,200));
+ }
+ 
++// The projected ground carries its native world row in the depth buffer.
++// Shade only that surface, inside the identified tree's own 16x16 cell.
++static void palletRootShade(const struct VoxelView* v,int x,int y) {
++    const int w=v->width,h=v->height;
++    float sx,top,bottom;
++    pk_lens_project(w,h,0,y-6-v->centreY,0,&sx,&top);
++    pk_lens_project(w,h,0,y+7-v->centreY,0,&sx,&bottom);
++    for(int py=(int)floorf(top);py<bottom && py<h;++py){
++        if(py<0)continue;
++        const float off=py+.5f-h*PK_FIELD_AXIS;
++        const float scale=PK_FIELD_MAG+off*PK_FIELD_COS/(PK_FIELD_SIN*PK_FIELD_DIST*h);
++        const float dy=v->centreY+off/(PK_FIELD_SIN*scale)-y;
++        const float cx=w*.5f-PK_FIELD_EYE*w+(x-v->centreX+PK_FIELD_EYE*w/PK_FIELD_MAG)*scale;
++        const uint32_t ground=(uint32_t)(y+(int)floorf(dy)-v->top+1)*512u;
++        for(int px=(int)floorf(cx-7*scale);px<cx+7*scale && px<w;++px){
++            if(px<0)continue;
++            int i=py*w+px;
++            if(v->depth[i]!=ground)continue;
++            const float dx=(px+.5f-cx)/scale;
++            const float r=dx*dx+1.3f*(dy-1)*(dy-1);
++            if(r<45)v->out[i]=voxelShade(v->out[i],158+(int)(2.1f*r));
++        }
++    }
++}
++
++// Anchor asymmetric branches and light to map space. A solid core connects
++// every tier to the trunk. Layer snow on each shelf, leaving dark undersides.
++static void palletGroveTree(const struct VoxelView* v,int x,int y,uint32_t alpha,bool deep) {
++    const unsigned seed=palletSeed(x,y);
++    const int lean=(seed&1u)?1:-1;
++    const int lift=(int)((seed>>1)&3u);
++    const uint32_t bark=alpha|(deep?RED_COLOR(124,91,66):RED_COLOR(122,90,67));
++    const uint32_t pine=climateCanopyColor(alpha|(deep?RED_COLOR(50,111,85):RED_COLOR(83,133,92)),82);
++    const uint32_t leaf=climateCanopyColor(alpha|(deep?RED_COLOR(118,175,115):RED_COLOR(106,153,103)),176);
++    const uint32_t light=climateCanopyColor(alpha|RED_COLOR(126,173,115),213);
++    const uint32_t tip=climateLeafColor(alpha|(deep?RED_COLOR(176,214,133):RED_COLOR(154,192,133)));
++    palletRootShade(v,x,y);
++    palletTreeFace(v,x-3,y-2,6,5,0,2,voxelShade(bark,196));
++    palletTreeFace(v,x-2,y-2,4,4,1,12,bark);
++    palletTreeFace(v,x-1,y+2,1,1,1,6,voxelShade(bark,225));
++    palletTreeFace(v,x-3,y-1,6,3,6,5,voxelShade(bark,216));
++    palletTreeFace(v,x-4,y-2,8,4,8,4,voxelShade(bark,184));
++    const int tuft=(int)((seed>>5)&1u);
++    // Interleaved pads give the west wall a stepped silhouette too.
++    palletTreeFace(v,x-5,y-5,10,10,8,9,pine);
++    palletTreeFace(v,x-6,y-4,12,8,13,7,leaf);
++    palletTreeFace(v,x-4,y-6,8,8,13,7+lift,light);
++    for(int side=-1;side<=1;side+=2){
++        const int dx=side==1?2:-7,dy=side==lean?1:-1;
++        const int z=side==lean?9:10+tuft;
++        palletTreeFace(v,x+dx,y-4+dy,5,8,z,5,pine);
++        palletTreeFace(v,x+dx,y-3+dy,5,7,z+4,4,leaf);
++        palletTreeFace(v,x+dx+1,y-2+dy,3,5,z+8,2+tuft,light);
++        palletTreeFace(v,x+dx+tuft,y+2,4,4,z+1,5,leaf);
++        palletTreeFace(v,x+dx+1,y+3,3,3,z+6,2,light);
++        palletTreeFace(v,x+dx+1+tuft,y+3,2,2,z+8,1,tip);
++    }
++    palletTreeFace(v,x-4,y+2,8,4,9,6,pine);
++    palletTreeFace(v,x-3-lean,y+3,6,4,11,4,leaf);
++    palletTreeFace(v,x-3-lean,y+3,5,3,15,2,light);
++    palletTreeFace(v,x-4,y-3,9,7,17,4+lift,leaf);
++    palletTreeFace(v,x-4+lean,y-4,8,7,20+lift,3,light);
++    palletTreeFace(v,x-3+lean,y-3,6,5,23+lift,2,tip);
++    palletTreeFace(v,x-2+lean+tuft,y-2,3,3,25+lift,1,tip);
++    palletTreeFace(v,x-3-lean+tuft,y+4,2,2,17,1,tip);
++    // Break up the near face and the end of each side branch. All the
++    // small tufts sit directly on a larger pad, even at maximum lift.
++    palletTreeFace(v,x-2+lean,y+2,4,3,17,3+lift,light);
++    palletTreeFace(v,x-2+lean+tuft,y+3,2,2,20+lift,1,tip);
++    palletTreeFace(v,x-4+lean,y+1,3,3,21+lift,2,light);
++    palletTreeFace(v,x+2-lean,y,2,3,21+lift,1,tip);
++}
++
+ static void palletLensTrees(const struct VoxelView* v,const struct GbSnap* snap,
+                             const uint8_t* materials,uint32_t alpha) {
+     for(int row=0;row<v->rows;row++) {
+@@ -3097,7 +3214,7 @@
+         float sx,sy;
+         pk_lens_project(v->width,v->height,0,y+7-v->centreY,0,&sx,&sy);
+         if(sy<0)continue;
+-        pk_lens_project(v->width,v->height,0,y-7-v->centreY,23,&sx,&sy);
++        pk_lens_project(v->width,v->height,0,y-7-v->centreY,29,&sx,&sy);
+         if(sy>=v->height)break;
+         // The lowest, most distant corners bound this row horizontally.
+         const float q=pk_lens_project(v->width,v->height,0,y-7-v->centreY,0,&sx,&sy);
+@@ -3108,9 +3225,7 @@
+             if(materials[i]!=RED_TREE)continue;
+             const int x=v->left+16*col+8;
+             if(x+7<left || x-7>right)continue;
+-            if(palletDetailedTree(snap,voxelFloor(x,16),voxelFloor(y,16)))
+-                palletBorderTree(v,x,y,alpha,palletTreeFace);
+-            else redTree(v,x,y,alpha,palletTreeFace);
++            palletGroveTree(v,x,y,alpha,palletDetailedTree(snap,voxelFloor(x,16),voxelFloor(y,16)));
+         }
+     }
+ }
+diff --git a/app/src/main/cpp/pk_town_lens.h b/app/src/main/cpp/pk_town_lens.h
+--- a/app/src/main/cpp/pk_town_lens.h
++++ b/app/src/main/cpp/pk_town_lens.h
+@@ -80,6 +80,9 @@
+         if(iu>=w)iu=w-1;
+         if(iv>=h)iv=h-1;
+         if(wy<v->top || wy>=v->top+v->rows*16)continue;
++        // Pallet wall paintings own the solid contact plane. A deep
++        // projected portico must not take the approaching actor's head.
++        if(paint->front && wy>paint->front)wy=paint->front;
+         voxelPixel(v,x,y,wy,pkLensPigment(paint,iu,iv));
+     }
+ }
+@@ -96,6 +99,81 @@
+     pkLensTri(f,A,B,C,w,h,y,depth);
+     pkLensTri(f,A,C,D,w,h,y,depth);
+ }
++// Pallet buildings use the same world-space contact coordinates as the
++// actors. Front, top and side faces share vertices even at the eaves.
++static void pkHomeBlock(struct PkLensPaint* m,int x,int y,int z,int w,int d,int h,uint32_t c) {
++    const struct VoxelView* v=m->v;
++    const float eye=v->centreX-PK_FIELD_EYE*v->width/PK_FIELD_MAG;
++    if(eye<x || eye>x+w)
++        pkLensFace(m,eye<x?x:x+w,y,z,0,d,h,0,voxelShade(c,eye<x?164:146));
++    pkLensFace(m,x,y,z+h,w,d,0,0,c);
++    pkLensFace(m,x,y+d,z,w,0,h,0,voxelShade(c,214));
++}
++static void pkHomeWedge(struct PkLensPaint* m,int x,int y,int z,int r,int lift,uint32_t ink){
++    const struct VoxelView* v=m->v;
++    m->color=ink;m->kind=0;
++    pkLensTri(m,pkProjectVertex(v,(struct PkLensPoint){x-r,y,z},0,0),
++        pkProjectVertex(v,(struct PkLensPoint){x,y,z+lift},.5f,1),
++        pkProjectVertex(v,(struct PkLensPoint){x+r,y,z},1,0),2*r,lift,y,0);
++}
++static void pkHomePortico(struct PkLensPaint* m,int x,int front,
++                          uint32_t beam,uint32_t ivory,uint32_t roof,uint32_t glass) {
++    // Projecting door, bevelled threshold and the two supports sit outside
++    // the native opening. The centre of the walkable doorway stays clear.
++    pkHomeBlock(m,x-8,front,0,16,6,1,voxelShade(ivory,187));
++    pkHomeBlock(m,x-7,front,1,14,4,1,ivory);
++    for(int i=-1;i<=1;i+=2){
++        int b=x+(i<0?-9:6);
++        pkHomeBlock(m,b,front,0,3,4,22,beam);
++        pkHomeBlock(m,b-1,front,0,5,5,4,voxelShade(ivory,171));
++        pkHomeBlock(m,b-1,front,4,5,5,1,ivory);
++        pkHomeBlock(m,b-1,front,19,5,5,2,ivory);
++    }
++    pkHomeBlock(m,x-9,front,21,18,5,3,beam);
++    int f=front+8;
++    pkHomeBlock(m,x-12,front,22,24,8,2,voxelShade(beam,168));
++    pkHomeWedge(m,x,f,24,12,9,beam);
++    pkHomeWedge(m,x,f,24,9,7,ivory);
++    pkLensFace(m,x-2,f,25,4,0,3,0,voxelShade(glass,145));
++    pkLensFace(m,x-1,f,26,2,0,1,0,glass);
++    // Sloping left and right panels. Their UV direction along world Y
++    // drives the same per-pixel foreground order as the adjoining roof.
++    const struct VoxelView* v=m->v;
++    for(int i=-1;i<=1;i+=2){
++        int e=x+i*13;
++        m->kind=0;m->color=voxelShade(roof,i<0?210:167);
++        struct PkLensUV a=pkProjectVertex(v,(struct PkLensPoint){e,front-7,25},0,0);
++        struct PkLensUV b=pkProjectVertex(v,(struct PkLensPoint){x,front-7,35},1,0);
++        struct PkLensUV c=pkProjectVertex(v,(struct PkLensPoint){x,f+1,35},1,1);
++        struct PkLensUV d=pkProjectVertex(v,(struct PkLensPoint){e,f+1,25},0,1);
++        pkLensTri(m,a,b,c,13,16,front-7,16);
++        pkLensTri(m,a,c,d,13,16,front-7,16);
++        m->color=voxelShade(roof,139);
++        a=pkProjectVertex(v,(struct PkLensPoint){e,f+1,22},0,1);
++        b=pkProjectVertex(v,(struct PkLensPoint){x,f+1,32},1,1);
++        pkLensTri(m,a,b,c,13,3,f+1,0);
++        pkLensTri(m,a,c,d,13,3,f+1,0);
++        pkLensFace(m,e,front-7,22,0,16,3,0,voxelShade(roof,160));
++    }
++    pkHomeBlock(m,x-1,front-7,34,2,17,2,roof);
++}
++static void pkHomeLight(struct PkLensPaint* m,int x,int front,
++                        uint32_t beam,uint32_t ivory,uint32_t roof,uint32_t glass) {
++    // Deep window box. A projecting hood casts a short shadow over the
++    // mullions while the glass remains set back against the actual wall.
++    pkLensFace(m,x-1,front,7,20,0,15,0,voxelShade(beam,162));
++    pkHomeBlock(m,x-1,front,9,19,2,13,beam);
++    for(int i=0;i<2;i++){
++        int cx=x+1+i*8;
++        pkLensFace(m,cx,front+2,11,7,0,9,7,glass);
++        pkLensFace(m,cx,front+2,12,7,0,1,0,ivory);
++    }
++    for(int i=0;i<3;i++)pkHomeBlock(m,x+i*8,front+2,10,1,2,10,voxelShade(ivory,182));
++    pkHomeBlock(m,x-2,front,8,21,5,2,ivory);
++    pkHomeBlock(m,x-1,front,20,19,4,2,beam);
++    pkHomeBlock(m,x-2,front,22,21,5,1,roof);
++}
++
+ static void pkLensHome(const struct VoxelView* v,const uint32_t* art,int x,int y,int width,int d,uint32_t alpha){
+     const int front=y+d,mid=y+d/2;
+     if(front<v->top || y>=v->top+v->rows*16)return;
+@@ -120,48 +198,62 @@
+     const uint32_t ivory=alpha|RED_COLOR(250,223,176);
+     const uint32_t glass=alpha|RED_COLOR(103,164,192);
+     const int door=width>70?width/2-8:24;
+-    // A raised sill and a recessed line of two pane windows sit just ahead
+-    // of the native wall. Preserve the opening at the original warp.
+-    pkLensFace(&mat,x+1,front+1,0,door-7,0,3,4,trim);
+-    pkLensFace(&mat,x+door+8,front+1,0,width-door-9,0,3,4,trim);
+-    pkLensFace(&mat,x+1,front+1,0,3,0,26,6,trim);
+-    pkLensFace(&mat,x+width-4,front+1,0,3,0,26,6,trim);
+-    pkLensFace(&mat,x+door-8,front+1,0,2,0,22,6,trim);
+-    pkLensFace(&mat,x+door+6,front+1,0,2,0,22,6,trim);
+-    pkLensFace(&mat,x+door-8,front+1,21,16,0,2,4,ivory);
+-    pkLensFace(&mat,x+door-7,front+1,1,14,4,0,5,ivory);
+-    for(int row=0;row<(width>70?2:1);++row){
+-        float wx=x+(row?10:width-27);
+-        pkLensFace(&mat,wx,front+1,10,17,0,11,6,trim);
+-        for(int pane=0;pane<2;pane++){
+-            pkLensFace(&mat,wx+1+8*pane,front+1,12,7,0,8,7,glass);
+-            pkLensFace(&mat,wx+1+8*pane,front+1,13,7,0,1,0,ivory);
+-        }
+-        pkLensFace(&mat,wx-1,front+2,9,19,0,2,4,ivory);
+-        pkLensFace(&mat,wx-1,front+2,20,19,0,2,4,roof);
+-    }
+-    pkLensFace(&mat,x-2,y-2,27,width+4,d/2+2,7,5,roof);
+-    pkLensFace(&mat,x-2,mid,34,width+4,d/2+2,-7,3,roof);
+-    pkLensFace(&mat,x-2,mid-2,34,width+4,4,0,0,voxelShade(roof,238));
+-    pkLensFace(&mat,x-2,mid+2,33,width+4,0,2,4,roof);
+-    pkLensFace(&mat,x-2,front+2,23,width+4,0,4,4,roof);
+-    pkLensFace(&mat,x-2,front+2,23,width+4,0,1,0,voxelShade(trim,149));
+-    pkLensFace(&mat,x-2,front+2,26,width+4,0,1,0,voxelShade(roof,241));
+-    // Close the gable overhang. The front fascia and ridge project
+-    // beyond the wall. Join the slope to both the side and the soffit.
++    const int ridge=width>70?40:39;
++    // Raised plinth, alternating feet and paired timbers throw the native
++    // wall back one layer without covering its opening or its side texture.
++    pkHomeBlock(&mat,x,front,0,door-8,2,3,trim);
++    pkHomeBlock(&mat,x+door+8,front,0,width-door-8,2,3,trim);
++    for(int i=0;i<2;i++){
++        int at=x+i*(width-4);
++        pkHomeBlock(&mat,at,front-1,0,4,4,25,trim);
++        pkHomeBlock(&mat,at-1,front-2,0,6,6,4,voxelShade(ivory,179));
++        pkHomeBlock(&mat,at-1,front-2,4,6,6,1,ivory);
++        pkHomeBlock(&mat,at-1,front-2,21,6,6,3,voxelShade(trim,169));
++    }
++    if(width>70)pkHomeLight(&mat,x+10,front,trim,ivory,roof,glass);
++    pkHomeLight(&mat,x+width-27,front,trim,ivory,roof,glass);
++    // A thick projecting roof with a stepped bargeboard and visible ridge.
++    const int lip=width>70?2:4,span=width+2*lip,half=d/2+lip;
+     if(eyeX<x || eyeX>x+width){
+-        const int side=eyeX<x?x-2:x+width+2;
+-        const uint32_t underside=voxelShade(roof,177);
+-        pkLensFace(&mat,side==x-2?side:side-3,y-2,24,3,d+4,0,0,underside);
+-        mat.kind=0;mat.color=voxelShade(roof,222);
+-        pkLensTri(&mat,pkProjectVertex(v,(struct PkLensPoint){side,y-2,27},0,0),
+-                       pkProjectVertex(v,(struct PkLensPoint){side,mid,34},1,.5f),
+-                       pkProjectVertex(v,(struct PkLensPoint){side,front+2,27},0,1),1,d+4,y-2,d+4);
+-        pkLensFace(&mat,side,mid-2,33,0,4,1,0,mat.color);
+-    }
+-    if(eyeX<x)pkLensFace(&mat,x-2,y-2,24,0,d+4,3,4,roof);
+-    if(eyeX>x+width)pkLensFace(&mat,x+width+2,y-2,24,0,d+4,3,4,roof);
+-}
++        const int side=eyeX<x?x-lip:x+width+lip;
++        pkLensFace(&mat,side==x-lip?side:side-5,y-lip,24,5,d+2*lip,0,0,voxelShade(trim,143));
++        pkLensFace(&mat,side,y-lip,24,0,d+2*lip,4,4,roof);
++        mat.kind=0;mat.color=voxelShade(roof,178);
++        pkLensTri(&mat,pkProjectVertex(v,(struct PkLensPoint){side,y-lip,28},0,0),
++                       pkProjectVertex(v,(struct PkLensPoint){side,mid,ridge},1,.5f),
++                       pkProjectVertex(v,(struct PkLensPoint){side,front+lip,28},0,1),1,d+2*lip,y-lip,d+2*lip);
++    }
++    pkLensFace(&mat,x-lip,y-lip,28,span,half,ridge-28,5,roof);
++    pkLensFace(&mat,x-lip,mid,ridge,span,half,28-ridge,3,roof);
++    pkHomeBlock(&mat,x-lip,mid-2,ridge-1,span,5,3,roof);
++    pkLensFace(&mat,x-lip,front,24,span,lip,0,0,voxelShade(trim,114));
++    pkLensFace(&mat,x-lip,front+lip,24,span,0,4,4,roof);
++    pkLensFace(&mat,x-lip,front+lip,24,span,0,1,0,voxelShade(trim,149));
++    pkLensFace(&mat,x-lip,front+lip,27,span,0,1,0,roof);
++    // Cover the exposed verge with a lighter cap. Each end rises out
++    // of the pitched roof and follows its front slope.
++    for(int i=0;i<2;i++){
++        const int at=x-lip+i*(span-2);
++        pkLensFace(&mat,at,mid,ridge+1,2,half,28-ridge,0,roof);
++        pkLensFace(&mat,at,front+lip,26,2,0,3,0,voxelShade(roof,208));
++    }
++    if(width>70){
++        const int cx=x+width-21;
++        // Keep the flue low on the roof for clearance behind the lab.
++        // Three courses, a projecting stone rim and a recessed opening.
++        pkHomeBlock(&mat,cx-1,mid+6,29,11,9,3,voxelShade(roof,155));
++        pkHomeBlock(&mat,cx,mid+7,30,9,7,8,voxelShade(ivory,192));
++        for(int i=0;i<2;i++){
++            pkLensFace(&mat,cx,mid+14,33+3*i,9,0,1,0,voxelShade(ivory,130));
++            pkLensFace(&mat,cx+2+4*i,mid+14,34+3*i,1,0,2,0,voxelShade(ivory,130));
++        }
++        pkHomeBlock(&mat,cx-1,mid+6,38,11,9,2,trim);
++        pkHomeBlock(&mat,cx-1,mid+6,40,11,9,1,ivory);
++        pkLensFace(&mat,cx+1,mid+8,41,7,5,0,0,voxelShade(trim,103));
++    }
++    pkHomePortico(&mat,x+door,front,trim,ivory,roof,glass);
++}
++
+ static inline int pkLensShade(int wx,int wy, int bx,int by,int width,int depth){
+     // Intersection with the ground projection of the sun-facing eave.
+     int a=wx-bx,b=wy-by;
+diff --git a/app/src/main/cpp/pk_wide_buildings.h b/app/src/main/cpp/pk_wide_buildings.h
+--- a/app/src/main/cpp/pk_wide_buildings.h
++++ b/app/src/main/cpp/pk_wide_buildings.h
+@@ -152,6 +152,11 @@
+             wa*=q[0]*inv;wb*=q[1]*inv;wc*=q[2]*inv;
+             if(ctx->flat) {
+                 int level=(int)floorf(wa*wy[0]+wb*wy[1]+wc*wy[2]+.01f);
++                // Pallet's extended awnings project past the walkable doorway.
++                // Keep their actor contact at the wall itself so a walking
++                // trainer cannot pass through the middle of a rain hood.
++                if(building->profile->crc==0xdd88761cu && level>building->y+80)
++                    level=building->y+80;
+                 voxelPixel(view,x,y,level,voxelShade(ctx->fill,shade));
+                 continue;
+             }
+@@ -190,7 +195,23 @@
+ #endif
+         }
+         if (view->actorCoverage && building->nativeActorRoofReveal) view->actorCoverage->drawingOccluder=roof!=NULL;
+-        const unsigned lit=wall ? solidWallLight(shade,wa*a->y+wb*b->y+wc*c->y,shape->wallHeight) : shade;
++        const float altitude=wa*a->y+wb*b->y+wc*c->y;
++        unsigned lit=wall ? solidWallLight(shade,altitude,shape->wallHeight) : shade;
++        if(lens && lab && building->profile->crc==0xdd88761cu) {
++            // Project the south hoods and exhaust stack onto their own receivers.
++            const float px=wa*a->x+wb*b->x+wc*c->x;
++            if(facade) {
++                const float lower=px>=40 && px<70 ? 19.f : 15.f;
++                const float gap=lower-altitude;
++                if(gap>=0 && gap<5 && px+gap*.6f>=12 && px+gap*.6f<=97)
++                    lit=lit*(unsigned)(167+gap*16)/256u;
++                if(altitude>27 && altitude<=31)lit=lit*216u/256u;
++            } else if(roofPlane) {
++                const float d=30.f+.625f*(wa*a->z+wb*b->z+wc*c->z);
++                if(px>68 && px<104 && d>45 && d<77 && px+.65f*(77-d)>74)
++                    lit=lit*161u/256u;
++            }
++        }
+         const int level=lens && lab && facade ? (int)wy[0] :
+             (int)floorf(wa*wy[0]+wb*wy[1]+wc*wy[2]);
+         voxelPixel(view,x,y,level,voxelShade(color,lit));
+@@ -257,6 +278,135 @@
+     SceneryBuilding_Quad(ctx,solidBuildingTriangle,d,a,c,f,181);
+     SceneryBuilding_Quad(ctx,solidBuildingTriangle,f,c,b0,e,255);
+ }
++// The lens has already matched the live Pallet footprint and facade mask.
++// Keep the house and laboratory accents on the same 80-unit front plane.
++// Depth here is physical depth (the lab roof artwork is foreshortened).
++static void palletWing(const struct SolidBuildingContext* c,int x,int d,int z,
++                       int w,int length,int h,uint32_t tone) {
++    const struct SolidBuilding* b=c->building;
++    pkGbaLensPrism(c->view,b,b->x+x,b->y+d,b->rise+z,w,length,h,tone);
++}
++
++// A sloping canopy with a deep front lip and closed end cheeks. The lip
++// never projects beyond the first half of the clear pavement cell.
++static void palletHood(const struct SolidBuildingContext* c,int x,int w,int z,int run,
++                       uint32_t cap,uint32_t edge) {
++    struct SolidBuildingContext brush={.view=c->view,.building=c->building,.flat=true,.fill=cap};
++    SceneryBuildingVertex a={x,z+3,80,0,0},b={x+w,z+3,80,0,0};
++    SceneryBuildingVertex l={x,z,80+run,0,0},r={x+w,z,80+run,0,0};
++    SceneryBuildingVertex e={x,z,80,0,0},f={x+w,z,80,0,0};
++    SceneryBuilding_Quad(&brush,solidBuildingTriangle,a,b,r,l,252);
++    solidBuildingTriangle(&brush,&a,&l,&e,146);
++    solidBuildingTriangle(&brush,&b,&r,&f,188);
++    palletWing(c,x,79+run,z-2,w,1,2,edge);
++    // Model-space seams on the folded canopy.
++    brush.fill=edge;
++    for(int i=1;i<4;i++) {
++        const float rib=x+w*i*.25f;
++        SceneryBuildingVertex u={rib,z+3.4f,80,0,0},p={rib,z+.4f,80+run,0,0};
++        SceneryBuildingVertex v=u,q=p;
++        v.x++;q.x++;
++        SceneryBuilding_Quad(&brush,solidBuildingTriangle,u,v,q,p,225);
++    }
++}
++
++static void palletLaboratory(const struct SolidBuildingContext* c) {
++    const uint32_t* a=c->building->art;
++    const uint32_t silver=a[9*112+49],slate=a[20*112+91],steel=a[41*112+21];
++    const uint32_t brick=a[28*112+92],copper=a[15*112+84],ivory=a[58*112+56];
++    const uint32_t glass=a[71*112+20],blue=a[68*112+20],bronze=a[72*112+20];
++
++    // Raised observation skylight. Mullions and sill stand proud of a
++    // sloping glazed surface. Window blue and metal come from the lab.
++    palletWing(c,7,44,32,62,24,3,slate);
++    palletWing(c,8,45,35,60,5,6,steel);
++    palletWing(c,7,45,41,62,4,2,silver);
++    palletWing(c,8,61,35,60,6,1,slate);
++    struct SolidBuildingContext brush={.view=c->view,.building=c->building,.flat=true};
++    for(int i=0;i<5;++i) {
++        const int x=8+12*i;
++        SceneryBuildingVertex a0={x,43,49,0,0},b={x+12,43,49,0,0};
++        SceneryBuildingVertex l={x,36,66,0,0},r={x+12,36,66,0,0};
++        brush.fill=blue;
++        SceneryBuilding_Quad(&brush,solidBuildingTriangle,a0,b,r,l,236);
++        brush.fill=glass;
++        SceneryBuildingVertex m={x,40.5f,55,0,0},n={x+12,40.5f,55,0,0};
++        SceneryBuilding_Quad(&brush,solidBuildingTriangle,a0,b,n,m,250);
++        // Small high reflection on the sunward corner of each glass pane.
++        SceneryBuildingVertex gl={x+5,43,49,0,0},gr={x+8,43,49,0,0};
++        SceneryBuildingVertex gh={x+2,40.5f,55,0,0},gk={x+5,40.5f,55,0,0};
++        brush.fill=silver;
++        SceneryBuilding_Quad(&brush,solidBuildingTriangle,gl,gr,gk,gh,242);
++        a0.y+=.5f;l.y+=.5f;b=a0;r=l;b.x+=2;r.x+=2;
++        brush.fill=silver;
++        SceneryBuilding_Quad(&brush,solidBuildingTriangle,a0,b,r,l,240);
++    }
++    for(int end=0;end<2;end++) {
++        const int x=8+60*end;
++        SceneryBuildingVertex a0={x,43,49,0,0},l={x,35,66,0,0},m={x,35,49,0,0};
++        brush.fill=steel;
++        solidBuildingTriangle(&brush,&a0,&l,&m,169);
++    }
++    palletWing(c,7,65,34,63,3,2,silver);
++    SceneryBuildingVertex a0={68,43,49,0,0},a1={70,43,49,0,0};
++    SceneryBuildingVertex l0={68,36,66,0,0},l1={70,36,66,0,0};
++    brush.fill=silver;
++    SceneryBuilding_Quad(&brush,solidBuildingTriangle,a0,a1,l1,l0,228);
++
++    // Copper air intake, inset dark grille, stepped rain cap and throat.
++    palletWing(c,76,44,32,29,27,4,slate);
++    palletWing(c,78,46,36,25,22,10,brick);
++    palletWing(c,81,68,37,19,1,9,slate);
++    for(int i=0;i<3;i++)palletWing(c,82,69,38+3*i,17,2,1,steel);
++    palletWing(c,76,45,46,29,25,2,copper);
++    palletWing(c,81,51,48,19,14,3,brick);
++    palletWing(c,79,50,51,23,16,2,silver);
++    palletWing(c,82,53,53,17,10,1,slate);
++
++    // Continuous parapet with corner quoins and a dark undercut.
++    palletWing(c,0,40,32,112,3,3,steel);
++    for(int i=0;i<2;++i) {
++        palletWing(c,i*109,40,32,3,40,4,steel);
++        palletWing(c,i*107,80,0,5,3,32,bronze);
++        palletWing(c,1+i*107,82,3,3,2,26,ivory);
++        palletWing(c,i*106,80,0,6,4,4,steel);
++        palletWing(c,i*106,80,28,6,4,3,silver);
++    }
++    palletWing(c,0,77,31,112,5,3,slate);
++    palletWing(c,0,75,34,112,7,2,steel);
++    palletWing(c,0,76,36,112,6,1,silver);
++    for(int i=0;i<7;i++)palletWing(c,5+16*i,78,33,4,4,3,slate);
++    for(int i=0;i<2;++i) {
++        const int x=15+57*i;
++        palletHood(c,x-2,27,17,6,copper,brick);
++        palletWing(c,x,80,5,23,5,2,steel);
++        palletWing(c,x-1,81,7,25,4,1,silver);
++        for(int j=0;j<2;++j)palletWing(c,x+21*j,80,7,2,3,8,slate);
++    }
++    for(int i=0;i<2;i++) {
++        const int x=44+20*i;
++        palletWing(c,x,80,0,4,4,19,slate);
++        palletWing(c,x+1,84,2,2,1,16,steel);
++        palletWing(c,x,80,0,4,6,3,steel);
++    }
++    palletHood(c,42,28,21,8,blue,slate);
++    palletWing(c,43,87,19,26,1,1,silver);
++    palletWing(c,47,80,0,18,6,1,steel);
++}
++static void palletHomeJoinery(const struct SolidBuildingContext* c) {
++    const uint32_t* a=c->building->art;
++    const uint32_t board=a[48*80+10],tile=a[22*80+40],frame=a[48*80+17];
++    palletWing(c,-3,78,31,86,7,3,frame);
++    palletWing(c,-4,77,34,88,8,2,tile);
++    for(int i=0;i<2;i++){
++        palletWing(c,i*76,80,0,4,3,31,frame);
++        palletWing(c,1+i*76,82,2,2,2,28,board);
++    }
++    palletHood(c,13,22,17,6,tile,frame);
++    palletHood(c,39,26,17,6,tile,frame);
++    palletWing(c,40,80,5,24,4,2,board);
++}
++
+ static void solidBuildingDrawSurfaces(const struct VoxelView* view,const struct SolidBuilding* building,
+                                       enum SolidBuildingSurface surface) {
+     const struct SceneryBuildingProfile* p=building->profile;
+@@ -285,10 +435,16 @@
+         !building->nativeActorRoofReveal && p->width==5 && p->height==5 && p->cells[0]==641 &&
+         p->shape.roofKind==0 && p->shape.back==16 && p->shape.depth==80 &&
+         p->shape.wallHeight==32 && p->shape.ridgeHeight==56 && p->shape.hipInset==12)
++    {
+         solidHipDormer(&ctx);
++        if(view==pkGbaLensTarget && p->crc==0xdd88761cu) palletHomeJoinery(&ctx);
++    }
+     if (surface==SOLID_SURFACES_ALL && material==FACADE_ASHLAR && !regional &&
+         !building->nativeActorRoofReveal && p->width==7 && p->height==5 && p->cells[0]==680 &&
+-        p->shape.wallHeight==32 && p->shape.depth==80 && p->shape.roofKind==1) labDetail(view,building);
++        p->shape.wallHeight==32 && p->shape.depth==80 && p->shape.roofKind==1) {
++        if(view==pkGbaLensTarget && p->crc==0xdd88761cu) palletLaboratory(&ctx);
++        else labDetail(view,building);
++    }
+     if (view->actorCoverage) view->actorCoverage->drawingOccluder=false;
+ #ifdef __ANDROID__
+     voxelFacadeProbe(p->crc,material,view->width,view->height,ctx.facadeSamples);

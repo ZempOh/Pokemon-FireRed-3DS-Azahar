@@ -11,6 +11,9 @@
 #include "pk_scenery_tree_profiles.h"
 #include "pk_scenery_tall_tree_profiles.h"
 #include "pk_scenery_ui.h"
+#include "pk_scenery_sun.h"
+#define MAP_OFFSET 7
+#include "pk_adventure_visitor.h"
 
 static void testSmallFixtures(void) {
     int metal=scenerySmallFixture(scenerySmallFixtureGroup(0xdd88761c,0x082d4a94,0x082d4aac),0x284);
@@ -121,7 +124,50 @@ static void testRoofMaterial(void) {
     assert(voxelRoofSample(atlas,56,56)==voxelRoofSample(atlas,56+256,56-256));
 }
 
+static void testFieldGuestAndSun(void) {
+    enum { W=160,H=120,N=W*H };
+    static uint32_t pixels[N], depth[N], copy[N];
+    static uint8_t rise[100];
+    struct VoxelView v = { .width=W,.height=H,.out=pixels,.depth=depth,
+        .left=-16,.top=-16,.cols=10,.rows=10,.rises=rise,.centreX=60,.centreY=50 };
+    visitorPosition(3,0,2,2,0);
+    drawVisitor(&v,3,1,24,20,0,2,112,112,0,0xff000000u);
+    drawVisitor(&v,3,0,24,20,2,2,112,112,0,0xff000000u);
+    drawVisitor(&v,3,0,2,2,0,2,112,112,0,0xff000000u);
+    assert(!memcmp(copy,pixels,sizeof(copy)));
+    drawVisitor(&v,3,0,24,20,0,2,112,112,0,0xff000000u);
+    assert(memcmp(copy,pixels,sizeof(copy)));
+    memcpy(copy,pixels,sizeof(copy));
+    memset(pixels,0,sizeof(pixels)); memset(depth,0,sizeof(depth));
+    visitorPosition(3,0,3,2,50);
+    drawVisitor(&v,3,0,24,20,0,2,112,112,120,0xff000000u);
+    assert(memcmp(copy,pixels,sizeof(copy))); /* midway through a step */
+    memset(pixels,0,sizeof(pixels)); memset(depth,0xff,sizeof(depth));
+    drawVisitor(&v,3,0,24,20,0,2,112,112,250,0xff000000u);
+    for (int i=0;i<N;i++) assert(!pixels[i]); /* foreground occludes */
+    memset(depth,0,sizeof(depth));
+    visitorPosition(-1,0,0,0,252);
+    drawVisitor(&v,3,0,24,20,0,2,112,112,252,0xff000000u);
+    for (int i=0;i<N;i++) assert(!pixels[i]);
+
+    /* A raised opaque edge should cast on terrain only, never reserved pixels. */
+    for(int y=32;y<80;y++) for(int x=30;x<110;x++)
+        voxelPixel(&v,x,y,voxelWorldY(&v,y,y==32?18:0),0xffdededeu);
+    depth[38*W+70] |= 1;
+    memcpy(copy,pixels,sizeof(copy));
+    scenerySunSweep(&v,0);
+    assert(!memcmp(copy,pixels,sizeof(copy)));
+    scenerySunSweep(&v,92);
+    assert(pixels[38*W+64]<copy[38*W+64]);
+    assert(pixels[38*W+70]==copy[38*W+70]);
+    assert(pixels[32*W+60]==copy[32*W+60]);
+    assert(pixels[78*W+64]==copy[78*W+64]);
+    assert(!pixels[40*W+15]);
+    puts("Field visitor, interpolation, occlusion, disconnect and sun receivers passed");
+}
+
 int main(void) {
+    testFieldGuestAndSun();
     testSmallFixtures();
     testFlowerDepthAndWinter();
     testRoofMaterial();

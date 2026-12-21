@@ -1,5 +1,15 @@
 # Reusable scenery pipeline
 
+## Visual objective and comparative review
+
+The art direction goal is to surpass the strongest public releases for
+readable miniature worlds, motion and material detail at handheld size.
+Compare like-for-like scenes and record the renderer, viewpoint and hardware.
+A better shadow or a higher resolution alone cannot establish a lead.
+Keep the original per-game 2D option and require working interactions,
+legible characters and stable frame times. See [the current field study](sunlit-fields.md)
+for the two-engine pilot and the remaining comparisons.
+
 Start with `tools/scenery_profiles.json`. The 25-game English release target
 includes the original sixteen GBA cartridges, Red, Blue, Yellow, Gold, Silver,
 Crystal, LeafGreen, HeartGold, and SoulSilver. The compact 19-game queue still

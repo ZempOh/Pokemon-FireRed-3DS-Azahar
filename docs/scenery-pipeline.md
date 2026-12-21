@@ -20,6 +20,16 @@ Keep the original battle text and retain a frame before, during and after
 each moving pose. An in-process guest marker, loopback traffic and a desktop
 replay do not establish two-device or signed-build approval.
 
+For patch 0882, inspect the entire Tackle lunge. In the retained FireRed
+Route 1 attack replay, the opposing sprite reaches x=128 at frames 675–677.
+A six-frame capture interval misses this pose. Verify each intervening
+frame at the 286 × 160 camera and check the dialogue strip. In Ash Gray
+and Rocket, a reserved trainer slot can be invisible. Only cast a near
+shadow when native pixels confirm visible art. In Red, use the 320 × 180
+Pallet camera, including the character below the lab, in summer and winter.
+Check that only the opaque actor pixels displace petals. The smaller host
+view cuts off the character’s face.
+
 Start with `tools/scenery_profiles.json`. The 25-game English release target
 includes the original sixteen GBA cartridges, Red, Blue, Yellow, Gold, Silver,
 Crystal, LeafGreen, HeartGold, and SoulSilver. The compact 19-game queue still

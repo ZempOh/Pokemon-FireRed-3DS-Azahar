@@ -1,0 +1,121 @@
+diff --git a/app/src/main/cpp/pk_battle_meadow.h b/app/src/main/cpp/pk_battle_meadow.h
+index 4aa5a49..4fbb723 100644
+--- a/app/src/main/cpp/pk_battle_meadow.h
++++ b/app/src/main/cpp/pk_battle_meadow.h
+@@ -283,7 +283,27 @@ static bool meadowFarOverlay(void) {
+     useLive();
+     return hits>=12;
+ }
+-static void meadowAnimate(unsigned frame) {
++// Some hacks keep a nominal trainer OBJ at the player anchor even
++// when the trainer art is transparent. Require visible, matching native
++// pixels before casting its shadow. Never infer presence from a slot.
++static bool meadowNearFigure(const uint16_t* obj,int x,int y,const uint32_t* native,uint32_t alpha) {
++    const unsigned tile=obj[2]&1023u;
++    if(tile>960u || (obj[0]&0x2000u))return false;
++    const unsigned pal=256u+(obj[2]>>12)*16u;
++    const uint8_t* art=(const uint8_t*)G->video.vram+0x10000+tile*32;
++    int hits=0;
++    for(int sy=0;sy<64 && y+sy<BATTLE_TEXT_TOP;sy+=3) {
++        for(int sx=0;sx<64;sx+=3) {
++            unsigned ink=battleVolumeInk(art,sx,sy);
++            if(!ink)continue;
++            const uint32_t expected=color(linePalBuf[0][pal+ink],alpha);
++            if(((expected^native[(y+sy)*PK_WIDE_W+x+sx])&0xffffffu)==0 && ++hits>=6)
++                return true;
++        }
++    }
++    return false;
++}
++static void meadowAnimate(unsigned frame,const uint32_t* native,uint32_t alpha) {
+     if(!meadowReady)meadowBuild();
+     memcpy(meadow,meadowBase,sizeof(meadow));
+     meadowSeed=87844313u;
+@@ -313,7 +333,10 @@ static void meadowAnimate(unsigned frame) {
+         if ((a[0]&0xc300)==0x200 || (a[0]&0xc000) || (a[1]&0xc000)!=0xc000 || ((a[2]>>10)&3)!=2)continue;
+         int ox=a[1]&511,oy=a[0]&255;
+         if(ox>116 && ox<171 && (oy<58 || oy>224)){far=true;farX=2*(ox+33);}
+-        if(ox>=26 && ox<=59 && oy>=38 && oy<=92){nearSide=true;nearX=143+(ox-40)*2;}
++        if(ox>=26 && ox<=59 && oy>=38 && oy<=92 && meadowNearFigure(a,ox,oy,native,alpha)) {
++            nearSide=true;
++            nearX=143+(ox-40)*2;
++        }
+     }
+     if(far || meadowFarOverlay()) {
+         for(int y=-11;y<=11;y++)for(int x=-43;x<=43;x++) {
+@@ -361,7 +384,7 @@ static void meadowDetail(const uint32_t* frame,struct PkWideView v,uint32_t alph
+     if(io(0x0e)!=0x5a0b || (io(0)&0x18c7)!=0x1840){ useLive();return; }
+     const unsigned now=G->video.frameCounter;
+     meadowObserve(now);
+-    meadowAnimate(now);
++    meadowAnimate(now,frame,alpha);
+     if(fade)for(int y=0;y<ARENA_H;y++)
+         for(int x=0;x<ARENA_W;x++)
+             meadow[y][x]=arenaTint(meadow[y][x],0xffffffu,(unsigned)fade);
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+index f5c6902..b325503 100644
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -781,6 +781,16 @@ static void redVoxelActorsWithForest(const struct GbSnap* snap, const struct Vox
+                         continue;
+                 }
+                 uint32_t color=gbObjColor((uint8_t)o->attr,idx,alpha);
++                // Pallet's extended NPCs are reconstructed beyond native OAM.
++                // Only a winning blossom pixel may yield to opaque head ink.
++                if (view->actorCoverage && !view->actorCoverage->roofMaskDepthOcclusion &&
++                    gbGen1BattleCrc==0x9f7fdd53u && gbRam(gbCfg[GB_YCOORD]-3)==0 &&
++                    k>=gbNativeObjCount && !(o->attr&0x80) && o->tile<120 &&
++                    (((k-gbNativeObjCount)&3)<2 || sourceRow<6) &&
++                    voxelSurfaceCoversActor(view,x0+xx,y0+yy)) {
++                    const int at=(y0+yy)*view->width+x0+xx;
++                    view->depth[at]=(uint32_t)(foot-view->top+1)*512u;
++                }
+                 if (iceBoulder) {
+                     // Only native non-transparent boulder pixels. The script
+                     // owns the sprite lifetime during impact and removal.
+@@ -3663,6 +3673,19 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+     const bool volumeBlooms=!gbR->d.sgbRenderMode && !gbWinPart &&
+         (crc==0x9f7fdd53u || crc==0xd6da8a1au || crc==0x7d527d62u);
+     struct SolidTree flowerArt;
++    struct VoxelActorCoverage bloomMask;
++    if (garden && !view.actorCoverage && gbGen1BattleCrc==0x9f7fdd53u) {
++        for (int i=gbNativeObjCount; i+3<gbNObjs; i+=4) {
++            const struct GbObj* o=&gbObjs[i];
++            if (o->y<GBH-8 || o->tile>=120) continue;
++            const int foot=oy+o->y+16;
++            memset(&bloomMask,0,sizeof(bloomMask));
++            bloomMask.x=voxelX(&view,ox+o->x,foot)-10;
++            bloomMask.y=voxelY(&view,foot,16)-6;
++            view.actorCoverage=&bloomMask;
++            break;
++        }
++    }
+     flowerArt.art[3]=alpha|RED_COLOR(238,248,255);
+     flowerArt.art[0]=climateLeafColor(alpha|RED_COLOR(101,171,108));
+     flowerArt.art[2]=alpha|RED_COLOR(244,198,116);
+@@ -3813,7 +3836,9 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                         const bool blush=(palletSeed(fx,fy)&3u)!=0;
+                         const uint32_t color=blush ? RED_COLOR(255,139,164) : RED_COLOR(255,219,157);
+                         flowerArt.art[1]=climateBloomColor(voxelShade(alpha|color,tone));
++                        if (view.actorCoverage==&bloomMask) bloomMask.drawingOccluder=true;
+                         palletBlossom(&view,&flowerArt,fx,fy);
++                        if (view.actorCoverage==&bloomMask) bloomMask.drawingOccluder=false;
+                         continue;
+                     }
+                     flowerArt.art[1]=voxelShade(alpha|RED_COLOR(241,153,173),tone);
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index 9b2bf40..31e6377 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5858,7 +5858,10 @@ static void battleVolumeDraw(const uint32_t* frame, uint32_t* out, struct PkWide
+         if ((!plain && (a[0]&0xff00)!=0x0100) || (a[1]&0xc000)!=0xc000) continue;
+         int x = a[1] & 511, y = a[0] & 255;
+         int p = (a[2] >> 10) & 3, tile = a[2] & 1023;
+-        bool lunge=plain && (fieldStrike.move==33 || !fieldStrike.move) && x>=132 && x<144;
++        // Native Tackle reaches x=128 for three frames at full extension.
++        // Each of the four anchors is four pixels away from the next.
++        bool lunge=plain && (fieldStrike.move==33 || !fieldStrike.move) &&
++            x>=128 && x<144 && !(x&3);
+         if ((!lunge && x!=144) || p!=2 || tile>960)continue;
+         // A 64px OBJ can cross y=255 and continue at the top. Only a
+         // cartridge-owned pose with this exact raw anchor may use that clip.

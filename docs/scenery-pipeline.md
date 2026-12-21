@@ -4017,3 +4017,30 @@ The follow-on 0777 profile also accepts the `22,23 / 30,31 / 22,23`
 overlap beside the companion. It keeps the lower tree's source crown and
 replaces residual cyan/white fragments with separate front-facing tiers in
 the matched December host view. This remains host-only evidence.
+
+### Woodland battles and Pallet seasonal controls (0883)
+
+The woodland stage requires the Rocket Edition cartridge, Viridian Forest
+map 1/0 and the loaded layout at 0x082fe46c. Check a direct battle restore,
+a map change and a return to the forest. A stale map, malformed save pointer
+or other game must leave the stage on its ordinary path. The stage cache
+includes this choice. The five shared meadow profiles use the opponent's
+identified source silhouette to size the ground shadow. Compare the lifted paw,
+roots and planted feet. Keep both empty foreground controls and the native
+health and dialogue panels. Verify the registered bird's Tackle at every tick
+from 663 through 702. At ticks 675–677 the object reaches x=128. Six-tick
+sampling can skip the entire extension. Use the 286×160 camera and 572×320
+detail buffer when matching the Thor, separately from native 240×160 controls.
+
+In FireRed Pallet at (16,14), inspect the west sign through a walk west and
+compare a flower-free diagnostic. The paired stems should leave the sign face
+clear in both seasons. Check winter grain under the lower fence and across
+the Route 21 connection, including the enclosed lawn. The planting profile
+must leave the lab, actors and channel intact. In Red Pallet at (9,8),
+the exact boundary signature permits a raised crown. The centre, face below
+the lab, water and north opening must match the previous scene throughout
+the breeze cycle. Run the original 2D control for each game.
+
+These are development checks. A matched desktop replay does not qualify an
+APK. Review the exact signed build on the Thor before recording a device result.
+

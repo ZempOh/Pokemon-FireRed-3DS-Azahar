@@ -1,0 +1,631 @@
+diff --git a/app/src/main/cpp/pk_battle_meadow.h b/app/src/main/cpp/pk_battle_meadow.h
+index 4fbb723..aef7355 100644
+--- a/app/src/main/cpp/pk_battle_meadow.h
++++ b/app/src/main/cpp/pk_battle_meadow.h
+@@ -125,9 +125,27 @@ static void meadowLedge(int cx,int cy,int rx,int ry,int depth) {
+         if(d<97 || d>127) continue;
+         meadowBlade(cx+x,cy+y,3+(int)meadowRoll(6),(x>0?3:-3),k&1?lip:light);
+     }
++    // Isolated seed keeps changing the turf independent of the art behind it.
++    unsigned previous=meadowSeed;
++    meadowSeed=941822u+(unsigned)cx;
++    for(int k=0;k<760;k++){
++        int x=(int)meadowRoll(2*rx)-rx,y=(int)meadowRoll(2*ry)-ry;
++        int d=x*x*128/(rx*rx)+y*y*128/(ry*ry);
++        if(d>124 || d<25)continue;
++        int extent=1+(int)meadowRoll(3)+(ry+y)*2/ry;
++        bool gold=meadowRoll(5)==0;
++        uint32_t hue=gold?arenaRgb(255,249,161):arenaRgb(88,141,69);
++        for(int x2=0;x2<extent;x2++)
++            meadowBlend(cx+x+x2,cy+y,hue,(unsigned)(18+d/3));
++        if(d<90 || k%3)continue;
++        int h=2+(int)meadowRoll(3)+(y+ry)*3/(2*ry);
++        meadowBlade(cx+x,cy+y,h,-2,arenaRgb(117,169,65));
++        meadowBlade(cx+x+1,cy+y,h-1,2,arenaRgb(229,243,133));
++        if(k%7==0)meadowBlend(cx+x-2,cy+y-h,arenaRgb(255,248,190),220);
++    }
++    meadowSeed=previous;
+ }
+-static void meadowBuild(void) {
+-    meadowSeed=0x974111u;
++static void meadowOpenGround(void) {
+     for(int x=-ARENA_MARGIN;x<ARENA_W-ARENA_MARGIN;x++) {
+         float h1=57+10*sinf(x*.028f)+6*sinf(x*.045f)+3*cosf(x*.087f);
+         float h2=71+7*cosf(x*.036f)+9*sinf(x*.021f);
+@@ -168,6 +186,179 @@ static void meadowBuild(void) {
+         if(i%5==0)meadowBlade(x,y,h,i%4-2,arenaRgb(107,176,72));
+         if(i%27==0)meadowBloom(x,y,1+(y-109)/74,1,i%2?arenaRgb(252,142,91):arenaRgb(255,255,209));
+     }
++}
++// The field's layout pointer and SaveBlock1 location survive a direct battle
++// load. Require both live values, even if the previous battle was in a forest.
++static bool meadowForestMap(void) {
++    if(solidRom!=0xf2d16ebdu || !C[PK_WIDE_MAP_HEADER] || !C[PK_WIDE_SAVE_BLOCK1_PTR] ||
++       r32((uint32_t)C[PK_WIDE_MAP_HEADER])!=0x082fe46cu)return false;
++    const uint32_t save=r32((uint32_t)C[PK_WIDE_SAVE_BLOCK1_PTR]);
++    if(save<0x02000000u || save>0x0203fffau || (save&3u))return false;
++    return r8(save+4)==1 && r8(save+5)==0;
++}
++
++// Tapered ridges continue from the trunk along the lateral roots and boughs.
++static void forestLimb(int x,int y,int dx,int dy,int wide,int tip,int sun,uint32_t bark) {
++    int n=abs(dx)+abs(dy);
++    for(int i=0;i<n;i++) {
++        int u=x+dx*i/n,v=y+dy*i/n;
++        int r=wide+(tip-wide)*i/n;
++        int bend=i*(n-i)/(n*6);
++        if(abs(dy)>abs(dx))u+=sun*bend;
++        else v+=bend;
++        for(int j=-r;j<=r;j++) {
++            int t=(j*sun+r)*24/(2*r+1);
++            unsigned k=(t>=21?173:t>=16?102:t>=9?51:10);
++            if(t==5 || t==14 || t==18)k=k*2/3;
++            meadowPixel(u+(abs(dy)>abs(dx)?j:0),v+(abs(dy)<=abs(dx)?j:0),
++                arenaTint(bark,arenaRgb(226,176,83),k));
++        }
++    }
++}
++static void forestTrunk(int x,int y,int w,int lean) {
++    const int sun=x<330?1:-1;
++    const uint32_t bark=arenaRgb(37,42,54);
++    for(int r=4;r>=0;r--)meadowOval(x,y+2,w*3+r,w/3+r,arenaRgb(12,47,56),67);
++    forestLimb(x,y,lean,-y-2,w,w*2/3,sun,bark);
++    forestLimb(x+lean/2,y/2,sun*w*3,-y/2-2,w*2/3,2,sun,bark);
++    forestLimb(x+lean/2,y*2/3,-sun*w*4,-y*2/3-2,w/2,2,-sun,bark);
++    for(int j=-1;j<=1;j++)
++        forestLimb(x+j*w/2,y-w,j*w*2+sun*w/3,w+(1-abs(j))*w/2,w*2/3,1,sun,bark);
++}
++
++// Overlapping spray silhouettes with small, stepped patches of leaf light.
++static void forestLeaves(int x,int y,int r,uint32_t low,uint32_t high) {
++    for(int j=0;j<28;j++) {
++        int dx=(int)meadowRoll(2*r)-r,dy=(int)meadowRoll(r)-r/2;
++        int scale=3+r/4+(int)meadowRoll(r/3);
++        int cy=y+dy+(r-abs(dx))/4;
++        int light=85-120*dy/r+(int)meadowRoll(66);
++        uint32_t tint=arenaTint(low,high,light);
++        meadowOval(x+dx,cy,scale,scale*2/3,tint,256);
++        for(int i=0;i<6;i++) {
++            int u=x+dx+(int)meadowRoll(2*scale)-scale;
++            int v=cy+(int)meadowRoll(scale)-scale/2;
++            meadowOval(u,v,2+(int)meadowRoll(4),2,arenaTint(tint,high,i*18),256);
++        }
++    }
++}
++static void forestFern(int x,int y,int r) {
++    for(int b=-2;b<=2;b++) {
++        int h=r-abs(b)*r/5+(int)meadowRoll(4);
++        uint32_t leaf=arenaTint(arenaRgb(8,74,68),arenaRgb(188,232,79),meadowRoll(126));
++        for(int i=0;i<h;i++){
++            int u=x+b*i/2,v=y-i+(b*b*i*i)/(8*h);
++            int l=(h-i)*h/104+1;
++            meadowPixel(u,v,arenaTint(leaf,arenaRgb(238,240,118),145));
++            if(i%4>1)continue;
++            for(int j=1;j<=l;j++){
++                meadowPixel(u+j,v-j/2,leaf);
++                meadowPixel(u-j,v-j/2,arenaTint(leaf,arenaRgb(218,242,103),93));
++            }
++        }
++    }
++}
++static void meadowForestGround(void) {
++    const uint32_t mist=arenaRgb(255,251,171), pine=arenaRgb(13,64,66);
++    for(int x=-ARENA_MARGIN;x<ARENA_W-ARENA_MARGIN;x++) {
++        for(int y=0;y<ARENA_H;y++) {
++            int d=abs(x-336+y/3);
++            unsigned light=d>208?0:208-d;
++            uint32_t c;
++            if(y>=96) {
++                int sun=175-(y-96)-abs(x-265)/3;
++                c=arenaTint(pine,arenaRgb(196,217,103),(sun>0?sun:0)+meadowRoll(12));
++            } else c=arenaTint(arenaRgb(71,160,144),mist,light+y/3);
++            meadowPixel(x,y,c);
++        }
++    }
++    for(int i=0;i<260;i++) {
++        int x=(int)meadowRoll(640)-80,y=103+(int)meadowRoll(121);
++        int height=1+(int)meadowRoll(3);
++        meadowOval(x,y,3+(int)meadowRoll(24),height,i%3?pine:mist,30);
++    }
++    // Mist softens the trunks on the far side of the clearing.
++    for(int layer=0;layer<2;layer++) {
++        for(int x=-80;x<560;x+=10+layer*15+(int)meadowRoll(24)) {
++            int y=92+layer*14+(int)meadowRoll(7);
++            int lean=(int)meadowRoll(36)-18;
++            int fork=47+(x&31),sign=(x&4)?-1:1;
++            int w=2+layer*3+(int)meadowRoll(4);
++            unsigned shade=(abs(x-339)<64?42u:93u)+layer*31;
++            for(int j=0;j<y;j++) {
++                int u=x+lean*j/y;
++                for(int a=-w;a<=w;a++)meadowBlend(u+a,y-j,pine,shade);
++                if(j>fork)for(int a=0;a<w+1;a++) {
++                    int offset=(j-fork)*(2+layer)/4;
++                    if(offset+a>w)meadowBlend(u+sign*(offset+a),y-j,pine,shade);
++                }
++            }
++        }
++        for(int x=-80;x<560;x+=19){
++            int y=layer?108:91;
++            if(abs(x-341)<58)y+=14;
++            forestLeaves(x,y,15,layer?arenaRgb(27,101,76):arenaRgb(78,146,105),
++                           layer?arenaRgb(132,184,76):arenaRgb(193,216,107));
++        }
++    }
++    for(int x=-80;x<560;x+=33)forestLeaves(x,abs(x-335)<50?-19:8,37,
++        arenaRgb(22,105,92),arenaRgb(165,212,80));
++    forestTrunk(88,119,12,14);
++    forestTrunk(237,124,15,-14);
++    forestTrunk(430,112,10,12);
++    for(int i=0;i<34;i++) {
++        int x=(int)meadowRoll(640)-80,y=120+(int)meadowRoll(7);
++        if(x<108 || x>208)forestFern(x,y,9+(int)meadowRoll(7));
++    }
++    // Light fans out through the opening. Fade into dappled turf.
++    static const int rays[][3]={{135,17,58},{157,5,39},{276,14,154},{296,4,114},
++                                {329,26,165},{359,7,117},{376,4,85},{460,23,87}};
++    for(unsigned i=0;i<sizeof(rays)/sizeof(*rays);i++) {
++        for(int y=0;y<172;y++){
++            int w=rays[i][1]+y/12;
++            int strength=rays[i][2]*(181-y)/181;
++            for(int x=-w;x<=w;x++)meadowBlend(rays[i][0]-y*2/3+x,y,mist,
++                strength*(w-abs(x)/2)/w);
++        }
++    }
++    forestTrunk(16,153,24,-9);
++    forestTrunk(481,155,27,10);
++    for(int x=-75;x<565;x+=42) {
++        int y=abs(x-325)<72?-36:abs(x-325)<109?-17:0;
++        forestLeaves(x,y,43,arenaRgb(8,48,57),arenaRgb(57,145,67));
++    }
++    // Ivy breaks up the edge of the dark canopy.
++    static const int ivy[]={-30,9,67,84,211,226,258,270,411,444,511};
++    for(unsigned j=0;j<sizeof(ivy)/sizeof(*ivy);j++) {
++        int x=ivy[j];
++        int len=(j%3==0?49:27)+(int)meadowRoll(22);
++        for(int t=10;t<len;t++) {
++            int u=x+(int)(2*sinf(t*.23f));
++            meadowPixel(u,t,pine);
++            if(t%4==0) {
++                int dir=t%8?-1:1;
++                uint32_t c=arenaTint(pine,arenaRgb(153,215,61),50+meadowRoll(122));
++                meadowOval(u+dir*2,t+1,2,2,c,256);
++                meadowPixel(u+dir*4,t+3,c);
++            }
++        }
++    }
++    for(int side=0;side<2;side++)for(int j=0;j<6;j++) {
++        int x=side?456+j*19:54-j*19;
++        int y=158+(int)meadowRoll(20);
++        forestFern(x,y,17+(int)meadowRoll(8));
++        if(j%2==0)meadowBloom(x+6,y,2,2,arenaRgb(255,163,74));
++    }
++}
++
++static void meadowPrepareStage(void) {
++    static bool cachedForest;
++    const bool forest=meadowForestMap();
++    if(meadowReady && cachedForest==forest)return;
++    cachedForest=forest;
++    meadowSeed=0x974111u;
++    if(forest)meadowForestGround();
++    else meadowOpenGround();
+     meadowLedge(352,124,125,31,12);
+     meadowLedge(109,240,154,39,16);
+     // Add a close strip of soft leaves. Keep clear of both battlers.
+@@ -303,8 +494,61 @@ static bool meadowNearFigure(const uint16_t* obj,int x,int y,const uint32_t* nat
+     }
+     return false;
+ }
++// A low sun throws a broad, soft shadow to the right. Separate the
++// footprint from the penumbra so lifted legs and tails stay off the grass.
++// Work only with an identified front, never an incidental effect object.
++static bool meadowCastFront(const uint16_t* a,int ox,int oy) {
++    const unsigned tile=a[2]&1023u;
++    if(tile>960u || (a[0]&0x2000u) || oy>57)return false;
++    const uint8_t* art=(const uint8_t*)G->video.vram+0x10000+tile*32;
++    const uint16_t* pal=linePalBuf[0]+256+16*(a[2]>>12);
++    if(!battleSharedFireRedFront(battleVolumeFingerprint(art,2048),oy,pal))return false;
++    int bottom[64],left=64,right=-1,foot=-1,top=64;
++    for(int x=0;x<64;x++){
++        bottom[x]=-1;
++        for(int y=0;y<64;y++){
++            if(!battleVolumeInk(art,x,y))continue;
++            if(y<top)top=y;
++            bottom[x]=y;
++        }
++        if(bottom[x]<0)continue;
++        if(x<left)left=x;
++        right=x;
++        if(bottom[x]>foot)foot=bottom[x];
++    }
++    if(right<=left || foot<=top)return false;
++    const int height=foot-top+1;
++    const int cx=ox*2+left+right+1,cy=138;
++    const int width=right-left+1;
++    const int w=width+height/5+4, h=5+height/6;
++    const uint32_t cool=arenaRgb(33,66,60);
++    // Project the upper form away from the point of contact, feather
++    // the outer shadow and retain the ground grain underneath.
++    for(int y=-h;y<=h;y++){
++        const int v=y*y*256/(h*h);
++        for(int x=-w;x<=w;x++){
++            const int d=x*x*256/(w*w)+v;
++            if(d<256)meadowBlend(cx+x+height/3-y/2,cy+y-2,cool,(256-d)*3/5);
++        }
++    }
++    // Only ink that reaches the ground line receives tight contact.
++    // Use a small separable footprint, with soft horizontal shoulders.
++    if((oy+foot)*2>=cy-6 && (oy+foot)*2<=cy+6){
++        const int base=(oy+foot)*2+1;
++        for(int x=left;x<=right;x++) {
++            int lift=foot-bottom[x];
++            if(lift>3)continue;
++            for(int v=-3;v<=3;v++)for(int u=-4;u<=5;u++){
++                int d=(u*2-1)*(u*2-1)+v*v*8;
++                if(d<85)meadowBlend((ox+x)*2+u,base+v,arenaRgb(29,52,45),
++                                     (unsigned)((85-d)*(4-lift)/4));
++            }
++        }
++    }
++    return true;
++}
+ static void meadowAnimate(unsigned frame,const uint32_t* native,uint32_t alpha) {
+-    if(!meadowReady)meadowBuild();
++    meadowPrepareStage();
+     memcpy(meadow,meadowBase,sizeof(meadow));
+     meadowSeed=87844313u;
+     // Camera-stable spears and a wind line crossing the clearings.
+@@ -327,18 +571,20 @@ static void meadowAnimate(unsigned frame,const uint32_t* native,uint32_t alpha)
+     }
+     // Visible contact shadows stay on the ground as the battler moves.
+     bool far=false,nearSide=false;
++    const uint16_t* caster=NULL;
+     int farX=354,nearX=143;
+     for(int j=0;j<128;j++){
+         const uint16_t* a=lineOamBuf[0]+j*4;
+         if ((a[0]&0xc300)==0x200 || (a[0]&0xc000) || (a[1]&0xc000)!=0xc000 || ((a[2]>>10)&3)!=2)continue;
+         int ox=a[1]&511,oy=a[0]&255;
+-        if(ox>116 && ox<171 && (oy<58 || oy>224)){far=true;farX=2*(ox+33);}
++        if(ox>116 && ox<171 && (oy<58 || oy>224)){far=true;farX=2*(ox+33);caster=a;}
+         if(ox>=26 && ox<=59 && oy>=38 && oy<=92 && meadowNearFigure(a,ox,oy,native,alpha)) {
+             nearSide=true;
+             nearX=143+(ox-40)*2;
+         }
+     }
+-    if(far || meadowFarOverlay()) {
++    bool cast=caster && meadowCastFront(caster,caster[1]&511,caster[0]&255);
++    if(!cast && (far || meadowFarOverlay())) {
+         for(int y=-11;y<=11;y++)for(int x=-43;x<=43;x++) {
+             const int d=(x*x*245)/1849+(y*y*245)/121;
+             if (d<245)meadowBlend(farX+x,138+y,arenaRgb(36,62,51),(245-d)*4/5);
+diff --git a/app/src/main/cpp/pk_battle_volume.h b/app/src/main/cpp/pk_battle_volume.h
+index 062045a..3fa80b2 100644
+--- a/app/src/main/cpp/pk_battle_volume.h
++++ b/app/src/main/cpp/pk_battle_volume.h
+@@ -58,12 +58,36 @@ static unsigned battleVolumeDistance(uint8_t depth[64][64], int x, int y) {
+ struct BattleArticulation {
+     int spine,lift,tip,foot,head;
+     bool flame;
++    int dive,sweep;
++    float sinDive,cosDelta;
+ };
+ static inline void battleVertexPose(struct BattleVolumeVertex* v,const struct BattleArticulation* pose) {
+     const float height=(float)(pose->foot-pose->head);
+     float k=(pose->foot-v->y)/height;
+     k=k<0?0:k>1?1:k;
+     float arm=k*k*(3.f-2.f*k);
++    if(pose->dive || pose->sweep) {
++        // The registered bird's hip lies above its toes, at (26,43).
++        // Blend across the ankle band, leaving both contacts in place.
++        const float dx=v->x-26.f, dy=v->y-43.f;
++        float ankle=(44.f-v->y)*.1f;
++        ankle=ankle<0?0:ankle>1?1:ankle;
++        float feather=(v->x-36.f)/6.f;
++        feather=feather<0?0:feather>1?1:feather;
++        feather*=feather*(3.f-2.f*feather);
++        const float joint=ankle+(1.f-ankle)*feather;
++        const float trail=feather*pose->sweep;
++        // The neck reaches forward and the head counter-rotates slightly
++        // to keep the beak and eye level as the shoulders drop.
++        float neck=(36.f-v->y)*.125f;
++        neck=neck<0?0:neck>1?1:neck;
++        const float lead=neck*pose->sinDive;
++        v->x+=joint*(dx*pose->cosDelta+dy*pose->sinDive)+trail*.19f
++              -lead*(7.f+.30f*(v->y-25.f));
++        v->y+=joint*(dy*pose->cosDelta-dx*pose->sinDive)-trail*.08f
++              +lead*.30f*(dx+2.f);
++        v->z-=trail*.075f;
++    }
+     if(pose->flame && v->x<27.f) {
+         float tail=(27.f-v->x)*.17f;
+         if(tail>1)tail=1;
+@@ -79,6 +103,7 @@ static inline void battleVertexPose(struct BattleVolumeVertex* v,const struct Ba
+ static void battleVolumeTriangle(struct BattleVolumePixel* surface, int scale, struct BattleVolumeVertex a,
+         struct BattleVolumeVertex b, struct BattleVolumeVertex c, uint8_t ink, uint8_t light,
+         uint8_t face, float yaw, float pitch, int cellX, int cellY, bool sourceUv,const struct BattleArticulation* pose) {
++    const struct BattleVolumeVertex src[3] = {a, b, c};
+     struct BattleVolumeVertex v[3] = {a, b, c};
+     for (int i = 0; i < 3; ++i) {
+         if (pose) battleVertexPose(&v[i],pose);
+@@ -110,6 +135,11 @@ static void battleVolumeTriangle(struct BattleVolumePixel* surface, int scale, s
+                 // Clamp the border to the emitting cell, including side faces.
+                 int s=(int)((x+.5f)*(4.f/BATTLE_DETAIL_SCALE)-4*BATTLE_VOLUME_MARGIN-z*yaw*4.f);
+                 int t=(int)((y+.5f)*(4.f/BATTLE_DETAIL_SCALE)-4*BATTLE_VOLUME_MARGIN-z*pitch*4.f);
++                // Follow the original material coordinates through the turn.
++                if (pose && (pose->dive || pose->sweep)) {
++                    s=(int)(4.f*(u*src[0].x+w*src[1].x+r*src[2].x));
++                    t=(int)(4.f*(u*src[0].y+w*src[1].y+r*src[2].y));
++                }
+                 int left=cellX*4, top=cellY*4;
+                 pixel->u=s<left ? left : s>left+3 ? left+3 : s;
+                 pixel->v=t<top ? top : t>top+3 ? top+3 : t;
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+index b325503..507ac80 100644
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2889,6 +2889,54 @@ static unsigned palletSeed(unsigned x,unsigned y) {
+     return key^(key>>15);
+ }
+ 
++// A clipped crown made from two-pixel boughs. Anchor the parting, leaf
++// grain and snow exposure to the tree, independent of camera phase.
++static void palletBorderTree(const struct VoxelView* v,int x,int y,uint32_t alpha) {
++    if (voxelX(v,x+7,y+7)<0 || voxelX(v,x-7,y-7)>=v->width ||
++        voxelY(v,y+7,0)<0 || voxelY(v,y-7,23)>=v->height) return;
++    const unsigned seed=palletSeed(x,y);
++    // A contact shadow on the ground alone. Never darken neighboring props.
++    for (int py=voxelY(v,y-4,0);py<=voxelY(v,y+5,0);++py) {
++        if ((unsigned)py>=(unsigned)v->height) continue;
++        const int wy=voxelWorldY(v,py,0),dy=wy-y;
++        const uint32_t ground=(uint32_t)(wy-v->top+1)*512u;
++        for (int dx=-6;dx<=6;++dx) {
++            const int r=dx*dx+2*dy*dy,px=voxelX(v,x+dx,wy);
++            if (r>38 || (unsigned)px>=(unsigned)v->width) continue;
++            const int i=py*v->width+px;
++            if (v->depth[i]==ground)
++                v->out[i]=voxelShade(v->out[i],r<14 ? 180 : 216+r);
++        }
++    }
++    const uint32_t bark=alpha|RED_COLOR(124,91,66);
++    redBox(v,x-3,y-2,6,4,0,2,voxelShade(bark,213));
++    redBox(v,x-2,y-2,4,4,1,11,bark);
++    const uint32_t shade=climateCanopyColor(alpha|RED_COLOR(50,111,85),68);
++    const uint32_t leaf=climateCanopyColor(alpha|RED_COLOR(118,175,115),192);
++    const uint32_t crest=climateLeafColor(alpha|RED_COLOR(176,214,133));
++    const int lean=(seed&1u) ? 1 : -1;
++    const int fork=(seed&2u) ? 1 : -1;
++    for (int j=-3;j<=3;++j) for (int i=-3;i<=3;++i) {
++        const int r=i*i+j*j;
++        if (r>13) continue;
++        const unsigned grain=palletSeed(x+i,y+j);
++        const int a=(i-lean)*(i-lean)+(j+1)*(j+1);
++        const int b=(i+2*lean)*(i+2*lean)+(j-fork)*(j-fork);
++        const int c=i*i+(j-2)*(j-2);
++        int top=21-(a*3)/4;
++        if (top<18-b/2) top=18-b/2;
++        if (top<17-c/2) top=17-c/2;
++        if (top<14) top=14;
++        top+=(int)((seed>>2)&1u);
++        if (j<0 && top>23+2*(j+1)) top=23+2*(j+1);
++        const int base=7+r/4;
++        const unsigned light=(unsigned)(top-14)*29u+((grain>>24)&15u);
++        uint32_t tone=light<108 ? climateMix(shade,leaf,light*2u+36u) :
++                                  climateMix(leaf,crest,(light-108u)*7u/4u);
++        voxelPropBox(v,x+2*i-1,y+2*j-1,2,2,base,top-base,tone);
++    }
++}
++
+ static bool palletSod(uint32_t signature) {
+     return signature==0x23392323u || signature==0x23232323u ||
+            signature==0x39393939u || signature==0x2c2c2c2cu;
+@@ -3742,7 +3790,13 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                         redCutTree(&view,x,y,alpha,false);
+                 } else redCutTree(&view,x,y,alpha,nearHero);
+             }
+-            if (material==RED_TREE) redTree(&view,x+8,y+8,alpha);
++            if (material==RED_TREE) {
++                if (garden && gbGen1BattleCrc==0x9f7fdd53u &&
++                    (unsigned)(left+col-6)<20 && (unsigned)(top+row-6)<18 &&
++                    gbVoxelSignature(snap,left+col,top+row)==0x3b3a2b2au)
++                    palletBorderTree(&view,x+8,y+8,alpha);
++                else redTree(&view,x+8,y+8,alpha);
++            }
+             if (garden && material==RED_FIELD && detail==RED_DETAIL_NONE &&
+                 gbVoxelSignature(snap,left+col,top+row)==0x23392323u)
+                 palletSprig(&view,x,y,alpha);
+diff --git a/app/src/main/cpp/pk_voxel_botanical.h b/app/src/main/cpp/pk_voxel_botanical.h
+index 59e84b2..14c2d45 100644
+--- a/app/src/main/cpp/pk_voxel_botanical.h
++++ b/app/src/main/cpp/pk_voxel_botanical.h
+@@ -103,14 +103,13 @@ static void flowerPetal(const struct VoxelView* v,const struct SolidTree* t,
+     }
+ }
+ 
+-static void flowerBloomScaled(const struct VoxelView* v,const struct SolidTree* t,
+-                       float x,float y,float z,int bloom,float scale) {
++static void flowerBloomPose(const struct VoxelView* v,const struct SolidTree* t,
++                       float x,float y,float z,int bloom,float scale,float height,float lean) {
+     static const float dx[5]={0,.95106f,.58779f,-.58779f,-.95106f};
+     static const float dy[5]={-1,-.30902f,.80902f,.80902f,-.30902f};
+     static const unsigned light[5]={240,226,201,188,218};
+-    const float height=(bloom ? 10.0f : 8.4f)*scale;
+     const int direction=bloom ? 1 : -1;
+-    const float tilt=direction*.65f*scale;
++    const float tilt=direction*.65f*scale+lean;
+     const unsigned frost=climateFlowerFrostBlend();
+     propBlade(v,t,x,y,z,height,tilt,0,0);
+     flowerPetal(v,t,x,y,z+2.0f*scale,direction*.92f,.39f,3.2f*scale,1.0f*scale,2.5f*scale,0,210,0);
+@@ -125,3 +124,8 @@ static void flowerBloomScaled(const struct VoxelView* v,const struct SolidTree*
+     if(frost)
+         propMound(v,t,cx,cy,cz+1.8f*scale,1.02f*scale,.58f*scale,0,3,0,NULL);
+ }
++
++static void flowerBloomScaled(const struct VoxelView* v,const struct SolidTree* t,
++                       float x,float y,float z,int bloom,float scale) {
++    flowerBloomPose(v,t,x,y,z,bloom,scale,(bloom ? 10.0f : 8.4f)*scale,0.f);
++}
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index 31e6377..05767f1 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5703,8 +5703,20 @@ static void battleVolumePaint(const uint32_t* frame, uint32_t* out, struct PkWid
+                 next.spine+=t<6?-t*2:t<12?(t-6)*5-10:(26-t);
+                 next.lift+=t<6?-t:t<15?t-10:4*(26-t)/11;
+             } else if(fieldStrike.move==33 && t<22) {
+-                next.spine+=t<7?t:t<13?7-4*(t-7):-(22-t)*2;
+-                next.lift+=t<13?0:-(22-t)/2;
++                if (!target->back && target->fingerprint==0x1e472829u) {
++                    // FireRed species 16. Native displacement drives the pitch even
++                    // if observation starts mid-strike. Feather tips follow a beat
++                    // later. A small counter-rotation settles at the home anchor.
++                    const int reach=144-ox;
++                    static const int settle[]={3,0,-2,-3,-2,-1};
++                    if (reach) next.dive=reach+reach/4+(reach==16 && t==11 ? 2 : 0);
++                    else if (t<7) next.dive=-(t/2);
++                    else if (t>=16) next.dive=settle[t-16];
++                    next.sweep=reach+(t>=11 && t<=16 ? 4 : 0);
++                } else {
++                    next.spine+=t<7?t:t<13?7-4*(t-7):-(22-t)*2;
++                    next.lift+=t<13?0:-(22-t)/2;
++                }
+             } else if(fieldStrike.move==45 && t<56) {
+                 const int breath=t%11;
+                 next.lift+=breath<6?2*breath:2*(11-breath);
+@@ -5720,7 +5732,13 @@ static void battleVolumePaint(const uint32_t* frame, uint32_t* out, struct PkWid
+             if(next.foot<=next.head){next.head=0;next.foot=64;}
+         }
+         if(!cache->posed || !cache->detailReady || next.spine!=cache->pose.spine ||
+-           next.lift!=cache->pose.lift || next.tip!=cache->pose.tip) {
++           next.lift!=cache->pose.lift || next.tip!=cache->pose.tip ||
++           next.dive!=cache->pose.dive || next.sweep!=cache->pose.sweep) {
++            if (next.dive) {
++                const float angle=next.dive*.017453293f;
++                next.sinDive=sinf(angle);
++                next.cosDelta=cosf(angle)-1.f;
++            }
+             battleVolumePoseBuild(detail,target->art,yaw,-.39f,true,&next);
+             battleVolumeFrontLightBuildStrength(detail,target->art,target->back?260:226);
+             cache->pose=next;
+@@ -7657,6 +7675,12 @@ static int solidPropsPrepare(const struct Snap* s,struct VoxelView* v,int cx,int
+             p->materialRom=solidRom;
+         }
+         if(groundProp&&kind==13) p->materialRom=solidRom;
++        if (groundProp && kind==13 && solidRom==0xdd88761cu) {
++            // Pallet west bed. Bind each pair to its source cell, independent of the camera.
++            const unsigned bx=cellX+col-MAP_OFFSET-5, by=cellY+row-MAP_OFFSET-12;
++            p->plantProfile=conn<0 && id==4 && bx<4 && by<2 && palletScenery(s)
++                ? 1+by*4+bx : 0;
++        }
+         if (kind==13 && solidRom==0xb9465c5au) p->plantProfile=0;
+         // Gaia Celanto has the same three authored blossom positions in two
+         // distinct source layers; bind the exact tile for layer-aware volume.
+@@ -7869,6 +7893,61 @@ static const struct Conn* frlgPlusPalletSouthGround(const struct Snap* s) {
+     return NULL;
+ }
+ 
++static void palletSnowCell(const struct VoxelView* v,uint8_t* cells,int col,int row) {
++    if ((unsigned)col>=(unsigned)v->cols || (unsigned)row>=(unsigned)v->rows ||
++        cells[row*v->cols+col]) return;
++    for (int dy=0;dy<VOXEL_TILE;++dy)
++        if (memchr(holeBuf[row*VOXEL_TILE+dy]+col*VOXEL_TILE,1,VOXEL_TILE)) return;
++    cells[row*v->cols+col]=1;
++}
++
++/* The ground mask describes native art. Once the matching Pallet trees
++ * and fences are raised, their complete replacement floors also receive
++ * the lawn's projected snow grain. Mark them only after contact shadows,
++ * so the material change cannot introduce new shadow receivers. */
++static void palletSnowSurface(const struct Snap* s,const struct VoxelView* v,
++                              int cellX,int cellY,uint8_t* cells,
++                              const struct SolidTree* trees,int treeCount,
++                              const struct SolidProp* props,int propCount) {
++    if (solidRom!=0xdd88761cu || !palletScenery(s) || !voxelClimate.outdoor ||
++        voxelClimate.nativeWeather || !climateWinterCanopyBlend()) return;
++    const struct Conn* south=NULL;
++    for (int i=0;i<s->nconn;++i) {
++        const struct Conn* n=&s->conn[i];
++        if (n->degree==1 && n->dir==1 && n->group==3 && n->num==39 &&
++            n->header && r32(n->header)==0x082f5f1cu && n->w==24 && n->h==50 &&
++            n->primary==s->primary && n->secondary==s->secondary) south=n;
++    }
++    if (!south) return;
++
++    for (int i=0;i<treeCount;++i) {
++        const int col=(trees[i].x-v->left)/VOXEL_TILE,row=(trees[i].y-v->top)/VOXEL_TILE;
++        for (int y=0;y<3;++y) for (int x=0;x<2;++x)
++            palletSnowCell(v,cells,col+x,row+y);
++    }
++    for (int i=0;i<propCount;++i) {
++        if (props[i].kind!=SOLID_SMALL_FIXTURE ||
++            sceneryFixtures[props[i].fixtureProfile].shape!=SCENERY_STEEL_FENCE) continue;
++        const int col=(props[i].surface.x-v->left)/VOXEL_TILE;
++        const int row=(props[i].surface.y-v->top)/VOXEL_TILE;
++        palletSnowCell(v,cells,col,row);
++    }
++    // Only Route 21's four exposed lawn tiles. The shore, water, tall
++    // grass and repeated border retain their own surface classifications.
++    for (int row=0;row<v->rows;++row) {
++        const int my=cellY+row;
++        if ((unsigned)(my-south->oy)>=(unsigned)south->h) continue;
++        for (int col=0;col<v->cols;++col) {
++            const int mx=cellX+col;
++            if ((unsigned)(mx-south->ox)>=(unsigned)south->w) continue;
++            int owner;
++            const int id=blockIn(s,mx,my,&owner,false);
++            if (owner>=0 && &s->conn[owner]==south && (id==8 || id==9 || id==16 || id==17))
++                palletSnowCell(v,cells,col,row);
++        }
++    }
++}
++
+ static bool solidGroundMaterial(const struct Snap* s, const uint32_t* mask,
+                                  int x, int y, int col, int row, bool exactFloor,
+                                  const struct Conn* groundedNeighbor) {
+@@ -11028,6 +11107,7 @@ static bool drawVoxel(const struct Snap* s, int cx, int cy, int href, int vref,
+         for (int k=0;k<drescoBenchCount;++k) for (int row=0;row<2;++row)
+             groundCells[(drescoBenches[k].row+row)*cols+drescoBenches[k].col]=1;
+         solidActorContactShadows(&voxel,groundCells,texture);
++        palletSnowSurface(s,&voxel,cellX,cellY,groundCells,trees,treeCount,props,propCount);
+         const struct VoxelGroundMaterial groundMaterial = {groundCells,cx,cy};
+         voxelTerrainSurfaces(&voxel,texture,&groundMaterial,span,coast);
+     } else voxelTerrainSurfaces(&voxel,texture,NULL,span,coast);
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+index 6e0f716..f2e31ab 100644
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -509,6 +509,26 @@ static void leafGreenFlowerCup(const struct VoxelView* v,const struct SolidTree*
+     if(frost) propMound(v,t,x+tilt,y+.6f,z+height+1.3f,1.0f,.53f,0,3,0,NULL);
+ }
+ 
++static void palletFlowerPair(const struct VoxelView* v,const struct SolidTree* t,int index) {
++    // West to east, back row first. Keep a low bud below the fence placard
++    // in the northeast corner. Only the stem tips move in the breeze.
++    static const struct { float x,y,cup,height; } bed[8][2]={
++        {{4.1f, 8.3f,.93f,8.7f},{11.9f,10.5f,.88f,8.0f}},
++        {{3.9f, 7.9f,.89f,7.8f},{11.5f,11.3f,.96f,8.2f}},
++        {{4.0f, 9.2f,.97f,8.6f},{11.2f, 7.8f,.86f,9.2f}},
++        {{2.6f, 8.5f,.84f,8.0f},{10.2f,14.5f,.70f,4.8f}},
++        {{4.3f, 7.1f,.90f,8.0f},{11.6f, 9.0f,.94f,8.8f}},
++        {{3.8f,10.5f,.93f,8.1f},{11.7f, 8.6f,.90f,9.5f}},
++        {{4.2f, 7.3f,.95f,9.1f},{11.9f,11.2f,.87f,8.0f}},
++        {{3.8f, 8.9f,.90f,8.4f},{11.6f,12.7f,.95f,8.6f}}
++    };
++    const float wind=solidCanopyBreeze((5+index%4)*16,(12+index/4)*16,
++                                      voxelClimate.lastMs,0,climateFlowerFrostBlend());
++    for (int i=0;i<2;i++)
++        flowerBloomPose(v,t,t->x+bed[index][i].x,t->y+bed[index][i].y,t->rise,
++                        i,bed[index][i].cup,bed[index][i].height,wind*bed[index][i].height*.07f);
++}
++
+ static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
+     if (p->kind==SOLID_LAYERED_SHRUB) {
+         solidLayeredShrubDraw(v,p);
+@@ -597,6 +617,8 @@ static void solidPropDraw(const struct VoxelView* v,const struct SolidProp* p) {
+         else if (p->materialRom==0x2be557a3u && p->plantProfile==4) {
+             flowerBloomScaled(v,t,x-4.1f,y-2.0f,z,0,1.08f);
+             flowerBloomScaled(v,t,x+4.1f,y+1.6f,z,1,1.08f);
++        } else if (p->materialRom==0xdd88761cu && p->plantProfile>=1 && p->plantProfile<=8) {
++            palletFlowerPair(v,t,p->plantProfile-1);
+         } else if (p->materialRom==0xdd88761cu) {
+             // Keep space between the paired flowers. Bend in the same breeze as the canopy.
+             const float lean=solidCanopyBreeze(0,0,voxelClimate.lastMs,0,climateFlowerFrostBlend());

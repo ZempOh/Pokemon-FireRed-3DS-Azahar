@@ -68,3 +68,29 @@ optional and requires a supported, validated pair. This feature leaves native
 story flags unchanged. Test mismatched selections, disconnects and reconnects
 on both peers before a release. Map sharing and the availability of a drawable
 guest are separate capabilities.
+
+## Importing an authorized field clip
+
+For a local DSM3 model you created or are allowed to use, put its relative path,
+owner number, lowercase SHA-256, permission record, zero-based joint index,
+clip name, target slot and integer subpixels per source unit in a private JSON
+array. The importer reads one joint per slot. Run it in a private directory.
+
+```sh
+python tools/test_clip_bridge.py
+python tools/scenery_clip_bridge.py MANIFEST tools/scenery_motion.json OUTPUT
+python tools/scenery_animation_profiles.py --dramatic DRAMATIC --cpp CPP --recipe OUTPUT/scenery_motion.json
+```
+
+Use `tools/test_clip_bridge.py` as a worked example of the manifest. It creates
+an original one-joint rig, one triangle, a small material and two short loops.
+The parser follows the DSM3 layout of the linked StadiumPack.lua. It binds
+rotation, elevation and horizontal reach at 30 Hz. The Idle slot stretches
+each key over nine ticks. Stride uses one tick per key. Each clip must begin
+its loop at zero and have 2 to 120 keys. Review the motion before enabling it.
+
+The local inventory records offsets and digests for geometry and materials.
+Only the selected field joint tracks enter the numeric header. This importer
+does not render the original mesh, transfer a full skeleton, import a
+commercial animation library or override Pokémon attack selection. Never
+commit private manifests, generated packs or unapproved tracks.

@@ -1,0 +1,635 @@
+diff --git a/app/src/main/cpp/pk_battle_meadow.h b/app/src/main/cpp/pk_battle_meadow.h
+index d05cddc..aa56953 100644
+--- a/app/src/main/cpp/pk_battle_meadow.h
++++ b/app/src/main/cpp/pk_battle_meadow.h
+@@ -2,6 +2,10 @@
+  * axis. Only the live, identified battle ground may receive these colours. */
+ #pragma once
+ enum { ARENA_MARGIN=80, ARENA_W=640, ARENA_H=224 };
++// Carry forest-floor ownership through translucent light and shadow. The
++// temporary high bit of the RGB buffer is cleared by opaque art and consumed
++// during material selection, before the stage reaches the display cache.
++enum { MEADOW_FLOOR = 1u<<24 };
+ static uint32_t meadow[ARENA_H][ARENA_W];
+ static uint32_t meadowBase[ARENA_H][ARENA_W];
+ static bool meadowReady;
+@@ -25,7 +29,7 @@ static inline void meadowPixel(int x,int y,uint32_t c) {
+ static inline void meadowBlend(int x,int y,uint32_t c,unsigned k) {
+     if ((unsigned)(x+ARENA_MARGIN)<ARENA_W && (unsigned)y<ARENA_H) {
+         uint32_t* a=&meadow[y][x+ARENA_MARGIN];
+-        *a=arenaTint(*a,c,k);
++        *a=arenaTint(*a,c,k) | (k<256u ? *a&MEADOW_FLOOR : 0u);
+     }
+ }
+ static void meadowOval(int cx,int cy,int w,int h,uint32_t c,unsigned k) {
+@@ -145,7 +149,8 @@ static void meadowLedge(int cx,int cy,int rx,int ry,int depth) {
+     }
+     meadowSeed=previous;
+ }
+-static void meadowOpenGround(void) {
++enum { MEADOW_HORIZON = 92 };
++static void meadowOpenGround(bool climate) {
+     for(int x=-ARENA_MARGIN;x<ARENA_W-ARENA_MARGIN;x++) {
+         float h1=57+10*sinf(x*.028f)+6*sinf(x*.045f)+3*cosf(x*.087f);
+         float h2=71+7*cosf(x*.036f)+9*sinf(x*.021f);
+@@ -165,6 +170,9 @@ static void meadowOpenGround(void) {
+         for(int j=0;j<4;j++)
+             meadowOval(x+8*j,y-(j==1?3:0),9+(int)meadowRoll(14),2+(int)meadowRoll(4),arenaRgb(255,253,222),113);
+     }
++    // Save the sky, clouds and hills before placing any leaves. The base
++    // cache is being rebuilt, so its previous contents are already invalid.
++    if(climate)memcpy(meadowBase,meadow,MEADOW_HORIZON*sizeof(meadow[0]));
+     for(int pass=0;pass<3;pass++) {
+         for(int x=-82;x<572;x+=8+pass*7+(int)meadowRoll(12)){
+             int y=83+pass*12+(int)meadowRoll(7);
+@@ -258,7 +266,7 @@ static void forestFern(int x,int y,int r) {
+         }
+     }
+ }
+-static void meadowForestGround(void) {
++static void meadowForestGround(bool frost) {
+     const uint32_t mist=arenaRgb(255,251,171), pine=arenaRgb(13,64,66);
+     for(int x=-ARENA_MARGIN;x<ARENA_W-ARENA_MARGIN;x++) {
+         for(int y=0;y<ARENA_H;y++) {
+@@ -268,6 +276,7 @@ static void meadowForestGround(void) {
+             if(y>=96) {
+                 int sun=175-(y-96)-abs(x-265)/3;
+                 c=arenaTint(pine,arenaRgb(196,217,103),(sun>0?sun:0)+meadowRoll(12));
++                if(frost)c|=MEADOW_FLOOR;
+             } else c=arenaTint(arenaRgb(71,160,144),mist,light+y/3);
+             meadowPixel(x,y,c);
+         }
+@@ -351,6 +360,7 @@ static void meadowForestGround(void) {
+     }
+ }
+ 
++#include "pk_battle_modern_stage.h"
+ #include "pk_battle_weather.h"
+ #include "pk_battle_ambience.h"
+ 
+@@ -365,8 +375,8 @@ static void meadowPrepareStage(bool climate) {
+     cachedLight=light;
+     cachedForest=forest;
+     meadowSeed=0x974111u;
+-    if(forest)meadowForestGround();
+-    else meadowOpenGround();
++    if(forest)meadowForestGround(climate && climateWinterCanopyBlend());
++    else meadowOpenGround(climate);
+     meadowLedge(352,124,125,31,12);
+     meadowLedge(109,240,154,39,16);
+     // Add a close strip of soft leaves. Keep clear of both battlers.
+@@ -377,8 +387,11 @@ static void meadowPrepareStage(bool climate) {
+         meadowBlade(x,y,h,k%13-6,k%3==0?arenaRgb(227,232,89):arenaRgb(39,126,67));
+         if(k%6==0)meadowBloom(x,y-6,3,1,k%12==0?arenaRgb(255,110,77):arenaRgb(255,255,210));
+     }
+-    if(climate)for(int y=0;y<ARENA_H;y++)for(int x=0;x<ARENA_W;x++)
+-        meadow[y][x]=pdStageLight(meadowMaterial(meadow[y][x],y),phase,y,forest);
++    if(climate)for(int y=0;y<ARENA_H;y++)for(int x=0;x<ARENA_W;x++){
++        const uint32_t c=meadow[y][x];
++        const bool sky=!forest && y<MEADOW_HORIZON && c==meadowBase[y][x];
++        meadow[y][x]=pdStageLight(meadowWeatherMaterial(c,y,sky),phase,y,forest);
++    }
+     memcpy(meadowBase,meadow,sizeof(meadow));
+     meadowReady=true;
+ }
+@@ -641,11 +654,14 @@ static int meadowFade(void) {
+ }
+ static void meadowDetail(const uint32_t* frame,struct PkWideView v,uint32_t alpha) {
+     meadowActive=false;
++    const bool modern=solidRom==modernGrassStage.crc;
+     if(!pk_wide_battle_detail_requested() || !voxelEnabled || lineIoFrames<2 ||
+-       lineOamN!=1 || tintShown || !battleUsesSharedFireRedFronts(solidRom) ||
++       lineOamN!=1 || tintShown || (!modern && !battleUsesSharedFireRedFronts(solidRom)) ||
+        v.x < -ARENA_MARGIN/2 || v.x+v.w > PK_WIDE_W+ARENA_MARGIN/2 || v.w<PK_WIDE_W)
+         return;
+-    const int fade=meadowFade();
++    unsigned dark=0;
++    if(modern && !meadowStageMatches(&modernGrassStage,&dark))return;
++    const int fade=modern?0:meadowFade();
+     if(fade<0)return;
+     useLine(40);
+     if(io(0x0e)!=0x5a0b || (io(0)&0x18c7)!=0x1840){ useLive();return; }
+@@ -664,15 +680,18 @@ static void meadowDetail(const uint32_t* frame,struct PkWideView v,uint32_t alph
+     meadowAnimate(now,frame,alpha);
+     battleClimate=voxelClimate;
+     voxelClimate=field;
+-    if(fade)for(int y=0;y<ARENA_H;y++)
++    if(fade || dark)for(int y=0;y<ARENA_H;y++)
+         for(int x=0;x<ARENA_W;x++)
+-            meadow[y][x]=arenaTint(meadow[y][x],0xffffffu,(unsigned)fade);
+-    meadowActive=true;
++            meadow[y][x]=arenaTint(meadow[y][x],dark?0u:0xffffffu,dark?dark:(unsigned)fade);
++    // Modern retains its native controller and existing volume eligibility.
++    if(modern)meadowStageProtect();
++    meadowActive=!modern;
+     for(int y=0;y<BATTLE_TEXT_TOP;y++) {
+         if (y<v.y || y>=v.y+v.h)continue;
+         useLine(y);
+         if(io(0x0e)!=0x5a0b || (io(0)&0x18c7)!=0x1840 || (io(0x50)&0x80) || io(0x4c))continue;
+         for(int x=v.x;x<v.x+v.w;x++) {
++            if(modern && meadowStageObjects[y][x+ARENA_MARGIN/2])continue;
+             const bool inside=(unsigned)x<PK_WIDE_W;
+             // Widescreen may use either the extended native BG3 or a
+             // mirrored edge. Match the actual source before replacing it.
+diff --git a/app/src/main/cpp/pk_battle_modern_stage.h b/app/src/main/cpp/pk_battle_modern_stage.h
+new file mode 100644
+index 0000000..dbcca22
+--- /dev/null
++++ b/app/src/main/cpp/pk_battle_modern_stage.h
+@@ -0,0 +1,86 @@
++/* Modern Emerald, Route 102. Match the complete static TallGrass background
++ * and a wild single encounter. Other terrain, night art and scripts stay native. */
++#pragma once
++struct MeadowStageProfile {
++    uint32_t crc,layout,battleWeather,battleType,terrain,count,positions;
++    unsigned group,map;
++    uint32_t tiles,tilemap,palette;
++};
++static const struct MeadowStageProfile modernGrassStage={
++    0x263a1187u,0x08c3a61cu,0x02001788u,0x020003a0u,0x020003a4u,0x02001420u,0x0200142cu,
++    0,17,0xc9191f9eu,0xd8e83625u,0xfdc28c56u
++};
++static bool meadowStageMatches(const struct MeadowStageProfile* p, unsigned* dark) {
++    const unsigned mode=voxelClimate.config&3u;
++    const uint32_t header=(uint32_t)C[PK_WIDE_MAP_HEADER];
++    const uint32_t savePtr=(uint32_t)C[PK_WIDE_SAVE_BLOCK1_PTR];
++    if(solidRom!=p->crc || (mode!=1 && mode!=2) || !header || !savePtr ||
++       r32(header)!=p->layout || r8(header+22)!=2 || r8(header+23)!=3 ||
++       r16(p->battleWeather) || r32(p->battleType)!=4 || r8(p->terrain)!=0 ||
++       r8(p->count)!=2 || r8(p->positions)!=0 || r8(p->positions+1)!=1)return false;
++    const uint32_t save=r32(savePtr);
++    if(save<0x02000000u || save>0x0203fffau || (save&3u) ||
++       r8(save+4)!=p->group || r8(save+5)!=p->map || linePalN<1)return false;
++    for(int i=1;i<linePalN;i++)
++        if(memcmp(linePalBuf[0]+32,linePalBuf[i]+32,96))return false;
++    const uint8_t* vram=(const uint8_t*)G->video.vram;
++    // BG3CNT 0x5a0b, char block 2 and screen block 26.
++    const uint32_t palette=battleVolumeFingerprint((const uint8_t*)(linePalBuf[0]+32),96);
++    if(palette!=p->palette) {
++        // Route 102 String Shot. The game blends banks 2 and 3 towards black
++        // in sixteenths. Bank 4 and the full grass art must still match.
++        if(r16(0x020015a2u)!=81 || r8(0x02000019u)!=1 ||
++           r8(0x02000056u)!=1 || r8(0x02000057u)!=0)return false;
++        static const uint32_t shades[]={
++            0xd3a83dceu,0x2bd0e7a2u,0x673feca6u,
++            0x6d34d94eu,0xd814e7aeu,0x277c3f66u,
++            0x1a6b0906u,0xda6aa47eu,0x067a48deu
++        };
++        unsigned i=0;
++        while(i<sizeof(shades)/sizeof(*shades) && palette!=shades[i])i++;
++        if(i==sizeof(shades)/sizeof(*shades))return false;
++        *dark=(i+1)*16u;
++    }
++    return battleVolumeFingerprint(vram+0x8000,8192)==p->tiles &&
++           battleVolumeFingerprint(vram+0xd000,4096)==p->tilemap;
++}
++
++// Block visible OBJ ink even when a status or battler colour equals the ground.
++// Read the source sprite tiles with the same one-dimensional mapping as the PPU.
++static uint8_t meadowStageObjects[BATTLE_TEXT_TOP][ARENA_W/2];
++static void meadowStageProtect(void) {
++    const uint16_t* oam=lineOamBuf[0];
++    const uint8_t* vram=(const uint8_t*)G->video.vram+0x10000;
++    memset(meadowStageObjects,0,sizeof(meadowStageObjects));
++    for(int i=0;i<128;i++){
++        const uint16_t* a=oam+i*4;
++        const int shape=a[0]>>14,size=a[1]>>14,rot=(a[0]>>8)&3;
++        if(rot==2 || shape==3)continue;
++        const int sw=OBJ_DIMS[shape][size][0],sh=OBJ_DIMS[shape][size][1];
++        const int bw=rot==3?2*sw:sw,bh=rot==3?2*sh:sh;
++        int x=a[1]&511,y=a[0]&255;
++        if(x>=256)x-=512;
++        if(y>=PK_WIDE_H)y-=256;
++        x+=ARENA_MARGIN/2;
++        if(x+bw<=0 || x>=ARENA_W/2 || y+bh<=0 || y>=BATTLE_TEXT_TOP)continue;
++        const uint16_t* m=oam+16*((a[1]>>9)&31);
++        for(int j=0;j<bh;j++){
++            if((unsigned)(y+j)>=BATTLE_TEXT_TOP)continue;
++            for(int k=0;k<bw;k++){
++                if((unsigned)(x+k)>=ARENA_W/2)continue;
++                int u=(a[1]&0x1000)?sw-1-k:k,v=(a[1]&0x2000)?sh-1-j:j;
++                if(rot&1){
++                    int dx=k-bw/2,dy=j-bh/2;
++                    u=sw/2+(((int16_t)m[3]*dx+(int16_t)m[7]*dy)>>8);
++                    v=sh/2+(((int16_t)m[11]*dx+(int16_t)m[15]*dy)>>8);
++                    if((unsigned)u>=(unsigned)sw || (unsigned)v>=(unsigned)sh)continue;
++                }
++                int offset=(v/8*sw/8+u/8)*64+(v&7)*8+(u&7);
++                int base=(a[2]&1023)*32;
++                unsigned ink=(a[0]&0x2000)?vram[(base+offset)&0x7fff]:
++                    (vram[(base+offset/2)&0x7fff]>>((offset&1)*4))&15;
++                if(ink)meadowStageObjects[y+j][x+k]=1;
++            }
++        }
++    }
++}
+diff --git a/app/src/main/cpp/pk_battle_weather.h b/app/src/main/cpp/pk_battle_weather.h
+index bf1b0ac..660357a 100644
+--- a/app/src/main/cpp/pk_battle_weather.h
++++ b/app/src/main/cpp/pk_battle_weather.h
+@@ -13,7 +13,9 @@ static bool meadowClimate(void) {
+     if(sky>2 && !(sky==11 && meadowForestMap()))return false;
+     // gBattleWeather, confirmed by the Solar Beam sun-test operand in
+     // each of the five ROMs. Suppress cosmetic weather for any nonzero flag.
+-    if(r16(solidRom==0x964763c0u?0x02023e9cu:0x02023f1cu))return false;
++    const uint32_t weatherAddr=solidRom==modernGrassStage.crc?modernGrassStage.battleWeather:
++        solidRom==0x964763c0u?0x02023e9cu:0x02023f1cu;
++    if(r16(weatherAddr))return false;
+     // A direct-load manual preset has no earlier field pass to fade from.
+     const bool cold=!voxelClimate.lastMs;
+     climateUpdateRaw(1,0);
+@@ -27,12 +29,15 @@ static bool meadowClimate(void) {
+ 
+ // Keep the greens in shade much darker than exposed foliage and turf.
+ // Preserve the ochre trunk facets and the cut sides of the platforms.
+-static uint32_t meadowMaterial(uint32_t c,int y) {
++static uint32_t meadowWeatherMaterial(uint32_t c,int y,bool sky) {
++    // Shadowed soil can be bluer than green. Preserve its source material.
++    const bool soil=(c&MEADOW_FLOOR)!=0;
++    c&=~MEADOW_FLOOR;
+     unsigned r=c&255,g=(c>>8)&255,b=(c>>16)&255;
+     bool green=g>r && g>b;
+     bool turf=y>=94 && g>158 && b+42<g && r<g+38;
+     unsigned depth=y<=74?0u:y>=138?64u:(unsigned)y-74;
+-    if(green || turf) {
++    if(!sky && (soil || green || turf)) {
+         unsigned light=(r+2*g+b)/4;
+         unsigned crown=28+light*218/255;
+         unsigned exposure=crown+(146+light*110/255-crown)*depth/64;
+@@ -51,6 +56,9 @@ static uint32_t meadowMaterial(uint32_t c,int y) {
+     return c;
+ }
+ 
++static uint32_t meadowMaterial(uint32_t c,int y) {
++    return meadowWeatherMaterial(c,y,false);
++}
+ static void meadowWeather(bool forest) {
+     const unsigned f=voxelClimate.blend;
+     if(!f)return;
+diff --git a/app/src/main/cpp/pk_motion_profiles.h b/app/src/main/cpp/pk_motion_profiles.h
+index 7b1dd17..a5a7c9e 100644
+--- a/app/src/main/cpp/pk_motion_profiles.h
++++ b/app/src/main/cpp/pk_motion_profiles.h
+@@ -55,6 +55,19 @@ static const struct PdMotionOwner { uint32_t crc,images; unsigned char local,kin
+     {0x558ae42fu,0x08c62518u,254,0},
+     {0x14465a33u,0x085ceb60u,255,1},
+     {0x14465a33u,0x085cec50u,3,2},
++    {0x63478921u,0x083a0638u,6,2},
++    {0x2be557a3u,0x085066d4u,9,2},
++    {0x2be557a3u,0x085068ccu,21,2},
++    {0xe4deb9beu,0x08861244u,1,2},
++    {0xb9465c5au,0x083a0c40u,2,2},
++    {0xb9465c5au,0x083a2908u,1,2},
++    {0xb9465c5au,0x083a0638u,6,2},
++    {0x263a1187u,0x08802350u,8,2},
++    {0x263a1187u,0x08802db8u,4,2},
++    {0x263a1187u,0x08802668u,1,2},
++    {0x6c5ee1b2u,0x083a0770u,4,2},
++    {0xfba55dd8u,0x08eb4040u,1,2},
++    {0x4b3d4957u,0x083a0ba0u,8,2},
+ };
+ static const int16_t pdClipIdle[][3] = {
+     {0,0,0},
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+index f9a894b..382ccde 100644
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -841,6 +841,10 @@ static void redVoxelActorsWithForest(const struct GbSnap* snap, const struct Vox
+                     gbActorReliefPixel(view,shell,x0+xx,y0+yy,foot,k,qx+xx,qy+sourceRow,idx,color,offsetX,offsetY);
+                     if (front && covered>actorDepth && !(covered&511u) &&
+                         (blueFront || redCanopyAtDepth(view,forest,ax,ay,covered))) {
++                        // A bloom wins depth on alternating frames. Restore the
++                        // same sculpted front color used by gbActorReliefPixel.
++                        if(blueFront && shell->sculpt)
++                            color=gbPalletLight(shell,qx+xx,qy+sourceRow,idx,color);
+                         view->out[ay*view->width+ax]=color;
+                         view->depth[ay*view->width+ax]=actorDepth;
+                     }
+diff --git a/app/src/main/cpp/pk_scenery_field_actor_profiles.h b/app/src/main/cpp/pk_scenery_field_actor_profiles.h
+index 04fc23d..90d3d9d 100644
+--- a/app/src/main/cpp/pk_scenery_field_actor_profiles.h
++++ b/app/src/main/cpp/pk_scenery_field_actor_profiles.h
+@@ -5,7 +5,7 @@
+ struct NativeFieldActorProfile {
+     uint32_t crc, images, poses;
+     uint8_t local, graphics, group, map, width, palette;
+-    bool compact, shadeRestoredFace, roundedFace;
++    bool compact, shadeRestoredFace, roundedFace, taperedRear;
+ };
+ 
+ static const struct NativeFieldActorProfile nativeFieldActors[] = {
+@@ -42,6 +42,19 @@ static const struct NativeFieldActorProfile nativeFieldActors[] = {
+     {0x558ae42fu,0x08c62518u,0x033u,254,4,0,57,32,5,true}, // lazarus follower
+     {0x14465a33u,0x085ceb60u,0x0ffu,255,0,0,0,16,2,true}, // seaglass player
+     {0x14465a33u,0x085cec50u,0x137u,3,0,0,9,16,4,true}, // seaglass npc
++    {0x63478921u,0x083a0638u,0x002u,6,18,1,1,16,2,.taperedRear=true}, // ash-gray NPC
++    {0x2be557a3u,0x085066d4u,0x005u,9,39,0,30,16,5,.taperedRear=true}, // better-emerald-2 NPC
++    {0x2be557a3u,0x085068ccu,0x004u,21,47,0,30,16,5,.taperedRear=true}, // better-emerald-2 NPC
++    {0xe4deb9beu,0x08861244u,0x004u,1,0,9,0,32,3,.taperedRear=true}, // classic NPC
++    {0xb9465c5au,0x083a0c40u,0x004u,2,19,3,0,16,1,.taperedRear=true}, // gaia NPC
++    {0xb9465c5au,0x083a2908u,0x004u,1,88,4,0,16,1,.taperedRear=true}, // gaia NPC
++    {0xb9465c5au,0x083a0638u,0x004u,6,18,3,0,16,2,.taperedRear=true}, // gaia NPC
++    {0x263a1187u,0x08802350u,0x003u,8,0,0,0,16,3,.taperedRear=true}, // modern-emerald NPC
++    {0x263a1187u,0x08802db8u,0x005u,4,0,0,17,16,2,.taperedRear=true}, // modern-emerald NPC
++    {0x263a1187u,0x08802668u,0x085u,1,0,2,0,16,2,.taperedRear=true}, // modern-emerald NPC
++    {0x6c5ee1b2u,0x083a0770u,0x005u,4,20,3,1,16,3,.taperedRear=true}, // odyssey NPC
++    {0xfba55dd8u,0x08eb4040u,0x002u,1,25,3,19,16,1,.taperedRear=true}, // radical NPC
++    {0x4b3d4957u,0x083a0ba0u,0x104u,8,41,3,71,32,3,.taperedRear=true}, // unbound NPC
+ };
+ 
+ static uint8_t nativeFieldActorSource(const struct Snap* snap,const uint8_t* event,uint32_t images) {
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index c448eb3..266d5ac 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2250,7 +2250,7 @@ enum { FIELD_ACTOR_SLICES = 4 };
+ struct FieldActorShell {
+     uint32_t rim[32], core[32], crown[32];
+     int dx[FIELD_ACTOR_SLICES], dy[FIELD_ACTOR_SLICES];
+-    bool roundedFace, hflip, sculpt;
++    bool roundedFace, hflip, sculpt, taperedRear;
+     int top,height;
+     uint8_t left[32],right[32];
+     struct PdJoint pose;
+@@ -2289,6 +2289,7 @@ static void fieldActorShell(const struct Piece* sprite, const struct VoxelView*
+         const int height=last-first+1;
+         if(kind && height>=14 && height<=32) {
+             shell->sculpt=true;
++            shell->taperedRear=actor->taperedRear;
+             shell->top=first;
+             shell->height=height;
+             shell->pose=pdFieldPose((unsigned)voxelClimate.lastMs,pose>=3,sprite->nativeActor,height);
+@@ -2394,6 +2395,13 @@ static void fieldActorPixel(const struct VoxelView* view,const struct FieldActor
+     int depth=(shell->core[py]&bit) ? 3 : (shell->rim[py]&bit) ? 2 : 1;
+     if (shell->roundedFace && (shell->crown[py]&bit)) ++depth;
+     if(shell->sculpt)color=fieldActorSculpt(shell,px,py,color,&depth);
++    // The back projects upward 1.5 screen pixels per slice. On compact
++    // crowns, taper the upper six rows to keep the stacked surface behind
++    // the original contour. The face and lower body retain full depth.
++    if (shell->taperedRear) {
++        const int limit=1+(py-shell->top)/2;
++        if (depth>limit) depth=limit;
++    }
+     while (depth>0) {
+         int back=foot-2*depth;
+         --depth;
+@@ -5554,7 +5562,7 @@ static void flyLabel(const struct FullView* f) {
+     flySignMove(sign, &snaps[f->bestSnap], f->bestCx, f->bestCy, f->bestH, f->bestV, f->frame, f->out, f->v, flyDx, flyDy, f->alpha);
+ }
+ 
+-static void battleVolumeProtect(const uint16_t* oam, int candidate, int ox, int oy,
++static void battleVolumeProtect(const uint16_t* oam, int candidate, int ox, int oy, bool bgRear,
+         uint8_t blocked[BATTLE_VOLUME_SIZE][BATTLE_VOLUME_SIZE]) {
+     for (int k = 0; k < 128; ++k) {
+         const uint16_t* a = oam + k * 4;
+@@ -5570,6 +5578,23 @@ static void battleVolumeProtect(const uint16_t* oam, int candidate, int ox, int
+         int right = clampi(x+width-ox,0,BATTLE_VOLUME_SIZE);
+         int top = clampi(y-oy,0,BATTLE_VOLUME_SIZE);
+         int bottom = clampi(y+height-oy,0,BATTLE_VOLUME_SIZE);
++        // The translucent impact star has a large transparent border. Protect
++        // actual affine texels there, keeping the whole box for unknown effects.
++        if (bgRear && (a[0]&0xff00)==0x0500 && size==2 && (a[2]&1023)<=1008) {
++            const uint8_t* art=(const uint8_t*)G->video.vram+0x10000+32*(a[2]&1023);
++            const uint16_t* m=oam+16*((a[1]>>9)&31);
++            if (battleVolumeFingerprint(art,512)==0x6b12b471u) {
++                for (int row=top; row<bottom; ++row) for (int col=left; col<right; ++col) {
++                    int dx=ox+col-x-16, dy=oy+row-y-16;
++                    int u=((int16_t)m[3]*dx+(int16_t)m[7]*dy+4096)>>8;
++                    int v=((int16_t)m[11]*dx+(int16_t)m[15]*dy+4096)>>8;
++                    if ((unsigned)u>=32 || (unsigned)v>=32) continue;
++                    int offset=32*(4*(v/8)+u/8)+4*(v&7)+(u&7)/2;
++                    if ((art[offset]>>(4*(u&1)))&15) blocked[row][col]=1;
++                }
++                continue;
++            }
++        }
+         for (int row = top; row < bottom; ++row)
+             memset(&blocked[row][left],1,(size_t)(right-left));
+     }
+@@ -5745,8 +5770,9 @@ static void battleVolumePaint(const uint32_t* frame, uint32_t* out, struct PkWid
+     }
+     // Preserve pose ownership through menu changes. Other backdrops keep
+     // their original detail path until their exposed ground can be rebuilt.
++    const bool bgRear=target->back && target->palette<256;
+     const bool animate=detailed && meadowActive &&
+-        ((target->back && target->x==40) || (!target->back && target->x==144) ||
++        (bgRear || (target->back && target->x==40) || (!target->back && target->x==144) ||
+          (meadowPhysicalPose() && !(lineOamBuf[0][target->object*4]&0xff00)));
+     if(animate) {
+         const unsigned tick=G->video.frameCounter;
+@@ -5816,7 +5842,7 @@ static void battleVolumePaint(const uint32_t* frame, uint32_t* out, struct PkWid
+         cache->detailReady=true;
+     }
+     uint8_t blocked[BATTLE_VOLUME_SIZE][BATTLE_VOLUME_SIZE] = {0};
+-    battleVolumeProtect(lineOamBuf[0],target->object,ox-BATTLE_VOLUME_MARGIN,oy-BATTLE_VOLUME_MARGIN,blocked);
++    battleVolumeProtect(lineOamBuf[0],target->object,ox-BATTLE_VOLUME_MARGIN,oy-BATTLE_VOLUME_MARGIN,bgRear,blocked);
+     bool safeLine[BATTLE_VOLUME_SIZE] = {0};
+     // Require ordinary mode-0 1D sprites and palette on the source lines.
+     for (int row = 0; row < BATTLE_VOLUME_SIZE; ++row) {
+@@ -5826,10 +5852,13 @@ static void battleVolumePaint(const uint32_t* frame, uint32_t* out, struct PkWid
+         // The attack controller enables alpha for other objects while
+         // the ordinary attacker remains opaque. Require zero first-target
+         // bits and keep the per-pixel native colour and overlap checks.
+-        const bool clearAttacker=animate && meadowPhysicalPose() &&
++        if (bgRear && (!(io(0)&0x400) || io(0x0c)!=0x5e02 ||
++            (io(0x18)&511)!=512-ox || (io(0x1a)&511)!=512-oy)) continue;
++        const bool clearRear=bgRear && io(0x50)==0x3f40 && io(0x52)==0x080c;
++        const bool clearAttacker=!bgRear && animate && meadowPhysicalPose() &&
+             (!fieldStrike.move || fieldStrike.foe!=target->back) && io(0x50)==0x3f40 &&
+             !(lineOamBuf[0][target->object*4]&0xff00);
+-        if ((io(0)&0x10c7)!=0x1040 || ((io(0x50)&0xc0) && !clearAttacker) || io(0x4c))continue;
++        if ((io(0)&0x10c7)!=0x1040 || ((io(0x50)&0xc0) && !clearAttacker && !clearRear) || io(0x4c))continue;
+         if ((io(0x08)|io(0x0a)|io(0x0c)|io(0x0e)) & 0x40) continue;
+         safeLine[row] = true;
+     }
+@@ -5845,10 +5874,12 @@ static void battleVolumePaint(const uint32_t* frame, uint32_t* out, struct PkWid
+             int sx = x-ox, sy = y-oy;
+             unsigned live = (unsigned)sx < 64 && (unsigned)sy < 64 ? mesh->mask[sy][sx] : 0;
+             if (!detailed && !live && pixel->face == 1) continue;
+-            if ((windowLayers(x,y) & 0x18) != 0x18 || blocked[row][col]) continue;
++            const int layers=bgRear ? 0x1c : 0x18;
++            if ((windowLayers(x,y) & layers) != layers || blocked[row][col]) continue;
+             int pal;
++            if (bgRear && ((unsigned)bgPixel(2,x,y,&pal)!=live || (live && pal!=palette))) continue;
+             bool covered = false;
+-            for (int b = 0; b < 3; ++b)
++            for (int b = 0; b < (bgRear ? 2 : 3); ++b)
+                 if ((io(0) & (0x100<<b)) && bgPixel(b,x,y,&pal)) covered = true;
+             if (covered || (io(0x0e)&3) < 2) continue;
+             unsigned arena = bgPixel(3,x,y,&pal);
+@@ -5996,6 +6027,25 @@ static uint32_t battleBackPalette(const struct BattleBackProfile* profile, unsig
+     return 0xd94ba610u;
+ }
+ 
++// FireRed transfers the defender to BG2 for the impact shake. For one
++// frame the same defender occupies both layers. Keep the matching OBJ
++// index so it cannot mask its own art. A blink has no valid BG2 copy.
++static void battleTackleRear(struct BattleVolumeTarget* back, uint32_t art, uint32_t palette) {
++    const uint8_t* bg=(const uint8_t*)G->video.vram;
++    const int bank=9*16;
++    if (battleVolumeFingerprint(bg+0x6000,2048)!=art ||
++        battleVolumeFingerprint((const uint8_t*)(linePalBuf[0]+bank+1),30)!=palette) return;
++    for (unsigned row=0; row<8; ++row) for (unsigned col=0; col<8; ++col)
++        if (le16(bg+0xf000+row*64+col*2)!=0x9300u+row*8+col) return;
++    useLine(58);
++    const int x=512-(io(0x18)&511), y=512-(io(0x1a)&511);
++    const bool enabled=(io(0)&0x400) && io(0x0c)==0x5e02;
++    useLive();
++    if (!enabled || (x!=40 && x!=43) || y!=58) return;
++    if (back->object>=0 && (back->x!=x || back->y!=y)) return;
++    *back=(struct BattleVolumeTarget){bg+0x6000,art,back->object,x,y,bank,true};
++}
++
+ static void battleBackVolumeDraw(const uint32_t* frame, uint32_t* out, struct PkWideView v, uint32_t alpha) {
+     if (!pk_wide_battle_detail_requested()) return;
+     const struct BattleBackProfile* profile=NULL;
+@@ -6070,7 +6120,10 @@ static void battleBackVolumeDraw(const uint32_t* frame, uint32_t* out, struct Pk
+             back.object>=0) return;
+         back=(struct BattleVolumeTarget){art,pose.art,k,x,y,palette,true};
+     }
+-    if (back.object<0) return;
++    if (solidRom==0xdd88761cu && species==4 && battleOwnedSingleOpponent()==16 &&
++        meadowActive && battleVolumeReady() && fieldStrike.foe && fieldStrike.move==33)
++        battleTackleRear(&back,pose.art,expectedPalette);
++    if (!back.art) return;
+     battleVolumePaint(frame,out,v,alpha,&back,&battlePlayerSideCache);
+ }
+ #endif
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/companion/data/Gen4Reader.kt b/app/src/main/kotlin/com/pokedaisy/app/companion/data/Gen4Reader.kt
+index 07c3c8e..76e9e25 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/data/Gen4Reader.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/data/Gen4Reader.kt
+@@ -248,6 +248,29 @@ fun pokegearRegion(x: Int, y: Int): Int = when {
+     else -> 1
+ }
+ 
++// HGSS writes save Location on warp or save. Keep a tile sample shared by the
++// nearby-player marker and Pokégear, with no extrapolation through a map load.
++private fun johtoTile(r: (Long, Int) -> ByteArray, g: Gen4Pokegear): Pair<Int, Int>? {
++    fun readable(a: Long, bytes: Int) = a in MAIN_RAM..(MAIN_RAM_END - bytes) && a % 4L == 0L
++    fun pointer(a: Long): Long? {
++        if (!readable(a, 4)) return null
++        val word = r(a, 4)
++        return if (word.size == 4) u32(word, 0) else null
++    }
++    val fs = pointer(g.fieldSystemPtr) ?: return null
++    if (!readable(fs, g.offPlayerAvatar + 4)) return null
++    val avatar = pointer(fs + g.offPlayerAvatar) ?: return null
++    if (!readable(avatar, g.offAvatarMapObject + 4)) return null
++    val obj = pointer(avatar + g.offAvatarMapObject) ?: return null
++    if (!readable(obj, g.offObjectZ + 4)) return null
++    val dz = g.offObjectZ - g.offObjectX
++    val sample = r(obj + g.offObjectX, dz + 4)
++    if (sample.size != dz + 4) return null
++    val x = u32(sample, 0).toInt()
++    val z = u32(sample, dz).toInt()
++    return if (x in 0..16383 && z in 0..16383) x to z else null
++}
++
+ /** The player's block on the Pokégear map ([Gen4Pokegear]), or null before the field is up. */
+ fun gen4PokegearBlock(r: (Long, Int) -> ByteArray, cfg: Gen4Config): Pair<Int, Int>? {
+     val g = cfg.pokegear ?: return null
+@@ -255,15 +278,14 @@ fun gen4PokegearBlock(r: (Long, Int) -> ByteArray, cfg: Gen4Config): Pair<Int, I
+     if (ptr !in MAIN_RAM until MAIN_RAM_END - 0x20000) return null
+     val body = ptr + cfg.bodyOff
+     val header = u32(r(body + cfg.locationOff, 4), 0).toInt()
+-    if (header in g.mainMatrixHeaders) {
+-        val fs = u32(r(g.fieldSystemPtr, 4), 0)
+-        if (!inMain(fs)) return null
+-        val avatar = u32(r(fs + g.offPlayerAvatar, 4), 0)
+-        val obj = if (inMain(avatar)) u32(r(avatar + g.offAvatarMapObject, 4), 0) else 0L
+-        if (!inMain(obj)) return null
+-        val xz = r(obj + g.offObjectX, g.offObjectZ + 4 - g.offObjectX)
+-        return u32(xz, 0).toInt() / 32 to u32(xz, g.offObjectZ - g.offObjectX).toInt() / 32
+-    }
++    return johtoBlock(r, cfg, g, body, header, if (header in g.mainMatrixHeaders) johtoTile(r, g) else null)
++}
++
++private fun johtoBlock(
++    r: (Long, Int) -> ByteArray, cfg: Gen4Config, g: Gen4Pokegear, body: Long,
++    header: Int, tile: Pair<Int, Int>?,
++): Pair<Int, Int>? {
++    if (header in g.mainMatrixHeaders) return tile?.let { (x, z) -> x / 32 to z / 32 }
+     g.worldMap[header]?.let { return it }
+     val spawn = r(body + cfg.locationOff + g.offSpecialSpawn, 0x14)
+     return u32(spawn, 8).toInt() / 32 to u32(spawn, 12).toInt() / 32
+@@ -833,7 +855,13 @@ fun readGen4Telemetry(r: MemoryReader, cfg: Gen4Config): Telemetry {
+     val battle = cfg.battle?.let { readGen4Battle(r, it) } ?: cfg.managedBattle?.let { readManagedBattle(r, it, cfg) }
+     // HeartGold / SoulSilver: the Pokégear map - the player's cell (their block two rows down), its place, the flypoint
+     // flags and the Pokégear's skin / unlock level ([PokegearMap]).
+-    val pgCell = if (cfg.pokegear != null) gen4PokegearBlock({ a, n -> r.readCoreMemory(a, n) }, cfg)?.let { (x, y) -> x to y + 2 } else null
++    val gear = cfg.pokegear
++    val tile = if (gear == null || battle != null) null else johtoTile(r::readCoreMemory, gear)
++    val pgCell = gear?.let { johtoBlock(r::readCoreMemory, cfg, it, body, mapHeader, tile) }
++        ?.let { (x, y) -> x to y + 2 }
++    // A missing live sample during a field transition must not lead a partner
++    // to the previous doorway. LanLinkPosition rejects negative coordinates.
++    val track = (cfg === GEN4_HEARTGOLD_US || cfg === GEN4_SOULSILVER_US) && battle == null
+     val flypoints = if (cfg.flagsOff >= 0) {
+         val bits = r.readCoreMemory(body + cfg.flagsOff + PokegearMap.FIRST_FLYPOINT_FLAG / 8, 8)
+         var v = 0L
+@@ -858,8 +886,8 @@ fun readGen4Telemetry(r: MemoryReader, cfg: Gen4Config): Telemetry {
+         mapGroup = 0,
+         mapNum = mapHeader,
+         regionMapSectionId = map?.place ?: pgCell?.let { (x, y) -> PokegearMap.placeAt(x, y) } ?: -1,
+-        x = map?.live?.second ?: u32(location, 8).toInt(),
+-        y = map?.live?.third ?: u32(location, 12).toInt(),
++        x = map?.live?.second ?: if (track) tile?.first ?: -1 else u32(location, 8).toInt(),
++        y = map?.live?.third ?: if (track) tile?.second ?: -1 else u32(location, 12).toInt(),
+         facingDirection = u32(location, 16).toInt(),
+         partyCount = party.size,
+         party = party,
+diff --git a/app/src/test/kotlin/com/pokedaisy/app/companion/data/JohtoTrackerTest.kt b/app/src/test/kotlin/com/pokedaisy/app/companion/data/JohtoTrackerTest.kt
+new file mode 100644
+index 0000000..fd55305
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/companion/data/JohtoTrackerTest.kt
+@@ -0,0 +1,48 @@
++package com.pokedaisy.app.companion.data
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class JohtoTrackerTest {
++    @Test fun readsLiveStepAndSuppressesStalePosition() {
++        for ((name, cfg) in listOf("heartgold" to GEN4_HEARTGOLD_US, "soulsilver" to GEN4_SOULSILVER_US)) {
++            activeGame = if (name == "heartgold") GameKind.HEARTGOLD else GameKind.SOULSILVER
++            romLanguage = 'E'
++            romGameCode = ""
++            val fixture = FixtureMemoryReader.load(name)
++            val g = checkNotNull(cfg.pokegear)
++            fun word(a: Long): Long = fixture.readCoreMemory(a, 4).foldRight(0L) { v, n -> n * 256 + (v.toInt() and 255) }
++            val avatar = word(word(g.fieldSystemPtr) + g.offPlayerAvatar)
++            val obj = word(avatar + g.offAvatarMapObject)
++            val first = readGen4Telemetry(fixture, cfg)
++            val save = word(cfg.saveDataPtr) + cfg.bodyOff + cfg.locationOff
++            var fail = 0
++            val changed = object : MemoryReader {
++                override fun readCoreMemory(addr: Long, size: Int): ByteArray {
++                    val bytes = fixture.readCoreMemory(addr, size)
++                    fun set(off: Int, n: Int) = repeat(4) { bytes[it+off]=(n ushr (8*it)).toByte() }
++                    if (addr == obj + g.offObjectX) {
++                        set(0, if (fail==3) 16384 else first.x+1)
++                        set(g.offObjectZ - g.offObjectX, first.y-1)
++                    }
++                    if (addr == avatar + g.offAvatarMapObject && fail==1) set(0,0)
++                    if (addr == g.fieldSystemPtr && fail==2) set(0,0x023ffffc)
++                    return bytes
++                }
++            }
++            val second = readGen4Telemetry(changed,cfg)
++            assertEquals(first.x+1,second.x)
++            assertEquals(first.y-1,second.y)
++            assertEquals(first.mapNum,second.mapNum)
++            assertEquals(first.x,word(save+8).toInt())
++            assertEquals(first.y,word(save+12).toInt())
++            assertEquals(second.x/32 to second.y/32,gen4PokegearBlock(changed::readCoreMemory,cfg))
++            for (error in 1..3) {
++                fail=error
++                val hidden = readGen4Telemetry(changed,cfg)
++                assertEquals(-1 to -1,hidden.x to hidden.y)
++                assertNull(gen4PokegearBlock(changed::readCoreMemory,cfg))
++            }
++        }
++    }
++}

@@ -1,6 +1,6 @@
 # Sunlit fields and local Wi-Fi
 
-Patch 0879 follows 0878. This is a development preview with desktop evidence.
+Patches 0879 and 0880 follow 0878. This is a development preview with desktop evidence.
 The current release and its approvals stay separate.
 
 ## What to compare
@@ -22,8 +22,8 @@ assets, generated packs, releases or ROMs are bundled.
 | Red, Pallet Town | Native door location, window recess, roof clearance, guest scale and shadow direction | Matched desktop replays, fixed time, 256 × 144 |
 | Red, Route 12 | Deck continuity, posts, under-deck depth, reflections and gameplay cues | New matched comparison pending |
 | Forest walk | Snag-free motion, flower and grass response, foreground occlusion, seasonal boundaries | Handheld walk pending |
-| Battles | Silhouette, attack readability, staging, text and motion | No new battle art approval |
-| Johto and the remaining profiles | Regional identity, scripted climate, original controls and safe fallbacks | No library-wide approval for 0879 |
+| Battles | Silhouette, attack readability, staging, text and motion | Meadow, Scratch, Growl and Tackle on desktop. Device review open |
+| Johto and the remaining profiles | Regional identity, scripted climate, original controls and safe fallbacks | No library-wide approval for either patch |
 
 ## Renderer
 
@@ -55,6 +55,36 @@ guest silhouette or `contrast` to compare mean luminance against a second crop.
 Rectangles use left, top, right, bottom pixel coordinates with exclusive upper
 bounds. Keep the manifest, measurements and captures in the private review folder.
 
+## Battle and garden replays
+
+Patch 0880 uses the live GBA ground banks, registered species art and frame
+counter. The miniature meadow has a 640 × 224 internal surface with 80 pixels
+of side room at each edge. The center view is 480 × 320 including the native
+menu. The 284-wide camera produces 568 × 320. The detail pass samples the
+native 64 × 64 pose at twice its linear resolution and projects the lit
+volume with an anchored spine. Charmander’s rear pose has a separate tail
+joint. Non-identical palettes, unsupported stages and hardware effects keep
+their native behavior. A move may transfer the target to a background layer.
+Always inspect its shadow through that handoff.
+
+* In the retained desktop battles the meadow appeared in FireRed, LeafGreen,
+  FRLG+, Rocket Edition and Ash Gray. The other 12 GBA scenes kept their prior
+  appearance at the sampled times. Only FireRed enables the three new
+  controller-timed move accents. Verify Scratch contact, the Growl waves and
+  stat change, the Tackle lunge in each direction, the Bag and the 2D toggle.
+* For Red in Pallet Town, compare the new flower beds, capped fence, signs
+  and threshold with the same camera, local time and guest coordinates.
+  Inspect the bases in snow. Simulated guest coordinates only test placement.
+* Run `python tools/scenery_verify_battle_replay.py PLAN REPORT` on a private
+  replay set. PLAN has an `inputs` map of file names to SHA-256 and a `runs`
+  array with `before`, `after` directories, total `frames` and capture `stride`.
+  Set `original` for exact 2D controls, `continuous` for inclusive pairs of
+  frames that require detail and `meadow` for selected clearing checks.
+  Each run contains the 20-column event trace, end state fingerprint in
+  run.log and paired native and rendered PPM captures. Save the last frame
+  even when off stride. Check status panels, attack ownership and silhouettes
+  separately from the automatic text strip and source pixel checks.
+
 ## Two-player preview
 
 For Wi-Fi Adventure, two people on the same private IPv4 network open the same
@@ -69,13 +99,18 @@ devices before accepting. Keep two independent, disposable profiles for QA.
 * Both players may consent to a shared journal. Verified Gen 3 profiles can
   retain mutually confirmed milestones on that device. Other sessions are
   temporary. Neither player's story flags, party or bag are copied.
-* A guest can suggest a move in an eligible trainer battle. The host confirms
-  the suggestion before input. This does not provide two allied parties.
-* Lead sparring is opt-in, with normalized HP and simplified rules. It carries
-  no rewards. Full native battles need a working in-game link mode.
-* The separate GBA Wi-Fi option in Link Play runs two temporary game copies
-  on the host and sends guest video and controls over Wi-Fi. It needs hardware
-  controls and compatible link facilities. Trades and progress are discarded.
+* In trainer battles the host can ask for a suggestion. On supported
+  cursors the host can also highlight a move and allow the guest to confirm
+  just that slot once. Losing the menu, local input, a stale heartbeat or
+  an interruption revokes the handoff. DS keeps manual suggestions.
+  This workflow still uses the host’s party.
+* Party sparring uses up to six eligible teammates, a simplified battle,
+  switching, knockouts and mutual rematches. Both players opt in. Back
+  keeps the invitation open. End session disconnects both players. No
+  rewards or save changes occur. Use a compatible native link for trades.
+* The separate GBA Wi-Fi option in Link Play runs two temporary copies on
+  the host and sends guest video and controls over Wi-Fi. Both players can
+  use on-screen controls or hardware pads. Trades and progress are discarded.
 
 Verify pairing refusal, incompatible ROMs, dropped connections, room changes,
 doors, a fence crossing, trainer prompts, battle exits and reconnects with both

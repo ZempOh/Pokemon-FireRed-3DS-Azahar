@@ -1,0 +1,3614 @@
+diff --git a/app/src/main/cpp/pk_battle_meadow.h b/app/src/main/cpp/pk_battle_meadow.h
+new file mode 100644
+index 0000000..4aa5a49
+--- /dev/null
++++ b/app/src/main/cpp/pk_battle_meadow.h
+@@ -0,0 +1,427 @@
++/* Original miniature meadow. Geometry is cached at two samples per native
++ * axis. Only the live, identified battle ground may receive these colours. */
++#pragma once
++enum { ARENA_MARGIN=80, ARENA_W=640, ARENA_H=224 };
++static uint32_t meadow[ARENA_H][ARENA_W];
++static uint32_t meadowBase[ARENA_H][ARENA_W];
++static bool meadowReady;
++static unsigned meadowSeed;
++static inline unsigned meadowRoll(unsigned n) {
++    meadowSeed=meadowSeed*1664525u+1013904223u;
++    return (meadowSeed>>8)%n;
++}
++static inline uint32_t arenaRgb(unsigned r,unsigned g,unsigned b) {
++    return r|(g<<8)|(b<<16);
++}
++static inline uint32_t arenaTint(uint32_t c,uint32_t b,unsigned k) {
++    const unsigned j=256u-k;
++    return ((((c&0xff00ffu)*j+(b&0xff00ffu)*k)>>8)&0xff00ffu) |
++           ((((c&0xff00u)*j+(b&0xff00u)*k)>>8)&0xff00u);
++}
++static inline void meadowPixel(int x,int y,uint32_t c) {
++    if((unsigned)(x+ARENA_MARGIN)<ARENA_W && (unsigned)y<ARENA_H)
++        meadow[y][x+ARENA_MARGIN]=c;
++}
++static inline void meadowBlend(int x,int y,uint32_t c,unsigned k) {
++    if ((unsigned)(x+ARENA_MARGIN)<ARENA_W && (unsigned)y<ARENA_H) {
++        uint32_t* a=&meadow[y][x+ARENA_MARGIN];
++        *a=arenaTint(*a,c,k);
++    }
++}
++static void meadowOval(int cx,int cy,int w,int h,uint32_t c,unsigned k) {
++    for(int y=-h;y<=h;y++) {
++        int a=(int)(w*sqrtf(1.f-y*y/(float)(h*h+1)));
++        for(int x=-a;x<=a;x++)meadowBlend(cx+x,cy+y,c,k);
++    }
++}
++static void meadowCrown(int cx,int cy,int w,int h,uint32_t low,uint32_t high) {
++    for(int y=-h;y<=h;y++) {
++        const int span=(int)(w*sqrtf(1.f-y*y/(float)(h*h+1)));
++        for(int x=-span;x<=span;x++) {
++            int sun=126-68*x/w-108*y/h+(int)meadowRoll(33)-16;
++            sun=(sun<0?0:sun>255?255:sun);
++            meadowPixel(cx+x,cy+y,arenaTint(low,high,(unsigned)sun));
++        }
++    }
++}
++static void meadowBlade(int x,int y,int h,int lean,uint32_t c);
++static void meadowTree(int x,int base,int h,int distance) {
++    const uint32_t haze=arenaRgb(189,228,194);
++    uint32_t trunk=arenaTint(arenaRgb(79,66,65),haze,distance);
++    uint32_t low=arenaTint(arenaRgb(19,80,82),haze,distance);
++    uint32_t high=arenaTint(arenaRgb(190,227,104),haze,distance);
++    meadowOval(x+h/6,base,h*2/5,h/11+1,arenaRgb(27,75,71),120-distance/2);
++    for(int y=0;y<h*2/3;y++) {
++        int spread=h/17+(y<h/11?(h/11-y)/2:0);
++        int cx=x+y/6-(y>h/4?(y-h/4)/3:0);
++        for(int dx=-spread;dx<=spread;dx++)
++            meadowPixel(cx+dx,base-y,dx<0?arenaTint(trunk,high,32-4*dx):trunk);
++    }
++    int r=h/3;
++    for(int i=0;i<7;i++){
++        int size=r*2/3+(int)meadowRoll(4);
++        int u=x+(int)meadowRoll(2*r+1)-r;
++        int v=base-h*3/5-(int)meadowRoll(r);
++        meadowCrown(u,v,size,size+2,low,high);
++    }
++    meadowCrown(x,base-h,r*3/4,r,low,high);
++    for(int j=0;j<9;j++){
++        int bx=x+(int)meadowRoll(r*2+1)-r;
++        int by=base-h/2-(int)meadowRoll(r*2+1);
++        int s=2+(int)meadowRoll(r/3+1);
++        meadowCrown(bx,by,s,s+1,low,high);
++    }
++    for(int j=0;j<h/2;j++) {
++        int u=x+(int)meadowRoll(r*2+1)-r;
++        meadowBlade(u,base+2,2+(int)meadowRoll(6),j%5-2,j&1?low:high);
++    }
++}
++static void meadowBlade(int x,int y,int h,int lean,uint32_t c) {
++    for(int j=0;j<h;j++){
++        int u=x+lean*j*j/(h*h);
++        meadowPixel(u,y-j,c);
++        if(j*3<h*2)meadowPixel(u+1,y-j,voxelShade(c,206));
++    }
++}
++static void meadowBloom(int x,int y,int r,int dx,uint32_t petals) {
++    meadowBlade(x,y,r*3,dx,arenaRgb(62,123,68));
++    int u=x+dx,v=y-r*3;
++    for(int j=-r;j<=r;j++) for(int i=-r;i<=r;i++) {
++        if ((i==0||j==0||i*i+j*j<=r*r-1))
++            meadowPixel(u+i,v+j,j>0?voxelShade(petals,205):petals);
++    }
++    meadowPixel(u,v,arenaRgb(255,213,71));
++}
++static void meadowLedge(int cx,int cy,int rx,int ry,int depth) {
++    const uint32_t clay=arenaRgb(142,91,62),lip=arenaRgb(102,147,57);
++    const uint32_t moss=arenaRgb(182,222,102),light=arenaRgb(219,239,122);
++    // Draw the cast silhouette on the terrain, then stagger strata and rim.
++    for(int k=6;k>=1;k--)meadowOval(cx+7,cy+depth+2,rx+k*2,ry+k,arenaRgb(34,88,73),40);
++    for(int x=-rx;x<=rx;x++) {
++        int edge=(int)(ry*sqrtf(1.f-x*x/(float)(rx*rx)));
++        int tilt=x*33/rx;
++        for(int y=edge+depth;y>edge;y--) {
++            int u=(x+rx+y/4)/13;
++            uint32_t rock=arenaTint(clay,arenaRgb(248,175,94),(u*53+51)%126);
++            int v=y-edge;
++            unsigned cast=(unsigned)(v<4?141:v==depth?115:214-tilt);
++            if((x+rx+y/4)%13==0||v==depth/2+1) cast=148u;
++            if(v<3+(int)meadowRoll(4))rock=lip;
++            meadowPixel(cx+x,cy+y,voxelShade(rock,cast));
++        }
++        for(int y=-edge;y<=edge;y++){
++            int d=x*x*128/(rx*rx)+y*y*128/(ry*ry);
++            int noise=(int)meadowRoll(24);
++            uint32_t c=arenaTint(moss,light,54+noise-tilt);
++            if (d>=112) c=arenaTint(c,lip,(unsigned)(65+noise*3));
++            if (d>=124) c=y>0?lip:light;
++            if (d<80) c=arenaTint(c,arenaRgb(241,218,139),(80-d)*2);
++            meadowPixel(cx+x,cy+y,c);
++        }
++    }
++    for(int k=0;k<210;k++) {
++        int x=(int)meadowRoll(2*rx)-rx, y=(int)meadowRoll(2*ry)-ry;
++        int d=x*x*128/(rx*rx)+y*y*128/(ry*ry);
++        if(d<97 || d>127) continue;
++        meadowBlade(cx+x,cy+y,3+(int)meadowRoll(6),(x>0?3:-3),k&1?lip:light);
++    }
++}
++static void meadowBuild(void) {
++    meadowSeed=0x974111u;
++    for(int x=-ARENA_MARGIN;x<ARENA_W-ARENA_MARGIN;x++) {
++        float h1=57+10*sinf(x*.028f)+6*sinf(x*.045f)+3*cosf(x*.087f);
++        float h2=71+7*cosf(x*.036f)+9*sinf(x*.021f);
++        for(int y=0;y<ARENA_H;y++) {
++            uint32_t c=arenaTint(arenaRgb(81,166,207),arenaRgb(255,245,195),y>=70?256:y*256/70);
++            if(y>=h1)c=arenaTint(arenaRgb(98,164,169),arenaRgb(188,219,175),y>=96?245:(unsigned)y*2);
++            if(y>=h2)c=arenaTint(arenaRgb(62,131,136),arenaRgb(149,204,156),y>=96?218:(unsigned)y*2);
++            if(y>=92){
++                int sun=225-(y-92)*131/129;
++                c=arenaTint(arenaRgb(56,133,92),arenaRgb(191,222,118),sun+meadowRoll(18));
++            }
++            meadowPixel(x,y,c);
++        }
++    }
++    for(int i=0;i<23;i++){
++        int x=(int)meadowRoll(610)-68,y=8+(int)meadowRoll(34);
++        for(int j=0;j<4;j++)
++            meadowOval(x+8*j,y-(j==1?3:0),9+(int)meadowRoll(14),2+(int)meadowRoll(4),arenaRgb(255,253,222),113);
++    }
++    for(int pass=0;pass<3;pass++) {
++        for(int x=-82;x<572;x+=8+pass*7+(int)meadowRoll(12)){
++            int y=83+pass*12+(int)meadowRoll(7);
++            int h=12+pass*5+(int)meadowRoll(13);
++            // Keep a breathing space behind the far battler.
++            if(x>255 && x<427)h=h*2/3;
++            meadowTree(x,y,h,162-pass*45);
++        }
++    }
++    for(int i=0;i<14;i++) {
++        int x=i<7?i*19-66:414+(i-7)*21;
++        meadowTree(x,135+(int)meadowRoll(15),54+(int)meadowRoll(50),20);
++    }
++    for(int i=0;i<670;i++) {
++        int x=(int)meadowRoll(640)-80,y=109+(int)meadowRoll(115);
++        int h=2+(y-109)/32;
++        uint32_t c=i%3?arenaRgb(229,237,138):arenaRgb(15,110,99);
++        for(int j=0;j<(int)(x&7)+1;j++) meadowBlend(x+j,y,c,42);
++        if(i%5==0)meadowBlade(x,y,h,i%4-2,arenaRgb(107,176,72));
++        if(i%27==0)meadowBloom(x,y,1+(y-109)/74,1,i%2?arenaRgb(252,142,91):arenaRgb(255,255,209));
++    }
++    meadowLedge(352,124,125,31,12);
++    meadowLedge(109,240,154,39,16);
++    // Add a close strip of soft leaves. Keep clear of both battlers.
++    for(int pass=0;pass<2;pass++) for(int k=0;k<65;k++) {
++        int x=pass?412+(int)meadowRoll(132):(int)meadowRoll(119)-80;
++        int y=213+(int)meadowRoll(26);
++        int h=7+(int)meadowRoll(20);
++        meadowBlade(x,y,h,k%13-6,k%3==0?arenaRgb(227,232,89):arenaRgb(39,126,67));
++        if(k%6==0)meadowBloom(x,y-6,3,1,k%12==0?arenaRgb(255,110,77):arenaRgb(255,255,210));
++    }
++    memcpy(meadowBase,meadow,sizeof(meadow));
++    meadowReady=true;
++}
++
++/* Only single battles with verified native controller functions are eligible.
++ * Read-only, no input injection or emulated clock changes. */
++struct MeadowAction { unsigned move,tick,at,last; bool foe; };
++static struct MeadowAction fieldStrike;
++static bool meadowActive;
++// Matching non-affine poses in FRLG+ and LeafGreen need no guesses about
++// controller addresses. They use native motion without the custom burst.
++static bool meadowPhysicalPose(void) {
++    return meadowActive && (fieldStrike.move || solidRom==0x964763c0u || solidRom==0xdaffececu);
++}
++static void meadowObserve(unsigned frame) {
++    unsigned move=0;
++    bool foe=false;
++    if(solidRom==0xdd88761cu && r8(0x02023bccu)==2 &&
++       r8(0x02023bd6u)==0 && r8(0x02023bd7u)==1) {
++        uint16_t current=r16(0x02023d4au);
++        if (r32(0x03004fe0u)==0x08032979u && (current==10u || current==45u))move=current;
++        if (r32(0x03004fe4u)==0x08038339u && current==33u){move=33;foe=true;}
++    }
++    if (move!=fieldStrike.move || frame-fieldStrike.last>4 || fieldStrike.foe!=foe)
++        fieldStrike.at=frame;
++    fieldStrike.last=frame;
++    fieldStrike.tick=frame-fieldStrike.at;
++    fieldStrike.move=move;
++    fieldStrike.foe=foe;
++}
++static void meadowSpoke(int x,int y,int u,int v,int width,uint32_t c,unsigned opacity) {
++    int n=abs(u)+abs(v)+1;
++    for(int i=0;i<=n;i++) {
++        int px=x+u*i/n,py=y+v*i/n;
++        int r=width*(n-i)/n;
++        for(int j=-r;j<=r;j++) {
++            if(abs(u)>abs(v))meadowBlend(px,py+j,c,opacity);
++            else meadowBlend(px+j,py,c,opacity);
++        }
++    }
++}
++static void meadowImpact(int cx,int cy,int tick,int life,bool claw) {
++    if(tick<0 || tick>=life)return;
++    const uint32_t pearl=arenaRgb(255,253,221), gold=arenaRgb(255,184,59);
++    int p=tick*256/life;
++    for(int j=0;j<14;j++){
++        float theta=j*6.283185f/14.f+.11f;
++        int d=13+p/6+(j%4)*4;
++        int x=cx+(int)(d*cosf(theta)),y=cy+(int)(d*.76f*sinf(theta));
++        int l=(j%2?24:12)*(256-p)/256;
++        meadowSpoke(x,y,(int)(cosf(theta)*l),(int)(sinf(theta)*l*.76f),3,gold,240-p*3/4);
++        meadowSpoke(x,y,(int)(cosf(theta)*l),(int)(sinf(theta)*l*.76f),1,pearl,239-p*3/4);
++    }
++    if(claw)for(int k=-1;k<=1;k++) {
++        for(int i=-34;i<=34;i++) {
++            if(i>p*3/4-34 || i<p*3/4-151)continue;
++            int x=cx+i+k*11,y=cy-i+10-i*i/86+k*3;
++            meadowBlend(x,y+3,arenaRgb(221,82,36),180);
++            for(int a=-1;a<=2;a++)meadowBlend(x,y+a,a==2?gold:pearl,248);
++        }
++    }
++}
++// Three wavefronts originate in the near battler's voice, behind the
++// original zigzags. The move controller owns the lifetime of the effect.
++static void meadowVoice(int tick) {
++    for(int k=0;k<3;k++) {
++        int dt=tick-4-k*11;
++        if(dt<0 || dt>=33)continue;
++        int r=15+dt*4;
++        unsigned mask=(unsigned)((dt<6?dt*38:dt<20?228:(33-dt)*17));
++        for(int i=-r/2;i<=r/2;i++){
++            int x=185+(int)sqrtf((float)(r*r-i*i))+i/4;
++            int y=180+i-r/2;
++            unsigned energy=mask*(r-abs(i)*2)/r;
++            for(int j=-4;j<=4;j++)
++                meadowBlend(x+j,y,arenaRgb(235,62,94),energy*(5-abs(j))/8);
++            meadowBlend(x-1,y,arenaRgb(255,154,66),energy);
++            meadowBlend(x,y,arenaRgb(255,252,172),energy);
++            meadowBlend(x+1,y,arenaRgb(255,254,238),energy);
++        }
++        for(int j=-2;j<=2;j++){
++            int x=186+r+j*r/12-8;
++            int y=183-r/2+j*r/4;
++            meadowSpoke(x,y,4+j,-3+j,1,arenaRgb(255,238,149),mask/2);
++        }
++    }
++}
++// Tackle and Scratch can move the opponent from OBJ to a temporary
++// overlay. Require a visible battler-sized footprint in its palette.
++static bool meadowFarOverlay(void) {
++    int hits=0;
++    for(int y=32;y<71;y+=3) {
++        useLine(y);
++        for(int x=127;x<225;x+=3) {
++            int bank=0;
++            for(int b=1;b<=2;b++) {
++                if((io(0)&(0x100<<b)) && (windowLayers(x,y)&(1<<b)) &&
++                   bgPixel(b,x,y,&bank) && bank==128){hits++;break;}
++            }
++        }
++        if(hits>=12)break;
++    }
++    useLive();
++    return hits>=12;
++}
++static void meadowAnimate(unsigned frame) {
++    if(!meadowReady)meadowBuild();
++    memcpy(meadow,meadowBase,sizeof(meadow));
++    meadowSeed=87844313u;
++    // Camera-stable spears and a wind line crossing the clearings.
++    for(int i=0;i<126;i++){
++        int x=(int)meadowRoll(640)-80;
++        int y=126+(int)meadowRoll(99);
++        if((x>213 && x<486 && y<175) || (x>=0 && x<=200 && y<202 && y>132))continue;
++        int gust=(int)(3*sinf((float)(frame%360u)*.034906585f+x*.034f));
++        int h=5+(int)meadowRoll(10);
++        meadowBlade(x,y,h,1+gust,arenaRgb(46,133,77));
++        meadowBlade(x+2,y,h*2/3,3+gust,arenaRgb(207,237,109));
++        if(i%7==0)meadowBloom(x-1,y,2,gust,arenaRgb(255,184,98));
++    }
++    for (int i=0;i<23;i++){
++        int x=(int)((frame/3u+meadowRoll(613))%640u)-80;
++        int y=25+(int)meadowRoll(123);
++        y+=(int)(8.f*sinf((float)i+frame%240u*.02617994f));
++        meadowBlend(x,y,arenaRgb(255,254,183),140);
++        meadowBlend(x+1,y,arenaRgb(255,254,183),220);
++    }
++    // Visible contact shadows stay on the ground as the battler moves.
++    bool far=false,nearSide=false;
++    int farX=354,nearX=143;
++    for(int j=0;j<128;j++){
++        const uint16_t* a=lineOamBuf[0]+j*4;
++        if ((a[0]&0xc300)==0x200 || (a[0]&0xc000) || (a[1]&0xc000)!=0xc000 || ((a[2]>>10)&3)!=2)continue;
++        int ox=a[1]&511,oy=a[0]&255;
++        if(ox>116 && ox<171 && (oy<58 || oy>224)){far=true;farX=2*(ox+33);}
++        if(ox>=26 && ox<=59 && oy>=38 && oy<=92){nearSide=true;nearX=143+(ox-40)*2;}
++    }
++    if(far || meadowFarOverlay()) {
++        for(int y=-11;y<=11;y++)for(int x=-43;x<=43;x++) {
++            const int d=(x*x*245)/1849+(y*y*245)/121;
++            if (d<245)meadowBlend(farX+x,138+y,arenaRgb(36,62,51),(245-d)*4/5);
++        }
++    }
++    if(nearSide || fieldStrike.move==33)meadowOval(nearX,221,44,9,arenaRgb(36,72,59),84);
++    if(fieldStrike.move==45)meadowVoice((int)fieldStrike.tick);
++    if(fieldStrike.move==10)meadowImpact(352,104,(int)fieldStrike.tick-6,23,true);
++    if(fieldStrike.move==33){
++        int t=(int)fieldStrike.tick;
++        if(t>=6 && t<22)for(int i=0;i<6;i++){
++            int x=308-(t-6)*8+i*7;
++            int y=129+i*7+(t-6)*2;
++            meadowSpoke(x,y,25+i*4,-7-i,2,arenaRgb(255,253,199),177);
++        }
++        meadowImpact(145,186,t-13,19,false);
++    }
++}
++// The native engine flashes the field to white on send-out. Allow only
++// the known ground banks, including the intermediate send-out shades.
++// Full white is ambiguous across stages and stays entirely native.
++static int meadowFade(void) {
++    static const uint32_t hashes[]={0x74217a4bu,0xdc30c46du,0x617f67dbu,
++        0x1ad9be2au,0x4ae4cc04u,0xfef4ba04u,0xb7bd31cau,0x377fc46bu};
++    if(linePalN<1)return -1;
++    // Writes to the sprite banks do not invalidate a stable ground.
++    for(int i=1;i<linePalN;i++)
++        if(memcmp(linePalBuf[0]+32,linePalBuf[i]+32,64)!=0)return -1;
++    uint32_t hash=battleVolumeFingerprint((const uint8_t*)(linePalBuf[0]+32),64);
++    for(unsigned i=0;i<sizeof(hashes)/sizeof(hashes[0]);i++)
++        if(hash==hashes[i])return (int)i*32;
++    return -1;
++}
++static void meadowDetail(const uint32_t* frame,struct PkWideView v,uint32_t alpha) {
++    meadowActive=false;
++    if(!pk_wide_battle_detail_requested() || !voxelEnabled || lineIoFrames<2 ||
++       lineOamN!=1 || tintShown || !battleUsesSharedFireRedFronts(solidRom) ||
++       v.x < -ARENA_MARGIN/2 || v.x+v.w > PK_WIDE_W+ARENA_MARGIN/2 || v.w<PK_WIDE_W)
++        return;
++    const int fade=meadowFade();
++    if(fade<0)return;
++    useLine(40);
++    if(io(0x0e)!=0x5a0b || (io(0)&0x18c7)!=0x1840){ useLive();return; }
++    const unsigned now=G->video.frameCounter;
++    meadowObserve(now);
++    meadowAnimate(now);
++    if(fade)for(int y=0;y<ARENA_H;y++)
++        for(int x=0;x<ARENA_W;x++)
++            meadow[y][x]=arenaTint(meadow[y][x],0xffffffu,(unsigned)fade);
++    meadowActive=true;
++    for(int y=0;y<BATTLE_TEXT_TOP;y++) {
++        if (y<v.y || y>=v.y+v.h)continue;
++        useLine(y);
++        if(io(0x0e)!=0x5a0b || (io(0)&0x18c7)!=0x1840 || (io(0x50)&0x80) || io(0x4c))continue;
++        for(int x=v.x;x<v.x+v.w;x++) {
++            const bool inside=(unsigned)x<PK_WIDE_W;
++            // Widescreen may use either the extended native BG3 or a
++            // mirrored edge. Match the actual source before replacing it.
++            const uint32_t current=inside ? frame[y*PK_WIDE_W+x] :
++                battleDetail.native[(y-v.y)*v.w+x-v.x];
++            int pal;
++            bool ground=false;
++            for(int attempt=0;attempt<(inside?1:2);attempt++) {
++                int px=attempt?battleMirrorX(x):x;
++                if(!(windowLayers(px,y)&8))continue;
++                int arena=bgPixel(3,px,y,&pal);
++                if(!arena || (pal!=32 && pal!=48))continue;
++                if(!((color(P[pal+arena],alpha)^current)&0xffffffu)){ground=true;break;}
++            }
++            if(!ground)continue;
++            // The status UI uses OBJ. Native attack art may reside in a
++            // higher BG even on frames with ordinary composition.
++            bool protected=false;
++            if(inside) {
++                // A stat-change texture can fill BG1 but the hardware
++                // window reveals it only on the affected battler. Keep
++                // that native effect via the colour ownership check above.
++                const int layers=windowLayers(x,y);
++                for(int b=0;b<3;b++)if((io(0)&(0x100<<b)) && (layers&(1<<b)) &&
++                    bgPixel(b,x,y,&pal)){protected=true;break;}
++            }
++            if(protected)continue;
++            const int u=x*2+ARENA_MARGIN;
++            uint32_t top=current&0xff000000u;
++            const uint32_t pair[]={top|meadow[y*2][u],top|meadow[y*2][u+1],
++                                   top|meadow[y*2+1][u],top|meadow[y*2+1][u+1]};
++            pk_wide_battle_detail_pixel(x,y,pair);
++        }
++    }
++    useLive();
++}
++
++static uint32_t meadowSurface(uint32_t c,const struct BattleVolumePixel* p,bool back,bool flame) {
++    // The silhouette and shiny hues come from the live object palette.
++    // A sharper kick on the lit side contrasts with a cool occlusion tone.
++    const unsigned lum=((c&255u)+2u*((c>>8)&255u)+((c>>16)&255u))/4;
++    if(lum<33)return c;
++    if(flame && p->u<99u && p->v<159u && (c&255u)>((c>>8)&255u)+45u) {
++        unsigned t=G->video.frameCounter;
++        const unsigned glow=24u+((p->u*3u+p->v+5u*t)&31u);
++        return arenaTint(c,arenaRgb(255,207,74),glow);
++    }
++    unsigned k=0;
++    if(p->face==3 || p->face==4)k=42;
++    else if (p->face==1 && p->light>247u && lum>90)k=(back?22u:14u);
++    if(k) return arenaTint(c,arenaRgb(255,231,147),k);
++    if(p->light<195)return arenaTint(c,arenaRgb(39,40,77),24);
++    return c;
++}
+diff --git a/app/src/main/cpp/pk_battle_volume.h b/app/src/main/cpp/pk_battle_volume.h
+index 8bdefbc..062045a 100644
+--- a/app/src/main/cpp/pk_battle_volume.h
++++ b/app/src/main/cpp/pk_battle_volume.h
+@@ -52,11 +52,36 @@ static unsigned battleVolumeDistance(uint8_t depth[64][64], int x, int y) {
+     return neighbor ? neighbor + 1 : 2; // A visible rim even on straight edges.
+ }
+ 
++/* Vertex displacement for a cached extruded sprite. The source grid keeps
++ * its palette and voxel thickness, with a weighted spine above a fixed foot.
++ * A new pose is rasterized only when the quantized joint angles change. */
++struct BattleArticulation {
++    int spine,lift,tip,foot,head;
++    bool flame;
++};
++static inline void battleVertexPose(struct BattleVolumeVertex* v,const struct BattleArticulation* pose) {
++    const float height=(float)(pose->foot-pose->head);
++    float k=(pose->foot-v->y)/height;
++    k=k<0?0:k>1?1:k;
++    float arm=k*k*(3.f-2.f*k);
++    if(pose->flame && v->x<27.f) {
++        float tail=(27.f-v->x)*.17f;
++        if(tail>1)tail=1;
++        float flicker=(42.f-v->y)*.04f;
++        flicker=flicker<0?0:flicker>1?1:flicker;
++        v->x+=tail*flicker*pose->tip*.25f;
++        v->y-=tail*flicker*(pose->tip>0?pose->tip:-pose->tip)*.095f;
++        arm*=1.f-tail;
++    }
++    v->x+=arm*(pose->spine*.25f)*(1.f-.045f*v->z);
++    v->y-=arm*(pose->lift*.25f);
++}
+ static void battleVolumeTriangle(struct BattleVolumePixel* surface, int scale, struct BattleVolumeVertex a,
+         struct BattleVolumeVertex b, struct BattleVolumeVertex c, uint8_t ink, uint8_t light,
+-        uint8_t face, float yaw, float pitch, int cellX, int cellY, bool sourceUv) {
++        uint8_t face, float yaw, float pitch, int cellX, int cellY, bool sourceUv,const struct BattleArticulation* pose) {
+     struct BattleVolumeVertex v[3] = {a, b, c};
+     for (int i = 0; i < 3; ++i) {
++        if (pose) battleVertexPose(&v[i],pose);
+         v[i].x += BATTLE_VOLUME_MARGIN + v[i].z * yaw;
+         v[i].y += BATTLE_VOLUME_MARGIN + v[i].z * pitch;
+         v[i].x *= scale;
+@@ -95,13 +120,13 @@ static void battleVolumeTriangle(struct BattleVolumePixel* surface, int scale, s
+ 
+ static void battleVolumeQuad(struct BattleVolumePixel* surface, int scale, struct BattleVolumeVertex a,
+         struct BattleVolumeVertex b, struct BattleVolumeVertex c, struct BattleVolumeVertex d,
+-        uint8_t ink, uint8_t light, uint8_t face, float yaw, float pitch, int cellX, int cellY, bool sourceUv) {
+-    battleVolumeTriangle(surface, scale, a, b, c, ink, light, face, yaw, pitch, cellX, cellY, sourceUv);
+-    battleVolumeTriangle(surface, scale, a, c, d, ink, light, face, yaw, pitch, cellX, cellY, sourceUv);
++        uint8_t ink, uint8_t light, uint8_t face, float yaw, float pitch, int cellX, int cellY, bool sourceUv,const struct BattleArticulation* pose) {
++    battleVolumeTriangle(surface, scale, a, b, c, ink, light, face, yaw, pitch, cellX, cellY, sourceUv,pose);
++    battleVolumeTriangle(surface, scale, a, c, d, ink, light, face, yaw, pitch, cellX, cellY, sourceUv,pose);
+ }
+ 
+ static void battleVolumeRaster(struct BattleVolumePixel* surface, int scale,
+-        uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART], const uint8_t* art, float yaw, float pitch, bool sourceUv) {
++        uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART], const uint8_t* art, float yaw, float pitch, bool sourceUv,const struct BattleArticulation* pose) {
+     uint8_t depths[64][64];
+     int width = BATTLE_VOLUME_SIZE * scale;
+     memset(surface, 0, (size_t)width*width*sizeof(*surface));
+@@ -126,34 +151,34 @@ static void battleVolumeRaster(struct BattleVolumePixel* surface, int scale,
+         struct BattleVolumeVertex a = {x,y,0}, b = {x+1,y,0};
+         struct BattleVolumeVertex c = {x+1,y+1,0}, d = {x,y+1,0};
+         uint8_t light = 237 + size*3;
+-        battleVolumeQuad(surface,scale,a,b,c,d,ink,light,1,yaw,pitch,x,y,sourceUv);
++        battleVolumeQuad(surface,scale,a,b,c,d,ink,light,1,yaw,pitch,x,y,sourceUv,pose);
+         struct BattleVolumeVertex A={x,y,size}, B={x+1,y,size};
+         struct BattleVolumeVertex C={x+1,y+1,size}, D={x,y+1,size};
+-        battleVolumeQuad(surface,scale,A,B,C,D,ink,170,5,yaw,pitch,x,y,sourceUv);
++        battleVolumeQuad(surface,scale,A,B,C,D,ink,170,5,yaw,pitch,x,y,sourceUv,pose);
+         unsigned east = battleVolumeThickness(depths,x+1,y), north = battleVolumeThickness(depths,x,y-1);
+         unsigned west = battleVolumeThickness(depths,x-1,y), south = battleVolumeThickness(depths,x,y+1);
+         if (size > east) {
+             b.z = c.z = east;
+-            battleVolumeQuad(surface,scale,b,c,C,B,ink,175,2,yaw,pitch,x,y,sourceUv);
++            battleVolumeQuad(surface,scale,b,c,C,B,ink,175,2,yaw,pitch,x,y,sourceUv,pose);
+         }
+         if (size > north) {
+             a.z = b.z = north;
+-            battleVolumeQuad(surface,scale,a,b,B,A,ink,254,3,yaw,pitch,x,y,sourceUv);
++            battleVolumeQuad(surface,scale,a,b,B,A,ink,254,3,yaw,pitch,x,y,sourceUv,pose);
+         }
+         if (size > west) {
+             a.z = d.z = west;
+-            battleVolumeQuad(surface,scale,a,d,D,A,ink,202,4,yaw,pitch,x,y,sourceUv);
++            battleVolumeQuad(surface,scale,a,d,D,A,ink,202,4,yaw,pitch,x,y,sourceUv,pose);
+         }
+         if (size > south) {
+             c.z = d.z = south;
+-            battleVolumeQuad(surface,scale,c,d,D,C,ink,154,6,yaw,pitch,x,y,sourceUv);
++            battleVolumeQuad(surface,scale,c,d,D,C,ink,154,6,yaw,pitch,x,y,sourceUv,pose);
+         }
+     }
+ }
+ 
+ 
+ static void battleVolumeBuild(struct BattleVolume* mesh, const uint8_t* art, float yaw, float pitch) {
+-    battleVolumeRaster(&mesh->pixels[0][0],1,mesh->mask,art,yaw,pitch,false);
++    battleVolumeRaster(&mesh->pixels[0][0],1,mesh->mask,art,yaw,pitch,false,NULL);
+ }
+ 
+ static uint8_t battleVolumeNeighbor(const uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART], int x, int y) {
+@@ -162,10 +187,10 @@ static uint8_t battleVolumeNeighbor(const uint8_t mask[BATTLE_VOLUME_ART][BATTLE
+ 
+ /* Slope a small relief ramp at the original ink boundaries. The live palette still owns
+  * every color. Four texels span a source pixel so the lighting does not step with the game grid. */
+-static inline void battleVolumeDetailBuildMaterial(struct BattleVolumeDetail* detail, const uint8_t* art,
+-                                                 float yaw, float pitch, bool sourceUv) {
++static inline void battleVolumePoseBuild(struct BattleVolumeDetail* detail, const uint8_t* art,
++                                                 float yaw, float pitch, bool sourceUv,const struct BattleArticulation* pose) {
+     uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART];
+-    battleVolumeRaster(&detail->pixels[0][0],BATTLE_DETAIL_SCALE,mask,art,yaw,pitch,sourceUv);
++    battleVolumeRaster(&detail->pixels[0][0],BATTLE_DETAIL_SCALE,mask,art,yaw,pitch,sourceUv,pose);
+     for (int y=0; y<BATTLE_VOLUME_ART; ++y) for (int x=0; x<BATTLE_VOLUME_ART; ++x) {
+         unsigned ink=mask[y][x];
+         int left=battleVolumeNeighbor(mask,x-1,y)!=ink;
+@@ -178,6 +203,11 @@ static inline void battleVolumeDetailBuildMaterial(struct BattleVolumeDetail* de
+     }
+ }
+ 
++static inline void battleVolumeDetailBuildMaterial(struct BattleVolumeDetail* detail,const uint8_t* art,
++                                                    float yaw,float pitch,bool sourceUv) {
++    battleVolumePoseBuild(detail,art,yaw,pitch,sourceUv,NULL);
++}
++
+ static inline void battleVolumeDetailBuild(struct BattleVolumeDetail* detail,const uint8_t* art,
+                                            float yaw,float pitch) {
+     battleVolumeDetailBuildMaterial(detail,art,yaw,pitch,false);
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+index 5d72854..f5c6902 100644
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -2870,6 +2870,105 @@ static void redHouseContactShadow(const struct GbSnap* snap,const struct VoxelVi
+     }
+ }
+ 
++// Pallet's lawns use two alternating turf blocks, smooth aprons, then the
++// cut-outs beneath pickets and flowers. Keep the light field continuous
++// across those joins and anchored in map space while the camera scrolls.
++static unsigned palletSeed(unsigned x,unsigned y) {
++    unsigned key=x*0x9e3779b9u+y*0x85ebca6bu;
++    key=(key^(key>>16))*0x7feb352du;
++    return key^(key>>15);
++}
++
++static bool palletSod(uint32_t signature) {
++    return signature==0x23392323u || signature==0x23232323u ||
++           signature==0x39393939u || signature==0x2c2c2c2cu;
++}
++
++static void palletLawn(uint32_t* pixels,int stride,int cx,int cy,uint32_t alpha) {
++    const uint32_t sky=climateGround(alpha|RED_COLOR(83,165,137),2);
++    const uint32_t sun=climateGround(alpha|RED_COLOR(168,215,104),2);
++    const int a=palletSeed(cx,cy)>>24,b=palletSeed(cx+1,cy)>>24;
++    const int c=palletSeed(cx,cy+1)>>24,d=palletSeed(cx+1,cy+1)>>24;
++    static const unsigned ease[16]={0,3,11,24,40,59,81,104,128,152,175,197,216,232,245,253};
++    for (int y=0;y<16;++y,pixels+=stride) {
++        const unsigned l=a*(256-ease[y])+c*ease[y],r=b*(256-ease[y])+d*ease[y];
++        for (int x=0;x<16;++x) {
++            unsigned warmth=(l*(256-ease[x])+r*ease[x])>>16;
++            pixels[x]=climateMix(pixels[x],climateMix(sky,sun,warmth),175);
++        }
++    }
++}
++
++// A slow travelling gust with resting intervals. Only the upper voxels
++// move; roots, collision cells and the original animated tile stay fixed.
++static int palletBreeze(int x,int y) {
++    const unsigned phase=(unsigned)((voxelClimate.lastMs/45u-(unsigned)x/3u+(unsigned)y/7u)&63u);
++    return phase<12 ? 1 : (phase>=26 && phase<38 ? -1 : 0);
++}
++
++static void palletSprig(const struct VoxelView* v,int x,int y,uint32_t alpha) {
++    const unsigned seed=palletSeed(x,y);
++    if ((seed>>28)<4u) return;
++    const int fx=x+3+(seed%10u),fy=y+5+((seed>>4)&7u);
++    const int wind=palletBreeze(fx,fy);
++    const uint32_t base=climateLeafColor(alpha|RED_COLOR(78,145,100));
++    const uint32_t tip=climateLeafColor(alpha|RED_COLOR(173,214,107));
++    voxelPropBox(v,fx-2,fy,4,1,0,1,base);
++    voxelPropBox(v,fx,fy,1,1,1,1,base);
++    voxelPropBox(v,fx+wind,fy,1,1,2,1,tip);
++    voxelPropBox(v,fx-2,fy,1,1,1,1,tip);
++    if (seed&256u) voxelPropBox(v,fx+2,fy,1,1,1,1,tip);
++    if ((seed&1536u)==0) {
++        int sx=fx+(fx<x+8 ? 4 : -4);
++        voxelPropBox(v,sx,fy+2,2,1,0,1,base);
++        voxelPropBox(v,sx+wind,fy+2,1,1,1,1,tip);
++    }
++}
++
++#if SCENERY_GEN1_VOLUME_BLOOMS
++static void palletBlossom(const struct VoxelView* v,const struct SolidTree* art,int x,int y) {
++    // Lean only the crown. Native tiles keep the root position, flower
++    // count and palette animation regardless of the current wind phase.
++    static const float petals[5][2]={{0,-1},{.95f,-.31f},{.59f,.81f},{-.59f,.81f},{-.95f,-.31f}};
++    const unsigned frost=climateFlowerFrostBlend();
++    const float height=(palletSeed(x,y)&8u) ? 8.0f : 9.0f;
++    const float lean=.95f*palletBreeze(x,y);
++    propBlade(v,art,x,y,0,height,lean,0,0);
++    flowerPetal(v,art,x,y,1,-.93f,.37f,3.9f,1.5f,3.2f,0,235,0);
++    flowerPetal(v,art,x,y,2,.94f,-.34f,3.5f,1.5f,2.5f,0,220,0);
++    for (int i=0;i<5;++i) {
++        const float dx=petals[i][0],dy=petals[i][1];
++        const float cup=2.6f-dy+dx*lean*.4f;
++        flowerPetal(v,art,x+lean,y,height,dx,dy,4.65f,2.25f,cup,1,220-(int)(dy*20),frost);
++    }
++    propMound(v,art,x+lean,y,height+.65f,1.72f,1.83f,0,2,0,NULL);
++    if (frost) propMound(v,art,x+lean,y,height+2.3f,1.15f,.6f,0,3,0,NULL);
++}
++#endif
++
++static void palletWelcomeStones(const struct VoxelView* v,int x,int y,uint32_t alpha) {
++    const unsigned frost=climateWinterCanopyBlend();
++    const uint32_t slate=climateMix(alpha|RED_COLOR(172,163,140),alpha|RED_COLOR(202,220,235),frost);
++    const uint32_t sand=climateMix(alpha|RED_COLOR(214,198,165),alpha|RED_COLOR(231,239,247),frost);
++    voxelPropBox(v,x-7,y+4,14,4,0,1,slate);
++    voxelPropBox(v,x-6,y+4,11,3,0,1,sand);
++    voxelPropBox(v,x-6,y+9,6,3,0,1,sand);
++    voxelPropBox(v,x+1,y+9,5,3,0,1,slate);
++}
++
++static void palletPickets(const struct VoxelView* v,int x,int y,bool right,uint32_t alpha) {
++    const uint32_t rail=alpha|RED_COLOR(166,115,77);
++    const uint32_t post=alpha|RED_COLOR(242,203,141);
++    const uint32_t cap=climateMix(alpha|RED_COLOR(255,228,174),alpha|RED_COLOR(235,246,255),
++                                  climateWinterCanopyBlend());
++    for (int z=1;z<=5;z+=4) voxelPropBox(v,x+4,y+5,right ? 16 : 8,2,z,2,rail);
++    for (int i=x+2;i<x+16;i+=8) {
++        voxelPropBox(v,i,y+7,4,2,0,8,post);
++        voxelPropBox(v,i+1,y+7,2,2,8,1,cap);
++        voxelPropBox(v,i+1,y+9,1,1,5,1,alpha|RED_COLOR(120,84,60));
++    }
++}
++
+ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWideView v, uint32_t alpha) {
+     if (gbGen != 1 || !voxelViewportFits(v.w,v.h)) return false;
+     const uint8_t* tree = snap->tileset==0 ? gbRom(snap->blockset+0x4eu*16u,16) : NULL;
+@@ -2916,6 +3015,8 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+     uint32_t cutTreeFloor[64];
+     bool cutTreeFloorReady=false;
+     int map=gbRam(gbCfg[GB_YCOORD]-3);
++    const bool garden=pallet && map==0 && redStockEnglish() && !gbR->d.sgbRenderMode &&
++                      !gbWinPart && !voxelClimate.nativeWeather;
+     const bool viridianTerrace=map==1 && redStockEnglish() && snap->tileset==0 &&
+         snap->w==20 && snap->h==18;
+     const bool route12Depth=redBoardwalkVolumeKnown() && map==0x17 &&
+@@ -3417,6 +3518,10 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                     }
+                 }
+             }
++            if (garden && mapCell && detail==RED_DETAIL_NONE &&
++                ((material==RED_FIELD && palletSod(signature)) || material==RED_POST ||
++                 material==RED_FLOWER || material==RED_SIGN))
++                palletLawn(floor+(y*w+x)*16,w,left+x,top+y,alpha);
+         }
+     }
+     const struct VoxelGroundMaterial groundMaterial = {groundCells, 0, 0};
+@@ -3539,6 +3644,11 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+         // plane and fascia keep the entrance and roof volume connected.
+         redHouse(&view,art,labX,labY+32,labWidth,32,20,alpha,roofTexture,behindPalletEave,false);
+         palletFrontage(&view,labX,labY+64,labWidth,alpha,alpha|RED_COLOR(104,143,156));
++        if (garden) {
++            palletWelcomeStones(&view,border+87,border+96,alpha);
++            palletWelcomeStones(&view,border+215,border+96,alpha);
++            palletWelcomeStones(&view,labX+40,labY+64,alpha);
++        }
+     }
+     for (int i=0; i<houseCount; ++i) {
+         const struct GbVoxelHouse* h=&houses[i];
+@@ -3553,6 +3663,7 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+     const bool volumeBlooms=!gbR->d.sgbRenderMode && !gbWinPart &&
+         (crc==0x9f7fdd53u || crc==0xd6da8a1au || crc==0x7d527d62u);
+     struct SolidTree flowerArt;
++    flowerArt.art[3]=alpha|RED_COLOR(238,248,255);
+     flowerArt.art[0]=climateLeafColor(alpha|RED_COLOR(101,171,108));
+     flowerArt.art[2]=alpha|RED_COLOR(244,198,116);
+ #endif
+@@ -3595,6 +3706,12 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                 redLedgeRiser(&view,floor,x,y,detail);
+             if (material==RED_SIGN && detail!=RED_MART_END_DIRECTORY &&
+                 detail!=RED_LAB_WALL_SIGN) redLiveSign(&view,art,x,y,alpha);
++            if (garden && material==RED_SIGN) {
++                const uint32_t trim=climateMix(alpha|RED_COLOR(229,182,112),alpha|RED_COLOR(239,248,255),
++                                               climateWinterCanopyBlend());
++                voxelPropBox(&view,x,y+6,16,4,14,1,trim);
++                voxelPropBox(&view,x+6,y+6,5,5,0,2,alpha|RED_COLOR(145,116,89));
++            }
+             if (material==RED_CUT_TREE) {
+                 const bool nearHero=map==5 && left+col==21 && top+row==24;
+                 if (gbGen1BattleCrc==0x7d527d62u && nearHero) {
+@@ -3603,6 +3720,9 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                 } else redCutTree(&view,x,y,alpha,nearHero);
+             }
+             if (material==RED_TREE) redTree(&view,x+8,y+8,alpha);
++            if (garden && material==RED_FIELD && detail==RED_DETAIL_NONE &&
++                gbVoxelSignature(snap,left+col,top+row)==0x23392323u)
++                palletSprig(&view,x,y,alpha);
+             if (material==RED_ROUND_TREE) redRoundTree(&view,x+8,y+8,alpha);
+             if (material==RED_PLATEAU_BORDER_SHRUB)
+                 redRoute23BorderShrubDraw(&view,&borderLeaves,x+8,y+8,alpha|RED_COLOR(103,77,53));
+@@ -3616,6 +3736,10 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                 const bool down=gbVoxelSignature(snap,cx,cy+1)==0x55550e0eu;
+                 const bool horizontal=right || gbVoxelSignature(snap,cx-1,cy)==0x55550e0eu;
+                 const bool vertical=down || gbVoxelSignature(snap,cx,cy-1)==0x55550e0eu;
++                if (garden && horizontal && !vertical) {
++                    palletPickets(&view,x,y,right,alpha);
++                    continue;
++                }
+                 uint32_t rail = voxelShade(wood, 216);
+                 if (horizontal || !vertical) {
+                     const int width=right ? 16 : 8;
+@@ -3685,6 +3809,13 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+                     int index=(fy-2-view.top)*view.stride+fx+1-view.left;
+                     const uint32_t source=art[index];
+                     unsigned tone=224+(source&255u)/8u;
++                    if (garden) {
++                        const bool blush=(palletSeed(fx,fy)&3u)!=0;
++                        const uint32_t color=blush ? RED_COLOR(255,139,164) : RED_COLOR(255,219,157);
++                        flowerArt.art[1]=climateBloomColor(voxelShade(alpha|color,tone));
++                        palletBlossom(&view,&flowerArt,fx,fy);
++                        continue;
++                    }
+                     flowerArt.art[1]=voxelShade(alpha|RED_COLOR(241,153,173),tone);
+                     /* One source-owned 8x8 blossom remains one volume. At the
+                      * previous scale its petal sides collapsed to a flat pink
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index 0e56612..9b2bf40 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -5653,13 +5653,16 @@ struct BattleVolumeCache {
+     struct BattleVolume mesh;
+     struct BattleVolumeDetail detail;
+     uint32_t fingerprint, cartridge;
+-    bool meshReady, detailReady;
++    bool meshReady, detailReady, posed;
++    struct BattleArticulation pose;
+ };
+ 
+ static bool battleVolumeReady(void) {
+     return voxelEnabled && lineIoFrames>=2 && lineOamN==1 && linePalN==1 && !tintShown;
+ }
+ 
++#include "pk_battle_meadow.h"
++
+ static void battleVolumePaint(const uint32_t* frame, uint32_t* out, struct PkWideView v, uint32_t alpha,
+         const struct BattleVolumeTarget* target, struct BattleVolumeCache* cache) {
+     const bool detailed=pk_wide_battle_detail_requested();
+@@ -5678,7 +5681,54 @@ static void battleVolumePaint(const uint32_t* frame, uint32_t* out, struct PkWid
+         cache->meshReady=true;
+         cache->detailReady=false;
+     }
+-    if (detailed && !cache->detailReady) {
++    // Preserve pose ownership through menu changes. Other backdrops keep
++    // their original detail path until their exposed ground can be rebuilt.
++    const bool animate=detailed && meadowActive &&
++        ((target->back && target->x==40) || (!target->back && target->x==144) ||
++         (meadowPhysicalPose() && !(lineOamBuf[0][target->object*4]&0xff00)));
++    if(animate) {
++        const unsigned tick=G->video.frameCounter;
++        const int phase=(int)((tick+(target->back?0u:33u))%120u);
++        const int sine=phase<30 ? phase : phase<90 ? 60-phase : phase-120;
++        const bool tail=target->back && target->fingerprint==0xdedd67a3u;
++        const int flick=(int)(tick%48u);
++        struct BattleArticulation next={.spine=(target->back?1:-1)*(sine/14),
++            .lift=2+sine/10,.tip=tail?(flick<24?(flick-12)/2:(36-flick)/2):0,
++            .head=cache->pose.head,.foot=cache->pose.foot,.flame=tail};
++        // Joint motion follows the native controller. The engine still
++        // owns the contact point, all hit flashes and the target shake.
++        if(fieldStrike.move && fieldStrike.foe!=target->back) {
++            const int t=(int)fieldStrike.tick;
++            if(fieldStrike.move==10 && t<26) {
++                next.spine+=t<6?-t*2:t<12?(t-6)*5-10:(26-t);
++                next.lift+=t<6?-t:t<15?t-10:4*(26-t)/11;
++            } else if(fieldStrike.move==33 && t<22) {
++                next.spine+=t<7?t:t<13?7-4*(t-7):-(22-t)*2;
++                next.lift+=t<13?0:-(22-t)/2;
++            } else if(fieldStrike.move==45 && t<56) {
++                const int breath=t%11;
++                next.lift+=breath<6?2*breath:2*(11-breath);
++                next.spine+=breath<6?breath:11-breath;
++            }
++        }
++        if(!cache->posed || !cache->detailReady) {
++            next.head=64;next.foot=0;
++            for (int j=0;j<64;j++)for(int i=0;i<64;i++)if(mesh->mask[j][i]) {
++                if (j<next.head) next.head=j;
++                if (j+1>next.foot) next.foot=j+1;
++            }
++            if(next.foot<=next.head){next.head=0;next.foot=64;}
++        }
++        if(!cache->posed || !cache->detailReady || next.spine!=cache->pose.spine ||
++           next.lift!=cache->pose.lift || next.tip!=cache->pose.tip) {
++            battleVolumePoseBuild(detail,target->art,yaw,-.39f,true,&next);
++            battleVolumeFrontLightBuildStrength(detail,target->art,target->back?260:226);
++            cache->pose=next;
++            cache->posed=true;
++            cache->detailReady=true;
++        }
++    } else if (detailed && (!cache->detailReady || cache->posed)) {
++        cache->posed=false;
+         battleVolumeDetailBuildMaterial(detail,target->art,yaw,-.39f,!target->back);
+ #ifndef PK_BATTLE_PROBE_UV_ONLY
+         if (!target->back) battleVolumeFrontLightBuild(detail,target->art);
+@@ -5693,7 +5743,13 @@ static void battleVolumePaint(const uint32_t* frame, uint32_t* out, struct PkWid
+         int y = oy + row - BATTLE_VOLUME_MARGIN;
+         if (y < 0 || y >= BATTLE_TEXT_TOP) continue;
+         useLine(y);
+-        if ((io(0) & 0x10c7) != 0x1040 || io(0x50) & 0x00c0 || io(0x4c)) continue;
++        // The attack controller enables alpha for other objects while
++        // the ordinary attacker remains opaque. Require zero first-target
++        // bits and keep the per-pixel native colour and overlap checks.
++        const bool clearAttacker=animate && meadowPhysicalPose() &&
++            (!fieldStrike.move || fieldStrike.foe!=target->back) && io(0x50)==0x3f40 &&
++            !(lineOamBuf[0][target->object*4]&0xff00);
++        if ((io(0)&0x10c7)!=0x1040 || ((io(0x50)&0xc0) && !clearAttacker) || io(0x4c))continue;
+         if ((io(0x08)|io(0x0a)|io(0x0c)|io(0x0e)) & 0x40) continue;
+         safeLine[row] = true;
+     }
+@@ -5725,11 +5781,15 @@ static void battleVolumePaint(const uint32_t* frame, uint32_t* out, struct PkWid
+                 uint32_t samples[4]={*dst,*dst,*dst,*dst};
+                 for (int sy=0; sy<2; ++sy) for (int sx=0; sx<2; ++sx) {
+                     const struct BattleVolumePixel* subpixel=&detail->pixels[row*2+sy][col*2+sx];
+-                    if (!subpixel->ink || (!live && subpixel->face==1)) continue;
+-                    unsigned light=target->back ? battleVolumeDetailLight(detail,subpixel,col*2+sx,row*2+sy)
++                    if(animate && arena && (pal==32 || pal==48))
++                        samples[sy*2+sx]=(native&0xff000000u)|meadow[y*2+sy][ARENA_MARGIN+x*2+sx];
++                    if (!subpixel->ink || (!animate && !live && subpixel->face==1)) continue;
++                    unsigned light=target->back && !animate ? battleVolumeDetailLight(detail,subpixel,col*2+sx,row*2+sy)
+                                                 : battleVolumeSurfaceLight(detail,subpixel);
+                     uint32_t ink=color(P[palette+subpixel->ink],alpha);
+-                    samples[sy*2+sx]=(native&0xff000000u)|(voxelShade(ink,light)&0x00ffffffu);
++                    uint32_t sample=voxelShade(ink,light)&0x00ffffffu;
++                    if(animate)sample=meadowSurface(sample,subpixel,target->back,cache->pose.flame);
++                    samples[sy*2+sx]=(native&0xff000000u)|sample;
+                 }
+ #ifdef __ANDROID__
+                 if (target->back && !visibleRearDetail) {
+@@ -5767,7 +5827,10 @@ static void battleVolumePaint(const uint32_t* frame, uint32_t* out, struct PkWid
+ }
+ 
+ static void battleVolumeDraw(const uint32_t* frame, uint32_t* out, struct PkWideView v, uint32_t alpha) {
+-    if (!battleVolumeReady()) return;
++    // On send-out the game rewrites unrelated OBJ palettes within
++    // a frame. The ground compositor has already checked every BG bank.
++    // Validate this battler's complete palette separately before painting.
++    if (!battleVolumeReady() && !meadowActive) return;
+     const struct BattleFrontProfile* profile = NULL;
+     for (unsigned i = 0; i < sizeof(battleFrontProfiles)/sizeof(*battleFrontProfiles); ++i) {
+         if (battleFrontProfiles[i].crc == solidRom) {
+@@ -5788,10 +5851,15 @@ static void battleVolumeDraw(const uint32_t* frame, uint32_t* out, struct PkWide
+     int target = -1, ox = 0, oy = 0, palette = 0;
+     for (int k = 0; k < 128; ++k) {
+         const uint16_t* a = oam + k * 4;
+-        if ((a[0] & 0xff00) != 0x0100 || (a[1] & 0xc000) != 0xc000) continue;
++        // Native attacks switch from identity affine to ordinary OBJ.
++        // Rotation entries in OAM are irrelevant for ordinary sprites.
++        const bool plain=meadowPhysicalPose() &&
++            !(a[0]&0xff00) && !(a[1]&0x3000);
++        if ((!plain && (a[0]&0xff00)!=0x0100) || (a[1]&0xc000)!=0xc000) continue;
+         int x = a[1] & 511, y = a[0] & 255;
+         int p = (a[2] >> 10) & 3, tile = a[2] & 1023;
+-        if (x != 144 || p != 2 || tile > 960) continue;
++        bool lunge=plain && (fieldStrike.move==33 || !fieldStrike.move) && x>=132 && x<144;
++        if ((!lunge && x!=144) || p!=2 || tile>960)continue;
+         // A 64px OBJ can cross y=255 and continue at the top. Only a
+         // cartridge-owned pose with this exact raw anchor may use that clip.
+         const bool wrap = y > 256-BATTLE_VOLUME_ART && ownedFront && y==ownedFront->y;
+@@ -5799,6 +5867,8 @@ static void battleVolumeDraw(const uint32_t* frame, uint32_t* out, struct PkWide
+         const uint8_t* candidate = vram + 0x10000 + tile*32;
+         uint32_t candidateFingerprint = battleVolumeFingerprint(candidate, 2048);
+         int paletteBase = 256 + (a[2] >> 12)*16;
++        for(int i=1;i<linePalN;i++)
++            if(memcmp(linePalBuf[0]+paletteBase,linePalBuf[i]+paletteBase,32))return;
+         if (classicFront) {
+             if (!battleKnownClassicPose(classicFront,candidateFingerprint,y,linePalBuf[0]+paletteBase)) continue;
+         } else if (sharedFronts) {
+@@ -5807,7 +5877,7 @@ static void battleVolumeDraw(const uint32_t* frame, uint32_t* out, struct PkWide
+                    !battleKnownCfruPose(cfruFront,candidateFingerprint,y,linePalBuf[0]+paletteBase) &&
+                    !battleKnownOwnedPose(ownedFront,candidateFingerprint,y,linePalBuf[0]+paletteBase)) continue;
+         const uint16_t* matrix = oam + ((a[1] >> 9) & 31) * 16;
+-        if (matrix[3] != 256 || matrix[7] || matrix[11] || matrix[15] != 256) return;
++        if (!plain && (matrix[3]!=256 || matrix[7] || matrix[11] || matrix[15]!=256))return;
+         if (target >= 0) return;
+         target = k; ox = x; oy = wrap ? y-256 : y; palette = paletteBase; art = candidate;
+         fingerprint = candidateFingerprint;
+@@ -5851,7 +5921,7 @@ static void battleBackVolumeDraw(const uint32_t* frame, uint32_t* out, struct Pk
+             profile=&battleBackProfiles[i];
+             break;
+         }
+-    if (!profile || !battleVolumeReady() || r8(profile->count)!=2 ||
++    if (!profile || (!battleVolumeReady() && !meadowActive) || r8(profile->count)!=2 ||
+         r8(profile->positions)!=0 || r8(profile->positions+1)!=1) return;
+     const unsigned species=r16(profile->player);
+     struct BattleBackPose pose;
+@@ -5896,7 +5966,14 @@ static void battleBackVolumeDraw(const uint32_t* frame, uint32_t* out, struct Pk
+     for (int k=0;k<128;++k) {
+         const uint16_t* a=oam+k*4;
+         int y=a[0]&255, tile=a[2]&1023;
+-        if ((a[0]&0xff00)!=0x0100 || (a[1]&0xc000)!=0xc000 || (a[1]&511)!=40 ||
++        const bool plain=meadowPhysicalPose() &&
++            !(a[0]&0xff00) && !(a[1]&0x3000);
++        // The rear attacker in the two matched Tackle replays crosses
++        // four native anchors and returns along the same track.
++        const int x=a[1]&511;
++        const bool step=plain && (frlg || solidRom==0xdaffececu) && y==64 &&
++            x>40 && x<=56 && !(x&3);
++        if ((!plain && (a[0]&0xff00)!=0x0100) || (a[1]&0xc000)!=0xc000 || (x!=40 && !step) ||
+             y<pose.firstY || y>pose.lastY || ((a[2]>>10)&3)!=2 || tile>960) continue;
+         const uint8_t* art=tiles+tile*32;
+         int palette=256+(a[2]>>12)*16;
+@@ -5904,8 +5981,11 @@ static void battleBackVolumeDraw(const uint32_t* frame, uint32_t* out, struct Pk
+         if (battleVolumeFingerprint(art,2048)!=pose.art ||
+             battleVolumeFingerprint((const uint8_t*)(linePalBuf[0]+palette+1),30)!=expectedPalette) continue;
+         const uint16_t* matrix=oam+((a[1]>>9)&31)*16;
+-        if (matrix[3]!=256 || matrix[7] || matrix[11] || matrix[15]!=256 || back.object>=0) return;
+-        back=(struct BattleVolumeTarget){art,pose.art,k,40,y,palette,true};
++        for(int i=1;i<linePalN;i++)
++            if(memcmp(linePalBuf[0]+palette,linePalBuf[i]+palette,32))return;
++        if ((!plain && (matrix[3]!=256 || matrix[7] || matrix[11] || matrix[15]!=256)) ||
++            back.object>=0) return;
++        back=(struct BattleVolumeTarget){art,pose.art,k,x,y,palette,true};
+     }
+     if (back.object<0) return;
+     battleVolumePaint(frame,out,v,alpha,&back,&battlePlayerSideCache);
+@@ -6108,6 +6188,7 @@ static void fullDraw(const struct FullView* f) {
+         }
+     }
+     if (battle && !overlayDim && !holeLeft && !centre) {
++        meadowDetail(frame,v,alpha);
+         battleVolumeDraw(frame,out,v,alpha);
+ #ifdef PK_BATTLE_BACK_DETAIL
+         battleBackVolumeDraw(frame,out,v,alpha);
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+index 834c9ad..353b183 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -417,6 +417,9 @@ class EmulatorEngine(
+      * a menu transition within a fraction of a second, not up to a second
+      * late. */
+     var onBattleInputSample: (() -> Unit)? = null
++    /** Host-only co-op. No queued inputs. Return true to confirm the verified
++     * highlighted move on this quiet frame. A false argument revokes permission. */
++    var onTrainerHandoff: ((Boolean) -> Boolean)? = null
+ 
+     /** Feed the latest (battleActiveBattler, battleInputState) from the fast
+      * poll above. */
+@@ -1372,6 +1375,7 @@ class EmulatorEngine(
+             presentationWaitNanos = 0L
+             if (rewindHeld && !rewindAllowed(CoopGuards.statesBlocked)) rewindHeld = false
+             if (loopAction(CoopGuards.held, !running, pendingSave >= 0) != LoopAction.RUN) {
++                onTrainerHandoff?.invoke(false)
+                 wasHeld = true
+                 // Co-op holds the game: no frame, the last picture stays; saves, suspend, sleep and stop still served.
+                 gameAudioPaused = true
+@@ -1485,6 +1489,7 @@ class EmulatorEngine(
+             if (coop != null) {
+                 val coopKeys = coop.beforeFrame(keys)
+                 if (coopKeys == null) {
++                    onTrainerHandoff?.invoke(false)
+                     // No frame this tick: nothing runs, no new audio.
+                     wasHeld = true
+                     gameAudioPaused = true
+@@ -1502,6 +1507,10 @@ class EmulatorEngine(
+             }
+             // Behind DS LAYOUT's held pictures the player can't see what a key would do.
+             if (dsHeld) keys = 0
++            val quiet = !nds && running && !sleeping && !rewindHeld && !rewinding && keys == 0 &&
++                input.turboMask == 0 && pendingLoad < 0 && !pendingUndoLoad && !pendingRetryLoad &&
++                pendingSleep == null && pendingSuspend == null && !holdFrame && !battleInputBusy && !CoopBattles.busy
++            if (onTrainerHandoff?.invoke(quiet) == true && quiet) keys = MgbaCore.Key.A
+             MgbaCore.pkSetKeys(keys)
+             if (nds) {
+                 val desiredBattleDetail = ndsScale == 2 && pokemonDetail
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+index dc78186..cb551a0 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+@@ -34,6 +34,7 @@ internal class LanLinkAdventure(
+ 
+     private data class Sample(val seq: Long, val time: Long, val view: SnapshotView, val field: Boolean)
+     @Volatile private var latest: Sample? = null
++    private var captureBarrier = -1L
+     private val sequence = java.util.concurrent.atomic.AtomicLong()
+     @Volatile private var live: Peer? = null
+     private var pending: LanLinkUi? = null
+@@ -41,16 +42,43 @@ internal class LanLinkAdventure(
+     private var generation = 0
+     val connected = MutableStateFlow(false)
+ 
+-    /** Called by the native sample completion, never from redraws or cached state loads. */
+-    fun sample(snap: SnapshotView, field: Boolean) {
+-        latest = Sample(sequence.incrementAndGet(), now(), snap, field)
++    /** Captured on the emu thread before the RAM read. A delayed decoder callback
++     * must not resurrect a sample from before a load, reset or more recent read. */
++    @Synchronized fun sample(snap: SnapshotView, field: Boolean, capturedAt: Long) {
++        if (capturedAt <= captureBarrier || capturedAt > now()) return
++        captureBarrier = capturedAt
++        latest = Sample(sequence.incrementAndGet(), capturedAt, snap, field)
+     }
+ 
+-    fun assistMenu(battler: Int, state: Int) {
+-        live?.session?.assistMenu(battler, state)
++    /** Native menu sample on the emulation thread. No packet handler queues input. */
++    @Synchronized fun assistMenu(battler: Int, state: Int, cursor: Int) {
++        live?.session?.assistMenu(battler, state, cursor)
+     }
+ 
+-    fun resetInput() {
++    /** No queued, delayed or directional input. The engine can use A for this
++     * frame only, never a move-selection macro or an automated target choice. */
++    @Synchronized fun handoffFrame(quiet: Boolean, readSlot: () -> Int): Boolean {
++        val peer = live ?: return false
++        if (!peer.host) return false
++        val session = peer.session ?: return false
++        if (!quiet) {
++            session.cancelHandoff()
++            return false
++        }
++        val grant = session.assist?.takeIf { it.delegated } ?: return false
++        val sample = current()
++        if (sample == null || peer.session !== session || peer !== live || !connected.value ||
++            !peer.recent() || peer.partner == null || activity.isFinishing || activity.isDestroyed) {
++            session.cancelAssist()
++            return false
++        }
++        val slot = runCatching(readSlot).getOrDefault(-1)
++        return session.dispatchHandoff(sample.view, grant.id, sample.time, peer.receivedAt,
++            ready = !inputBusy() && sample.view.game?.name == peer.game, liveSlot = slot)
++    }
++
++    @Synchronized fun resetInput() {
++        captureBarrier = now()
+         latest = null
+         live?.session?.cancelAssist()
+     }
+@@ -81,7 +109,7 @@ internal class LanLinkAdventure(
+         private var store: AdventureJournal.Store? = null
+         private var remembered = emptySet<String>()
+         private var checked = 0
+-        override fun context() = "/field3/$game/$digest"
++        override fun context() = "/field5/$game/$digest"
+         override fun paired(sessionId: String) {
+             connection = sessionId
+             val willing = profile != null && current()?.view?.let(profile::matches) == true
+@@ -121,14 +149,16 @@ internal class LanLinkAdventure(
+                     remembered = checkNotNull(store).read()
+                     durable = true
+                 }
+-                session = AdventureSession(host, game, digest, connection, remembered)
++                session = AdventureSession(host, game, digest, connection, remembered, millis = ::now)
+                 return
+             }
++            // Timestamp arrival before the assist reply is parsed. The reply packet
++            // itself must never count as the subsequent live heartbeat.
++            val time = now()
+             val data = LanLinkReport.decode(bytes)
+             val journal = checkNotNull(session)
+             check(journal.receive(data.journal))
+             duel.incoming(data.duel ?: ByteArray(0))
+-            val time = now()
+             partner = data.takeIf { fresh.fresh(it.sample, time) }
+             receivedAt = time
+             // Only the acknowledged intersection. The socket worker owns disk I/O, never the frame thread.
+@@ -157,6 +187,8 @@ internal class LanLinkAdventure(
+         val offer = session.assist
+         val duel = peer.duel.status()
+         val action = when {
++            offer?.delegated == true && peer.host -> "Revoke handoff"
++            offer?.delegated == true && offer.pick == null -> "Play one move"
+             offer != null && !peer.host && offer.pick == null -> "Suggest a move"
+             offer != null && peer.host && offer.pick != null -> "Review move"
+             offer != null -> "Waiting for partner"
+@@ -244,23 +276,39 @@ internal class LanLinkAdventure(
+             else "\nSession only. Your saves remain separate."
+         if (offer == null) {
+             val duel = peer.duel.status()
+-            builder.setNeutralButton(if (duel.finished) "Result" else "Lead spar") { _, _ -> sparMenu(peer) }
++            builder.setNeutralButton(if (duel.finished) "Result" else "Party spar") { _, _ -> sparMenu(peer) }
+             builder.setMessage(info + if (peer.host)
+-                "\n\nIn a supported trainer battle, open your move list to request a suggestion. You confirm each move. Take a turn yourself before inviting another suggestion."
+-            else "\n\nYour partner can ask for a move suggestion during a trainer battle.")
++                "\n\nIn a trainer battle, ask for a suggestion. With a supported cursor you can also highlight a move for your partner to play once."
++            else "\n\nYour partner can ask for advice or let you play one move in their trainer battle.")
+             if (peer.host && session.canAssist(view())) builder.setPositiveButton("Ask for help") { _, _ ->
+-                if (active(peer) && !inputBusy() && session.trainerHelp(view())) message("Shared the active matchup and available moves.")
+-                else message("Open your move list in a supported single trainer battle first.")
++                requestHelp(peer, session)
+             }
+         } else {
+             val label = "${offer.player} vs ${offer.opponent}"
+             builder.setTitle(label)
+-            builder.setNeutralButton("Cancel request") { _, _ -> session.cancelAssist() }
++            builder.setNeutralButton(if (offer.delegated && peer.host) "Revoke turn" else "Cancel request") { _, _ ->
++                session.cancelAssist(offer.id)
++            }
+             when {
++                offer.delegated && peer.host -> {
++                    builder.setMessage("Your partner can play the highlighted move once. Move your cursor or revoke this turn to cancel.")
++                }
+                 !peer.host && pick == null -> {
+                     val moves = offer.moves.withIndex().filter { it.value.isNotBlank() }
++                    if (offer.delegated) builder.setTitle("Play one move\n$label")
+                     builder.setItems(moves.map { it.value }.toTypedArray()) { _, index ->
+-                        if (!active(peer) || !session.assistPick(offer.id, moves[index].index)) message("That request has expired.")
++                        val choice = moves[index]
++                        if (offer.delegated) {
++                            prompt = AlertDialog.Builder(activity).setTitle("Play this move?")
++                                .setMessage("Use " + choice.value + " in your partner’s battle? This submits the move immediately.")
++                                .setNegativeButton("Decline") { _, _ -> session.cancelAssist(offer.id) }
++                                .setPositiveButton("Play move") { _, _ ->
++                                    if (!active(peer) || peer.session !== session ||
++                                        !session.acceptHandoff(offer.id, choice.index)) message("That turn has expired.")
++                                }.show()
++                        } else if (!active(peer) || !session.assistPick(offer.id, choice.index)) {
++                            message("That request has expired.")
++                        }
+                     }
+                 }
+                 peer.host && pick != null -> {
+@@ -277,36 +325,130 @@ internal class LanLinkAdventure(
+         prompt = builder.show()
+     }
+ 
++    private fun requestHelp(peer: Peer, session: AdventureSession) {
++        fun eligible() = active(peer) && peer.session === session && !inputBusy() &&
++            now() - peer.receivedAt in 0..500 && peer.partner != null
++        fun expired() = message("Open the move list in a supported trainer battle and try again.")
++        if (!eligible()) return expired()
++        val approval = session.prepareHandoff(view())
++        val dialog = AlertDialog.Builder(activity).setTitle("Help with this turn")
++            .setMessage("Share the matchup, HP and usable moves. With a suggestion, you confirm the move yourself.")
++            .setNegativeButton("Back", null)
++            .setPositiveButton("Suggest only") { _, _ ->
++                if (eligible() && session.trainerHelp(view())) message("Waiting for a suggestion.")
++                else expired()
++            }
++        if (approval != null) dialog.setNeutralButton("Hand off…") { _, _ ->
++            prompt = AlertDialog.Builder(activity).setTitle("Give your partner this turn?")
++                .setMessage("For 15 seconds your partner can confirm only your highlighted move. " +
++                    "Change the selection, leave the menu or revoke the turn to cancel.")
++                .setNegativeButton("Back", null)
++                .setPositiveButton("Allow one move") { _, _ ->
++                    if (eligible() && session.grantHandoff(view(), approval)) message("One move allowed. Tap the tracker to revoke.")
++                    else expired()
++                }.show()
++        }
++        prompt = dialog.show()
++    }
++
+     private fun sparMenu(peer: Peer) {
+         if (!active(peer)) return message("Wait for both games to be connected.")
+         val duel = peer.duel
+-        val status = duel.status()
+-        val builder = AlertDialog.Builder(activity).setTitle("Lead sparring")
++        val scroll = android.widget.ScrollView(activity)
++        val panel = android.widget.LinearLayout(activity).apply {
++            orientation = android.widget.LinearLayout.VERTICAL
++            val pad = (16 * resources.displayMetrics.density).toInt()
++            setPadding(pad, pad / 2, pad, pad)
++        }
++        scroll.addView(panel)
++        prompt?.dismiss()
++        val dialog = AlertDialog.Builder(activity).setTitle("Friendly party spar")
++            .setView(scroll)
+             .setNegativeButton("Back", null)
+-        when {
+-            !status.offered -> {
+-                builder.setMessage("A simplified friendly match, with no progress or rewards. Share your lead’s species and eligible move IDs with your partner? Each player must agree. One match per connection.")
+-                    .setPositiveButton(if (status.invited) "Join spar" else "Offer spar") { _, _ ->
+-                        if (active(peer) && !view().inBattle && duel.offer(view())) message("Shared your lead for this match.")
+-                        else message("Open a live game with an eligible lead outside battle first.")
++            .setNeutralButton("End session") { _, _ ->
++                if (live === peer) this@LanLinkAdventure.close()
++            }.show()
++        prompt = dialog
++
++        fun line(value: String) {
++            panel.addView(android.widget.TextView(activity).apply {
++                text = value
++                textSize = 15f
++                setPadding(0, 0, 0, (8 * resources.displayMetrics.density).toInt())
++            })
++        }
++        fun button(label: String, action: () -> Unit) {
++            panel.addView(android.widget.Button(activity).apply {
++                text = label
++                isAllCaps = false
++                setOnClickListener {
++                    if (active(peer)) action() else message("Wait for both games to reconnect.")
++                }
++            })
++        }
++
++        // Keep the turn sheet open. Rebuild only when a decision or result changes,
++        // and bind every tap to the displayed match and turn.
++        val refresh = object : Runnable {
++            var shown: PeerDuel.Status? = null
++            override fun run() {
++                if (!dialog.isShowing || prompt !== dialog) return
++                if (live !== peer || peer.session == null || activity.isFinishing || activity.isDestroyed) {
++                    dialog.dismiss()
++                    return
++                }
++                val status = duel.status()
++                if (status != shown) {
++                    shown = status
++                    panel.removeAllViews()
++                    scroll.scrollTo(0, 0)
++                    line(status.summary)
++                    if (status.offered && (!status.finished || status.requested)) {
++                        line("Back keeps your spar or invitation open. End session cancels it and disconnects both players.")
+                     }
+-            }
+-            status.moves.isNotEmpty() -> {
+-                builder.setCustomTitle(android.widget.TextView(activity).apply {
+-                    text = status.summary
+-                    textSize = 15f
+-                    val pad = (12 * resources.displayMetrics.density).toInt()
+-                    setPadding(pad, pad, pad, pad)
+-                })
+-                    .setItems(status.moves.toTypedArray()) { _, index ->
+-                        if (active(peer) && duel.choose(index)) message("Move selected.")
+-                        else message("Move unavailable. Check the current turn.")
++                    when {
++                        !status.offered -> {
++                            line("A simplified battle outside the game. No items, rewards or save changes. " +
++                                "When both players accept, share species and usable move IDs for up to six " +
++                                "healthy party members. Eggs and unsupported moves stay out.")
++                            line("Each starts with 100 HP. Switch before attacks. A knockout sends in the next " +
++                                "healthy teammate. Knock out the other party or lead in total HP at the turn limit.")
++                            button(if (status.invited) "Accept and share party" else "Invite to spar") {
++                                val sample = current()?.view
++                                if (sample == null || !duel.offer(sample)) {
++                                    message("Open a live game outside battle with a healthy Pokémon and a usable move.")
++                                }
++                            }
++                        }
++                        status.finished -> {
++                            when {
++                                status.requested -> line("Waiting for your partner to accept the rematch.")
++                                else -> {
++                                    if (status.partnerRequested) line("Your partner wants a rematch.")
++                                    line("Both players must agree. Same teams, full HP.")
++                                    button(if (status.partnerRequested) "Accept rematch" else "Offer rematch") {
++                                        if (!duel.rematch(status.stamp)) message("The match changed.")
++                                    }
++                                }
++                            }
++                        }
++                        status.moves.isNotEmpty() -> {
++                            status.moves.forEachIndexed { index, label ->
++                                button(label) {
++                                    if (!duel.choose(index, status.stamp)) message("That turn has already changed.")
++                                }
++                            }
++                            line("Damage assumes the current target. Switching uses a turn. Moves with equal " +
++                                "priority hit together. Practice moves fill empty slots.")
++                        }
++                        status.invited -> line("Waiting for your partner.")
+                     }
++                }
++                scroll.postDelayed(this, 250L)
+             }
+-            else -> builder.setMessage(status.summary)
+         }
+-        prompt?.dismiss()
+-        prompt = builder.show()
++        dialog.setOnDismissListener { scroll.removeCallbacks(refresh) }
++        refresh.run()
+     }
+ 
+     private fun active(peer: Peer) = peer === live && peer.recent() && current() != null
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/LanLinkControls.kt b/app/src/main/kotlin/com/pokedaisy/app/LanLinkControls.kt
+new file mode 100644
+index 0000000..8ea6dc7
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkControls.kt
+@@ -0,0 +1,120 @@
++package com.pokedaisy.app
++
++import java.util.ArrayDeque
++
++/**
++ * Both cable players use one input sampler. Host polls at game frame rate, guest at video
++ * receipt. Preserve short taps between polls without turning successive presses into chords.
++ * A network stall cannot replay old menu actions on recovery.
++ */
++internal class LanLinkControls(private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L }) {
++    private data class Press(val keys: Int, val rising: Int, val time: Long)
++    private val pending = ArrayDeque<Press>(4)
++    private var touch = 0
++    private var controller = 0
++    private var held = 0
++    private var sent = 0
++
++    @Synchronized fun touch(keys: Int) {
++        touch = keys and GBA
++        changed()
++    }
++
++    @Synchronized fun controller(keys: Int) {
++        controller = keys and GBA
++        changed()
++    }
++
++    private fun combined(): Int {
++        var mask = touch or controller
++        // Two thumbs, or a thumb and the stick, must not send impossible D-pad states.
++        if (mask and HORIZONTAL == HORIZONTAL) mask = mask and HORIZONTAL.inv()
++        if (mask and VERTICAL == VERTICAL) mask = mask and VERTICAL.inv()
++        return mask
++    }
++
++    private fun changed() {
++        val mask = combined()
++        val conflicting = (touch or controller) and mask.inv()
++        if (conflicting != 0 && pending.isNotEmpty()) {
++            // Simultaneously opposing directions are neutral even before the first sample.
++            pending.clear()
++        }
++        val pressed = mask and held.inv()
++        held = mask
++        if (pressed == 0) return
++        val now = nowMs()
++        val last = pending.peekLast()
++        // Fingers arriving together (e.g. right + up + A) should be one sampled gesture.
++        if (last != null && now - last.time in 0..MAX_AGE_MS &&
++            last.keys and mask == last.keys && last.keys and pressed == 0) {
++            pending.removeLast()
++            pending.addLast(Press(mask, last.rising or pressed, now))
++        } else {
++            if (pending.size == 4) pending.removeFirst()
++            pending.addLast(Press(mask, pressed, now))
++        }
++    }
++
++    @Synchronized fun sample(): Int {
++        val now = nowMs()
++        while (pending.isNotEmpty() && now - pending.first.time !in 0..MAX_AGE_MS) pending.removeFirst()
++        val press = pending.peekFirst()
++        sent = when {
++            press == null -> held
++            // A second tap of a just-sampled key needs a visible release before its next press.
++            press.rising and sent != 0 -> sent and press.keys and press.rising.inv()
++            else -> pending.removeFirst().keys
++        }
++        return sent
++    }
++
++    /** Gesture cancelled, display rotated, or pad hidden. Hardware holds continue. */
++    @Synchronized fun clearTouch() {
++        touch = 0
++        pending.clear()
++        held = combined()
++        sent = sent and held
++    }
++
++    /** Session, focus or modal changed. Both active and unsampled presses must be dropped. */
++    @Synchronized fun clear() {
++        pending.clear()
++        touch = 0
++        controller = 0
++        held = 0
++        sent = 0
++    }
++
++    private companion object {
++        const val GBA = 0x3ff
++        const val HORIZONTAL = 0x30
++        const val VERTICAL = 0xc0
++        const val MAX_AGE_MS = 125L
++    }
++}
++
++/** All dimensions are dp. Keep inputs out of the game instead of obscuring battle menus. */
++internal data class LanLinkPadArea(
++    val upright: Boolean,
++    val compact: Boolean,
++    val narrow: Boolean,
++    val side: Float,
++    val bottom: Float,
++    val aspect: Float,
++) {
++    companion object {
++        fun fit(w: Float, h: Float): LanLinkPadArea {
++            // Below the game on portrait phones, small windows and square folding screens.
++            if (w < 450f || h >= w * .94f) {
++                return LanLinkPadArea(true, false, false, 0f, minOf(250f, h * .48f), 1.5f)
++            }
++            // Match TouchGeometry's SIDES gutters to the actual inset game surface. Its
++            // CLASSIC fallback puts Start/Select across the bottom on very short screens.
++            val compact = h < 260f || w < 530f
++            val narrow = h < 218f
++            val side = if (compact) 117f else minOf(154f, w * .25f)
++            return LanLinkPadArea(false, compact, narrow, side, if (narrow) 42f else 0f, (w - 2 * side) / h.coerceAtLeast(1f))
++        }
++    }
++}
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/LanLinkPad.kt b/app/src/main/kotlin/com/pokedaisy/app/LanLinkPad.kt
+new file mode 100644
+index 0000000..344aae1
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkPad.kt
+@@ -0,0 +1,97 @@
++package com.pokedaisy.app
++
++import android.view.ViewGroup
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.BasicText
++import androidx.compose.runtime.*
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.compose.ui.viewinterop.AndroidView
++import com.pokedaisy.app.companion.TouchControlsStyle
++import com.pokedaisy.app.companion.TouchShow
++import com.pokedaisy.app.companion.ui.TouchControls
++import com.pokedaisy.app.companion.ui.TouchInput
++
++/** One full GBA display per Wi-Fi device. The controls use the same multi-pointer hit testing,
++ * press feedback and optional vibration as a solo game, without save, FF or other solo actions. */
++@Composable
++internal fun LanLinkPad(
++    screen: LinkGameView,
++    host: Boolean,
++    preferences: TouchControlsStyle,
++    enabled: Boolean,
++    controls: LanLinkControls,
++    onLeave: () -> Unit,
++) {
++    val context = LocalContext.current
++    var show by remember(screen) { mutableStateOf(preferences.show != TouchShow.NEVER) }
++    Column(Modifier.fillMaxSize().background(Color(0xFF0C1420))) {
++        Row(
++            Modifier.fillMaxWidth().background(Color(0xFF14283C)).padding(horizontal = 10.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            BasicText(
++                if (host) "P1  ·  Host" else "P2  ·  Guest",
++                modifier = Modifier.weight(1f),
++                style = TextStyle(color = Color(0xFFA0F3E3), fontSize = 14.sp, fontWeight = FontWeight.Bold),
++                maxLines = 1,
++            )
++            PadButton(if (show) "Hide pad" else "Show pad", enabled) {
++                controls.clearTouch()
++                show = !show
++            }
++            Spacer(Modifier.width(8.dp))
++            PadButton("Leave", enabled, onLeave)
++        }
++        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
++            val area = LanLinkPadArea.fit(maxWidth.value, maxHeight.value)
++            val edge = if (show) area.side.dp else 0.dp
++            val strip = if (show) area.bottom.dp else 0.dp
++            AndroidView(factory = {
++                (screen.parent as? ViewGroup)?.removeView(screen)
++                screen
++            }, modifier = Modifier.fillMaxSize().padding(start = edge, end = edge, bottom = strip))
++            if (enabled && show) key(screen, maxWidth, maxHeight) {
++                DisposableEffect(controls) { onDispose { controls.clearTouch() } }
++                val style = remember(area, preferences, maxWidth, maxHeight) {
++                    area.style(preferences, maxWidth.value, maxHeight.value)
++                }
++                val pad = if (area.upright)
++                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(strip)
++                else Modifier.fillMaxSize()
++                TouchControls(
++                    style = style, portrait = area.upright, gameAspect = area.aspect,
++                    modifier = pad,
++                    input = TouchInput(
++                        onKeys = { mask, _ -> controls.touch(mask) },
++                        onPress = { TouchHaptics.buzz(context, style.vibration) },
++                    ),
++                )
++            }
++        }
++    }
++}
++
++@Composable
++private fun PadButton(title: String, enabled: Boolean, action: () -> Unit) {
++    Box(
++        Modifier.heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = action),
++        contentAlignment = Alignment.Center,
++    ) {
++        BasicText(
++            title,
++            modifier = Modifier.background(Color(0xFF24445C), RoundedCornerShape(9.dp)).padding(horizontal = 13.dp, vertical = 6.dp),
++            style = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
++        )
++    }
++}
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/LanLinkPadStyle.kt b/app/src/main/kotlin/com/pokedaisy/app/LanLinkPadStyle.kt
+new file mode 100644
+index 0000000..7a92309
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkPadStyle.kt
+@@ -0,0 +1,46 @@
++package com.pokedaisy.app
++
++import com.pokedaisy.app.companion.TouchColors
++import com.pokedaisy.app.companion.TouchControlsStyle
++import com.pokedaisy.app.companion.TouchLook
++import com.pokedaisy.app.companion.TouchPreset
++import com.pokedaisy.app.companion.TouchShow
++import com.pokedaisy.app.companion.TouchSize
++import com.pokedaisy.app.companion.TouchButton
++import com.pokedaisy.app.companion.TouchLayout
++import com.pokedaisy.app.companion.ui.TouchGeometry
++
++internal fun LanLinkPadArea.style(preferences: TouchControlsStyle, w: Float, h: Float): TouchControlsStyle {
++    val base = preferences.copy(
++        show = TouchShow.ALWAYS,
++        preset = when {
++            narrow -> TouchPreset.CLASSIC
++            preferences.preset == TouchPreset.MIRRORED -> TouchPreset.MIRRORED
++            else -> TouchPreset.SIDES
++        },
++        size = if (compact) TouchSize.SMALL else TouchSize.NORMAL,
++        look = TouchLook.CONSOLE,
++        colors = if (preferences.colors == TouchColors.DARK) TouchColors.PRIMARY else preferences.colors,
++        opacity = 100,
++        extras = emptySet(),
++        xyButtons = false,
++        useCustom = false,
++        fadeIdle = false,
++    )
++    // The D-pad accepts diagonals out to 1.4 radii. On compact layouts the regular
++    // solo preset can press Down when selecting Select, or Up on the shoulder.
++    val height = if (upright) bottom else h
++    if (w < 180 || height < 80) return base
++    val placed = TouchGeometry.place(base, w, height, 1f, upright, aspect)
++    val pad = placed.item(TouchButton.DPAD) ?: return base
++    val shoulder = placed.item(TouchButton.L) ?: return base
++    val top = shoulder.bottom + 1f
++    val limit = if (upright || narrow) height else (placed.item(TouchButton.SELECT)?.top ?: height) - 1f
++    val radius = minOf(pad.w * .7f, (limit - top) / 2).coerceAtLeast(1f)
++    val cy = if (upright || narrow) maxOf(pad.cy, top + radius).coerceAtMost(height - pad.h / 2)
++        else minOf(pad.cy, limit - radius).coerceAtLeast(top + radius)
++    val scale = if (upright || narrow) minOf(1f, (cy - top) / (pad.w * .7f)) else radius / (pad.w * .7f)
++    val moved = TouchGeometry.placeOf(pad.copy(cy = cy), w, height, 1f, scale.coerceIn(.6f, 1f))
++    val layout = TouchLayout(mapOf(TouchButton.DPAD to moved))
++    return base.copy(useCustom = true, portrait = layout, landscape = layout)
++}
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/LanLinkUi.kt b/app/src/main/kotlin/com/pokedaisy/app/LanLinkUi.kt
+index 6114bfb..9ad445b 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/LanLinkUi.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkUi.kt
+@@ -46,34 +46,40 @@ internal class LanLinkUi(
+ ) {
+     private val title get() = if (adventure == null) "Wi-Fi Cable Club" else "Wi-Fi Adventure"
+     private var dialog: AlertDialog? = null
++    // Session changes run on the UI thread. The stream callbacks run on the socket
++    // thread, so detaching must also wait for the last frame or button read to finish.
++    private val streamLock = Any()
+     private var session: LanLink? = null
+     private var paired = false
+ 
+     private fun show(builder: AlertDialog.Builder) {
+         dialog?.dismiss()
+-        dialog = builder.setOnCancelListener { close() }.show()
++        dialog = builder.setOnCancelListener { if (dialog === it) close() }.show()
+     }
+ 
+     private fun prompt(title: String, body: String) = AlertDialog.Builder(activity)
+-        .setTitle(title).setMessage(body).setNegativeButton("Cancel") { _, _ -> close() }
++        .setTitle(title).setMessage(body).setNegativeButton("Cancel") { d, _ -> if (dialog === d) close() }
+ 
+     fun choose(twoGames: Boolean) {
++        if (session != null || activity.isFinishing || activity.isDestroyed) return
+         val (local, prefix) = lanLinkWifi(activity) ?: return failure("Connect both devices to the same private Wi-Fi network first.")
+         val builder = prompt(title, if (adventure != null)
+             "Use the same game version on both devices. Share your current area, map position, battle status and a badge and travel journal. Paired trainer profiles can choose to remember shared milestones. " +
+                 "Each person controls their own game. No ROM or save is sent. Pair only with someone you trust."
+         else "Host with two GBA games selected. The guest controls game 2 and sees its screen, including trainer details. " +
+                 "Only play with someone you trust.\n\nBoth saves are temporary copies on the host. Progress and trades are discarded. " +
+-                "Use a controller on each device. Sound plays on the host only.")
+-        if (twoGames) builder.setPositiveButton("Host") { _, _ -> connect(local, prefix, null) }
+-        builder.setNeutralButton("Join") { _, _ ->
++                "Use the on-screen pad or a controller. Sound plays on the host only.")
++        if (twoGames) builder.setPositiveButton("Host") { d, _ -> if (dialog === d) connect(local, prefix, null) }
++        builder.setNeutralButton("Join") { d, _ ->
++            if (dialog !== d) return@setNeutralButton
+             val field = EditText(activity).apply {
+                 hint = "192.168.1.24"
+                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                 isSingleLine = true
+             }
+             show(prompt(if (adventure == null) "Join game 2" else "Join Adventure", "Enter the host’s Wi-Fi address.").setView(field)
+-                .setPositiveButton("Join") { _, _ ->
++                .setPositiveButton("Join") { join, _ ->
++                    if (dialog !== join) return@setPositiveButton
+                     val target = lanLinkAddress(field.text.toString())
+                     if (target == null || target == local || !LanLink.sameSubnet(local, target, prefix)) {
+                         failure("Enter another device’s private IPv4 address on this Wi-Fi network.")
+@@ -84,6 +90,7 @@ internal class LanLinkUi(
+     }
+ 
+     private fun connect(local: Inet4Address, prefix: Int, target: Inet4Address?) {
++        if (session != null || activity.isFinishing || activity.isDestroyed) return
+         show(prompt(title, "Connecting…"))
+         lateinit var link: LanLink
+         fun ui(block: () -> Unit) = activity.runOnUiThread {
+@@ -95,7 +102,8 @@ internal class LanLinkUi(
+             }
+             override fun compare(code: String) = ui {
+                 show(prompt("Compare on both screens", "$code\n\nContinue only if every character matches on both devices.")
+-                    .setPositiveButton("Codes match") { _, _ ->
++                    .setPositiveButton("Codes match") { d, _ ->
++                        if (dialog !== d || session !== link) return@setPositiveButton
+                         show(prompt(title, "Waiting for the other player…"))
+                         link.accept()
+                     })
+@@ -103,11 +111,19 @@ internal class LanLinkUi(
+             override fun connected() = ui {
+                 dialog?.dismiss()
+                 dialog = null
+-                paired = true
+                 ready(link)
++                // ready() may reject the connection synchronously. Never enable
++                // delivery until the receiving screen and its input are ready.
++                synchronized(streamLock) { if (session === link) paired = true }
++            }
++            override fun buttons() = synchronized(streamLock) {
++                if (session === link && paired) this@LanLinkUi.buttons() else 0
++            }
++            override fun frame(bytes: ByteArray) {
++                synchronized(streamLock) {
++                    if (session === link && paired) this@LanLinkUi.frame(bytes)
++                }
+             }
+-            override fun buttons() = this@LanLinkUi.buttons()
+-            override fun frame(bytes: ByteArray) = this@LanLinkUi.frame(bytes)
+             override fun disconnected() = ui {
+                 val reason = when {
+                     !paired -> "Could not pair. Check Wi-Fi, the address, matching game versions, mode and both approvals."
+@@ -118,14 +134,17 @@ internal class LanLinkUi(
+                 failure(reason)
+             }
+         }, adventure = adventure?.invoke(target == null))
+-        session = link
++        synchronized(streamLock) { session = link }
+         link.start()
+     }
+ 
+     fun close() {
+-        val old = session
+-        session = null
+-        paired = false
++        val old = synchronized(streamLock) {
++            val previous = session
++            session = null
++            paired = false
++            previous
++        }
+         dialog?.dismiss()
+         dialog = null
+         old?.close()
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt b/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt
+index a16ad40..e147ca7 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt
+@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateListOf
+ import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+@@ -102,12 +103,24 @@ class LinkActivity : ComponentActivity() {
+     private var secondGrid: LinkGrid? = null
+     private var ltDown = false
+     private var rtDown = false
++    private val wifiInput = LanLinkControls()
++    private var wifiFocused by mutableStateOf(true)
+     @Volatile private var lan: LanLink? = null
+     @Volatile private var guestScreen: LinkGameView? = null
+     private var temporary: LanLinkSaves? = null
+     private val wifi = LanLinkUi(this, ::endWifi, ::beginWifi, { pixels ->
+         guestScreen?.publish { it.put(pixels); true }
+-    }, { input.mask })
++    }, { wifiInput.sample() })
++
++    private fun releaseWifiInput() {
++        wifiInput.clear()
++        input.releaseAll()
++    }
++
++    private fun requestWifiLeave() {
++        releaseWifiInput()
++        confirmLeave = true
++    }
+ 
+     private fun beginWifi(link: LanLink) {
+         if (phase != Phase.SETUP || (link.hosting && slots.size != 2)) {
+@@ -115,7 +128,8 @@ class LinkActivity : ComponentActivity() {
+             return
+         }
+         lan = link
+-        input.releaseAll()
++        releaseWifiInput()
++        confirmLeave = false
+         if (link.hosting) start() else {
+             guestScreen = LinkGameView(this, 1, 240, 160) {}.apply { focused = true }
+             phase = Phase.GUEST
+@@ -128,7 +142,8 @@ class LinkActivity : ComponentActivity() {
+         lan = null
+         guestScreen = null
+         if (active) {
+-            input.releaseAll()
++            releaseWifiInput()
++            confirmLeave = false
+             if (phase == Phase.PLAYING) {
+                 reason?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }
+                 leave()
+@@ -177,7 +192,27 @@ class LinkActivity : ComponentActivity() {
+         presentation = null
+     }
+ 
++    override fun onWindowFocusChanged(hasFocus: Boolean) {
++        super.onWindowFocusChanged(hasFocus)
++        wifiFocused = hasFocus
++        if (!hasFocus && lan != null) releaseWifiInput()
++    }
++
++    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
++        if (lan != null) releaseWifiInput()
++        super.onConfigurationChanged(newConfig)
++    }
++
++    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
++        val result = super.dispatchTouchEvent(event)
++        if (event.actionMasked == MotionEvent.ACTION_CANCEL && lan != null) wifiInput.clearTouch()
++        return result
++    }
++
+     override fun onDestroy() {
++        wifi.close()
++        lan = null
++        releaseWifiInput()
+         super.onDestroy()
+         stopLoop()
+         presentation?.dismiss()
+@@ -275,7 +310,7 @@ class LinkActivity : ComponentActivity() {
+                 focused = 0
+                 views.forEachIndexed { i, v -> v.focused = i == 0 }
+                 phase = Phase.PLAYING
+-                hint = true
++                hint = link == null
+                 showSecondScreen()
+                 startLoop()
+             }
+@@ -287,7 +322,8 @@ class LinkActivity : ComponentActivity() {
+     private fun secondScreen(): android.view.Display? = if (prefs.singleScreen) null else Screens.second(this)
+ 
+     private fun showSecondScreen() {
+-        if (presentation != null || views.size <= mainCount) return
++        // The guest has their own device. Don't mirror their turn choices on the host.
++        if (lan != null || presentation != null || views.size <= mainCount) return
+         val display = secondScreen() ?: return
+         val grid = secondGrid ?: LinkGrid(this).also { secondGrid = it }
+         grid.removeAllViews()
+@@ -365,7 +401,7 @@ class LinkActivity : ComponentActivity() {
+                     if (lan !== link) break
+                     LinkCore.pkLinkSetKeys(1, link.remoteButtons())
+                 }
+-                LinkCore.pkLinkSetKeys(f, input.mask)
++                LinkCore.pkLinkSetKeys(f, if (link == null) input.mask else wifiInput.sample())
+                 val t0 = System.nanoTime()
+                 if (!LinkCore.pkLinkRunFrame()) {
+                     Log.w(TAG, "link fault: ${LinkCore.pkLinkStatus()}")
+@@ -407,6 +443,7 @@ class LinkActivity : ComponentActivity() {
+     }
+ 
+     private fun leave() {
++        releaseWifiInput()
+         wifi.close()
+         lan = null
+         confirmLeave = false
+@@ -420,12 +457,17 @@ class LinkActivity : ComponentActivity() {
+     }
+ 
+     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+-        if (phase == Phase.GUEST) {
++        if (lan != null && (phase == Phase.PLAYING || phase == Phase.GUEST)) {
++            if (confirmLeave || !wifiFocused) return super.dispatchKeyEvent(event)
+             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+-                if (event.action == KeyEvent.ACTION_UP) endWifi()
++                if (event.action == KeyEvent.ACTION_UP) requestWifiLeave()
+                 return true
+             }
+-            return input.onKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN) || super.dispatchKeyEvent(event)
++            if (event.repeatCount == 0 && input.onKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN)) {
++                wifiInput.controller(input.mask)
++                return true
++            }
++            return input.buttonFor(event.keyCode) != null || super.dispatchKeyEvent(event)
+         }
+         if (phase != Phase.PLAYING || confirmLeave) return super.dispatchKeyEvent(event)
+         val down = event.action == KeyEvent.ACTION_DOWN
+@@ -449,7 +491,13 @@ class LinkActivity : ComponentActivity() {
+     }
+ 
+     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+-        if (phase == Phase.GUEST && input.onMotion(event)) return true
++        if (lan != null && (phase == Phase.PLAYING || phase == Phase.GUEST)) {
++            if (!confirmLeave && wifiFocused && input.onMotion(event)) {
++                wifiInput.controller(input.mask)
++                return true
++            }
++            return super.dispatchGenericMotionEvent(event)
++        }
+         if (phase != Phase.PLAYING || confirmLeave || !event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return super.dispatchGenericMotionEvent(event)
+         // Analog L2 / R2 (Retroid's triggers send no keys): past half way, as their keys.
+         val lt = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
+@@ -467,12 +515,8 @@ class LinkActivity : ComponentActivity() {
+         val m = rememberGbaTextMetrics()
+         when (phase) {
+             Phase.SETUP, Phase.STARTING -> Setup(m)
+-            Phase.PLAYING -> Playing(m)
+-            Phase.GUEST -> {
+-                BackHandler { endWifi() }
+-                val screen = guestScreen
+-                if (screen != null) AndroidView(factory = { screen }, modifier = Modifier.fillMaxSize())
+-            }
++            Phase.PLAYING -> if (lan != null) WifiScreen(views.first(), true, m) else Playing(m)
++            Phase.GUEST -> guestScreen?.let { WifiScreen(it, false, m) }
+             Phase.CLOSING -> Message(tr("Finishing the games' saves…"), m)
+         }
+         notice?.let { text ->
+@@ -480,6 +524,23 @@ class LinkActivity : ComponentActivity() {
+         }
+     }
+ 
++    @Composable
++    private fun WifiScreen(screen: LinkGameView, host: Boolean, m: GbaTextMetrics) {
++        BackHandler(enabled = !confirmLeave) { requestWifiLeave() }
++        Box(Modifier.fillMaxSize()) {
++            LanLinkPad(
++                screen, host, remember(screen) { prefs.touchControlsStyle },
++                enabled = wifiFocused && !confirmLeave, controls = wifiInput, onLeave = ::requestWifiLeave,
++            )
++            if (confirmLeave) {
++                OptionConfirm(
++                    tk("LEAVE LINK PLAY?"), "End both temporary games and discard all changes?", tk("LEAVE"), m,
++                    onConfirm = { endWifi() }, onDismiss = { confirmLeave = false },
++                )
++            }
++        }
++    }
++
+     @Composable
+     private fun Setup(m: GbaTextMetrics) {
+         BackHandler { finish() }
+@@ -542,20 +603,20 @@ class LinkActivity : ComponentActivity() {
+                 Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) {
+                     OptionListWindow(m) {
+                         GbaText(
+-                            if (lan != null) "Wi-Fi battle. Game 2 is remote. BACK ends both copies." else tr("Tap a game to play it, or L2 / R2. BACK leaves."), OptionColors.label, OptionColors.labelShadow, m,
++                            tr("Tap a game to play it, or L2 / R2. BACK leaves."), OptionColors.label, OptionColors.labelShadow, m,
+                             modifier = Modifier.padding(horizontal = m.u * 6, vertical = m.u * 3),
+                         )
+                     }
+                 }
+             }
+             // FF: a toggle in the corner (lit red while on), over whichever game sits there.
+-            if (lan == null) OptionButton(
++            OptionButton(
+                 tk("FF"), m, onClick = { setFf(!ffState) }, emphasis = ffState,
+                 modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+             )
+             if (confirmLeave) {
+                 OptionConfirm(
+-                    tk("LEAVE LINK PLAY?"), if (lan != null) "End both temporary games and discard all changes?" else tr("Save in each game first: what you did since a game's last save is lost."), tk("LEAVE"), m,
++                    tk("LEAVE LINK PLAY?"), tr("Save in each game first: what you did since a game's last save is lost."), tk("LEAVE"), m,
+                     onConfirm = { leave() }, onDismiss = { confirmLeave = false },
+                 )
+             }
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+index dbadc5d..6167c0d 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -3291,8 +3291,8 @@ class PokeDaisyActivity : Activity() {
+             ffMusicWillRender = { key -> ffMusicRenderer?.willRender(key) == true }
+             // What a fresh sample feeds besides the companion: on the emu thread, once the sample is in (startSample).
+             fieldVisitor = lanAdventure::fieldPartner
+-            val afterSample: (com.pokedaisy.app.companion.data.SnapshotView) -> Unit = { snap ->
+-                lanAdventure.sample(snap, onField.value)
++            val afterSample: (com.pokedaisy.app.companion.data.SnapshotView, Long) -> Unit = { snap, capturedAt ->
++                lanAdventure.sample(snap, onField.value, capturedAt)
+                 if (!playing && snap.connected) {
+                     val moved = synchronized(playPositions) {
+                         playPositions.add((snap.mapGroup.toLong() shl 48) or (snap.mapNum.toLong() shl 32) or (snap.x.toLong() shl 16) or (snap.y.toLong() and 0xFFFF))
+@@ -3366,11 +3366,22 @@ class PokeDaisyActivity : Activity() {
+             }
+             onResumeResult = { loaded -> if (!loaded) { telemetry.dropCached(); runOnUiThread { waitForPlay() } } }
+             battleStateNow = { telemetry.refreshBattleInputFast()?.second }   // the emu thread, before a RUN follow-up press
++            fun readMoveCursor(menu: Pair<Int, Int>?): Int {
++                if (romIsNds || menu == null || menu.first != 0 ||
++                    menu.second != com.pokedaisy.app.companion.data.BATTLE_INPUT_MOVE_SELECT) return -1
++                if (romIsGameBoy) return telemetry.battleMenuCursor()
++                val address = telemetry.knownCursorAddrs()?.second?.takeIf { it > 0L } ?: return -1
++                return MgbaCore.pkReadBytes(address, 1)?.singleOrNull()?.toInt() ?: -1
++            }
++            val handoffCursor = { readMoveCursor(telemetry.refreshBattleInputFast()) }
++            onTrainerHandoff = { quiet -> lanAdventure.handoffFrame(quiet, handoffCursor) }
+             onBattleInputSample = {   // runs on the emu thread, ~15x/sec
+                 val activeMenu = telemetry.refreshBattleInputFast()
+-                lanAdventure.assistMenu(activeMenu?.first ?: -1, activeMenu?.second ?: 0)
+                 activeMenu?.let { (battler, state) ->
+                     setBattleMenuState(battler, state, telemetry.battleMenuCursor())
++                }
++                lanAdventure.assistMenu(activeMenu?.first ?: -1, activeMenu?.second ?: 0, readMoveCursor(activeMenu))
++                activeMenu?.let { (battler, state) ->
+                     // The companion draws from the full snapshot, sampled once a second: a new battle
+                     // state gets one at once (the BATTLE tab at a battle's start, the buttons back each
+                     // turn, the move grid after FIGHT), and so does every sample of a battle whose
+@@ -4045,9 +4056,10 @@ class PokeDaisyActivity : Activity() {
+      * took 3-15 ms between two frames on the RP6 / Thor, and each one past ~8 ms cost the screen a refresh: a stutter
+      * once a second, four times a second in a battle, worst on a DS (GitHub #215). A Game Boy game is still read here.
+      */
+-    private fun startSample(e: EmulatorEngine, after: (com.pokedaisy.app.companion.data.SnapshotView) -> Unit) {
++    private fun startSample(e: EmulatorEngine, after: (com.pokedaisy.app.companion.data.SnapshotView, Long) -> Unit) {
+         if (romIsGameBoy) {
+-            after(telemetry.refresh())
++            val capturedAt = android.os.SystemClock.elapsedRealtime()
++            after(telemetry.refresh(), capturedAt)
+             return
+         }
+         if (!sampling.compareAndSet(false, true)) {
+@@ -4056,6 +4068,8 @@ class PokeDaisyActivity : Activity() {
+         }
+         val buffers = sampleBuffers?.takeIf { it.nds == romIsNds }
+             ?: com.pokedaisy.app.companion.data.RamSnapshot.Buffers(romIsNds).also { sampleBuffers = it }
++        // Only acquisition time can prove RAM was read after the guest's decision.
++        val capturedAt = android.os.SystemClock.elapsedRealtime()
+         val ram = com.pokedaisy.app.companion.data.RamSnapshot.capture(buffers)
+         if (ram == null) {
+             sampling.set(false)
+@@ -4071,7 +4085,7 @@ class PokeDaisyActivity : Activity() {
+                 sampling.set(false)
+             }
+             e.postToEmu {
+-                if (snap != null) after(snap)
++                if (snap != null) after(snap, capturedAt)
+                 if (sampleAgain) {
+                     sampleAgain = false
+                     startSample(e, after)
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
+index be823c8..4cf57fb 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
+@@ -59,13 +59,30 @@ class AdventureSession(
+     private val help = TrainerAssist(host, game, millis)
+ 
+     val assist: TrainerAssistOffer? @Synchronized get() = help.current()
+-    @Synchronized fun assistMenu(battler: Int, state: Int) = help.menu(battler, state)
++    @Synchronized fun assistMenu(battler: Int, state: Int, cursor: Int = -1) = help.menu(battler, state, cursor)
++    @Synchronized internal fun cancelHandoff() { if (host && help.current()?.delegated != false) help.cancel() }
+     @Synchronized fun cancelAssist() = help.cancel()
++    @Synchronized internal fun cancelAssist(id: Int) { if (help.current()?.id == id) help.cancel() }
+     @Synchronized internal fun observeAssist(view: SnapshotView) = help.observe(view)
+     @Synchronized fun canAssist(view: SnapshotView) = idle() && received > 0 &&
+         offer == "-" && peerOffer == "-" && help.canOffer(view)
+     @Synchronized fun trainerHelp(view: SnapshotView) = canAssist(view) && help.invite(view)
+     @Synchronized fun assistPick(id: Int, index: Int) = !closed && help.pick(id, index)
++    @Synchronized internal fun prepareHandoff(view: SnapshotView) =
++        if (canAssist(view)) help.prepare(view) else null
++    @Synchronized internal fun grantHandoff(view: SnapshotView, approval: Long) =
++        canAssist(view) && help.invite(view, approval)
++    @Synchronized internal fun acceptHandoff(id: Int, index: Int) =
++        !closed && help.pick(id, index, delegated = true)
++
++    /** Only the host emu thread may consume a single, current-frame confirmation. */
++    @Synchronized internal fun dispatchHandoff(
++        view: SnapshotView, id: Int, sampleAt: Long, heartbeat: Long, ready: Boolean,
++        liveSlot: Int,
++    ): Boolean {
++        if (closed || !host) return false
++        return help.dispatch(view, id, sampleAt, heartbeat, ready, liveSlot) != null
++    }
+     @Synchronized fun takeAssist(view: SnapshotView, id: Int) = if (closed) null else help.take(view, id)
+ 
+     // Every withdrawal advances the encounter generation. Delayed choices from a
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerAssist.kt b/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerAssist.kt
+index cd1901a..cb829d1 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerAssist.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerAssist.kt
+@@ -14,18 +14,32 @@ data class TrainerAssistOffer(
+     val opponent: String,
+     val moves: List<String>,
+     val pick: Int? = null,
++    val delegated: Boolean = false,
+ )
+ 
+ /**
+  * One host-side trainer battle, one decision at a time. All access is under
+- * AdventureSession's lock. A network packet can never execute a move. The host
+- * UI must call take() with a fresh snapshot on a separate confirmation tap.
++ * AdventureSession's lock. Suggestions need a separate host confirmation tap.
++ * A handoff needs host consent before the guest chooses. Only the host's live
++ * emulation loop can consume the single pick, after a new sample and heartbeat.
+  */
+ internal class TrainerAssist(
+     private val host: Boolean,
+     private val game: String,
+     private val millis: () -> Long,
+ ) {
++    private companion object {
++        const val APPROVAL_MS = 8_000L
++        const val HANDOFF_MS = 15_000L
++        const val REPLY_MS = 2_000L
++        const val MENU_MS = 300L
++    }
++    private var approval: Turn? = null
++    private var approvalId = 0L
++    private var approvalAt = 0L
++    private var cursor = -1
++    private var grantedSlot = -1
++    private var replyAt: Long? = null
+     private var lastId = 0
+     private var pending = "-"
+     private var sentAt = 0
+@@ -61,14 +75,17 @@ internal class TrainerAssist(
+         val foe = battleOpponent.singleOrNull() ?: return null
+         if (self.species <= 0 || foe.species <= 0 || self.hp !in 1..self.maxHp ||
+             foe.hp !in 1..foe.maxHp || self.moves.size !in 1..4 || self.moves.none { it.pp > 0 } ||
+-            self.moves.any { it.id <= 0 || it.pp !in 0..255 }
++            self.moves.any { it.id <= 0 || it.pp !in 0..255 || (it.maxPp > 0 && it.pp > it.maxPp) }
+         ) return null
+         Turn(mapGroup, mapNum, enemyActive, self, foe)
+     }
+ 
+-    fun menu(battler: Int, state: Int) {
++    fun menu(battler: Int, state: Int, slot: Int) {
+         if (!host) return
++        cursor = slot
+         if (battler == 0 && state == BATTLE_INPUT_MOVE_SELECT) {
++            if ((approval != null || offer?.delegated == true) &&
++                (!recent(MENU_MS) || slot !in 0..3 || slot != grantedSlot)) cancel()
+             menuAt = millis()
+         } else {
+             menuAt = null
+@@ -76,13 +93,14 @@ internal class TrainerAssist(
+         }
+     }
+ 
+-    private fun recent() = menuAt?.let { millis() - it in 0..1000 } == true
++    private fun recent(limit: Long = 1_000L) = menuAt?.let { millis() - it in 0..limit } == true
+ 
+     private fun valid(view: SnapshotView) = recent() && view.battleInputState == BATTLE_INPUT_MOVE_SELECT &&
+         snapshot != null && snapshot == read(view)
+ 
+     fun observe(view: SnapshotView) {
+         if (!host) return
++        if (approval != null && (view.battleInputState != BATTLE_INPUT_MOVE_SELECT || read(view) != approval)) approval = null
+         if (offer != null && !valid(view)) cancel()
+         if (turnsDue == 0 || !view.live()) return
+         if (!view.inBattle) {
+@@ -103,11 +121,18 @@ internal class TrainerAssist(
+     }
+ 
+     fun current(): TrainerAssistOffer? {
+-        if (offer != null && (millis() - offeredAt !in 0..30_000 || (host && !recent()))) cancel()
++        val active = offer ?: return null
++        val lifetime = if (active.delegated) HANDOFF_MS else 30_000L
++        val menuWindow = if (active.delegated) MENU_MS else 1_000L
++        if (millis() - offeredAt !in 0..lifetime || (host && !recent(menuWindow)) ||
++            replyAt?.let { millis() - it !in 0..REPLY_MS } == true) cancel()
+         return offer
+     }
+ 
+     fun cancel() {
++        approval = null
++        grantedSlot = -1
++        replyAt = null
+         val old = offer ?: return
+         pending = "C:${old.id}"
+         offer = null
+@@ -117,18 +142,33 @@ internal class TrainerAssist(
+     fun canOffer(view: SnapshotView) = host && current() == null && turnsDue == 0 &&
+         recent() && view.battleInputState == BATTLE_INPUT_MOVE_SELECT && read(view) != null
+ 
+-    fun invite(view: SnapshotView): Boolean {
++    // A confirmation dialog belongs to one uninterrupted move menu and matchup.
++    fun prepare(view: SnapshotView): Long? {
++        if (!canOffer(view) || !recent(MENU_MS)) return null
++        val turn = read(view) ?: return null
++        if (cursor !in 0..3 || (turn.player.moves.getOrNull(cursor)?.pp ?: 0) <= 0) return null
++        approval = turn
++        grantedSlot = cursor
++        approvalAt = millis()
++        return ++approvalId
++    }
++
++    fun invite(view: SnapshotView, approved: Long? = null): Boolean {
+         if (!canOffer(view) || lastId == Int.MAX_VALUE) return false
++        if (approved != null && (approval == null || approved != approvalId || !recent(MENU_MS) ||
++                millis() - approvalAt !in 0..APPROVAL_MS || approval != read(view))) return false
++        approval = null
+         val now = read(view) ?: return false
+-        val slots = now.player.moves.map {
+-            if (it.pp == 0) "" else "${label(it.name, it.id)}  ${it.pp} PP"
++        val slots = now.player.moves.mapIndexed { index, move ->
++            if (move.pp == 0 || approved != null && index != grantedSlot) ""
++            else "${label(move.name, move.id)}  ${move.pp} PP"
+         }
+-        val value = TrainerAssistOffer(++lastId, describe(now.player), describe(now.enemy), slots)
++        val value = TrainerAssistOffer(++lastId, describe(now.player), describe(now.enemy), slots, delegated = approved != null)
+         // Encode only sanitized species names, current HP and the occupied move slots.
+         // Monster nicknames, status bytes, item/party records and trainer data stay local.
+         val fields = listOf(value.player, value.opponent) + slots
+         val data = Base64.getUrlEncoder().withoutPadding().encodeToString(fields.joinToString("\n").toByteArray())
+-        pending = "O:${value.id}:$data"
++        pending = (if (value.delegated) "D" else "O") + ":${value.id}:$data"
+         offeredAt = millis()
+         sentAt = 0
+         snapshot = now
+@@ -145,18 +185,41 @@ internal class TrainerAssist(
+         return "$name  ${mon.hp}/${mon.maxHp} HP"
+     }
+ 
+-    fun pick(id: Int, slot: Int): Boolean {
++    fun pick(id: Int, slot: Int, delegated: Boolean = false): Boolean {
+         val value = current() ?: return false
+-        if (host || value.id != id || value.pick != null || value.moves.getOrNull(slot).isNullOrBlank()) return false
++        if (host || value.id != id || value.delegated != delegated ||
++            value.pick != null || value.moves.getOrNull(slot).isNullOrBlank()) return false
+         offer = value.copy(pick = slot)
+-        pending = "R:$id:$slot"
++        pending = (if (delegated) "A" else "R") + ":$id:$slot"
+         return true
+     }
+ 
+     fun take(view: SnapshotView, id: Int): Int? {
+         val value = current() ?: return null
+-        if (!host || value.id != id || value.pick == null) return null
+-        if (!valid(view)) {
++        if (value.delegated || value.id != id) return null
++        return consume(view, value)
++    }
++
++    fun dispatch(view: SnapshotView, id: Int, sampleAt: Long, heartbeat: Long, ready: Boolean, liveSlot: Int): Int? {
++        val value = current() ?: return null
++        if (!host || !value.delegated || value.id != id) return null
++        val now = millis()
++        if (!ready || liveSlot !in 0..3 || liveSlot != grantedSlot ||
++            now - heartbeat !in 0..500 || !valid(view)) {
++            cancel()
++            return null
++        }
++        // At least one new authenticated packet and one new full host snapshot
++        // after the guest's reply. The fast menu read alone cannot establish PP.
++        val at = replyAt ?: return null
++        if (value.pick != liveSlot) { cancel(); return null }
++        if (heartbeat <= at || sampleAt <= at || now - sampleAt !in 0..MENU_MS) return null
++        return consume(view, value)
++    }
++
++    private fun consume(view: SnapshotView, value: TrainerAssistOffer): Int? {
++        if (!host || value.pick == null) return null
++        if (!valid(view) || (read(view)?.player?.moves?.getOrNull(value.pick)?.pp ?: 0) <= 0) {
+             cancel()
+             return null
+         }
+@@ -170,7 +233,7 @@ internal class TrainerAssist(
+         current()
+         val op = pending
+         pending = "-"
+-        if (op.startsWith("O:")) sentAt = seq
++        if (op.startsWith("O:") || op.startsWith("D:")) sentAt = seq
+         return op
+     }
+ 
+@@ -184,29 +247,33 @@ internal class TrainerAssist(
+                 if (offer?.id == id) {
+                     offer = null
+                     snapshot = null
++                    replyAt = null
+                     pending = "-"
+                 }
+                 if (!host && id > lastId) lastId = id
+             }
+-            "R" -> {
++            "R", "A" -> {
+                 if (!host || parts.size != 3 || parts[2].length != 1 || parts[2][0] !in '0'..'3' || id > lastId) return false
+                 val value = current() ?: return true // decision crossed a cancellation
+                 if (value.id != id) return true
++                if (value.delegated != (parts[0] == "A")) return false
+                 val index = parts[2][0] - '0'
+                 if (sentAt == 0 || ack < sentAt || value.pick != null || value.moves.getOrNull(index).isNullOrBlank()) return false
++                if (value.delegated) replyAt = millis()
+                 offer = value.copy(pick = index)
+             }
+-            "O" -> {
++            "O", "D" -> {
+                 if (host || id <= lastId || parts.size != 3 || parts[2].length > 850) return false
+                 val bytes = try { Base64.getUrlDecoder().decode(parts[2]) } catch (_: IllegalArgumentException) { return false }
+                 val fields = bytes.toString(Charsets.UTF_8).split('\n')
++                if (parts[0] == "D" && fields.drop(2).count { it.isNotBlank() } != 1) return false
+                 if (fields.size !in 3..6 || fields[0].isBlank() || fields[1].isBlank() ||
+                     fields.drop(2).all { it.isBlank() } || fields.any { text ->
+                         text.length > 56 || text.any { !it.isLetterOrDigit() && it !in " .-’'♀♂#/" }
+                     }
+                 ) return false
+                 lastId = id
+-                offer = TrainerAssistOffer(id, fields[0], fields[1], fields.drop(2))
++                offer = TrainerAssistOffer(id, fields[0], fields[1], fields.drop(2), delegated = parts[0] == "D")
+                 offeredAt = millis()
+                 pending = "-"
+             }
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/duel/PartySpar.kt b/app/src/main/kotlin/com/pokedaisy/app/duel/PartySpar.kt
+new file mode 100644
+index 0000000..1ccca55
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/duel/PartySpar.kt
+@@ -0,0 +1,233 @@
++package com.pokedaisy.app.duel
++
++import com.pokedaisy.app.companion.data.activeMoveData
++import com.pokedaisy.app.companion.data.activeSpeciesTypeData
++import com.pokedaisy.app.companion.data.moveMultiplierPct
++import com.pokedaisy.app.companion.data.moveStats
++import com.pokedaisy.app.companion.data.speciesName
++import com.pokedaisy.app.companion.data.typeName
++import java.io.ByteArrayOutputStream
++import java.io.DataOutputStream
++import java.security.MessageDigest
++
++internal data class Fighter(val species: Int, val moves: List<Int>)
++internal data class SparTeam(val nonce: Long, val members: List<Fighter>)
++
++/** Immutable battle rules for this pairing. Compute both sides in host order on both
++ * devices. An incoming switch changes the target, never the move the attacker selected.
++ * No animation, emulator input or writes to the real party are involved here. */
++internal class PartySpar(host: SparTeam, guest: SparTeam) {
++    private enum class Effect { HIT, GUARD, HEAL, DRAIN, RECOIL }
++    private data class Move(
++        val name: String, val damage: Int, val accuracy: Int = 100,
++        val priority: Int = 0, val effect: Effect = Effect.HIT,
++    ) {
++        fun label() = when (effect) {
++            Effect.HEAL -> "$name · Recover 25 HP"
++            Effect.GUARD -> "$name · Guard 75%"
++            else -> "$name · $damage HP · $accuracy%" + when {
++                effect == Effect.DRAIN -> " · Drain"
++                effect == Effect.RECOIL -> " · Recoil"
++                priority > 0 -> " · Quick"
++                else -> ""
++            }
++        }
++    }
++
++    private val jab = Move("Practice jab", 14, priority = 1)
++    private val drills = listOf(jab, Move("Practice smash", 27, 75, -1),
++        Move("Practice guard", 0, effect = Effect.GUARD))
++
++    private fun attacks(user: Fighter, foe: Fighter): List<Move> {
++        val own = activeSpeciesTypeData.getValue(user.species)
++        val target = activeSpeciesTypeData.getValue(foe.species)
++        val moves = user.moves.map { id ->
++            val move = activeMoveData.getValue(id)
++            val stats = moveStats(id)
++            val effect = when (stats?.effect) {
++                "RESTORE_HP", "SOFTBOILED", "SYNTHESIS", "MORNING_SUN", "MOONLIGHT" -> Effect.HEAL
++                "ABSORB" -> Effect.DRAIN
++                "RECOIL" -> Effect.RECOIL
++                else -> if (move.power == 0) Effect.GUARD else Effect.HIT
++            }
++            val power = if (move.power == 1) 50 else move.power.coerceIn(10, 150)
++            val multiplier = moveMultiplierPct(move.name, move.type, target.type1, target.type2).coerceIn(0, 400)
++            val same = if (move.type == own.type1 || move.type == own.type2) 125 else 100
++            val damage = if (move.power == 0) 0 else ((8 + power / 5) * multiplier * same / 10000).coerceIn(0, 65)
++            val accuracy = stats?.accuracy?.takeIf { it in 1..100 } ?: 100
++            Move(move.name + " · " + typeName(move.type), damage, accuracy,
++                stats?.priority?.coerceIn(-7, 7) ?: 0, effect)
++        }
++        return moves + drills.take(4 - moves.size)
++    }
++
++    private class Team(team: SparTeam, val moves: List<List<List<Move>>>) {
++        val names = team.members.map { speciesName(it.species) }
++        val hp = IntArray(names.size) { 100 }
++        var active = 0
++        val name get() = names[active]
++        val total get() = hp.sum()
++        var health: Int
++            get() = hp[active]
++            set(value) { hp[active] = value.coerceIn(0, 100) }
++        fun line() = "$name $health/100 HP · " + hp.count { it > 0 } + "/" + hp.size + " ready"
++        fun reset() { active = 0; hp.fill(100) }
++    }
++
++    private fun team(a: SparTeam, b: SparTeam) =
++        Team(a, a.members.map { user -> b.members.map { foe -> attacks(user, foe) } })
++
++    private val teams = listOf(team(host, guest), team(guest, host))
++    private val limit = 24 + 6 * (maxOf(host.members.size, guest.members.size) - 1)
++    private var report = listOf("", "")
++    var turn = 1
++        private set
++    var match = 1
++        private set
++    val finished get() = turn > limit || teams.any { it.total == 0 }
++
++    // Bind a turn to both immutable rosters and locally derived rules. The wire never
++    // carries HP or damage instructions. Ignore display names and language in the hash.
++    private fun digest(write: DataOutputStream.() -> Unit): ByteArray {
++        val bytes = ByteArrayOutputStream()
++        DataOutputStream(bytes).use(write)
++        return MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray())
++    }
++    private val rules = digest {
++        writeInt(1)
++        listOf(host, guest).forEachIndexed { index, roster ->
++            writeLong(roster.nonce)
++            writeInt(roster.members.size)
++            roster.members.forEach {
++                writeInt(it.species)
++                writeInt(it.moves.size)
++                it.moves.forEach(::writeInt)
++            }
++            teams[index].moves.forEach { slots -> slots.forEach { set -> set.forEach {
++                writeInt(it.damage); writeInt(it.accuracy); writeInt(it.priority); writeInt(it.effect.ordinal)
++            } } }
++        }
++    }
++    private fun tag() = digest {
++        write(rules); writeInt(match); writeInt(turn)
++        teams.forEach { team ->
++            writeInt(team.active)
++            team.hp.forEach(::writeInt)
++        }
++    }.copyOf(16)
++    var stateTag = tag()
++        private set
++
++    fun rematch() {
++        check(finished)
++        teams.forEach { it.reset() }
++        match++
++        turn = 1
++        report = listOf("", "")
++        stateTag = tag()
++    }
++
++    private data class Option(val label: String, val move: Int = -1, val switch: Int = -1)
++
++    private fun options(side: Int): List<Option> {
++        if (finished) return emptyList()
++        val own = teams[side]
++        val moves = own.moves[own.active][teams[1 - side].active]
++        return buildList {
++            moves.forEachIndexed { index, move -> add(Option(move.label(), move = index)) }
++            // An all-support or all-immune moveset still has a way to finish.
++            if (moves.none { it.damage > 0 }) add(Option(jab.label(), move = 4))
++            own.hp.forEachIndexed { i, hp ->
++                if (i != own.active && hp > 0) add(Option("Switch to " + own.names[i] + " · $hp/100 HP", switch = i))
++            }
++        }
++    }
++
++    fun labels(side: Int) = options(side).map { it.label }
++    fun valid(side: Int, choice: Int) = choice in options(side).indices
++
++    fun summary(side: Int, locked: Boolean): String {
++        val me = teams[side]
++        val foe = teams[1 - side]
++        val state = if (finished) {
++            when {
++                me.total > foe.total -> "You won"
++                me.total < foe.total -> "Partner won"
++                else -> "Draw"
++            } + " · Team HP " + me.total + " vs " + foe.total
++        } else "Turn $turn of $limit · " + if (locked) "Locked" else "Move or switch"
++        return state + " · Match $match\nYou · " + me.line() + "\nPartner · " + foe.line() +
++            report[side].takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
++    }
++
++    /** Choices are already validated against this exact state. Both switches precede
++     * attacks. Faster KOs block the reply, equal-priority moves resolve together. */
++    fun play(hostPick: ByteArray, guestPick: ByteArray) {
++        val picks = listOf(options(0)[hostPick[0].toInt()], options(1)[guestPick[0].toInt()])
++        picks.forEachIndexed { side, pick ->
++            if (pick.switch >= 0) teams[side].active = pick.switch
++        }
++        val actions = picks.mapIndexed { side, pick ->
++            val own = teams[side]
++            when (pick.move) {
++                -1 -> null
++                4 -> jab
++                else -> own.moves[own.active][teams[1 - side].active][pick.move]
++            }
++        }
++        val notes = Array(2) { "" }
++        val dealt = IntArray(2)
++        val guard = BooleanArray(2) { actions[it]?.effect == Effect.GUARD }
++        fun strike(side: Int) {
++            val user = teams[side]
++            val foe = teams[1 - side]
++            val move = actions[side]
++            val roll = ((hostPick[1 + side].toInt() xor guestPick[1 + side].toInt()) and 255) * 100 / 256
++            notes[side] = when {
++                move == null -> "Switched to " + user.name
++                move.effect == Effect.GUARD -> move.name + " guarded"
++                move.effect == Effect.HEAL -> move.name + " healed"
++                roll >= move.accuracy -> move.name + " missed"
++                move.damage == 0 -> move.name + " had no effect"
++                else -> {
++                    dealt[side] = minOf(foe.health, if (guard[1 - side]) move.damage / 4 else move.damage)
++                    move.name + " dealt " + dealt[side] + " HP"
++                }
++            }
++        }
++        fun apply(vararg acted: Int) {
++            teams.forEachIndexed { side, user ->
++                val change = if (side !in acted) 0 else when (actions[side]?.effect) {
++                    Effect.HEAL -> 25
++                    Effect.DRAIN -> dealt[side] / 2
++                    Effect.RECOIL -> -dealt[side] / 4
++                    else -> 0
++                }
++                user.health += change - dealt[1 - side]
++            }
++            dealt.fill(0)
++        }
++        val first = (actions[0]?.priority ?: 0).compareTo(actions[1]?.priority ?: 0)
++        if (first == 0 || actions.any { it == null || it.effect == Effect.GUARD }) {
++            strike(0); strike(1); apply(0, 1)
++        } else {
++            val side = if (first > 0) 0 else 1
++            strike(side)
++            val pending = 1 - side
++            apply(side)
++            if (teams.none { it.health == 0 }) {
++                strike(pending)
++                apply(pending)
++            } else notes[pending] = "No reply"
++        }
++        turn++
++        if (!finished) teams.forEachIndexed { side, team ->
++            if (team.health == 0) {
++                team.active = team.hp.indexOfFirst { it > 0 }
++                notes[side] += " · Sent out " + team.name
++            }
++        }
++        report = listOf(0, 1).map { "You · " + notes[it] + "\nPartner · " + notes[1 - it] }
++        stateTag = tag()
++    }
++}
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/duel/PeerDuel.kt b/app/src/main/kotlin/com/pokedaisy/app/duel/PeerDuel.kt
+index 4e9b35e..245f729 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/duel/PeerDuel.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/duel/PeerDuel.kt
+@@ -4,22 +4,14 @@ import com.pokedaisy.app.companion.data.SnapshotView
+ import com.pokedaisy.app.companion.data.activeGame
+ import com.pokedaisy.app.companion.data.activeMoveData
+ import com.pokedaisy.app.companion.data.activeSpeciesTypeData
+-import com.pokedaisy.app.companion.data.moveMultiplierPct
+-import com.pokedaisy.app.companion.data.moveStats
+-import com.pokedaisy.app.companion.data.speciesName
+-import com.pokedaisy.app.companion.data.typeName
+ import java.nio.ByteBuffer
+ import java.security.MessageDigest
+ import java.security.SecureRandom
+ 
+ /**
+- * A single friendly spar on an authenticated, ordered Adventure link for the same ROM.
+- * Both sides simulate from the live lead's species and usable move IDs. Neither side
+- * supplies damage, names, HP, levels or results. No trainer data or save operations.
+- *
+- * House rules: equal 100 HP, no items, levels, PP drain or persistent consequences.
+- * Support moves guard. Practice moves fill empty slots. Ties use simultaneous damage.
+- * This is not the game's Cable Club or a competitive anti-cheat boundary.
++ * Read-only, opt-in spar on an authenticated, ordered same-ROM Adventure link.
++ * Exchange only invitation nonces until both players opt in. Keep teams fixed for
++ * the session, including mutually accepted rematches. No save or emulator inputs.
+  */
+ internal class PeerDuel(private val host: Boolean) {
+     data class Status(
+@@ -28,181 +20,175 @@ internal class PeerDuel(private val host: Boolean) {
+         val offered: Boolean,
+         val finished: Boolean,
+         val invited: Boolean,
++        val stamp: Long,
++        val requested: Boolean,
++        val partnerRequested: Boolean,
+     )
+-    private data class Lead(val nonce: Long, val species: Int, val ids: List<Int>)
+-    private data class Action(val label: String, val damage: Int, val accuracy: Int, val priority: Int, val guard: Boolean = false)
+-    private data class Side(val name: String, val actions: List<Action>, var hp: Int = 100)
++    private val side = if (host) 0 else 1
+     private val random = SecureRandom()
+-    private var local: Lead? = null
+-    private var peer: Lead? = null
+-    private var mine: Side? = null
+-    private var theirs: Side? = null
+-    private var turn = 1
++    private var local: SparTeam? = null
++    private var partnerNonce: Long? = null
++    private var peer: SparTeam? = null
++    private var battle: PartySpar? = null
+     private var choice: ByteArray? = null
+     private var commitment: ByteArray? = null
+     private var peerCommitment: ByteArray? = null
+     private var peerChoice: ByteArray? = null
+     private var sentCommit = false
+     private var sentReveal = false
++    private var requested = false
++    private var partnerRequested = false
++    private var sentRequest = false
+     private var previous: ByteArray? = null
+-    private var report = ""
+-    private var finished = false
+ 
+     @Synchronized fun offer(view: SnapshotView): Boolean {
+         if (local != null || !view.connected || view.game != activeGame || view.inBattle ||
+             view.error != null || view.unsupported || view.cachedTabs != null || view.bestEffort != null ||
+             view.blocked != null || view.gamePicker != null) return false
+-        val lead = view.party.firstOrNull { !it.isEgg && it.hp in 1..it.maxHp } ?: return false
+-        if (lead.species !in 1..65535 || lead.species !in activeSpeciesTypeData) return false
+-        val ids = lead.moves.filter { it.pp > 0 }.map { it.id }.distinct().take(4)
+-        if (ids.isEmpty() || ids.any { it !in 1..65535 || it !in activeMoveData }) return false
+-        local = Lead(random.nextLong(), lead.species, ids)
+-        prepare()
++        val team = view.party.take(6).mapNotNull { mon ->
++            if (mon.isEgg || mon.hp !in 1..mon.maxHp || mon.species !in 1..65535 ||
++                mon.species !in activeSpeciesTypeData) return@mapNotNull null
++            val ids = mon.moves.filter { it.pp > 0 && it.id in 1..65535 && it.id in activeMoveData }
++                .map { it.id }.distinct().take(4)
++            if (ids.isEmpty()) null else Fighter(mon.species, ids)
++        }
++        if (team.isEmpty()) return false
++        local = SparTeam(random.nextLong(), team)
+         return true
+     }
+ 
+-    private fun prepare() {
+-        val a = local ?: return
+-        val b = peer ?: return
+-        if (mine != null) return
+-        mine = side(a, b)
+-        theirs = side(b, a)
+-    }
+-
+-    // Freeze the matchup at acceptance. All move powers and type effects come
+-    // from this device's existing companion tables, including hack overrides.
+-    private fun side(user: Lead, foe: Lead): Side {
+-        val own = activeSpeciesTypeData.getValue(user.species)
+-        val target = activeSpeciesTypeData.getValue(foe.species)
+-        val attacks = user.ids.map { id ->
+-            val m = activeMoveData.getValue(id)
+-            val stats = moveStats(id)
+-            if (m.power == 0) {
+-                Action(m.name + " · Guard", 0, 100, 9, true)
+-            } else {
+-                val power = if (m.power == 1) 50 else m.power.coerceIn(10, 150)
+-                val type = moveMultiplierPct(m.name, m.type, target.type1, target.type2).coerceIn(0, 400)
+-                val same = if (m.type == own.type1 || m.type == own.type2) 125 else 100
+-                val damage = ((8 + power / 5) * type * same / 10000).coerceIn(0, 65)
+-                val accuracy = stats?.accuracy?.takeIf { it in 1..100 } ?: 100
+-                val label = m.name + " · " + typeName(m.type) + " · " + damage + " HP · " + accuracy + "%"
+-                Action(label, damage, accuracy, stats?.priority?.coerceIn(-7, 7) ?: 0)
+-            }
+-        }.toMutableList()
+-        // Keep four legal actions even for a level-five starter. A move that
+-        // cannot affect the other lead is never the only way out of a draw.
+-        if (attacks.size == 4 && attacks.none { it.damage > 0 }) attacks.removeAt(3)
+-        val drills = listOf(
+-            Action("Practice jab · 14 HP · Quick", 14, 100, 1),
+-            Action("Practice smash · 27 HP · 75%", 27, 75, -1),
+-            Action("Practice guard · Block 75%", 0, 100, 9, true),
+-        )
+-        attacks.addAll(drills.take(4 - attacks.size))
+-        return Side(speciesName(user.species), attacks)
+-    }
++    private fun stamp() = battle?.let { (it.match.toLong() shl 32) + it.turn } ?: 0L
+ 
+-    @Synchronized fun choose(slot: Int): Boolean {
+-        if (mine == null || finished || choice != null || slot !in 0..3) return false
+-        // The random suffix hides a four-way choice until both sides lock.
++    @Synchronized fun choose(slot: Int, expected: Long? = null): Boolean {
++        val game = battle ?: return false
++        if (expected != null && stamp() != expected || choice != null || !game.valid(side, slot)) return false
+         val pick = ByteArray(17).also(random::nextBytes)
+         pick[0] = slot.toByte()
+         choice = pick
+-        commitment = seal(host, pick)
++        commitment = seal(game, side, pick)
+         return true
+     }
+ 
+-    private fun seal(sender: Boolean, pick: ByteArray): ByteArray {
+-        val a = checkNotNull(local)
+-        val b = checkNotNull(peer)
+-        val prefix = ByteBuffer.allocate(18).putLong(if (host) a.nonce else b.nonce)
+-            .putLong(if (host) b.nonce else a.nonce).put(turn.toByte()).put(sender.compareTo(false).toByte())
+-        return MessageDigest.getInstance("SHA-256").apply { update(prefix.array()) }.digest(pick)
++    @Synchronized fun rematch(expected: Long? = null): Boolean {
++        if (expected != null && stamp() != expected || battle?.finished != true || requested) return false
++        requested = true
++        return true
+     }
+ 
++    private fun seal(game: PartySpar, sender: Int, pick: ByteArray): ByteArray =
++        MessageDigest.getInstance("SHA-256").apply {
++            update(game.stateTag)
++            update(sender.toByte())
++        }.digest(pick)
++
++    // At most 9 header + 67 team + 17 battle + 49 commitment/reveal = 142 bytes.
+     @Synchronized fun outgoing(): ByteArray {
+-        val lead = local ?: return byteArrayOf()
+-        val data = ByteBuffer.allocate(80)
+-        data.put(if (host) 1 else 2).putLong(lead.nonce).putShort(lead.species.toShort())
+-        data.put(lead.ids.size.toByte())
+-        lead.ids.forEach { data.putShort(it.toShort()) }
+-        data.put(turn.toByte())
+-        commitment?.let {
+-            data.put(it)
+-            if (sentCommit && peerCommitment != null) {
+-                data.put(checkNotNull(choice))
+-                sentReveal = true
++        val team = local ?: return byteArrayOf()
++        val data = ByteBuffer.allocate(142)
++        data.put((0x31 + side).toByte()).putLong(team.nonce)
++        if (partnerNonce != null) {
++            data.put(team.members.size.toByte())
++            team.members.forEach { fighter ->
++                data.putShort(fighter.species.toShort()).put(fighter.moves.size.toByte())
++                fighter.moves.forEach { data.putShort(it.toShort()) }
++            }
++        }
++        battle?.let { game ->
++            data.put(game.stateTag).put(if (requested) 1 else 0)
++            sentRequest = requested
++            commitment?.let {
++                data.put(it)
++                if (sentCommit && peerCommitment != null) {
++                    data.put(checkNotNull(choice))
++                    sentReveal = true
++                }
++                sentCommit = true
+             }
+-            sentCommit = true
+         }
+         val bytes = data.array().copyOf(data.position())
+         resolve()
+         return bytes
+     }
+ 
+-    /** Reject rewrites and rollbacks. An identical heartbeat is idempotent,
+-     * even when the other writer is one exchange behind the local UI. */
++    private fun readTeam(data: ByteBuffer, nonce: Long): SparTeam {
++        val count = data.get().toInt()
++        require(count in 1..6)
++        val team = SparTeam(nonce, List(count) {
++            require(data.remaining() >= 3)
++            val species = data.short.toInt() and 65535
++            val n = data.get().toInt()
++            require(n in 1..4 && data.remaining() >= 2 * n)
++            val ids = List(n) { data.short.toInt() and 65535 }
++            if (peer == null) {
++                require(species > 0 && species in activeSpeciesTypeData)
++                require(ids.distinct() == ids && ids.all { it > 0 && it in activeMoveData })
++            }
++            Fighter(species, ids)
++        })
++        require(peer == null || peer == team)
++        return team
++    }
++
++    /** Identical heartbeats are harmless. Reject partial, reordered or rewritten
++     * choices and roster, turn or rematch changes before mutating local state. */
+     @Synchronized fun incoming(bytes: ByteArray) {
+-        if (bytes.isEmpty()) { require(peer == null); return }
++        if (bytes.isEmpty()) { require(partnerNonce == null); return }
+         if (previous?.contentEquals(bytes) == true) return
+-        require(bytes.size in 15..70)
++        require(bytes.size in 9..142)
+         val data = ByteBuffer.wrap(bytes)
+-        fun u8() = data.get().toInt() and 255
+-        fun u16() = data.short.toInt() and 65535
+-        require(u8() == if (host) 2 else 1)
++        require(data.get().toInt() == 0x32 - side)
+         val nonce = data.long
+-        val species = u16()
+-        val n = u8()
+-        require(n in 1..4 && data.remaining() >= 2 * n + 1)
+-        val ids = List(n) { u16() }
+-        val roster = Lead(nonce, species, ids)
+-        if (peer == null) {
+-            require(species > 0 && species in activeSpeciesTypeData)
+-            require(ids.distinct() == ids && ids.all { it > 0 && it in activeMoveData })
+-        } else require(roster == peer)
+-        require(u8() == turn)
+-        val size = data.remaining()
+-        require(size == 0 || size == 32 || size == 49)
+-        if (size == 0) require(peerCommitment == null)
+-        if (size > 0) {
+-            require(local != null && !finished)
+-            val lock = ByteArray(32).also { data.get(it) }
+-            require(peerCommitment == null || lock.contentEquals(peerCommitment))
+-            if (size == 49) {
+-                require(peerCommitment != null && sentCommit && peerChoice == null)
+-                val pick = ByteArray(17).also { data.get(it) }
+-                require(pick[0].toInt() in 0..3 && seal(!host, pick).contentEquals(lock))
+-                peerChoice = pick
+-            } else require(peerChoice == null)
+-            peerCommitment = lock
++        require(partnerNonce == null || nonce == partnerNonce)
++        if (!data.hasRemaining()) {
++            require(peer == null)
++            partnerNonce = nonce
++            previous = bytes.copyOf()
++            return
++        }
++        val mine = requireNotNull(local)
++        val team = readTeam(data, nonce)
++        val game = battle ?: if (host) PartySpar(mine, team) else PartySpar(team, mine)
++        if (!data.hasRemaining()) {
++            require(peer == null)
++        } else {
++            require(data.remaining() in listOf(17, 49, 66))
++            require(ByteArray(16).also { data.get(it) }.contentEquals(game.stateTag))
++            val flag = data.get().toInt()
++            require(flag == 0 || flag == 1 && game.finished)
++            require(flag == 1 || !partnerRequested)
++            if (data.hasRemaining()) {
++                require(!game.finished)
++                val lock = ByteArray(32).also { data.get(it) }
++                require(peerCommitment == null || lock.contentEquals(peerCommitment))
++                if (data.hasRemaining()) {
++                    require(peerCommitment != null && sentCommit && peerChoice == null)
++                    val pick = ByteArray(17).also { data.get(it) }
++                    require(game.valid(1 - side, pick[0].toInt()) && seal(game, 1 - side, pick).contentEquals(lock))
++                    peerChoice = pick
++                } else require(peerChoice == null)
++                peerCommitment = lock
++            } else require(peerCommitment == null)
++            partnerRequested = flag == 1
+         }
+-        peer = roster
+-        prepare()
++        partnerNonce = nonce
++        peer = team
++        battle = game
+         previous = bytes.copyOf()
+         resolve()
+     }
+ 
+     private fun resolve() {
++        val game = battle ?: return
++        if (game.finished && sentRequest && partnerRequested) {
++            game.rematch()
++            sentRequest = false
++            requested = false
++            partnerRequested = false
++        }
+         if (!sentReveal) return
+         val other = peerChoice ?: return
+         val own = checkNotNull(choice)
+-        val me = checkNotNull(mine)
+-        val them = checkNotNull(theirs)
+-        val a = me.actions[own[0].toInt()]
+-        val b = them.actions[other[0].toInt()]
+-        // Both random suffixes were locked before either was revealed.
+-        fun hit(move: Action, index: Int, guarded: Boolean): Int {
+-            val roll = ((own[index].toInt() xor other[index].toInt()) and 255) * 100 / 256
+-            return if (roll >= move.accuracy) 0 else if (guarded) move.damage / 4 else move.damage
+-        }
+-        var dealt = hit(a, if (host) 1 else 2, b.guard)
+-        var taken = hit(b, if (host) 2 else 1, a.guard)
+-        if (a.priority > b.priority && dealt >= them.hp) taken = 0
+-        if (b.priority > a.priority && taken >= me.hp) dealt = 0
+-        me.hp = (me.hp - taken).coerceAtLeast(0)
+-        them.hp = (them.hp - dealt).coerceAtLeast(0)
+-        report = "You dealt " + dealt + " HP and took " + taken + " HP."
+-        finished = me.hp == 0 || them.hp == 0 || turn >= 24
+-        turn++
++        if (host) game.play(own, other) else game.play(other, own)
+         choice = null
+         commitment = null
+         peerChoice = null
+@@ -212,23 +198,14 @@ internal class PeerDuel(private val host: Boolean) {
+     }
+ 
+     @Synchronized fun status(): Status {
+-        val a = mine
+-        val b = theirs
+-        val picking = !finished && a != null && choice == null
++        val game = battle
+         val summary = when {
+-            local == null -> if (peer != null) "Partner invites you to spar." else "Friendly lead spar"
+-            a == null || b == null -> "Waiting for your partner to join the spar."
+-            else -> {
+-                val state = when {
+-                    finished -> if (a.hp > b.hp) "You won" else if (a.hp < b.hp) "Partner won" else "Draw"
+-                    picking -> "Turn " + turn + " · Choose a move"
+-                    else -> "Turn " + turn + " · Move locked"
+-                }
+-                state + "\nYou · " + a.name + " " + a.hp + "/100 HP\nPartner · " + b.name + " " + b.hp +
+-                    "/100 HP\n" + report + "\nEqual HP. Support moves block 75%. Ties strike together."
+-            }
++            local == null -> if (partnerNonce != null) "Partner invites you to spar." else "Friendly party spar"
++            game == null -> "Waiting for your partner to join the spar."
++            else -> game.summary(side, choice != null)
+         }
+-        return Status(summary, if (picking) checkNotNull(a).actions.map { it.label } else emptyList(),
+-            local != null, finished, peer != null)
++        val moves = if (game != null && choice == null) game.labels(side) else emptyList()
++        return Status(summary, moves, local != null, game?.finished == true, partnerNonce != null,
++            stamp(), requested, partnerRequested)
+     }
+ }
+diff --git a/app/src/test/kotlin/com/pokedaisy/app/LanLinkControlsTest.kt b/app/src/test/kotlin/com/pokedaisy/app/LanLinkControlsTest.kt
+new file mode 100644
+index 0000000..5f1d177
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/LanLinkControlsTest.kt
+@@ -0,0 +1,127 @@
++package com.pokedaisy.app
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class LanLinkControlsTest {
++    private var now = 1000L
++    private val keys = LanLinkControls { now }
++    private val a = 1
++    private val b = 2
++    private val right = 16
++    private val left = 32
++    private val up = 64
++
++    @Test fun shortTapBetweenNetworkPollsIsSentOnce() {
++        keys.touch(a)
++        now += 9
++        keys.touch(0)
++        now += 22
++        assertEquals(a, keys.sample())
++        assertEquals(0, keys.sample())
++    }
++
++    @Test fun multipleFingersWithPhysicalButtonAndIndependentRelease() {
++        keys.controller(0x100)
++        keys.touch(up)
++        keys.touch(up or right or a)
++        assertEquals(0x100 or right or up or a, keys.sample())
++        keys.touch(up or right)
++        assertEquals(0x100 or right or up, keys.sample())
++        keys.controller(0)
++        assertEquals(right or up, keys.sample())
++        keys.touch(0)
++        assertEquals(0, keys.sample())
++    }
++
++    @Test fun backToBackPressHasOneReleaseAndNoPhantomChord() {
++        keys.touch(a)
++        assertEquals(a, keys.sample())
++        keys.touch(0)
++        keys.touch(a)
++        keys.touch(0)
++        keys.touch(b)
++        keys.touch(0)
++        assertEquals(0, keys.sample())
++        assertEquals(a, keys.sample())
++        assertEquals(b, keys.sample())
++        assertEquals(0, keys.sample())
++    }
++
++    @Test fun slideChangesDirectionWithoutStaleUpOrOppositeInputs() {
++        keys.touch(right or a)
++        assertEquals(right or a, keys.sample())
++        keys.touch(left or a)
++        assertEquals(left or a, keys.sample())
++        keys.controller(right)
++        assertEquals(a, keys.sample())
++        keys.controller(0)
++        assertEquals(left or a, keys.sample())
++        keys.touch(left or right)
++        assertEquals(0, keys.sample())
++    }
++
++    @Test fun staleTapIsDiscardedWhileHeldKeysKeepWorking() {
++        keys.controller(a)
++        keys.controller(0)
++        now += 126
++        assertEquals(0, keys.sample())
++        keys.touch(right)
++        now += 800
++        assertEquals(right, keys.sample())
++        keys.touch(0)
++        assertEquals(0, keys.sample())
++    }
++
++    @Test fun modalCancelDisconnectAndPadHideReleaseExpectedSources() {
++        keys.controller(b)
++        keys.touch(up)
++        assertEquals(up or b, keys.sample())
++        keys.touch(right or a)
++        keys.clearTouch()
++        assertEquals(b, keys.sample())
++        keys.touch(up or a)
++        keys.clear()
++        repeat(4) { assertEquals(0, keys.sample()) }
++        keys.controller(0xffff0000.toInt() or 0x400 or a)
++        assertEquals(a, keys.sample())
++    }
++
++    @Test fun eachGbaBitWorksFromEitherSource() {
++        for (i in 0..9) {
++            val bit = 1 shl i
++            keys.touch(bit)
++            assertEquals(bit, keys.sample())
++            keys.controller(bit)
++            keys.touch(0)
++            assertEquals(bit, keys.sample())
++            keys.controller(0)
++            assertEquals(0, keys.sample())
++        }
++    }
++
++    @Test fun noisyTouchesAreBoundedAndCannotForgeSoftReset() {
++        repeat(50) {
++            keys.touch(1 shl (it % 4))
++            keys.touch(0)
++        }
++        repeat(4) { assertEquals(1, Integer.bitCount(keys.sample())) }
++        assertEquals(0, keys.sample())
++    }
++
++    @Test fun layoutKeepsTouchableAreaAwayFromBattle() {
++        for ((w, h) in listOf(320 to 480, 390 to 744, 812 to 320, 640 to 265, 800 to 420,
++            500 to 265, 600 to 188, 800 to 980, 1200 to 650, 512 to 472)) {
++            val area = LanLinkPadArea.fit(w.toFloat(), h.toFloat())
++            assertTrue(w - 2 * area.side >= 210f)
++            assertTrue(h - area.bottom >= 140f)
++            if (area.upright) {
++                assertTrue(area.bottom in 160f..250f)
++                assertEquals(0f, area.side, 0f)
++            } else {
++                assertTrue(area.side >= 117f)
++                assertEquals(w - 2 * area.side, h * area.aspect, .01f)
++            }
++        }
++    }
++}
+diff --git a/app/src/test/kotlin/com/pokedaisy/app/LanLinkPadTest.kt b/app/src/test/kotlin/com/pokedaisy/app/LanLinkPadTest.kt
+new file mode 100644
+index 0000000..dd796ed
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/LanLinkPadTest.kt
+@@ -0,0 +1,93 @@
++package com.pokedaisy.app
++
++import com.pokedaisy.app.companion.TouchButton
++import com.pokedaisy.app.companion.TouchControlsStyle
++import com.pokedaisy.app.companion.TouchPreset
++import com.pokedaisy.app.companion.ui.TouchGeometry
++import java.net.Inet4Address
++import java.net.InetAddress
++import java.net.ServerSocket
++import java.nio.ByteBuffer
++import java.util.concurrent.CountDownLatch
++import java.util.concurrent.TimeUnit
++import org.junit.Assert.*
++import org.junit.Test
++
++class LanLinkPadTest {
++    @Test fun eachGbaKeyHasRoomOutsideTheVideo() {
++        val devices = listOf(320 to 510, 360 to 720, 390 to 412, 450 to 258,
++            500 to 184, 530 to 260, 640 to 240, 800 to 312, 960 to 492, 1200 to 732)
++        val buttons = setOf(TouchButton.A, TouchButton.B, TouchButton.START, TouchButton.SELECT,
++            TouchButton.DPAD, TouchButton.L, TouchButton.R)
++        for ((w, h) in devices) for (dp in listOf(1f, 2.625f)) {
++            for (preset in listOf(TouchPreset.SIDES, TouchPreset.MIRRORED)) {
++                val area = LanLinkPadArea.fit(w.toFloat(), h.toFloat())
++                val style = area.style(TouchControlsStyle(preset = preset), w.toFloat(), h.toFloat())
++                val p = TouchGeometry.place(style, w * dp, if (area.upright) area.bottom * dp else h * dp,
++                    dp, area.upright, area.aspect)
++                assertEquals(buttons, p.items.map { it.button }.toSet())
++                for (b in p.items) {
++                    val label = "$w x $h @ $dp $preset $b"
++                    assertTrue(label, b.left >= 0 && b.top >= 0 && b.right <= p.w && b.bottom <= p.h)
++                    assertTrue(label, area.upright || b.right <= area.side * dp ||
++                        b.left >= (w - area.side) * dp || b.top >= (h - area.bottom) * dp)
++                    assertEquals(label, listOf(b), TouchGeometry.hits(p, b.cx, b.cy, 10 * dp))
++                }
++            }
++        }
++    }
++
++    private class Player : LanLink.Events {
++        val listening = CountDownLatch(1)
++        val compare = CountDownLatch(1)
++        val paired = CountDownLatch(1)
++        val dropped = CountDownLatch(1)
++        val pad = LanLinkControls { 0L }
++        var code = ""
++        override fun listening() = listening.countDown()
++        override fun compare(code: String) { this.code = code; compare.countDown() }
++        override fun connected() = paired.countDown()
++        override fun buttons() = pad.sample()
++        override fun disconnected() = dropped.countDown()
++    }
++
++    @Test fun tapsBetweenFramesAndDisconnectReachHostThroughRealLink() {
++        val here = InetAddress.getByName("127.0.0.1") as Inet4Address
++        val port = ServerSocket(0, 1, here).use { it.localPort }
++        val p1 = Player()
++        val p2 = Player()
++        LanLink(here, 8, null, p1, port).use { host ->
++            LanLink(here, 8, here, p2, port).use { guest ->
++                host.start()
++                assertTrue(p1.listening.await(3, TimeUnit.SECONDS))
++                guest.start()
++                assertTrue(p1.compare.await(5, TimeUnit.SECONDS))
++                assertTrue(p2.compare.await(5, TimeUnit.SECONDS))
++                assertEquals(p1.code, p2.code)
++                host.accept()
++                guest.accept()
++                assertTrue(p1.paired.await(5, TimeUnit.SECONDS))
++                fun send(expected: Int) {
++                    host.offerFrame(ByteBuffer.allocate(LanLink.FRAME_BYTES))
++                    val end = System.nanoTime() + 1_000_000_000L
++                    while (host.remoteButtons() != expected && System.nanoTime() < end) Thread.sleep(1)
++                    assertEquals(expected, host.remoteButtons())
++                }
++                // Hold up + right while tapping A completely between two video frames.
++                p2.pad.touch(TouchGeometry.dpadBits(35f, -35f, 60f, true))
++                p2.pad.touch(0x51)
++                p2.pad.touch(0x50)
++                send(0x51)
++                send(0x50)
++                p2.pad.clearTouch()
++                send(0)
++                p2.pad.touch(2)
++                send(2)
++            }
++            // A live host keeps supplying the game's frames until the connection ends.
++            host.offerFrame(ByteBuffer.allocate(LanLink.FRAME_BYTES))
++            assertTrue(p1.dropped.await(5, TimeUnit.SECONDS))
++            assertEquals(0, host.remoteButtons())
++        }
++    }
++}
+diff --git a/app/src/test/kotlin/com/pokedaisy/app/adventure/TrainerAssistTest.kt b/app/src/test/kotlin/com/pokedaisy/app/adventure/TrainerAssistTest.kt
+index 602de4a..70466b1 100644
+--- a/app/src/test/kotlin/com/pokedaisy/app/adventure/TrainerAssistTest.kt
++++ b/app/src/test/kotlin/com/pokedaisy/app/adventure/TrainerAssistTest.kt
+@@ -38,7 +38,7 @@ class TrainerAssistTest {
+     private fun pair() {
+         assertTrue(host.receive(guest.frame()))
+         assertTrue(guest.receive(host.frame()))
+-        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT)
++        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
+     }
+     private fun ready() {
+         pair()
+@@ -82,7 +82,7 @@ class TrainerAssistTest {
+     @Test fun freshInputAndExplicitTrainerDetectionAreRequired() {
+         assertTrue(host.receive(guest.frame()))
+         assertFalse(host.trainerHelp(view))
+-        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT)
++        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
+         for (bad in listOf(
+             view.copy(isTrainerBattle = false), view.copy(isTrainerBattle = null),
+             view.copy(inBattle = false), view.copy(isDoubleBattle = true),
+@@ -105,7 +105,7 @@ class TrainerAssistTest {
+             val a = create(true, kind)
+             val b = create(false, kind)
+             assertTrue(a.receive(b.frame()))
+-            a.assistMenu(0, BATTLE_INPUT_MOVE_SELECT)
++            a.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
+             val known = view.copy(game = kind, isTrainerBattle = null)
+             assertFalse(a.canAssist(known.copy(enemyParty = emptyList())))
+             assertTrue(a.canAssist(known))
+@@ -123,7 +123,7 @@ class TrainerAssistTest {
+     @Test fun changingMenuAndReturningCannotReviveOldDecision() {
+         ready()
+         host.assistMenu(0, BATTLE_INPUT_ACTION_SELECT)
+-        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT)
++        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
+         assertNull(host.takeAssist(view, 1))
+         assertTrue(host.trainerHelp(view))
+         assertTrue(guest.receive(host.frame()))
+@@ -139,7 +139,7 @@ class TrainerAssistTest {
+         assertNull(host.takeAssist(view.copy(battleOpponent = listOf(foe.copy(hp = 11))), 1))
+         assertTrue(host.trainerHelp(view))
+         now += 30001
+-        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT)
++        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
+         assertNull(host.assist)
+         assertTrue(host.trainerHelp(view))
+         host.close()
+@@ -169,4 +169,215 @@ class TrainerAssistTest {
+         host.close()
+         assertNull(host.takeAssist(view, 2))
+     }
++
++    private val sent = mutableListOf<Int>()
++
++    private fun handoff() {
++        pair()
++        val consent = requireNotNull(host.prepareHandoff(view))
++        assertFalse(host.grantHandoff(view, consent + 1))
++        assertTrue(host.grantHandoff(view, consent))
++        assertTrue(guest.receive(host.frame()))
++        val request = requireNotNull(guest.assist)
++        assertTrue(request.delegated)
++        assertFalse(guest.assistPick(request.id, 1))
++        assertFalse(guest.acceptHandoff(request.id, 0))
++        assertFalse(guest.acceptHandoff(request.id, 4))
++        assertTrue(guest.acceptHandoff(request.id, 1))
++        assertFalse(guest.acceptHandoff(request.id, 1))
++        assertTrue(host.receive(guest.frame()))
++        assertTrue(sent.isEmpty())
++    }
++
++    private fun tryMove(
++        sample: SnapshotView = view, id: Int = 1, sampled: Long = now,
++        heartbeat: Long = now, ready: Boolean = true, slot: Int = 1,
++    ) = host.dispatchHandoff(sample, id, sampled, heartbeat, ready, slot).also { if (it) sent.add(slot) }
++
++    @Test fun handoffRequiresNewLocalSnapshotAndHeartbeatAndExecutesOnce() {
++        handoff()
++        assertNull(host.takeAssist(view, 1))
++        assertFalse(tryMove())
++        now = 100
++        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
++        assertFalse(tryMove(sampled = 0))
++        assertFalse(tryMove(heartbeat = 0))
++        assertFalse(tryMove(id = 2))
++        assertTrue(host.receive(guest.frame()))
++        assertTrue(tryMove())
++        assertFalse(tryMove())
++        assertEquals(listOf(1), sent)
++        assertTrue(guest.receive(host.frame()))
++        assertNull(guest.assist)
++        assertNull(host.prepareHandoff(view))
++        host.observe(atPP(17))
++        assertNull(host.prepareHandoff(atPP(17)))
++        host.observe(atPP(16))
++        assertTrue(host.prepareHandoff(atPP(16)) != null)
++    }
++
++    @Test fun manualSuggestionCannotTriggerHandoff() {
++        ready()
++        now = 100
++        assertFalse(tryMove())
++        assertTrue(sent.isEmpty())
++        assertEquals(1, host.takeAssist(view, 1))
++    }
++
++    @Test fun hostCancelsAnUnconsumedReply() {
++        handoff()
++        host.cancelAssist(1)
++        now = 100
++        assertFalse(tryMove())
++        assertTrue(sent.isEmpty())
++        assertTrue(guest.receive(host.frame()))
++        assertNull(guest.assist)
++    }
++
++    @Test fun revokeFromGuestOrDisconnectInvalidatesPendingDispatch() {
++        handoff()
++        guest.cancelAssist()
++        assertTrue(host.receive(guest.frame()))
++        now = 100
++        assertFalse(tryMove())
++        val consent = requireNotNull(host.prepareHandoff(view))
++        assertTrue(host.grantHandoff(view, consent))
++        assertTrue(guest.receive(host.frame()))
++        assertTrue(guest.acceptHandoff(2, 1))
++        assertTrue(host.receive(guest.frame()))
++        host.close()
++        now = 180
++        assertFalse(tryMove(id = 2))
++        assertTrue(sent.isEmpty())
++    }
++
++    @Test fun approvalBoundToMenuMatchupAndDeadline() {
++        pair()
++        val a = requireNotNull(host.prepareHandoff(view))
++        host.assistMenu(0, BATTLE_INPUT_ACTION_SELECT)
++        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
++        assertFalse(host.grantHandoff(view, a))
++        val b = requireNotNull(host.prepareHandoff(view))
++        host.observe(atPP(17))
++        assertFalse(host.grantHandoff(view, b))
++        val c = requireNotNull(host.prepareHandoff(view))
++        repeat(81) {
++            now += 100
++            host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
++        }
++        assertFalse(host.grantHandoff(view, c))
++        assertNull(host.assist)
++    }
++
++    @Test fun invalidPpBusyInputChangedFoeOrStaleLinkBurnTheGrant() {
++        for (case in 0..8) {
++            val run = TrainerAssistTest()
++            with(run) {
++                handoff()
++                now = 100
++                when (case) {
++                    0 -> assertFalse(tryMove(atPP(0)))
++                    1 -> assertFalse(tryMove(atPP(17)))
++                    2 -> assertFalse(tryMove(ready = false))
++                    3 -> assertFalse(tryMove(view.copy(battleOpponent = listOf(foe.copy(hp = 2)))))
++                    4 -> assertFalse(tryMove(view.copy(isDoubleBattle = true)))
++                    5 -> assertFalse(tryMove(view.copy(isTrainerBattle = false)))
++                    6 -> {
++                        repeat(6) { now += 100; host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1) }
++                        assertFalse(tryMove(heartbeat = 1))
++                    }
++                    7 -> {
++                        now = 301
++                        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
++                        assertFalse(tryMove())
++                    }
++                    else -> {
++                        repeat(21) { now += 100; host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1) }
++                        assertFalse(tryMove())
++                    }
++                }
++                assertNull(host.assist)
++                assertFalse(tryMove())
++                assertTrue(sent.isEmpty())
++            }
++        }
++    }
++
++    @Test fun offerExpiresWhileHostKeepsMoveMenuOpen() {
++        pair()
++        val ticket = requireNotNull(host.prepareHandoff(view))
++        assertTrue(host.grantHandoff(view, ticket))
++        assertTrue(guest.receive(host.frame()))
++        repeat(151) {
++            now += 100
++            host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
++        }
++        assertFalse(guest.acceptHandoff(1, 1))
++        assertNull(host.assist)
++        assertTrue(sent.isEmpty())
++    }
++
++    @Test fun forgedAutoReplyToManualRequestClosesSession() {
++        pair()
++        assertTrue(host.trainerHelp(view))
++        assertTrue(guest.receive(host.frame()))
++        assertFalse(guest.acceptHandoff(1, 1))
++        assertTrue(guest.assistPick(1, 1))
++        assertFalse(host.receive(guest.frame().replace(".R:", ".A:")))
++        assertFalse(tryMove())
++        assertTrue(sent.isEmpty())
++    }
++
++    @Test fun onlyHighlightedUsableMoveIsSharedEvenWithSeveralChoices() {
++        pair()
++        val choices = view.copy(battlePlayer = listOf(player.copy(moves = listOf(
++            player.moves[0].copy(pp = 12), player.moves[1],
++        ))))
++        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, -1)
++        assertNull(host.prepareHandoff(choices))
++        assertTrue(host.canAssist(choices)) // suggestions still work
++        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 0)
++        assertNull(host.prepareHandoff(view)) // no PP
++        val old = requireNotNull(host.prepareHandoff(choices))
++        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
++        assertFalse(host.grantHandoff(choices, old))
++        val ticket = requireNotNull(host.prepareHandoff(choices))
++        assertTrue(host.grantHandoff(choices, ticket))
++        assertTrue(guest.receive(host.frame()))
++        assertEquals(listOf("", "Quick Attack  18 PP"), guest.assist?.moves)
++        assertFalse(guest.acceptHandoff(1, 0))
++        assertTrue(guest.acceptHandoff(1, 1))
++        assertTrue(host.receive(guest.frame()))
++        now = 50
++        assertFalse(tryMove(choices, slot = 0))
++        assertFalse(tryMove(choices, slot = 1))
++        assertTrue(sent.isEmpty())
++    }
++
++    @Test fun localControllerInterruptCancelsOnlyHandoffs() {
++        handoff()
++        host.cancelHandoff()
++        now = 100
++        assertFalse(tryMove())
++        assertTrue(guest.receive(host.frame()))
++        assertTrue(host.trainerHelp(view))
++        assertTrue(guest.receive(host.frame()))
++        assertTrue(guest.assistPick(2, 1))
++        assertTrue(host.receive(guest.frame()))
++        host.cancelHandoff()
++        assertEquals(1, host.takeAssist(view, 2))
++    }
++
++    @Test fun delayedPreReplyCaptureAfterGuestApprovalCannotConfirm() {
++        now = 100
++        handoff()
++        now = 175
++        host.assistMenu(0, BATTLE_INPUT_MOVE_SELECT, 1)
++        assertFalse(tryMove(sampled = 98))
++        assertFalse(tryMove(sampled = 100))
++        assertFalse(tryMove(sampled = 101, heartbeat = 100))
++        assertTrue(sent.isEmpty())
++        assertTrue(tryMove(sampled = 101, heartbeat = 110))
++        assertEquals(listOf(1), sent)
++    }
+ }
+diff --git a/app/src/test/kotlin/com/pokedaisy/app/duel/PeerDuelTest.kt b/app/src/test/kotlin/com/pokedaisy/app/duel/PeerDuelTest.kt
+index c92cb24..cbbf9e6 100644
+--- a/app/src/test/kotlin/com/pokedaisy/app/duel/PeerDuelTest.kt
++++ b/app/src/test/kotlin/com/pokedaisy/app/duel/PeerDuelTest.kt
+@@ -30,7 +30,7 @@ class PeerDuelTest {
+     private fun tick(repeat: Int = 1) = repeat(repeat) {
+         val h = host.outgoing()
+         val g = guest.outgoing()
+-        assertTrue(h.size <= 70 && g.size <= 70)
++        assertTrue(h.size <= 142 && g.size <= 142)
+         host.incoming(g)
+         guest.incoming(h)
+     }
+@@ -151,8 +151,7 @@ class PeerDuelTest {
+             val moves = activeMoveData.filter { it.key > 0 && it.value.power > 1 }.keys.sorted()
+             assertTrue(game.name, a.offer(lead(species[0], moves[0]).copy(game = game)))
+             assertTrue(game.name, b.offer(lead(species[1], moves[1]).copy(game = game)))
+-            a.incoming(b.outgoing())
+-            b.incoming(a.outgoing())
++            repeat(3) { a.incoming(b.outgoing()); b.incoming(a.outgoing()) }
+             assertTrue(game.name, a.choose(0) && b.choose(0))
+             repeat(3) {
+                 val left = a.outgoing()
+@@ -164,4 +163,234 @@ class PeerDuelTest {
+             assertTrue(game.name, b.status().summary.startsWith("Turn 2"))
+         }
+     }
++
++    private fun party(vararg members: SnapshotView) =
++        members.first().copy(party = members.flatMap { it.party })
++
++    private fun startParty() {
++        assertTrue(host.offer(party(lead(4, 52, 45, 98, 105), lead(7, 55, 45))))
++        assertTrue(guest.offer(party(lead(1, 22, 45), lead(7, 55, 45))))
++        tick(4)
++    }
++
++    private fun play(a: Int, b: Int) {
++        assertTrue(host.choose(a))
++        assertTrue(guest.choose(b))
++        tick(5)
++    }
++
++    @Test fun consentProtectsEntireRosterAndSixPartyFitsFrame() {
++        val team = party(*(1..6).map { lead(it, 52, 45, 33, 98) }.toTypedArray())
++        assertTrue(host.offer(team))
++        val invite = host.outgoing()
++        assertEquals(9, invite.size)
++        repeat(5) {
++            guest.incoming(invite)
++            assertTrue(guest.outgoing().isEmpty())
++            assertTrue(invite.contentEquals(host.outgoing()))
++        }
++        assertTrue(guest.offer(team))
++        tick(5)
++        assertEquals(9, host.status().moves.size)
++        assertTrue(host.choose(8))
++        assertTrue(guest.choose(8))
++        val a = host.outgoing()
++        val b = guest.outgoing()
++        host.incoming(b)
++        guest.incoming(a)
++        val ha = host.outgoing()
++        val ga = guest.outgoing()
++        assertEquals(142, ha.size)
++        assertEquals(142, ga.size)
++        host.incoming(ga)
++        guest.incoming(ha)
++        tick(6)
++        assertTrue(host.status().summary.contains("6/6 ready"))
++        assertTrue(guest.status().summary.startsWith("Turn 2"))
++        assertTrue(host.status().summary.contains("CHARIZARD"))
++        assertEquals(11, team.party.last().hp)
++    }
++
++    @Test fun switchingChangesTypeTargetPreservesBenchHpAndRejectsStaleTaps() {
++        startParty()
++        val old = guest.status()
++        assertTrue(old.moves[4].contains("SQUIRTLE"))
++        assertTrue(host.status().moves[0].contains("40 HP"))
++        play(0, 4)
++        assertFalse(guest.choose(0, old.stamp))
++        assertTrue(guest.status().summary.contains("You · SQUIRTLE 90/100 HP"))
++        assertTrue(host.status().summary.contains("Partner · SQUIRTLE 90/100 HP"))
++        assertTrue(host.status().moves[0].contains("10 HP"))
++        assertTrue(guest.status().moves[4].contains("100/100 HP"))
++        play(4, 4)
++        assertTrue(guest.status().moves[4].contains("90/100 HP"))
++        assertTrue(host.status().summary.contains("You · SQUIRTLE 100/100 HP"))
++        assertFalse(host.choose(-1))
++        assertFalse(guest.choose(5))
++    }
++
++    @Test fun partyKnockoutSendsNextAndNeverOffersAFaintedSwitch() {
++        startParty()
++        repeat(3) { play(0, 0) }
++        assertFalse(host.status().finished)
++        assertFalse(guest.status().finished)
++        assertEquals(4, guest.status().moves.size)
++        assertFalse(guest.choose(4))
++        assertTrue(guest.status().summary.contains("You · SQUIRTLE 100/100 HP · 1/2 ready"))
++        assertTrue(host.status().summary.contains("Sent out SQUIRTLE"))
++        assertEquals(5, host.status().moves.size)
++        play(3, 1)
++        assertTrue(host.status().summary.contains("healed"))
++    }
++
++    @Test fun unilateralRematchCannotResetOrReusePreviousTurn() {
++        start()
++        val firstTurn = guest.outgoing()
++        assertFalse(guest.rematch())
++        repeat(3) { play(0, 0) }
++        assertTrue(host.status().finished)
++        val end = host.status()
++        assertTrue(host.rematch(end.stamp))
++        assertFalse(host.rematch())
++        tick(35)
++        assertTrue(host.status().finished && guest.status().finished)
++        assertTrue(guest.status().partnerRequested)
++        val finalFrame = host.outgoing()
++        assertTrue(guest.rematch())
++        // Asymmetric send and receive interleaving.
++        repeat(6) { host.incoming(guest.outgoing()); guest.incoming(host.outgoing()) }
++        assertFalse(host.status().finished)
++        assertFalse(guest.status().requested)
++        assertTrue(host.status().summary.startsWith("Turn 1 "))
++        assertTrue(guest.status().summary.contains("Match 2"))
++        assertTrue(guest.status().summary.contains("You · BULBASAUR 100/100 HP"))
++        assertFalse(host.choose(0, end.stamp))
++        reject { host.incoming(firstTurn) }
++        reject { guest.incoming(finalFrame) }
++        play(0, 1)
++        assertTrue(guest.status().summary.contains("You · BULBASAUR 90/100 HP"))
++    }
++
++    @Test fun malformedInitialPartyAndChangedBenchAreRejectedBeforeMutation() {
++        val team = party(lead(4, 52, 45, 33, 98), lead(7, 55, 45))
++        assertTrue(host.offer(team))
++        assertTrue(guest.offer(team))
++        guest.incoming(host.outgoing())
++        val roster = guest.outgoing()
++        reject { host.incoming(roster.copyOf().apply { this[9] = 7 }) }
++        reject { host.incoming(roster.copyOf().apply { this[9] = 0 }) }
++        reject { host.incoming(roster.copyOf().apply { this[12] = 5 }) }
++        reject { host.incoming(roster.copyOf().apply { this[14] = 45 }) }
++        reject { host.incoming(roster.copyOf().apply { this[22] = 0 }) }
++        reject { host.incoming(roster.copyOf(roster.size - 1)) }
++        reject { host.incoming(ByteArray(143)) }
++        assertTrue(host.status().moves.isEmpty())
++        host.incoming(roster)
++        tick(3)
++        val ready = guest.outgoing()
++        reject { host.incoming(ready.copyOf().apply { this[22] = 1 }) }
++        reject { host.incoming(ready.copyOf().apply { this[lastIndex] = 1 }) }
++        reject { host.incoming(ready.copyOf().apply { this[lastIndex-1] = (this[lastIndex-1]+1).toByte() }) }
++        play(4, 0)
++    }
++
++    @Test fun skipEggsFaintedUnknownAndDepletedMovesWithoutMutatingSnapshots() {
++        val lead = lead(4, 52, 45).party.single()
++        val view = lead(1, 22).copy(party = listOf(lead.copy(isEgg = true), lead.copy(hp = 0),
++            lead.copy(species = 65535), lead.copy(moves = lead.moves.map { it.copy(pp = 0) }),
++            lead.copy(moves = listOf(lead.moves[0].copy(pp = 0), lead.moves[1]))))
++        assertTrue(host.offer(view))
++        assertTrue(guest.offer(lead(1, 22)))
++        tick(4)
++        assertEquals(4, host.status().moves.size)
++        assertTrue(host.status().moves.first().contains("Guard"))
++        assertTrue(host.status().summary.contains("1/1 ready"))
++        assertEquals(0, view.party.last().moves.first().pp)
++    }
++
++    @Test fun queuedMessagesAndDuplicateHeartbeatsStayInSyncAcrossRematches() {
++        val squad = party(lead(4, 52, 45, 98, 105), lead(7, 55, 45, 33, 44),
++            lead(1, 22, 71, 33, 45), lead(6, 53, 38, 17), lead(25, 85, 98), lead(16, 16, 33))
++        assertTrue(host.offer(squad))
++        assertTrue(guest.offer(squad.copy(party = squad.party.reversed())))
++        tick(4)
++        val order = java.util.Random(281)
++        val toHost = java.util.ArrayDeque<ByteArray>()
++        val toGuest = java.util.ArrayDeque<ByteArray>()
++        fun send(sender: PeerDuel, queue: java.util.ArrayDeque<ByteArray>) {
++            val bytes = sender.outgoing()
++            assertTrue(bytes.size <= 142)
++            queue.addLast(bytes)
++            if (order.nextBoolean()) queue.addLast(bytes)
++        }
++        fun receive(peer: PeerDuel, queue: java.util.ArrayDeque<ByteArray>) {
++            if (queue.isNotEmpty()) peer.incoming(queue.removeFirst())
++        }
++        repeat(6) { match ->
++            if (match != 0) {
++                assertTrue(host.rematch())
++                assertTrue(guest.rematch())
++                tick(5)
++            }
++            var rounds = 0
++            while (!host.status().finished) {
++                assertFalse(guest.status().finished)
++                assertEquals(host.status().stamp, guest.status().stamp)
++                val h = host.status()
++                val g = guest.status()
++                assertTrue(host.choose(order.nextInt(h.moves.size), h.stamp))
++                send(host, toGuest)
++                if (order.nextBoolean()) receive(guest, toGuest)
++                assertTrue(guest.choose(order.nextInt(g.moves.size), g.stamp))
++                repeat(12) {
++                    when (order.nextInt(4)) {
++                        0 -> send(host, toGuest)
++                        1 -> send(guest, toHost)
++                        2 -> receive(host, toHost)
++                        3 -> receive(guest, toGuest)
++                    }
++                }
++                while (toHost.isNotEmpty()) receive(host, toHost)
++                while (toGuest.isNotEmpty()) receive(guest, toGuest)
++                tick(6)
++                assertEquals(h.stamp + 1, host.status().stamp)
++                assertEquals(host.status().stamp, guest.status().stamp)
++                assertTrue(++rounds <= 54)
++            }
++            val a = host.status().summary
++            val b = guest.status().summary
++            assertTrue(guest.status().finished)
++            assertTrue(a.contains("Match " + (match + 1)))
++            assertEquals(a.startsWith("You won"), b.startsWith("Partner won"))
++            assertEquals(a.startsWith("Partner won"), b.startsWith("You won"))
++            assertEquals(a.startsWith("Draw"), b.startsWith("Draw"))
++        }
++    }
++
++    @Test fun sameTurnCrossKnockoutAndAccumulatedHpAreMirrored() {
++        val same = party(lead(4, 52, 45), lead(7, 55, 45))
++        assertTrue(host.offer(same))
++        assertTrue(guest.offer(same))
++        tick(5)
++        repeat(10) { play(0, 0) }
++        assertTrue(host.status().summary.contains("You · SQUIRTLE 100/100 HP · 1/2 ready"))
++        assertTrue(guest.status().summary.contains("You · SQUIRTLE 100/100 HP · 1/2 ready"))
++        repeat(10) { play(0, 0) }
++        assertTrue(host.status().summary.startsWith("Draw · Team HP 0 vs 0"))
++        assertTrue(guest.status().summary.startsWith("Draw · Team HP 0 vs 0"))
++    }
++
++    @Test fun rosterCannotDivergeBySendingDifferentValidIdsBeforeFirstConfirmation() {
++        val lead = lead(4, 52)
++        assertTrue(host.offer(lead))
++        assertTrue(guest.offer(lead))
++        tick()
++        val honest = guest.outgoing()
++        // A different valid move at the far end yields different locally computed rules.
++        val changed = honest.copyOf().apply { this[14] = 55 }
++        host.incoming(changed)
++        reject { guest.incoming(host.outgoing()) }
++        assertTrue(guest.status().moves.isEmpty())
++        assertFalse(guest.choose(0))
++    }
+ }

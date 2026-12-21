@@ -10,6 +10,16 @@ Keep the original per-game 2D option and require working interactions,
 legible characters and stable frame times. See [the current field study](sunlit-fields.md)
 for the two-engine pilot and the remaining comparisons.
 
+Patch 0880 adds matched battle replay checks in
+`tools/scenery_verify_battle_replay.py`. For the five recognized grass
+battle profiles, compare native pixels and the lower 48 lines across
+send-out, an attack, a stat change and menu transitions. Treat the field
+palette and the currently addressed OBJ palette separately. Require native
+ownership at each pixel, including masked overlays and widescreen edges.
+Keep the original battle text and retain a frame before, during and after
+each moving pose. An in-process guest marker, loopback traffic and a desktop
+replay do not establish two-device or signed-build approval.
+
 Start with `tools/scenery_profiles.json`. The 25-game English release target
 includes the original sixteen GBA cartridges, Red, Blue, Yellow, Gold, Silver,
 Crystal, LeafGreen, HeartGold, and SoulSilver. The compact 19-game queue still

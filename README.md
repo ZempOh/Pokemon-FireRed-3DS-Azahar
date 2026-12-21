@@ -2,37 +2,37 @@
 
 Play with 3D scenery, seasons and changing weather using your own ROM.
 
-**[Choose a game and get started](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/voxel.html)** · **[Compare 2D and 3D](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/gallery.html)**
+**[Choose a game and get started](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/voxel.html)** · **[Compare 2D and 3D](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/pokedaisy-library.html)**
 
 ## Start playing
 
 | Your device | What to do |
 | --- | --- |
-| Android / AYN Thor | [Install the tested PokéDaisy APK](https://github.com/ZempOh/Pokemon-FireRed-3DS-Azahar/releases/download/graphics-upgrade-2026-11-18/PokeDaisy-3D-Scenery-11-Games-v4-2026-11-21.apk), then import your matching GBA ROM. |
+| Android / AYN Thor | [Install the tested PokéDaisy APK](https://github.com/ZempOh/Pokemon-FireRed-3DS-Azahar/releases/download/graphics-upgrade-2026-11-18/PokeDaisy-HD-3D-25-Games-2026-12-20.apk), then import your matching ROM. |
 | Azahar | [Open the builder](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/voxel.html#azahar-builder), choose Classic, FireRed or FRLG+, select the requested ROM version, then build and download. |
 
 The website builds locally in your browser. Your ROM is not uploaded. ROMs and saves are not included.
 
 ## Graphics and weather
 
-In PokéDaisy, open **Settings → Screen → Voxel 3D** to change the graphics.
-Choose **Visual Climate → Automatic** for calendar seasons and naturally changing weather, or choose them manually.
-Weather is cosmetic and does not change battle rules. Character and battle Pokémon artwork stays original.
+- For Game Boy, Game Boy Color, and Game Boy Advance, use **Settings → Screen → Graphics** to choose 2D or 3D.
+- For HeartGold and SoulSilver, use **Settings → Screen → DS Resolution** to choose Original or enhanced 2×. Each game remembers its settings.
+- Choose **Visual Climate → Automatic** for local calendar seasons and changing weather. Use **Manual** to preview a season or weather preset.
+- Choose **Pokémon Detail → HD** for enhanced battle sprites in the supported games.
 
 <!-- CURRENT SCENERY STATUS -->
 ## Available now
 
-- **Android:** the published APK supports 11 tested game profiles. [See games and ROM versions](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/android-climate.html).
-- **Azahar:** Classic, FireRed and FRLG+ have tested native builds. [See screenshots and results](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/climate-3d.html).
+One app supports 25 tested games on AYN Thor. Each game remembers its display settings. Testing covered selected scenes, interactions and battles. Individual maps and sprites can vary.
 
-The unified 16-game Android app and per-game graphics toggle are still being tested. New downloads will appear only after their exact builds pass Thor checks. The published Android build has known winter-ground gaps; fixes are awaiting retest.
+[Download Pokédaisy](https://github.com/ZempOh/Pokemon-FireRed-3DS-Azahar/releases/download/graphics-upgrade-2026-11-18/PokeDaisy-HD-3D-25-Games-2026-12-20.apk) · [Compatible ROMs and Thor screenshots](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/pokedaisy-library.html) · [Repository screenshots](docs/screenshots/pokedaisy-library/README.md)
 
-Scenery support covers reviewed environmental patterns and tested scenes, not every asset on every map.
+[Azahar builders for Classic, FireRed, and FRLG+](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/voxel.html#azahar-builder).
 <!-- CURRENT SCENERY STATUS END -->
 
 ## Screenshots
 
-The [gallery](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/gallery.html) has matching 2D/3D screenshots, seasons and battles. Coverage describes the recorded scenes, not every map.
+The [gallery](https://zempoh.github.io/Pokemon-FireRed-3DS-Azahar/pokedaisy-library.html) has matching 2D/3D screenshots, seasons and battles. Coverage describes the recorded scenes, not every map.
 
 | FireRed 3DS | FireRed & LeafGreen+ |
 | --- | --- |

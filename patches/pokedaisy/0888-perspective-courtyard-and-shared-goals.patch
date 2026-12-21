@@ -1,0 +1,2091 @@
+diff --git a/app/src/main/cpp/nds/pk_nds_gl.cpp b/app/src/main/cpp/nds/pk_nds_gl.cpp
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -708,6 +708,41 @@
+     return renderer && renderer->PrepareBattleDetail(texture, gl.battleDetailHd) ? 3u << 28 : 0;
+ }
+ 
++
++// English rev-10 HG/SS, exterior New Bark. A centered card also appears
++// behind a field menu, so reject active tasks and paused field processes.
++bool onPlayerCard(const GPU& gpu, const Polygon& p, void* context)
++{
++    auto& nds = *static_cast<NDS*>(context);
++    const auto* profile = gl.roomField;
++    if (!profile || newBarkScene(nds, profile) != 60) return false;
++    const u32 fs = roomRead(nds, profile->fieldSystemPtr);
++    const u32 pm = roomRead(nds, fs + profile->offProcessManager);
++    const u32 avatar = roomRead(nds, fs + profile->offPlayerAvatar);
++    if (avatar < 0x02000000 || avatar > 0x023fff00 || (avatar & 3) ||
++        roomRead(nds, pm + 8) || roomRead(nds, fs + profile->offTask) ||
++        roomRead(nds, avatar + profile->offAvatarState)) return false;
++
++    // Full 32x32 I4 cell and 16-colour palette witnessed on each game.
++    // Idle and stepping poses have distinct slots. Never admit a slot alone.
++    struct Pose { u32 tex, crc; };
++    static constexpr Pose poses[] = {
++        {0x2d2329be,0x3f89747a}, {0x2d2329fe,0x3fc7cc8d},
++        {0x2d232a3e,0xa257f6df}, {0x2d232a7e,0xe3c69ed3},
++        {0x2d232abe,0x3bc2f80c}, {0x2d232afe,0xf9845eb5},
++        {0x2d232b3e,0xb5b1bd4f}, {0x2d232bfe,0xd7644a2e},
++        {0x2d232ebe,0xd2bb5889}, {0x2d232efe,0xfcdba4a8},
++        {0x2d232f3e,0x4ec4cb14}, {0x2d232f7e,0x6e1b3f8e},
++    };
++    const auto [texture, palette] = nativeMaterialBanks(gpu);
++    if (!texture || !palette || p.TexPalette != 0xdc ||
++        crc32(0, palette + 0xdc * 16, 32) != 0x65f3087b) return false;
++    for (const auto& pose : poses)
++        if (p.TexParam == pose.tex)
++            return crc32(0, texture + (pose.tex & 65535u) * 8, 512) == pose.crc;
++    return false;
++}
++
+ u32 onFieldMaterial(const GPU& gpu, void* context)
+ {
+     auto& nds = *static_cast<NDS*>(context);
+@@ -855,6 +890,7 @@
+         r->BlitHook = onBlit;
+         if (gl.roomField && r->PrepareFieldDetail()) {
+             r->FieldMaterialHook = onFieldMaterial;
++            r->FieldPlayerHook = onPlayerCard;
+             r->FieldMaterialUser = nds;
+             LOGI("DS field detail procedural=%dx%d layers=4 period=4x4_native_tiles filter=linear_mipmap_linear target=%dx%d",
+                  GLRenderer::FieldDetailSize, GLRenderer::FieldDetailSize, scale * 256, scale * 192);
+diff --git a/app/src/main/cpp/pk_field_lens.h b/app/src/main/cpp/pk_field_lens.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_field_lens.h
+@@ -0,0 +1,11 @@
++#pragma once
++// Pitch is measured downwards from the horizontal. Preserve square pixels.
++// Depth limits apply only to the camera, never to map logic or game objects.
++static inline float pk_lens_project(int width,int height,float world_dx,float world_dy,float z,float* sx,float* sy){
++    const float distance=1.38f*height;
++    const float denominator=distance-0.76604444f*world_dy-0.64278761f*z;
++    const float scale=1.16f*distance/(denominator<0.32f*distance ? 0.32f*distance : denominator);
++    *sx=0.5f*width+world_dx*scale;
++    *sy=0.5f*height+(0.64278761f*world_dy-0.76604444f*z)*scale;
++    return scale;
++}
+diff --git a/app/src/main/cpp/pk_gb_miniature.h b/app/src/main/cpp/pk_gb_miniature.h
+--- a/app/src/main/cpp/pk_gb_miniature.h
++++ b/app/src/main/cpp/pk_gb_miniature.h
+@@ -46,8 +46,122 @@
+     return true;
+ }
+ 
++/* Flowers in Pallet rise above their native tile. Remember only the depth
++ * pixels actually won by an animated bloom in a possible upper-body window.
++ * Eligibility still comes from the full native owner, tile and palette
++ * checks in gbMiniature. The ground line and other scenery retain normal depth. */
++enum { GB_UPPER_W=18, GB_UPPER_H=22, GB_UPPER_N=GB_UPPER_W*GB_UPPER_H };
++struct GbBloomWindow {
++    int object,x,y;
++    uint32_t actor;
++    uint32_t initial[GB_UPPER_N], previous[GB_UPPER_N], bloom[GB_UPPER_N];
++};
++static struct GbBloomWindow gbBloomWindows[4];
++static unsigned gbBloomCount;
++
++static void gbBloomBegin(const struct VoxelView* view,int ox,int oy) {
++    gbBloomCount=0;
++    for(int k=0;k+3<gbNObjs && gbBloomCount<4;k++) {
++        const struct GbObj* o=gbObjs+k;
++        int x=o->x-((o->attr&32)?8:0),y=o->y;
++        if((o->tile&3) ||
++           o[1].tile!=o->tile+1 || o[2].tile!=o->tile+2 || o[3].tile!=o->tile+3)continue;
++        const int foot=oy+y+16;
++        if(foot<view->top || foot>=view->top+view->rows*VOXEL_TILE)continue;
++        int sx=voxelX(view,ox+x+8,foot),sy=voxelY(view,foot,0);
++        if(sx<10 || sy<22 || sx+10>view->width || sy+2>view->height)continue;
++        struct GbBloomWindow* w=gbBloomWindows+gbBloomCount++;
++        memset(w,0,sizeof *w);
++        w->object=k; w->x=sx-GB_UPPER_W/2; w->y=sy-22;
++    }
++}
++
++static void gbBloomSample(const struct VoxelView* view,int fx,int fy,bool after) {
++    if(!gbBloomCount)return;
++    int sx=voxelX(view,fx,fy),sy=voxelY(view,fy,0);
++    for(unsigned i=0;i<gbBloomCount;++i) {
++        struct GbBloomWindow* w=gbBloomWindows+i;
++        if(sx+12<w->x || sx-12>=w->x+GB_UPPER_W || sy+8<w->y || sy-24>=w->y+GB_UPPER_H)continue;
++        for(int y=0;y<GB_UPPER_H;++y) {
++            const uint32_t* z=view->depth+(w->y+y)*view->width+w->x;
++            int j=y*GB_UPPER_W;
++            if(!after) {
++                memcpy(w->initial+j,z,GB_UPPER_W*sizeof(*z));
++                continue;
++            }
++            for(int x=0;x<GB_UPPER_W;++x,++j) {
++                if(z[x]<=w->initial[j])continue;
++                // Preserve a hard surface behind a stack of several petals.
++                if(w->initial[j]!=w->bloom[j])w->previous[j]=w->initial[j];
++                w->bloom[j]=z[x];
++            }
++        }
++    }
++}
++
++static void gbMiniFinish(const struct VoxelView* v) {
++    for(unsigned i=0;i<gbBloomCount;++i) {
++        struct GbBloomWindow* w=gbBloomWindows+i;
++        if(!w->actor)continue;
++        for(int j=0;j<GB_UPPER_N;++j) {
++            uint32_t* z=v->depth+(w->y+j/GB_UPPER_W)*v->width+w->x+j%GB_UPPER_W;
++            if(!w->bloom[j] || *z!=w->bloom[j] || (*z&511u) ||
++               *z<=w->actor || w->previous[j]>w->actor) {
++                w->bloom[j]=0;
++                continue;
++            }
++            *z=w->actor;
++        }
++    }
++    pk_mini_finish(v->out,v->depth,v->width,v->height,gbGen1BattleCrc);
++    // Leave the actual surface depth intact for weather and later drawing.
++    for(unsigned i=0;i<gbBloomCount;++i) {
++        struct GbBloomWindow* w=gbBloomWindows+i;
++        if(!w->actor)continue;
++        for(int j=0;j<GB_UPPER_N;++j)if(w->bloom[j])
++            v->depth[(w->y+j/GB_UPPER_W)*v->width+w->x+j%GB_UPPER_W]=w->bloom[j];
++    }
++    gbBloomCount=0;
++}
++
++// Gen 1 reconstructs a resident just outside hardware OAM while the map
++// scrolls. Only the two verified Pallet residents can use those quartets.
++// Recompute the same wrapped pixel anchor as gbObjsOffScreen and require
++// the live standing frame, tile slot and facing to agree. Never promote a
++// missing interior sprite or a follower.
++static bool gbPalletMargin(const struct GbSnap* s,int ox,int oy,int k,
++                           int owner,int x,int y,bool reconstructed) {
++    if(owner!=2 && owner!=3)return false;
++    const uint8_t *a=s->spr1+16*owner,*b=s->spr2+16*owner;
++    const bool yellow=gbGen1BattleCrc==0x7d527d62u;
++    if(a[0]!=(owner==2?13:47) || b[14]!=owner+(yellow?3:2) ||
++       (b[7]&0x80) || gbToggledOff(s,owner))return false;
++    if(!reconstructed)
++        return a[2]!=255 && abs((int8_t)(uint8_t)(a[6]-x))<=2 &&
++               abs((int8_t)(uint8_t)(a[4]-y))<=2;
++    if(((k-gbNativeObjCount)&3) || gbOamHas(x,y,gbNativeObjCount) ||
++       (x>GB_EDGE_STEP-16 && x<GBW-GB_EDGE_STEP &&
++        y>GB_EDGE_STEP-16 && y<GBH-GB_EDGE_STEP))return false;
++    int px=32+16*b[5]-ox,py=28+16*b[4]-oy;
++    int dx=(int8_t)(uint8_t)(a[6]-px),dy=(int8_t)(uint8_t)(a[4]-py);
++    if(abs(dx)<=16 && abs(dy)<=16){px+=dx;py+=dy;}
++    if(x!=px || y!=py)return false;
++    const int face=(a[9]>>2)&3;
++    for(int j=0;j<4;++j) {
++        const struct GbObj* o=gbObjs+k+j;
++        const int8_t* q=GB_FACE[face][j];
++        if(!o->over || o->x!=x+q[1] || o->y!=y+q[0] ||
++           o->tile!=12*(b[14]-1)+q[2] || o->attr!=(q[3]?32:0))return false;
++    }
++    return true;
++}
++
++// The perspective renderer uses its own persistent depth target.
++static const uint32_t* gbMiniLensDepth;
+ static bool gbMiniature(const struct GbSnap* s,const struct VoxelView* v,int ox,int oy,int k) {
+-    if(k+3>=gbNativeObjCount || !s->ok || s==&gbGood || s->battle || s->text ||
++    const bool reconstructed=k>=gbNativeObjCount;
++    if(k+3>=gbNObjs || (reconstructed ? gbGen!=1 : k+3>=gbNativeObjCount) ||
++       !s->ok || s==&gbGood || s->battle || s->text ||
+        gbR->sgbBorders || gbR->d.sgbRenderMode || gbWinPart || (gbLcdc&6)!=2 ||
+        s->w!=10 || s->h!=9)return false;
+     const bool johto=gbGen==2;
+@@ -63,7 +177,8 @@
+     const struct GbObj* o=gbObjs+k;
+     const int mirror=(o->attr&32)!=0,x=o->x-8*mirror,y=o->y;
+     const int bank=johto&&!gbGoldSilver?8:0;
+-    if(x<0 || y<0 || x+16>GBW || y+16>GBH || (o->tile&3) || o->tile>252)return false;
++    const bool margin=reconstructed || x<0 || y<0 || x+16>GBW || y+16>GBH;
++    if((johto && margin) || (o->tile&3) || o->tile>252)return false;
+     for(int q=0;q<4;q++){
+         const struct GbObj* a=o+q;
+         if(a->tile!=o->tile+q || a->x!=x+8*((q&1)^mirror) || a->y!=y+8*(q/2) ||
+@@ -83,6 +198,8 @@
+             int sx=64+dx+(int8_t)(uint8_t)(e[23]+e[25]-s->objs[23]);
+             int sy=60+dy+(int8_t)(uint8_t)(e[24]+e[26]-s->objs[24]);
+             if(!role?(x!=64 || y!=60):(abs(sx-x)>2 || abs(sy-y)>2))continue;
++        }else if(margin){
++            if(!gbPalletMargin(s,ox,oy,k,owner,x,y,reconstructed))continue;
+         }else if(e[2]==255 || abs(e[6]-x)>2 || abs(e[4]-y)>2 ||
+                  (owner && gbToggledOff(s,owner)))continue;
+         int base=johto?e[2]:12*(s->spr2[16*owner+14]-1);
+@@ -106,10 +223,20 @@
+     int foot=oy+y+16;
+     if(foot<v->top || foot>=v->top+v->rows*VOXEL_TILE)return false;
+     int sx=voxelX(v,ox+x+8,foot),sy=voxelY(v,foot,0);
+-    if(sx<10 || sy<22 || sx+10>v->width || sy+2>v->height)return false;
++    if(sx<10 || sy<22 || sx+10>v->width || sy+2>v->height){
++        // A verified Pallet resident near a source edge can have its feet
++        // outside the target. The camera clips the true projected body.
++        // Falling back here would put an unprojected sprite on the scenery.
++        if(!gbMiniLensDepth || gbMiniLensDepth!=v->depth || johto ||
++           (kind!=5 && kind!=7) || sx< -16 || sy<0 ||
++           sx>v->width+16 || sy>v->height+32)return false;
++    }
+     int pose=phase?2+2*dir+phase:dir;
+     uint32_t depth=(uint32_t)(foot-v->top+1)*512u+511u-(unsigned)k;
+     bool queued=pk_mini_queue(kind,pose,mirror,sx,sy,depth,palette);
++    if(queued && !johto)
++        for(unsigned i=0;i<gbBloomCount;++i)
++            if(gbBloomWindows[i].object==k)gbBloomWindows[i].actor=depth;
+ #ifdef PK_GB_MINIATURE_TRACE
+     if(queued)fprintf(stderr,"MINI %d %d %d %d %d %d %d %d\n",kind,pose,mirror,sx,sy,k,x,y);
+ #endif
+diff --git a/app/src/main/cpp/pk_miniature.c b/app/src/main/cpp/pk_miniature.c
+--- a/app/src/main/cpp/pk_miniature.c
++++ b/app/src/main/cpp/pk_miniature.c
+@@ -1,4 +1,5 @@
+ #include "pk_miniature.h"
++#include "pk_field_lens.h"
+ // Compact solid-voxel actor rasterizer, orthographic camera, single bone per voxel.
+ // No dependency on GLES or Android. Half model units equal one quarter field texel.
+ #include <stdint.h>
+@@ -307,6 +308,131 @@
+     volume(-2.4,37,0,5.6,3.25,5.1,2.4,1,mixColor(pal[5],pal[14],0.12000000));
+ }
+ 
++// The smaller field figures share the same six joint pivots as the original
++// two. Material indices come from their own live palette. Do not carry a
++// cap, shirt, or colors between distinct sprite sheets.
++static void miniatureBody(Paint face,Paint tan,Paint top,Paint cuff,
++                          Paint pants,Paint sole,Paint toe,Paint edge) {
++    volume(0,11.6,0,6.5,6.6,4.5,3.15,0,top);
++    volume(0,7,0,6,2.45,4.35,3,0,pants);
++    volume(0,17,0,3.4,2.85,3.2,2,0,tan);
++    for(int k=-1;k<=1;k+=2) {
++        int arm=k<0?2:3,leg=k<0?4:5;
++        double x=k*3.25;
++        volume(x,5.05,-.1,2.88,3,3.1,3.1,leg,pants);
++        volume(x,1,1.3,3,1.2,4.1,4,leg,edge);
++        volume(x,2.1,1.25,3.03,1.57,4.3,3.3,leg,sole);
++        volume(x,2.35,4,1.85,.87,1.7,3,leg,toe);
++        volume(k*7.1,13,0,2.74,3.8,3.25,2.6,arm,cuff);
++        volume(k*7.95,10,1,2.05,3.2,2.32,2.2,arm,tan);
++        volume(k*8.1,8.6,1.4,2.22,2.64,2.25,2.6,arm,face);
++        volume(k*7.25,9.1,3,1,1.46,1.13,2,arm,tan);
++    }
++}
++static void miniatureFace(Paint skin,Paint tan,Paint root,Paint ink,Paint white) {
++    volume(0,25,-1.7,10.6,8.7,8.8,2.7,1,root);
++    volume(0,24.4,2.1,9.38,7.47,8.25,2.6,1,skin);
++    for(int k=-1;k<=1;k+=2) {
++        volume(k*9.65,23,1.85,1.8,2.48,2,2,1,skin);
++        volume(k*10.1,23,3.15,1.05,1.75,.8,2,1,tan);
++        volume(k*8.78,26,4.2,1.68,3.35,2.1,2.45,1,root);
++        volume(k*4.12,23.85,10,1.1,2.22,.66,8,1,ink);
++        volume(k*4.04,25.25,10.78,.71,.63,.33,8,1,white);
++        volume(k*6.5,21.28,9.05,1.43,.85,.52,2,1,tan);
++    }
++    volume(0,20.2,9.6,1.17,.68,.58,2,1,tan);
++}
++static void emeraldFigure(const Paint* p,int kind) {
++    const bool sea=kind==10;
++    const Paint edge=p[15],hair=p[sea?15:8],face=p[sea?2:1],tan=p[sea?4:3];
++    const Paint cap=p[14],fold=sea?mixColor(cap,hair,.18):p[9];
++    const Paint band=p[sea?11:10],seam=sea?mixColor(band,hair,.34):p[11];
++    const Paint top=p[sea?11:13],shirt=p[sea?15:8];
++    const Paint sleeve=sea?edge:p[12];
++    miniatureBody(face,tan,shirt,sleeve,hair,top,band,edge);
++    for(int k=-1;k<=1;k+=2){
++        volume(k*4.1,13,3.55,1.58,4.48,.92,3,0,top);
++        volume(k*4.5,15,3.64,1.35,2.05,.58,3,0,hair);
++        volume(k*7.2,11.8,0,2.64,1.15,3.25,3,2+(k>0),top);
++    }
++    volume(0,12.3,4.1,.62,4.45,.74,5,0,edge);
++    volume(0,14.8,4,2.8,1.03,.61,3,0,top);
++    volume(0,9.3,4,5.4,.92,.55,4,0,top);
++    volume(0,12.3,-4.6,6.8,5.7,3.25,3.7,0,seam);
++    volume(0,12.2,-7.25,5.23,3.5,1.05,4,0,band);
++    volume(0,14.15,-8.1,4.44,.91,.54,5,0,sea?face:cap);
++    volume(0,10.4,-8.2,4.7,.54,.53,4,0,hair);
++    miniatureFace(face,tan,hair,edge,cap);
++    // Soft white crown, separate folded brim, and green forehead insignia.
++    volume(0,30.6,0,11.36,3.3,10.18,2.8,1,hair);
++    volume(0,30.6,1.8,11.67,2.16,9.84,3.15,1,seam);
++    volume(0,31.6,2.1,11.7,1.94,9.87,3,1,band);
++    volume(0,34.4,-1,11.1,5.9,10.3,2.6,1,fold);
++    volume(.5,35.35,-.76,10.94,5.38,10.05,2.5,1,cap);
++    if(!sea) {
++        // The two points are asymmetrical on this native sheet.
++        for(int i=0;i<5;i++){
++            volume(3.6+i*.92,38.4+i*.94,-2-i*.56,4.6-i*.85,2.2-i*.28,3.5-i*.58,2.3,1,cap);
++            volume(-6-i*.77,36.6+i*.44,-3-i*.64,3.8-i*.6,2-i*.2,3.7-i*.68,2.1,1,fold);
++        }
++        volume(0,31.6,11.6,4.09,2.33,.78,4,1,cap);
++        volume(0,32,12.42,2.7,1.25,.61,3,1,band);
++        volume(0,30.86,12.43,1.43,.84,.53,3,1,seam);
++    } else {
++        volume(0,31.6,11.15,4.2,1.65,.81,3.5,1,hair);
++        volume(0,31.25,12.05,2.54,.92,.48,5,1,band);
++    }
++    for(int k=-1;k<=1;k+=2)
++        volume(k*7.5,28.5,-5,3.25,3.8,4.25,2.5,1,fold);
++}
++static void residentFigure(const Paint* p,int kind){
++    const bool twin=kind==9,braid=kind==11,glasses=kind==12,apron=kind==13,
++               curls=kind==14,boy=kind==15,sea=kind==16;
++    Paint edge=p[15],skin=p[sea?2:1],tan=p[sea?4:3];
++    Paint hair=p[twin?6:braid?5:sea?15:12],root=p[twin?7:braid?7:sea?15:13];
++    Paint cloth=p[twin?11:braid?14:glasses?11:apron?8:sea?7:5];
++    Paint seam=p[twin?12:braid?12:glasses?13:apron?9:sea?7:7];
++    Paint belt=p[twin?13:braid?6:glasses?7:apron?10:sea?15:9];
++    Paint sole=p[twin?9:apron?10:13];
++    miniatureBody(skin,tan,cloth,seam,glasses?belt:skin,sole,edge,edge);
++    if(!boy && !glasses) {
++        volume(0,9,0,7,3.8,5.3,3.2,0,seam);
++        volume(0,7,0,7.9,1.84,5.85,3.35,0,braid?hair:cloth);
++        volume(0,11.65,0,6.92,.9,5.25,3,0,belt);
++        volume(0,14,4.3,3.33,1.44,.73,3,0,skin);
++        if(apron)volume(0,8.8,5.44,4.25,2.2,.72,3.3,0,p[14]);
++    } else {
++        volume(0,8.4,0,6.2,1.34,4.53,3,0,belt);
++        volume(0,12.3,4.52,3.6,2.15,.5,5,0,p[boy?8:11]);
++        volume(0,14.5,4.4,2.2,1.24,1.08,3,0,seam);
++    }
++    miniatureFace(skin,tan,root,edge,p[14]);
++    volume(0,31,-.85,11.4,8.35,10.4,2.5,1,hair);
++    for(int side=-1;side<=1;side+=2){
++        volume(side*8.4,30.25,.4,3.33,5.55,6.8,2.55,1,root);
++        volume(side*6.8,31,6,3.85,4.55,3.45,2.3,1,hair);
++        volume(side*3.4,31.85,7.9,3.1,3.79,2.61,2.4,1,mixColor(hair,root,.3));
++        if(twin) {
++            volume(side*10.1,30.1,-.5,2.54,3.89,3.75,2.45,1,p[9]);
++            volume(side*11.8,32.6,-1,3.8,4.2,4.5,2.55,1,root);
++            volume(side*12.2,33.4,-.74,3.6,3.55,4.08,2.55,1,hair);
++            volume(side*10.7,28.15,1.9,1.99,2.24,1.51,2.5,1,p[10]);
++        } else if(braid) {
++            for(int i=0;i<4;i++)volume(side*(9.9+i*.55),23-i*2.15,-4-i,2.5-i*.2,2.6,2.05,2.1,1,root);
++            volume(side*10.25,23.7,-3.1,2.37,1.43,2.55,2.4,1,p[14]);
++        } else if(glasses) {
++            volume(side*4.1,23.7,10.75,3.01,2.35,.51,6,1,p[7]);
++            volume(side*4.1,23.7,11.17,2.44,1.79,.52,5,1,p[11]);
++            volume(side*4.1,24,11.64,1.23,1.06,.48,4,1,p[14]);
++            volume(0,23.9,10.92,1.64,.53,.55,6,1,p[7]);
++        } else if(apron||curls) {
++            volume(side*6.25,21.2,-6.65,4.32,5.71,4.7,2.5,1,hair);
++        }
++    }
++    if(apron)volume(0,25.2,-10,3.8,1.8,1.32,4,1,seam);
++    if(twin)volume(0,38.3,.7,3.65,1.71,3.91,2.4,1,root);
++}
++
+ // One 160x180 tile per actor. At 5x field density only the changed rectangles
+ // cross the JNI boundary. A 1x rendering remains available to custom filters.
+ #ifdef __ANDROID__
+@@ -314,25 +440,48 @@
+ #endif
+ enum { MAX_MODELS=4, GRID=5, COLS=WIDTH/GRID, ROWS=HEIGHT/GRID };
+ typedef struct { int kind; Paint pal[16]; bool ready[12]; uint8_t rgba[12][HEIGHT][WIDTH][4]; } PoseCache;
+-typedef struct { int x,y,kind,pose; uint32_t level; Paint pal[16]; } Actor;
++typedef struct { int x,y,kind,pose; uint32_t level; Paint pal[16]; float zoom,shiftX,shiftY; } Actor;
+ typedef struct { int32_t x,y; uint32_t image[HEIGHT][WIDTH]; } Tile;
+ // Reuse the GBA caches across cartridges. A model switch invalidates
+ // its pose data even when two residents share the same live palette.
+ static PoseCache cache[3];
+-static int cacheIndex(int kind){return kind<=2?kind-1:kind<=4?0:kind==7?2:1;}
++static int cacheIndex(int kind){return kind<=2?kind-1:(kind<=4||kind==8||kind==10)?0:(kind==7||kind==9||kind==11)?2:1;}
+ static Actor actors[MAX_MODELS];
+ static Tile tiles[MAX_MODELS];
+ static int requested,finished,frameW,frameH;
+ static const uint32_t* currentFrame;
+ static uint32_t seen;
+ static int currentModel;
+-void pk_mini_begin(void){requested=finished=0;currentFrame=NULL;}
++static int lensW,lensH;
++void pk_mini_lens(int width,int height,int enabled){
++ lensW=enabled && width>0 && height>0 ? width : 0;
++ lensH=lensW ? height : 0;
++}
++void pk_mini_begin(void){
++ requested=finished=0;currentFrame=NULL;
++ pk_mini_lens(0,0,0);
++}
+ bool pk_mini_queue(int kind,int pose,int mirror,int x,int y,uint32_t level,const uint32_t palette[16]){
+- if(kind<1||kind>7||pose<0||pose>8||!palette||requested==MAX_MODELS)return false;
++ if(kind<1||kind>16||pose<0||pose>8||!palette||requested==MAX_MODELS)return false;
+  int heading=pose<3?pose:(pose-3)/2;
+  if(heading==2&&mirror)heading=3;
+  int stepIndex=pose<3?0:1+((pose-3)&1);
+- Actor a={x-COLS/2,y-33,kind,heading*3+stepIndex,level,{{0}}};
++ Actor a={x-COLS/2,y-33,kind,heading*3+stepIndex,level,{{0}},0,0,0};
++ if(lensW){
++    // Invert the original field projection at ground contact. For even
++    // OAM rows the lower inverse of floor(3*dy/4) is exact, also north.
++    float wy=ceilf((y-lensH/2)*4.f/3.f);
++    float wx=(x-lensW/2)-floorf(wy*.25f);
++    float sx,sy;
++    a.zoom=pk_lens_project(lensW,lensH,wx,wy,0,&sx,&sy);
++    if(!(a.zoom>0) || !isfinite(a.zoom) || !isfinite(sx) || !isfinite(sy))return false;
++    // Pack a partially visible figure inside the same export rectangle.
++    // Keep the true projected center at subpixel precision inside it.
++    int ax=(int)floorf(fminf(lensW,fmaxf(0,sx))+.5f);
++    int ay=(int)floorf(fminf(lensH,fmaxf(0,sy))+.5f);
++    a.x=ax-COLS/2;a.y=ay-33;
++    a.shiftX=(sx-ax)*GRID;a.shiftY=(sy-ay)*GRID;
++ }
+  for(int i=0;i<16;i++){
+     uint32_t c=palette[i];
+     a.pal[i]=(Paint){c&255,(c>>8)&255,(c>>16)&255};
+@@ -352,13 +501,15 @@
+  if(c->ready[a->pose])return;
+  if(currentModel!=a->kind){
+     nCells=0;memset(indexCell,0,sizeof indexCell);
+-    if(a->kind==1||a->kind==3||a->kind==4)shape1(c->pal,a->kind);else shape2(c->pal,a->kind);
++    if(a->kind==8||a->kind==10)emeraldFigure(c->pal,a->kind);
++    else if(a->kind>=8)residentFigure(c->pal,a->kind);
++    else if(a->kind==1||a->kind==3||a->kind==4)shape1(c->pal,a->kind);else shape2(c->pal,a->kind);
+     currentModel=a->kind;
+  }
+  static const int angle[4]={9,169,-69,69};
+  int heading=a->pose/3,phase=a->pose%3;
+  rot=angle[heading]*.01745329252f;cam=17*.01745329252f;
+- scale=GRID*(a->kind>2?.435f:.558f);step=phase==0?0:phase==1?.89f:-.89f;
++ scale=GRID*(a->kind>=3&&a->kind<=7?.435f:(a->kind==10||a->kind==16?.49f:.558f));step=phase==0?0:phase==1?.89f:-.89f;
+  look=(heading>=2?(heading==3?-7:7):4)*.01745329252f;
+  memset(target,0,sizeof target);memset(solid,0,sizeof solid);
+  render(cells,nCells);
+@@ -379,7 +530,16 @@
+  }
+  return c;
+ }
++// Transform just the posed model and its contact shadow. Scene color,
++// occlusion, other actors and later HUD writes all use destination pixels.
++static void miniSampleAxis(int* map,int count,int pivot,float shift,float zoom){
++ for(int i=0;i<count;++i){
++    float at=pivot+(i+.5f-pivot-shift)/zoom;
++    map[i]=at>=1 && at<count-1 ? (int)at : 0;
++ }
++}
+ void pk_mini_finish(uint32_t* image,const uint32_t* depth,int w,int h,uint32_t crc){
++ pk_mini_lens(0,0,0);
+  if(!requested||!image||!depth||w<1||h<1)return;
+  frameW=w;frameH=h;currentFrame=image;
+  for(int n=0;n<requested;n++){
+@@ -387,6 +547,11 @@
+     prepare(a);
+     Tile* t=tiles+n;t->x=a->x;t->y=a->y;
+     const uint8_t (*tex)[WIDTH][4]=cache[cacheIndex(a->kind)].rgba[a->pose];
++    int sampleX[WIDTH],sampleY[HEIGHT];
++    if(a->zoom){
++        miniSampleAxis(sampleX,WIDTH,WIDTH/2,a->shiftX,a->zoom);
++        miniSampleAxis(sampleY,HEIGHT,33*GRID,a->shiftY,a->zoom);
++    }
+     for(int iy=0;iy<ROWS;iy++)for(int ix=0;ix<COLS;ix++){
+         int sx=t->x+ix,sy=t->y+iy,xx=ix*GRID,yy=iy*GRID;
+         bool visible=(unsigned)sx<(unsigned)w&&(unsigned)sy<(unsigned)h;
+@@ -400,9 +565,16 @@
+         }
+         for(int y=yy;y<yy+GRID;y++)for(int x=xx;x<xx+GRID;x++){
+             uint32_t c=under<0?base:tiles[under].image[dy*GRID+y-yy][dx*GRID+x-xx];
+-            if(allow&&y>0&&x>0&&y<HEIGHT-1&&x<WIDTH-1){
+-                if(tex[y][x][3])memcpy(&c,tex[y][x],4);
+-                else c=shadePixel(c,x,y,tex[y][x+1][3]||tex[y][x-1][3]||tex[y-1][x][3]||tex[y+1][x][3]);
++            int u=a->zoom?sampleX[x]:x,v=a->zoom?sampleY[y]:y;
++            if(allow&&v>0&&u>0&&v<HEIGHT-1&&u<WIDTH-1){
++                if(tex[v][u][3])memcpy(&c,tex[v][u],4);
++                else {
++                    bool outline=tex[v][u+1][3]||tex[v][u-1][3]||tex[v-1][u][3]||tex[v+1][u][3];
++                    if(outline&&(a->kind==10||a->kind==16)){
++                        Paint edge=a->pal[14];
++                        c=0xff000000u|edge.r|((uint32_t)edge.g<<8)|((uint32_t)edge.b<<16);
++                    }else c=shadePixel(c,u,v,outline);
++                }
+             }
+             t->image[y][x]=c;
+         }
+diff --git a/app/src/main/cpp/pk_miniature.h b/app/src/main/cpp/pk_miniature.h
+--- a/app/src/main/cpp/pk_miniature.h
++++ b/app/src/main/cpp/pk_miniature.h
+@@ -3,6 +3,8 @@
+ #include <stdbool.h>
+ #include <stddef.h>
+ void pk_mini_begin(void);
++// Scope the field camera to subsequent queue calls in this frame only.
++void pk_mini_lens(int width,int height,int enabled);
+ bool pk_mini_queue(int kind,int pose,int mirror,int x,int y,uint32_t level,const uint32_t palette[16]);
+ void pk_mini_finish(uint32_t* image,const uint32_t* depth,int w,int h,uint32_t crc);
+ int pk_mini_export(void* buffer,size_t capacity,const uint32_t* frame,int w,int h);
+diff --git a/app/src/main/cpp/pk_miniature_pallet.h b/app/src/main/cpp/pk_miniature_pallet.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_miniature_pallet.h
+@@ -0,0 +1,87 @@
++#pragma once
++// Bank 1 in the expanded Pallet map has its own RTC lighting cycle.
++static bool pdPalletResidentTint(uint32_t hash) {
++    static const uint32_t samples[] = {
++        0x03c40e97u,0x0bb1133fu,0x0d519341u,0x153ca063u,0x15d6811eu,0x1e28c80cu,
++        0x265ab9efu,0x281debf3u,0x32d62ddbu,0x340db093u,0x381ec2ffu,0x429db802u,
++        0x42bd0683u,0x4617a8a2u,0x5f114809u,0x759f6ef5u,0x7acc0b21u,0x7ffa5e9du,
++        0x8e9a20efu,0x8f6a975cu,0x97644e3bu,0x9cdd7861u,0xa1458c1bu,0xa15e720au,
++        0xa528c954u,0xb3d5005au,0xc5f5ecafu,0xc82edef6u,0xdecef337u,0xe1d765d2u,
++        0xe41dd6f0u,0xe55a88b1u,0xffbbe7afu,
++    };
++    for (unsigned i=0;i<sizeof samples/sizeof samples[0];++i)
++        if (hash==samples[i]) return true;
++    return false;
++}
++
++// A Pallet resident entirely outside the 240x160 picture has no native
++// OAM entry. Require the matching live map, one owner and one exact ROM
++// frame there. A partly clipped sprite always retains the prior path.
++static int pdPalletResident(const struct Snap *s,const struct Piece *p,
++                            const uint8_t *vram,const uint16_t *oam,
++                            const uint16_t *colors,int *pose) {
++    const bool radical=solidRom==0xfba55dd8u;
++    const bool common=solidRom==0x5e704d77u || radical;
++    if ((!common && solidRom!=0xdaffececu) || s->group!=3 || s->num ||
++        s->width!=24 || s->height!=20 ||
++        s->primary!=(common?0x082d4a94u:0x082d4ae4u) ||
++        s->secondary!=(common?0x082d4aacu:0x082d4afcu) ||
++        !p->miniSprite || !p->world || p->copy || p->rot || p->mode ||
++        p->vflip || p->flyerDepth || p->roundedFollower || p->vegetation ||
++        p->w!=16 || p->h!=32 || (unsigned)p->tile>1016u ||
++        p->x< -64 || p->x>=PK_WIDE_W+64 || (unsigned)p->y>=PK_WIDE_H+64) return 0;
++    const bool outside=p->x+16<=0 || p->x>=PK_WIDE_W || p->y>=PK_WIDE_H;
++    if (!outside && (p->x<0 || p->x+16>PK_WIDE_W || p->y+32>PK_WIDE_H ||
++                     !nativeFieldActorOam(p,oam) || !nativeFieldActorWindow(p))) return 0;
++    int id=p->miniSprite-1;
++    const int off=C[PK_WIDE_SPRITE_ID_OFF];
++    if (id>=C[PK_WIDE_MAX_SPRITES] || off<0 || off>=C[PK_WIDE_OBJECT_SIZE]) return 0;
++    const uint8_t *owner=NULL;
++    for (int k=0;k<16;++k) {
++        const uint8_t *e=s->objects+k*C[PK_WIDE_OBJECT_SIZE];
++        if (!(e[0]&1) || e[off]!=id) continue;
++        if (owner) return 0;
++        owner=e;
++    }
++    if (!owner || owner[9]!=0 || owner[10]!=3) return 0;
++    unsigned flags=le16(owner);
++    if (flags!=1 && flags!=3 && !(outside && (flags==0x4001u || flags==0x4003u))) return 0;
++    static const struct {
++        uint32_t crc, images, paletteHash;
++        uint16_t poses;
++        uint8_t local, graphics, movement, palette, rig;
++    } residents[] = {
++        {0x5e704d77u,0x083a0688u,0x759f6ef5u,0x1ffu,1,23,2,4,9},
++        {0x5e704d77u,0x083a07c0u,0x263b21fbu,0x007u,2,27,1,5,2},
++        {0xdaffececu,0x083a06d8u,0x759f6ef5u,0x1ffu,1,23,7,4,9},
++        {0xdaffececu,0x083a0810u,0x263b21fbu,0x197u,2,27,2,5,2},
++        {0xfba55dd8u,0x08eb3fa0u,0x759f6ef5u,0x1ffu,1,23,2,1,9},
++    };
++    const uint32_t images=le32(s->sprites+0x44*id+12);
++    unsigned r=0;
++    for (;r<sizeof residents/sizeof residents[0];++r) {
++        if (solidRom==residents[r].crc && images==residents[r].images &&
++            owner[8]==residents[r].local && owner[5]==residents[r].graphics &&
++            owner[6]==residents[r].movement && p->pal==residents[r].palette) break;
++    }
++    if (r==sizeof residents/sizeof residents[0]) return 0;
++    const uint32_t hash=pdMiniaturePaletteHash(colors);
++    if (hash!=residents[r].paletteHash && !(radical && pdPalletResidentTint(hash))) return 0;
++    const uint8_t *live=vram+0x10000u+32u*p->tile;
++    int match=-1;
++    for (unsigned j=0;j<9;++j) {
++        const uint8_t *item=mem(images+8*j,8);
++        if (!item || le16(item+4)!=256) return 0;
++        uint32_t art=le32(item);
++        if (art<0x08000000u || art>0x09ffff00u) return 0;
++        const uint8_t *source=mem(art,256);
++        if (!source) return 0;
++        if (!memcmp(live,source,256)) {
++            if (match>=0) return 0;
++            match=(int)j;
++        }
++    }
++    if (match<0 || !(residents[r].poses&(1u<<match))) return 0;
++    *pose=match;
++    return residents[r].rig;
++}
+diff --git a/app/src/main/cpp/pk_miniature_profiles.h b/app/src/main/cpp/pk_miniature_profiles.h
+--- a/app/src/main/cpp/pk_miniature_profiles.h
++++ b/app/src/main/cpp/pk_miniature_profiles.h
+@@ -1,11 +1,20 @@
+ #pragma once
++static uint32_t pdMiniaturePaletteHash(const uint16_t *colors) {
++    uint32_t hash=2166136261u;
++    for (int i=1;i<16;++i) {
++        hash=(hash^(colors[i]&255u))*16777619u;
++        hash=(hash^(colors[i]>>8))*16777619u;
++    }
++    return hash;
++}
++
+ /* Generated from witnessed field owners and source-equivalent nine-frame art.
+  * Call after nativeFieldActorPose, full native OAM/window validation, and
+  * linePalN == 1. colors points to OBJ palette entry zero. */
+ static int pdMiniatureRig(const struct NativeFieldActorProfile *b, int group,
+                           int map, int pose, const uint16_t *colors) {
+     if (!b || !colors || (unsigned)pose>=9 || !(b->poses & (1u<<pose)) ||
+-        b->width!=16 || b->compact || (b->local!=255 &&
++        b->width!=16 || b->compact!=(b->crc==0x14465a33u) || (b->local!=255 &&
+         (b->group!=group || b->map!=map))) return 0;
+     static const struct {
+         uint32_t crc, images, paletteHash;
+@@ -29,17 +38,25 @@
+         {0xdd88761cu,0x083a00a0u,0x09d79482u,0x1ffu,255,0,0,3,19,1},
+         {0xdaffececu,0x083a00f0u,0x09d79482u,0x1ffu,255,0,0,3,0,1},
+         {0xdaffececu,0x083a0810u,0x263b21fbu,0x197u,2,27,5,3,0,2},
++        {0x2be557a3u,0x08505a8cu,0x067ba87fu,0x1ffu,255,0,0,0,30,8},
++        {0x2be557a3u,0x085066d4u,0x2cf9fd37u,0x005u,9,39,5,0,30,12},
++        {0x2be557a3u,0x085068ccu,0x2cf9fd37u,0x004u,21,47,5,0,30,11},
++        {0x263a1187u,0x08802818u,0x4503003cu,0x1b7u,1,0,2,0,0,14},
++        {0x263a1187u,0x08801f78u,0xe1d9e687u,0x1ffu,255,0,1,0,0,8},
++        {0x263a1187u,0x08802350u,0x69293e39u,0x007u,8,0,3,0,0,15},
++        {0x263a1187u,0x08801f78u,0x067ba87fu,0x1ffu,255,0,1,2,0,8},
++        {0x263a1187u,0x08802668u,0x3a7896b6u,0x1ffu,1,0,2,2,0,13},
++        {0x263a1187u,0x08801f78u,0x1c60f552u,0x1ffu,255,0,1,0,17,8},
++        {0x263a1187u,0x08802db8u,0x2cb5db75u,0x005u,4,0,2,0,17,11},
++        {0x14465a33u,0x085ceb60u,0xa7c198fau,0x0ffu,255,0,2,0,9,10},
++        {0x14465a33u,0x085cec50u,0xd7390bbcu,0x137u,3,0,4,0,9,16},
+     };
+     for (unsigned k=0;k<sizeof table/sizeof table[0];++k) {
+         if (table[k].crc!=b->crc || table[k].images!=b->images ||
+             table[k].local!=b->local || table[k].graphics!=b->graphics ||
+             table[k].group!=group || table[k].map!=map ||
+             table[k].palette!=b->palette || !(table[k].poses & (1u<<pose))) continue;
+-        uint32_t hash=2166136261u;
+-        for (int i=1;i<16;++i) {
+-            hash=(hash^(colors[i]&255u))*16777619u;
+-            hash=(hash^(colors[i]>>8))*16777619u;
+-        }
++        uint32_t hash=pdMiniaturePaletteHash(colors);
+         if (hash==table[k].paletteHash) return table[k].rig;
+         // Radical Red Pallet updates the player palette from the game
+         // clock after restore. Keep exact native tint fingerprints, including
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -924,7 +924,7 @@
+         }
+     }
+ #if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
+-    pk_mini_finish(view->out,view->depth,view->width,view->height,gbGen1BattleCrc);
++    gbMiniFinish(view);
+ #endif
+ }
+ 
+@@ -3051,6 +3051,9 @@
+     }
+ }
+ 
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++#include "pk_town_lens.h"
++#endif
+ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWideView v, uint32_t alpha) {
+     if (gbGen != 1 || !voxelViewportFits(v.w,v.h)) return false;
+     const uint8_t* tree = snap->tileset==0 ? gbRom(snap->blockset+0x4eu*16u,16) : NULL;
+@@ -3059,6 +3062,24 @@
+         gbBlock(snap,5,4)==0x38 && gbBlock(snap,6,4)==0x39 &&
+         gbBlock(snap,8,7)==0x0c && gbBlock(snap,9,7)==0x0d &&
+         gbBlock(snap,10,7)==0x0e;
++    struct PkWideView original=v;
++    bool lens=false;
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    lens=pallet && redStockEnglish() && !gbR->d.sgbRenderMode && !gbWinPart && !snap->text &&
++              gbRam(gbCfg[GB_YCOORD]-3)==0 && v.w<=320 && v.h<=200 &&
++              v.w*10>=v.h*15 && redStockOverworldPlayerPose(snap) && !voxelClimate.nativeWeather;
++#if defined(PK_MINIATURE_TEST) && !defined(__ANDROID__)
++    if(getenv("NO_LENS"))lens=false;
++    if(lens)fprintf(stderr,"LENS_FRAME\n");
++#endif
++#endif
++    static uint32_t back[VOXEL_MAX_W*VOXEL_MAX_H],fieldZ[320*200];
++    if(lens){
++        int cx=v.x+v.w/2,cy=v.y+v.h/2;
++        v.w=(v.w*3/2)&~1;v.h=(v.h*8/5)&~1;
++        v.x=cx-v.w/2-original.h*9/40;
++        v.y=cy-v.h/2-original.h*8/25;
++    }
+     climateUpdate(snap->tileset==0 || snap->tileset==3 || snap->tileset==23,0);
+     struct VoxelSourceWindow window = voxelSourceWindow(ox, oy, v.x, v.y, v.w, v.h, 0);
+     int w = window.right - window.left, h = window.bottom - window.top;
+@@ -3080,7 +3101,7 @@
+     gbDraw(snap, ox, oy, window.left, window.top, w, h, art, w, alpha, false, true);
+     int cols = w / VOXEL_TILE, rows = h / VOXEL_TILE;
+     struct VoxelView view = {
+-        gbRaw, depth, art, v.w, v.h, ox+v.x+v.w/2, oy+v.y+v.h/2,
++        lens?back:gbRaw, depth, art, v.w, v.h, ox+v.x+v.w/2, oy+v.y+v.h/2,
+         ox+window.left, oy+window.top, cols, rows, w, flat
+     };
+     const uint32_t ground=climateGround(redTint(alpha|0x00ffffffu,&redStyles[RED_FIELD]),2);
+@@ -3688,7 +3709,7 @@
+     const int labX=border+160, labY=border+128, labWidth=96;
+     struct VoxelActorCoverage palletRoof;
+     bool behindPalletEave=false;
+-    if (pallet && map==0 && redStockEnglish() && redStockOverworldPlayerPose(snap)) {
++    if (!lens && pallet && map==0 && redStockEnglish() && redStockOverworldPlayerPose(snap)) {
+         const struct GbObj* player=&gbObjs[0];
+         const int left=player->x-((player->attr&0x20)?8:0);
+         const int foot=oy+player->y+16;
+@@ -3708,7 +3729,7 @@
+         }
+     }
+     const uint8_t* roofTexture = pallet || houseCount ? voxelRoofTexture() : 0;
+-    if (pallet) {
++    if (pallet && !lens) {
+         bool winter=voxelClimate.season==3 || (voxelClimate.season==0 && voxelClimate.seasonTransition);
+         if (gbGen1BattleCrc==0x9f7fdd53u && !winter && voxelClimate.weather<2) {
+             redHouseContactShadow(snap,&view,materials,terrainDetails,border+64,border+48,48);
+@@ -3746,6 +3767,9 @@
+         (crc==0x9f7fdd53u || crc==0xd6da8a1au || crc==0x7d527d62u);
+     struct SolidTree flowerArt;
+     struct VoxelActorCoverage bloomMask;
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    if(garden && volumeBlooms && !view.actorCoverage)gbBloomBegin(&view,ox,oy);
++#endif
+     if (garden && !view.actorCoverage && (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u)) {
+         for (int i=gbNativeObjCount; i+3<gbNObjs; i+=4) {
+             const struct GbObj* o=&gbObjs[i];
+@@ -3915,7 +3939,13 @@
+                         const uint32_t color=blush ? RED_COLOR(255,139,164) : RED_COLOR(255,219,157);
+                         flowerArt.art[1]=climateBloomColor(voxelShade(alpha|color,tone));
+                         if (view.actorCoverage==&bloomMask) bloomMask.drawingOccluder=true;
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++                        gbBloomSample(&view,fx,fy,false);
++#endif
+                         palletBlossom(&view,&flowerArt,fx,fy);
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++                        gbBloomSample(&view,fx,fy,true);
++#endif
+                         if (view.actorCoverage==&bloomMask) bloomMask.drawingOccluder=false;
+                         continue;
+                     }
+@@ -3955,8 +3985,29 @@
+         const unsigned cloud=voxelClimate.weather>=2?voxelClimate.blend:0;
+         scenerySunSweep(&view,82u-(cloud*60u)/256u);
+     }
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    if(lens){
++        struct VoxelView enlarged=view;
++        view.out=gbRaw;view.depth=fieldZ;
++        gbMiniLensDepth=fieldZ;
++        view.width=original.w;view.height=original.h;
++        view.centreX=ox+original.x+original.w/2;
++        view.centreY=oy+original.y+original.h/2;
++        pkLensScene(&view,&enlarged,floor,art,alpha);
++        pk_mini_lens(view.width,view.height,1);
++#ifdef __ANDROID__
++        static unsigned lensFrames;
++        if(!(lensFrames++&255u))__android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++          "town perspective crc=%08x source=%dx%d view=%dx%d pitch=40",gbGen1BattleCrc,enlarged.width,enlarged.height,view.width,view.height);
++#endif
++    }
++#endif
+     redVoxelActorsWithForest(snap, &view, ox, oy, alpha, homeSeating || stockMart,
+                    map==39 && stockHouseRear && homeSeating, route23Wall, redForestActors ? forestProps : NULL);
++
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    if(lens)pk_mini_lens(0,0,0);
++#endif
+     climateAtmosphere(view.out,view.depth,view.width,view.height);
+     return true;
+ }
+diff --git a/app/src/main/cpp/pk_town_lens.h b/app/src/main/cpp/pk_town_lens.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_town_lens.h
+@@ -0,0 +1,227 @@
++#pragma once
++#include "pk_field_lens.h"
++#include <math.h>
++
++// Draw perspective planes at their real coordinates. The existing engine's
++// visual-depth buffer is also used for OAM sorting and the 5x figure pass.
++struct PkLensPoint {float x,y,z;};
++struct PkLensUV {float x,y,q,u,v;};
++struct PkLensPaint {
++    const struct VoxelView* v;
++    const uint32_t* art;
++    int origin,front,w,h;
++    uint32_t color;
++    int kind;
++};
++static inline struct PkLensUV pkProjectVertex(const struct VoxelView* view,
++  struct PkLensPoint p,float a,float b) {
++    struct PkLensUV t;
++    t.q=pk_lens_project(view->width,view->height,p.x-view->centreX,p.y-view->centreY,p.z,&t.x,&t.y);
++    t.u=a*t.q;t.v=b*t.q;
++    return t;
++}
++static uint32_t pkLensPigment(const struct PkLensPaint* brush,int u,int v) {
++    const struct VoxelView* d=brush->v;
++    int shade=255;
++    switch (brush->kind) {
++    case 1:{
++        // Fetch the original face, including the cartridge's own doors and windows.
++        int col=brush->origin+u-d->left;
++        int row=brush->front-1-v*16/26-d->top;
++        if((unsigned)col>=(unsigned)d->stride || (unsigned)row>=(unsigned)(d->rows*16))return brush->color;
++        uint32_t ink=redTint(brush->art[row*d->stride+col],&redStyles[RED_WALL]);
++        return voxelShade(ink,v>=22 ? 180 : v>=19 ? 210 : v<2 ? 189 : 255);
++    }
++    case 6:
++        shade=v<1||u==0||u>=brush->w-1?146: v==1?222:195;
++        break;
++    case 7:
++        shade=v>=6||u==0||u==brush->w-1?133:v==0?234:v>=4?167:218;
++        break;
++    case 2:
++        shade=(u<2||u>=23)?156:((v<2 || v>=brush->h-2)?171:190);
++        if(u%5==0)shade-=21;
++        if(((v+7*(u/5))%16)==0)shade-=8;
++        break;
++    case 3:{
++        int tile=(u+((v/4)&1)*3)%7;
++        shade= v%4==0?170:v%4==1?244:221;
++        if(!tile)shade-=31;
++        if(u<=1 || u>=brush->w-2)shade-=27;
++        break;
++    }
++    case 4:shade=v==0?128:v==1?182:213;break;
++    case 5:shade=(v%4==0 || u%8==0)?168:211;break;
++    }
++    return voxelShade(brush->color,(unsigned)shade);
++}
++static void pkLensTri(const struct PkLensPaint* paint,struct PkLensUV a,struct PkLensUV b,struct PkLensUV c,
++                      int w,int h,float start,float run) {
++    const struct VoxelView* v=paint->v;
++    int x0=(int)floorf(fminf(a.x,fminf(b.x,c.x))),x1=(int)ceilf(fmaxf(a.x,fmaxf(b.x,c.x)));
++    int y0=(int)floorf(fminf(a.y,fminf(b.y,c.y))),y1=(int)ceilf(fmaxf(a.y,fmaxf(b.y,c.y)));
++    if(x0<0)x0=0;
++    if(y0<0)y0=0;
++    if(x1>v->width)x1=v->width;
++    if(y1>v->height)y1=v->height;
++    float dx=b.x-a.x,dy=b.y-a.y,ex=c.x-a.x,ey=c.y-a.y;
++    float det=dx*ey-dy*ex;
++    if(fabsf(det)<.001f || x0>=x1 || y0>=y1)return;
++    float scale=1.f/det;
++    for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++){
++        float sx=x+.5f-a.x,sy=y+.5f-a.y;
++        float B=(sx*ey-sy*ex)*scale,C=(dx*sy-dy*sx)*scale,A=1-B-C;
++        if(B<-.00001f||C<-.00001f||A<-.00001f)continue;
++        float q=1.f/(A*a.q+B*b.q+C*c.q);
++        float u=(A*a.u+B*b.u+C*c.u)*q,t=(A*a.v+B*b.v+C*c.v)*q;
++        int wy=(int)floorf(start+t*run+.5f);
++        int iu=(int)(u*w),iv=(int)(t*h);
++        if(iu>=w)iu=w-1;
++        if(iv>=h)iv=h-1;
++        if(wy<v->top || wy>=v->top+v->rows*16)continue;
++        voxelPixel(v,x,y,wy,pkLensPigment(paint,iu,iv));
++    }
++}
++static void pkLensFace(struct PkLensPaint* f,float x,float y,float z,int width,int depth,int height,int kind,uint32_t ink) {
++    struct PkLensPoint a={x,y,z},b={x+width,y,z};
++    struct PkLensPoint c={x+width,y+depth,z+height},d={x,y+depth,z+height};
++    // Vertical end wall. Texture U points up, texture V follows world Y.
++    if(width==0){b.x=x;b.z+=height;d.z=z;}
++    struct PkLensUV A=pkProjectVertex(f->v,a,0,0),B=pkProjectVertex(f->v,b,1,0);
++    struct PkLensUV C=pkProjectVertex(f->v,c,1,1),D=pkProjectVertex(f->v,d,0,1);
++    f->kind=kind;f->color=ink;
++    int w=width?width:height,h=depth?abs(depth):abs(height);
++    f->w=w;f->h=h;
++    pkLensTri(f,A,B,C,w,h,y,depth);
++    pkLensTri(f,A,C,D,w,h,y,depth);
++}
++static void pkLensHome(const struct VoxelView* v,const uint32_t* art,int x,int y,int width,int d,uint32_t alpha){
++    const int front=y+d,mid=y+d/2;
++    if(front<v->top || y>=v->top+v->rows*16)return;
++    uint32_t wall=alpha|RED_COLOR(218,191,149);
++    uint32_t roof=alpha|(width>70?RED_COLOR(104,143,156):redCartridgeRoof(RED_COLOR(195,110,93)));
++    struct PkLensPaint mat={v,art,x,front,width,d,wall,0};
++    // Draw both far and near walls only when facing the camera.
++    if(v->centreX<x)pkLensFace(&mat,x,y,0,0,d,26,2,wall);
++    if(v->centreX>x+width)pkLensFace(&mat,x+width,y,0,0,d,26,2,voxelShade(wall,209));
++    // Expose the near gable as the camera passes the doorway.
++    int edge=v->centreX<x?x:x+width;
++    if(v->centreX<x||v->centreX>x+width) {
++        mat.color=voxelShade(wall,172);
++        pkLensTri(&mat,pkProjectVertex(v,(struct PkLensPoint){edge,y,26},0,0),
++            pkProjectVertex(v,(struct PkLensPoint){edge,mid,34},1,.5f),
++            pkProjectVertex(v,(struct PkLensPoint){edge,front,26},0,1),1,d,y,d);
++    }
++    pkLensFace(&mat,x,front,0,width,0,26,1,wall);
++    const uint32_t trim=alpha|RED_COLOR(112,79,55);
++    const uint32_t ivory=alpha|RED_COLOR(250,223,176);
++    const uint32_t glass=alpha|RED_COLOR(103,164,192);
++    const int door=width>70?width/2-8:24;
++    // A raised sill and a recessed line of two pane windows sit just ahead
++    // of the native wall. Preserve the opening at the original warp.
++    pkLensFace(&mat,x+1,front+1,0,door-7,0,3,4,trim);
++    pkLensFace(&mat,x+door+8,front+1,0,width-door-9,0,3,4,trim);
++    pkLensFace(&mat,x+1,front+1,0,3,0,26,6,trim);
++    pkLensFace(&mat,x+width-4,front+1,0,3,0,26,6,trim);
++    pkLensFace(&mat,x+door-8,front+1,0,2,0,22,6,trim);
++    pkLensFace(&mat,x+door+6,front+1,0,2,0,22,6,trim);
++    pkLensFace(&mat,x+door-8,front+1,21,16,0,2,4,ivory);
++    pkLensFace(&mat,x+door-7,front+1,1,14,4,0,5,ivory);
++    for(int row=0;row<(width>70?2:1);++row){
++        float wx=x+(row?10:width-27);
++        pkLensFace(&mat,wx,front+1,10,17,0,11,6,trim);
++        for(int pane=0;pane<2;pane++){
++            pkLensFace(&mat,wx+1+8*pane,front+1,12,7,0,8,7,glass);
++            pkLensFace(&mat,wx+1+8*pane,front+1,13,7,0,1,0,ivory);
++        }
++        pkLensFace(&mat,wx-1,front+2,9,19,0,2,4,ivory);
++        pkLensFace(&mat,wx-1,front+2,20,19,0,2,4,roof);
++    }
++    pkLensFace(&mat,x-2,y-2,27,width+4,d/2+2,7,5,roof);
++    pkLensFace(&mat,x-2,mid,34,width+4,d/2+2,-7,3,roof);
++    pkLensFace(&mat,x-2,mid-2,34,width+4,4,0,0,voxelShade(roof,238));
++    pkLensFace(&mat,x-2,mid+2,33,width+4,0,2,4,roof);
++    pkLensFace(&mat,x-2,front+2,23,width+4,0,4,4,roof);
++    pkLensFace(&mat,x-2,front+2,23,width+4,0,1,0,voxelShade(trim,149));
++    pkLensFace(&mat,x-2,front+2,26,width+4,0,1,0,voxelShade(roof,241));
++    if(v->centreX<x)pkLensFace(&mat,x-2,y-2,24,0,d+4,3,4,roof);
++    if(v->centreX>x+width)pkLensFace(&mat,x+width+2,y-2,24,0,d+4,3,4,roof);
++}
++static inline int pkLensShade(int wx,int wy, int bx,int by,int width,int depth){
++    // Intersection with the ground projection of the sun-facing eave.
++    int a=wx-bx,b=wy-by;
++    if(a< -24||b< -2||a>width+4||b>depth+15)return 0;
++    int hi=(width+2-a)*6,lo=(-2-a)*6;
++    if(hi>120)hi=120;
++    if(lo<0)lo=0;
++    if(hi>(b+2)*10)hi=(b+2)*10;
++    if(lo<(b-depth-2)*10)lo=(b-depth-2)*10;
++    if(hi<lo)return 0;
++    int s=hi-lo;
++    return s<10?5*s+4:54;
++}
++static void pkLensScene(struct VoxelView* dst,const struct VoxelView* src,
++                        const uint32_t* ground,const uint32_t* art,uint32_t alpha) {
++    int w=dst->width,h=dst->height;
++    // Sample the receding ground with inverse rays. Near and far view extents
++    // are kept inside a separately rendered, overscanned source map rectangle.
++    const float pitch=.64278761f,ca=.76604444f,dist=1.38f*h;
++    for(int y=0;y<h;y++){
++        float off=y+.5f-h*.5f;
++        float ratio=1.16f+off*ca/(pitch*dist);
++        float wy=dst->centreY+off/(pitch*ratio);
++        int sy=(int)floorf(wy),py=voxelY(src,sy,0);
++        for(int x=0;x<w;x++){
++            int wx=(int)floorf(dst->centreX+(x+.5f-.5f*w)/ratio);
++            int px=voxelX(src,wx,sy);
++            int k=y*w+x;
++            uint32_t level=(uint32_t)(sy-dst->top+1)*512u;
++            int a=wx-dst->left,b=sy-dst->top;
++            uint32_t ink=(unsigned)a<(unsigned)dst->stride && (unsigned)b<(unsigned)(dst->rows*16)?
++                 ground[b*dst->stride+a]:alpha|RED_COLOR(101,158,109);
++            if((unsigned)px<(unsigned)src->width && (unsigned)py<(unsigned)src->height){
++                int n=py*src->width+px;
++                if(src->depth[n]<=level+512u)ink=src->out[n];
++            }
++            int shade=pkLensShade(wx,sy,160,144,64,48)+pkLensShade(wx,sy,288,144,64,48)+pkLensShade(wx,sy,256,256,96,32);
++            if(shade)ink=voxelShade(ink,256-shade);
++            dst->out[k]=ink;dst->depth[k]=level;
++        }
++    }
++    // Remap only bloom texels which won a registered upper-body window.
++    // Their original surface remains visible except behind an actor at the
++    // same depth. In particular this never moves a sign or fence backwards.
++    const int upperCount=(int)gbBloomCount;
++    // Reconstruct elevated details in the same world coordinates as their depth
++    // owners. A prop is a depth sample, never a warp of the flattened display.
++    for(int y=0;y<src->height;y++)for(int x=0;x<src->width;x++){
++        int at=y*src->width+x;
++        unsigned dz=src->depth[at];
++        if(!dz)continue;
++        int wy=(int)(dz/512)+src->top-1;
++        int z=voxelY(src,wy,0)-y;
++        if(z<=0 || z>68)continue;
++        int wx=x-src->width/2+src->centreX-voxelFloor(wy-src->centreY,4);
++        float px,py,scale=pk_lens_project(w,h,(float)(wx-dst->centreX)+.5f,wy-dst->centreY+.4f,z,&px,&py);
++        if(px< -2 || py< -2 || px>=w+2 || py>=h+2)continue;
++        int a=(int)floorf(px-.67f*scale+.5f),b=(int)floorf(py-.68f*scale+.5f);
++        int right=(int)floorf(px+.66f*scale+.5f),bottom=(int)floorf(py+.68f*scale+.5f);
++        int contact=wy;
++        if(z>2)for(int k=0;k<upperCount;k++){
++            const struct GbBloomWindow* window=gbBloomWindows+k;
++            int bx=x-window->x,by=y-window->y;
++            if((unsigned)bx>=GB_UPPER_W || (unsigned)by>=GB_UPPER_H-1)continue;
++            int atBloom=by*GB_UPPER_W+bx;
++            if(!window->bloom[atBloom] || window->bloom[atBloom]!=dz) continue;
++            int prev=src->top-1+(int)(window->previous[atBloom]>>9);
++            if(prev>=src->top && prev<contact)contact=prev;
++        }
++        for(int r=b;r<bottom;r++)for(int t=a;t<right;t++)
++            voxelPixel(dst,t,r,contact,src->out[at]);
++    }
++    gbBloomCount=0;
++    pkLensHome(dst,art,160,144,64,48,alpha);
++    pkLensHome(dst,art,288,144,64,48,alpha);
++    pkLensHome(dst,art,256,256,96,32,alpha);
++}
++
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -1541,7 +1541,7 @@
+ struct Piece {
+     int solidKind,solidLeaf,solidBark;
+     bool actor, roundedFollower, winterBerry, rockMaterial, ashCanalSnow, victoryRustCover;
+-    uint8_t vegetation, flyerDepth, nativeActor;
++    uint8_t vegetation, flyerDepth, nativeActor, miniSprite;
+     int x, y, w, h, tile, prio, pal, mode;   // mode: OAM objMode (0 normal, 1 semi-transparent, 2 OBJ window)
+     bool hflip, vflip;
+     bool copy;                               // a weather sprite repeated past the screen: margins only
+@@ -1579,6 +1579,7 @@
+ #if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
+ #include "pk_miniature.h"
+ #include "pk_miniature_profiles.h"
++#include "pk_miniature_pallet.h"
+ #endif
+ 
+ static struct Piece pieces[2][256];
+@@ -1701,6 +1702,7 @@
+                               .solidKind=propKind[id],.solidLeaf=propLeaf[id],.solidBark=propBark[id],
+                               .actor=actor[id] && !propKind[id], .rockMaterial=rockMaterial[id], .ashCanalSnow=ashCanalSnow[id],
+                               .flyerDepth=flyerDepth[id],
++                              .miniSprite=(uint8_t)(id+1),
+                               .nativeActor=nativeActors[id]==255 ? 0 : nativeActors[id],
+                               .winterBerry=winterBerry[id],
+                               .vegetation=climateGrassEffect(solidRom,le32(sp+0x14),le32(sp+0x0c)),
+@@ -1761,7 +1763,7 @@
+             out[n].y = by + sy;
+             out[n].w = w;
+             out[n].h = h;
+-            if (cnt!=1) out[n].nativeActor=0;
++            if (cnt!=1) out[n].nativeActor=out[n].miniSprite=0;
+             out[n].roundedFollower = id==classicFollower && cnt==1 && h==32 &&
+                 ((w==32 && subs==0x0886a2f0u) || (w==16 && subs==0x0886a29cu));
+             out[n].tile = base.tile + (int) ((v >> 4) & 0x3FF);
+@@ -2573,19 +2575,22 @@
+         const bool leafGreenHm = solidRom==0xdaffececu && p[i].solidKind>=7 && p[i].solidKind<=9;
+ #if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
+         bool miniature=false;
+-        if(roundActor && shell.sculpt && nativePose>=0 && p[i].nativeActor && !roofReveal &&
+-           p[i].x>=0 && p[i].y>=0 && p[i].x+bw<=PK_WIDE_W && p[i].y+bh<=PK_WIDE_H &&
+-           !p[i].rot && !p[i].mode && linePalN==1 && bw==16 && bh==32 &&
+-           (unsigned)p[i].pal<16 && !nativeWeatherOverlayPass) {
++        if(mayRound && !roofReveal && !p[i].rot && !p[i].mode && linePalN==1 &&
++           bw==16 && bh==32 && (unsigned)p[i].pal<16 && !nativeWeatherOverlayPass) {
+             const uint16_t* swatch=&linePalBuf[0][256+16*p[i].pal];
+-            int rig=pdMiniatureRig(&nativeFieldActors[p[i].nativeActor-1],s->group,s->num,nativePose,swatch);
++            int rig=0, pose=nativePose;
++            if(roundActor && shell.sculpt && nativePose>=0 && p[i].nativeActor &&
++               p[i].x>=0 && p[i].y>=0 && p[i].x+bw<=PK_WIDE_W && p[i].y+bh<=PK_WIDE_H)
++                rig=pdMiniatureRig(&nativeFieldActors[p[i].nativeActor-1],s->group,s->num,nativePose,swatch);
++            if(!rig && vx+8>=10 && vx+18<=voxel->width && vy+31>=26 && vy+33<=voxel->height)
++                rig=pdPalletResident(s,&p[i],vram,oam,swatch,&pose);
+ #ifdef PK_MINIATURE_TEST
+             if(getenv("KEEP"))rig=0;
+ #endif
+             if(rig) {
+                 uint32_t palette[16];
+                 for(int t=0;t<16;t++)palette[t]=color(swatch[t],0);
+-                miniature=pk_mini_queue(rig,nativePose,p[i].hflip,vx+8,vy+31,
++                miniature=pk_mini_queue(rig,pose,p[i].hflip,vx+8,vy+31,
+                     (uint32_t)(foot-voxel->top+1)*512u+511u-(unsigned)i,palette);
+             }
+         }
+diff --git a/app/src/main/cpp/pk_wide_props.h b/app/src/main/cpp/pk_wide_props.h
+--- a/app/src/main/cpp/pk_wide_props.h
++++ b/app/src/main/cpp/pk_wide_props.h
+@@ -216,8 +216,14 @@
+     for (int i=0; i<profile->posts; ++i) {
+         int foot=x+profile->x[i];
+         if (profile->shape==SCENERY_STEEL_FENCE) {
+-            voxelPropBoxMaterial(view,foot-2,y-1,4,4,z,7,sides,metal);
+-            voxelPropBoxMaterial(view,foot-1,y,2,2,z+7,1,cap,NULL);
++            // The socket and the folded cap overhang a recessed shank.
++            // All pieces stay inside the old footprint and write ordinary
++            // scene depth, including where a connected rail turns a corner.
++            voxelPropBoxMaterial(view,foot-2,y-1,4,4,z,2,voxelShade(sides,210),metal);
++            voxelPropBoxMaterial(view,foot-2,y-1,4,3,z+2,5,voxelShade(sides,188),metal);
++            voxelPropBoxMaterial(view,foot-1,y,2,3,z+2,5,sides,metal);
++            voxelPropBoxMaterial(view,foot-2,y-1,4,4,z+7,1,voxelShade(cap,222),metal);
++            voxelPropBoxMaterial(view,foot-1,y,2,2,z+8,1,cap,NULL);
+         } else {
+             // The Woods stump has exposed roots and an uneven cut surface in
+             // its native art. Front-facing roots must reach nearer the camera
+@@ -509,6 +515,76 @@
+     if(frost) propMound(v,t,x+tilt,y+.6f,z+height+1.3f,1.0f,.53f,0,3,0,NULL);
+ }
+ 
++/* Keep the five original tip directions and stem sockets. Each flower opens
++ * from the dark calyx to a rolled rim above a recessed center. */
++static void palletBloom(const struct VoxelView* v,const struct SolidTree* t,
++                        float x,float y,float z,int bloom,float scale,float height,float lean) {
++    static const float dx[5]={0,.95106f,.58779f,-.58779f,-.95106f};
++    static const float dy[5]={-1,-.30902f,.80902f,.80902f,-.30902f};
++    const float dir=bloom ? 1.f : -1.f;
++    const float tilt=dir*.65f*scale+lean;
++    const float cx=x+tilt,cy=y+.6f*scale,cz=z+height-.5f*scale;
++    const unsigned frost=climateFlowerFrostBlend();
++    // A narrow three-sided stem reaches the calyx even when the tip sways.
++    // Its projected width stays above a pixel throughout the bend.
++    const float root=.83f*scale;
++    struct SolidVertex left={x-root,y,z,.5f,.5f},right={x+root,y,z,.5f,.5f};
++    struct SolidVertex front={x,y+.67f,z,.5f,.5f};
++    struct SolidVertex topL={cx-.57f,cy,cz,.5f,.5f},topR={cx+.57f,cy,cz,.5f,.5f};
++    struct SolidVertex topF={cx,cy+.42f,cz,.5f,.5f};
++    propFace(v,t,left,right,topR,topL,191);
++    propFace(v,t,left,front,topF,topL,225);
++    propFace(v,t,front,right,topR,topF,151);
++
++    // Shaded leaf, petal, pollen and frost come from the registered tile.
++    // Tint the turned rims with the live pollen ink so palette fades still work.
++    struct SolidTree art={0};
++    art.art[0]=t->art[0];
++    art.art[1]=t->art[1];
++    art.art[3]=t->art[3];
++    art.art[4]=climateMix(t->art[1],t->art[2],112);
++    art.art[5]=climateMix(t->art[0],t->art[2],44);
++    flowerPetal(v,&art,x,y,z+1.8f*scale,dir*.91f,.41f,3.35f*scale,1.36f*scale,2.8f*scale,5,239,0);
++    flowerPetal(v,&art,x,y,z+2.85f*scale,-dir*.92f,-.39f,3.14f*scale,1.27f*scale,2.42f*scale,0,222,0);
++
++    for (int i=0;i<5;i++) {
++        const float a=dx[i]*dir,b=dy[i];
++        const float length=4.8f*scale,width=2.45f*scale;
++        const float curl=(i==0 ? 2.8f : b<0 ? 3.8f : 2.8f)*scale;
++        const float sx=cx+a*length*.66f,sy=cy+b*length*.66f;
++        const unsigned sun=(unsigned)(192.f-28.f*a-26.f*b);
++        struct SolidVertex neck={cx,cy,cz-2.1f*scale,1.5f,.5f};
++        struct SolidVertex l={sx-b*width,sy+a*width,cz+curl*.64f,1.5f,.5f};
++        struct SolidVertex r={sx+b*width,sy-a*width,cz+curl*.64f,1.5f,.5f};
++        struct SolidVertex tip={cx+a*length,cy+b*length,cz+curl,1.5f,.5f};
++        struct SolidVertex keel={sx,sy,cz-.55f*scale,1.5f,.5f};
++        solidTriangle(v,&art,neck,l,keel,sun-65,0);
++        solidTriangle(v,&art,neck,keel,r,sun-37,0);
++        solidTriangle(v,&art,keel,l,tip,sun-8,0);
++        solidTriangle(v,&art,keel,tip,r,sun+25,0);
++        // Join the recessed inner surface to the lower throat.
++        struct SolidVertex center={cx,cy,cz,1.5f,.5f};
++        struct SolidVertex lip={sx,sy,cz+curl*.52f,1.5f,.5f};
++        solidTriangle(v,&art,neck,center,l,sun-55,0);
++        solidTriangle(v,&art,neck,r,center,sun-66,0);
++        solidTriangle(v,&art,center,l,lip,sun-30,0);
++        solidTriangle(v,&art,center,lip,r,sun+12,0);
++        l.u=r.u=tip.u=lip.u=4.5f;
++        solidTriangle(v,&art,l,tip,lip,246,0);
++        solidTriangle(v,&art,lip,tip,r,194,0);
++        if (frost) {
++            const float q=(float)frost/256.f;
++            lip.x+=(tip.x-lip.x)*(1.f-q)*.8f;
++            lip.y+=(tip.y-lip.y)*(1.f-q)*.8f;
++            lip.z+=(tip.z-lip.z)*(1.f-q)*.8f+.16f*q;
++            l.u=lip.u=tip.u=3.5f;
++            solidTriangle(v,&art,l,tip,lip,251,0);
++        }
++    }
++    propMound(v,t,cx,cy+.34f*scale,cz+.24f*scale,1.55f*scale,1.55f*scale,0,2,0,NULL);
++    if (frost) propMound(v,t,cx,cy+.34f*scale,cz+1.76f*scale,1.02f*scale,.58f*scale,0,3,0,NULL);
++}
++
+ static void palletFlowerPair(const struct VoxelView* v,const struct SolidTree* t,int index) {
+     // West to east, back row first. Keep a low bud below the fence placard
+     // in the northeast corner. Only the stem tips move in the breeze.
+@@ -525,7 +601,7 @@
+     const float wind=solidCanopyBreeze((5+index%4)*16,(12+index/4)*16,
+                                       voxelClimate.lastMs,0,climateFlowerFrostBlend());
+     for (int i=0;i<2;i++)
+-        flowerBloomPose(v,t,t->x+bed[index][i].x,t->y+bed[index][i].y,t->rise,
++        palletBloom(v,t,t->x+bed[index][i].x,t->y+bed[index][i].y,t->rise,
+                         i,bed[index][i].cup,bed[index][i].height,wind*bed[index][i].height*.07f);
+ }
+ 
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+@@ -82,6 +82,7 @@
+         captureBarrier = now()
+         latest = null
+         live?.session?.cancelAssist()
++        live?.session?.stopGoals()
+     }
+ 
+     private fun now() = SystemClock.elapsedRealtime()
+@@ -285,7 +286,7 @@
+         if (offer == null) {
+             val duel = peer.duel.status()
+             builder.setNeutralButton(if (duel.finished) "Result" else "Party spar") { _, _ -> battleMenu(peer) }
+-            builder.setMessage(info + "\n\nExplore shared maps, face three trainers and replay cleared stages on the Trainer Trail." + if (peer.host)
++            builder.setMessage(info + "\n\nOpen Trainer Trail to compare Guide bosses by consent or play a team challenge." + if (peer.host)
+                 "\n\nIn a trainer battle, ask for a suggestion. With a supported cursor you can also highlight a move for your partner to play once."
+             else "\n\nYour partner can ask for advice or let you play one move in their trainer battle.")
+             if (peer.host && session.canAssist(view())) builder.setPositiveButton("Ask for help") { _, _ ->
+@@ -399,6 +400,19 @@
+         }
+ 
+         fun trailPage(status: TrainerTrail.Status) {
++            status.goals?.let { goals ->
++                line(goals.text)
++                if (goals.offer) button("Share boss progress this session") {
++                    val sample = current()
++                    if (peer.session !== session || sample == null || point(sample) == null ||
++                        !session.shareGoals(sample.view, status)) {
++                        message("Return to the field with a supported boss guide and try again.")
++                    }
++                }
++                if (goals.stop) button(if (goals.offer) "Decline comparison" else "Stop boss sharing") {
++                    if (peer.session === session) session.stopGoals()
++                }
++            }
+             line(status.summary)
+             if (status.join != null || !status.active) {
+                 line("Only maps visited by both trainers count. Beat all three in one connection for a team sweep. " +
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureMilestones.kt b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureMilestones.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureMilestones.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureMilestones.kt
+@@ -31,6 +31,7 @@
+     }
+     val hasBadgeReader = if (bank != null) save != null else card != null
+     if (!view.inBattle) {
++        observeGoals(view)
+         if (bank != null && save != null) {
+             for (i in 0 until if (bank == GEN1_BADGE_BANK) 8 else 16) {
+                 if (save.flag(bank + i)) milestone("badge:${i + 1}")
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
+@@ -38,7 +38,7 @@
+         require(ID.matches(game))
+         require(rom.length in listOf(8, 40, 64) && ROM.matches(rom))
+         require(sessionId.length in 8..128 && sessionId.all { it.code in 33..126 })
+-        require(milestones.size <= MAX_MILESTONES && milestones.all(ID::matches))
++        require(milestones.size <= MAX_MILESTONES && milestones.all { ID.matches(it) && !it.startsWith(SharedGoals.PREFIX) })
+     }
+ 
+     // A context tag, not a substitute for authentication by the enclosing channel.
+@@ -57,6 +57,14 @@
+     private val partner = mutableSetOf<String>()
+     private val confirmed = mutableSetOf<String>()
+     private val help = TrainerAssist(host, game, millis)
++    private val goals = SharedGoals(game)
++
++    @Synchronized internal fun shareGoals(view: SnapshotView, expected: TrainerTrail.Status): Boolean {
++        if (!idle() || received == 0 || help.current() != null || offer != "-" || peerOffer != "-") return false
++        return expected.goals?.offer == true && expected == trailStatus() && goals.offer(view)
++    }
++    @Synchronized internal fun observeGoals(view: SnapshotView) { if (!closed) goals.observe(view) }
++    @Synchronized internal fun stopGoals() = goals.stop()
+ 
+     val assist: TrainerAssistOffer? @Synchronized get() = help.current()
+     @Synchronized fun assistMenu(battler: Int, state: Int, cursor: Int = -1) = help.menu(battler, state, cursor)
+@@ -111,6 +119,7 @@
+         trail?.ready == true -> if (move < 0) "Choose a team move" else "Trainer Trail"
+         trail != null -> "Waiting for partner"
+         TrainerTrail.find(peerOffer) != null -> "Trainer Trail invitation"
++        goals.requested -> "Compare boss progress"
+         else -> ""
+     }
+ 
+@@ -157,7 +166,8 @@
+         val rematches = if (available && invited == null) cleared.filter { it != join } else emptyList()
+         val campaign = TrainerTrail.campaign(confirmed, trailWins)
+         return TrainerTrail.Status(stamp, "${cleared.size}/${stages.size} trainers cleared\n$info\n\n$message\n\n$campaign",
+-            trailAction, join, active = invited != null, rematches = rematches)
++            trailAction, join, active = invited != null, rematches = rematches,
++            goals = if (!closed && invited == null) goals.page(acknowledged) else null)
+     }
+ 
+     @Synchronized internal fun joinTrail(
+@@ -217,7 +227,7 @@
+     }
+ 
+     @Synchronized fun milestone(id: String): Boolean =
+-        !id.startsWith("trail:") && reportLocal(id)
++        !id.startsWith("trail:") && !id.startsWith(SharedGoals.PREFIX) && reportLocal(id)
+ 
+     private fun reportLocal(id: String): Boolean {
+         if (closed || !ID.matches(id) || local.size >= MAX_MILESTONES || !local.add(id)) return false
+@@ -294,6 +304,7 @@
+ 
+     @Synchronized fun close() {
+         closed = true
++        goals.stop()
+         help.cancel()
+         resetEncounter(generation)
+     }
+@@ -311,7 +322,8 @@
+                 it.sentAt = sent
+             }
+         }
+-        val report = unreported.removeFirstOrNull()?.also { inFlight.addLast(sent to it) } ?: "-"
++        val report = goals.frame(sent, acknowledged)
++            ?: unreported.removeFirstOrNull()?.also { inFlight.addLast(sent to it) } ?: "-"
+         val op = pending
+         when {
+             op == "X" -> withdrawalSent = sent
+@@ -338,13 +350,15 @@
+         ) return false
+         val seq = parts[3].number() ?: return false
+         val ack = parts[4].number() ?: return false
+-        val report = parts[5]
++        val goalReport = parts[5].takeIf { it.startsWith(SharedGoals.PREFIX) }
++        val report = if (goalReport == null) parts[5] else "-"
+         val epoch = parts[6].number() ?: return false
+         val op = parts[7]
+         if (seq != received + 1 || ack !in acknowledged..sent || sent - ack > MAX_LAG) return false
+         if (report != "-" && (!ID.matches(report) || report in partner || partner.size >= MAX_MILESTONES)) return false
+         acknowledged = ack
+         if (!readAction(epoch, op) || !help.receive(parts[8], ack)) return false
++        if (goalReport != null && !goals.receive(goalReport, ack)) return false
+         if (offer != "-" || peerOffer != "-") help.cancel()
+         received = seq
+         trail?.let { battle ->
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/adventure/SharedGoals.kt b/app/src/main/kotlin/com/pokedaisy/app/adventure/SharedGoals.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/SharedGoals.kt
+@@ -0,0 +1,174 @@
++package com.pokedaisy.app.adventure
++
++import com.pokedaisy.app.companion.data.Boss
++import com.pokedaisy.app.companion.data.GameKind
++import com.pokedaisy.app.companion.data.GuideId
++import com.pokedaisy.app.companion.data.SaveProgress
++import com.pokedaisy.app.companion.data.SnapshotView
++import com.pokedaisy.app.companion.data.gameGuide
++import com.pokedaisy.app.companion.data.guideId
++
++/**
++ * Session-only comparison of the companion's NEXT BOSS checkmarks. A checkmark
++ * means the cartridge's guide considers that goal met, not that a battle was
++ * played over the link. Never put these observations into the saved journal.
++ * Access only under the owning AdventureSession lock.
++ */
++internal class SharedGoals(private val game: String) {
++    data class Page(val text: String, val offer: Boolean = false, val stop: Boolean = false)
++
++    private data class ListInfo(val id: GuideId, val bosses: List<Boss>, val verified: Boolean) {
++        // Both the game and ROM are already bound by the paired session. A
++        // different guide edition or order must not reinterpret the same bit.
++        val key = AdventureJournal.token(id.name, *bosses.map {
++            "${it.title}/${it.where}/${it.done}"
++        }.toTypedArray()).take(16)
++
++        fun completed(save: SaveProgress): Long {
++            var bits = 0L
++            for ((index, boss) in bosses.withIndex()) {
++                if (boss.isDone(save)) bits = bits or (1L shl index)
++            }
++            return bits
++        }
++    }
++
++    companion object {
++        const val PREFIX = "goals1:"
++        private const val STOP = "goals1:stop"
++        private val packet = Regex("goals1:([a-f0-9]{16})(?::([a-f0-9]{1,16}))?")
++    }
++
++    private var list: ListInfo? = null
++    private var invited: String? = null
++    private var offeredAt = 0
++    private var updatedAt = 0
++    private var own = 0L
++    private var sentBits: Long? = null
++    private var other: Long? = null
++    private var stopped = false
++    private var sendStop = false
++    val requested get() = !stopped && invited != null && list == null
++
++    private fun live(view: SnapshotView): GuideId? {
++        if (view.game?.name != game || !view.connected || view.inBattle || view.progress == null ||
++            view.error != null || view.unsupported || view.blocked != null || view.bestEffort != null ||
++            view.cachedTabs != null || view.gamePicker != null || view.party.isEmpty() ||
++            view.mapGroup !in 0..254 || view.mapNum !in 0..65534) return null
++        // Do not guess retail FireRed/Emerald flags on a hack whose native
++        // tables failed to load. Game Boy and DS guides have their own banks.
++        if (view.guideTables == null && (view.game == GameKind.FIRERED || view.game == GameKind.EMERALD)) return null
++        return guideId(view.game, view.guideTables)
++    }
++
++    fun offer(view: SnapshotView): Boolean {
++        if (stopped || list != null) return false
++        val id = live(view) ?: return false
++        val guide = gameGuide(id, randomized = null) ?: return false
++        // A changing region order cannot be compared by index.
++        if (guide.bossesFor != null || guide.bosses.size !in 1..63) return false
++        val info = ListInfo(id, guide.bosses, guide.verified)
++        own = info.completed(checkNotNull(view.progress))
++        list = info
++        return true
++    }
++
++    fun observe(view: SnapshotView) {
++        val info = list ?: return
++        val current = live(view) ?: return
++        if (current != info.id) {
++            stop()
++            return
++        }
++        // Some League flags clear on leaving the building. Retain goals
++        // observed during this connection only, even across those resets.
++        own = own or info.completed(checkNotNull(view.progress))
++    }
++
++    fun stop() {
++        if (stopped || (list == null && invited == null)) return
++        sendStop = offeredAt != 0 || invited != null
++        stopped = true
++        own = 0
++        sentBits = null
++        other = null
++        list = null
++        invited = null
++    }
++
++    // Reuse the single report slot. Only the catalogue key can leave before
++    // matching offers and an acknowledgement. Older peers ignore that key.
++    fun frame(sequence: Int, ack: Int): String? {
++        if (sendStop) {
++            sendStop = false
++            return STOP
++        }
++        val info = list ?: return null
++        if (offeredAt == 0) {
++            offeredAt = sequence
++            return PREFIX + info.key
++        }
++        if (invited != info.key || ack < offeredAt || sentBits == own) return null
++        sentBits = own
++        updatedAt = sequence
++        return PREFIX + info.key + ":" + own.toString(16)
++    }
++
++    fun receive(value: String, ack: Int): Boolean {
++        if (value == STOP) {
++            if (offeredAt == 0 && invited == null && !stopped) return false
++            stop()
++            sendStop = false
++            return true
++        }
++        val match = packet.matchEntire(value) ?: return false
++        val (_, key, hex) = match.groupValues
++        if (stopped) {
++            // A local cancellation can race a first invitation travelling the
++            // other way. Decline that invitation too, or the peer waits forever.
++            if (hex.isEmpty()) sendStop = true
++            return true
++        }
++        if (hex.isEmpty()) {
++            if (invited != null) return false
++            invited = key
++            return true
++        }
++        val info = list ?: return false
++        if (key != invited || key != info.key || offeredAt == 0 || ack < offeredAt) return false
++        val bits = hex.toLongOrNull(16) ?: return false
++        if (hex != bits.toString(16) || bits ushr info.bosses.size != 0L) return false
++        val prior = other
++        if (prior != null && (bits == prior || (bits and prior) != prior)) return false
++        other = bits
++        return true
++    }
++
++    fun page(ack: Int): Page {
++        if (stopped) return Page("Boss sharing ended. Reconnect to compare again.")
++        val info = list ?: return Page(
++            (if (requested) "Your partner wants to compare boss progress. " else "") +
++                "If both agree, share which Guide bosses each of you has cleared and see your next joint goal. " +
++                "This comparison ends with the connection. It never changes either save.", true, requested)
++        if (invited == null) return Page("Waiting for your partner to share boss progress.", stop = true)
++        if (invited != info.key) return Page("Your Guide lists differ. No boss progress shared.", stop = true)
++        val theirs = other
++        if (theirs == null || sentBits != own || ack < updatedAt) return Page("Comparing boss progress…", stop = true)
++        val both = own and theirs
++        val total = info.bosses.size
++        val count = java.lang.Long.bitCount(both)
++        val index = info.bosses.indices.firstOrNull { both and (1L shl it) == 0L }
++        val title = "Guide bosses · $count/$total cleared by both"
++        val goal = if (index == null) "All shared goals met!" else {
++            val boss = info.bosses[index]
++            val who = when {
++                own and (1L shl index) != 0L -> "You cleared it. Help your partner catch up."
++                theirs and (1L shl index) != 0L -> "Your partner cleared it. Your turn."
++                else -> "Both of you still need this one."
++            }
++            "Next together · ${boss.title}\n${boss.where}\n$who"
++        }
++        val note = if (info.verified) "" else "\nThis guide is unverified."
++        return Page("$title\n$goal\nBased on Guide checks seen this session.$note", stop = true)
++    }
++}
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerTrail.kt b/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerTrail.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerTrail.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerTrail.kt
+@@ -33,6 +33,7 @@
+         val join: Stage? = null, val active: Boolean = false, val finished: Boolean = false,
+         val choices: List<String> = emptyList(),
+         val rematches: List<Stage> = emptyList(),
++        val goals: SharedGoals.Page? = null,
+     )
+ 
+     data class Attack(val id: Int, val name: String, val damage: Int)
+diff --git a/app/src/test/kotlin/com/pokedaisy/app/adventure/SharedGoalsTest.kt b/app/src/test/kotlin/com/pokedaisy/app/adventure/SharedGoalsTest.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/adventure/SharedGoalsTest.kt
+@@ -0,0 +1,211 @@
++package com.pokedaisy.app.adventure
++
++import com.pokedaisy.app.companion.data.*
++import org.junit.Assert.*
++import org.junit.Test
++
++class SharedGoalsTest {
++    private fun field(vararg flags: Int): SnapshotView {
++        val bytes = ByteArray(0x120)
++        for (n in flags) bytes[n/8] = (bytes[n/8].toInt() or (1 shl (n%8))).toByte()
++        return SnapshotView(connected = true, game = GameKind.FIRERED, mapGroup = 3, mapNum = 1,
++            guideTables = GUIDE_TABLES_FIRERED_REV1, progress = SaveProgress(bytes, byteArrayOf()),
++            party = listOf(MonView(25, "Private", 5, 19, 22, "", emptyList(), null)))
++    }
++    private fun pair(host: Boolean, game: String = "FIRERED") =
++        AdventureSession(host, game, "12".repeat(32), "goals-session")
++    private val a = pair(true)
++    private val b = pair(false)
++    private fun pump(n: Int = 5, host: AdventureSession = a, guest: AdventureSession = b) = repeat(n) {
++        val h = host.frame()
++        val g = guest.frame()
++        assertTrue(host.receive(g) && guest.receive(h))
++    }
++
++    @Test fun oneSidedProgressWaitsForBothAndStaysOutOfTheJournal() {
++        pump()
++        val stale = b.trailStatus()
++        assertTrue(a.shareGoals(field(0x820), a.trailStatus()))
++        val request = a.frame()
++        assertTrue(request.split('.')[5].matches(Regex("goals1:[a-f0-9]{16}")))
++        assertTrue(b.receive(request))
++        repeat(8) {
++            assertTrue(a.receive(b.frame()))
++            val next = a.frame()
++            assertFalse("goals1:" in next)
++            assertTrue(b.receive(next))
++        }
++        assertFalse(b.shareGoals(field(), stale))
++        assertTrue(b.shareGoals(field(), b.trailStatus()))
++        pump()
++        assertTrue(a.trailStatus().goals!!.text.contains("Help your partner"))
++        assertTrue(b.trailStatus().goals!!.text.contains("BROCK"))
++        assertFalse(b.milestone("goals1:stop"))
++        assertTrue(a.progress.isEmpty() && b.progress.isEmpty())
++        a.observe(field(0x820))
++        b.observe(field(0x820))
++        pump()
++        assertTrue(a.trailStatus().goals!!.text.contains("MISTY"))
++        assertEquals(setOf("map:3:1"), a.progress)
++        assertEquals(a.progress, b.progress)
++    }
++
++    @Test fun differentGamesAndMissingOrStaleSnapshotsCannotStartSharing() {
++        val v = field(0x820)
++        assertFalse(a.shareGoals(v, a.trailStatus()))
++        pump()
++        for (bad in listOf(v.copy(inBattle = true), v.copy(connected = false), v.copy(unsupported = true),
++            v.copy(progress = null), v.copy(game = GameKind.BLUE), v.copy(game = null), v.copy(guideTables = null),
++            v.copy(error = "stale"), v.copy(cachedTabs = setOf("PARTY")), v.copy(party = emptyList()),
++            v.copy(mapGroup = 255), v.copy(mapNum = 65535), v.copy(guideTables = GUIDE_TABLES_QUETZAL))) {
++            assertFalse(a.shareGoals(bad, a.trailStatus()))
++        }
++        assertFalse("goals1:" in a.frame())
++    }
++
++    @Test fun mismatchedCataloguesNeverExchangeBossBits() {
++        pump()
++        assertTrue(a.shareGoals(field(0x820), a.trailStatus()))
++        assertTrue(b.shareGoals(field().copy(guideTables = GUIDE_TABLES_LEAFGREEN_REV1), b.trailStatus()))
++        pump(2)
++        assertTrue(a.trailStatus().goals!!.text.contains("lists differ"))
++        repeat(5) {
++            val h = a.frame()
++            val g = b.frame()
++            assertFalse("goals1:" in h || "goals1:" in g)
++            assertTrue(a.receive(g) && b.receive(h))
++        }
++        assertTrue(a.progress.isEmpty() && b.progress.isEmpty())
++    }
++
++    @Test fun endingSharingDoesNotEndTheSessionAndReconnectNeedsFreshConsent() {
++        pump()
++        assertTrue(a.shareGoals(field(0x820), a.trailStatus()))
++        pump()
++        assertTrue(b.trailStatus().goals!!.offer)
++        b.stopGoals()
++        pump()
++        assertFalse(a.trailStatus().goals!!.stop)
++        assertFalse(a.shareGoals(field(), a.trailStatus()))
++        assertTrue(a.milestone("map:1:2") && b.milestone("map:1:2"))
++        pump()
++        assertEquals(setOf("map:1:2"), b.progress)
++        val restored = AdventureSession(true, "FIRERED", "12".repeat(32), "next-connection", b.progress)
++        assertTrue(restored.trailStatus().goals!!.offer)
++        assertFalse("goals1:" in restored.frame())
++        assertTrue(runCatching {
++            AdventureSession(true, "FIRERED", "12".repeat(32), "next-connection", setOf("goals1:stop"))
++        }.isFailure)
++        a.close()
++        assertNull(a.trailStatus().goals)
++    }
++
++    @Test fun guideOnlyUsesLiveFieldChecksAndKeepsTemporaryLeagueFlagsWithinSession() {
++        pump()
++        assertTrue(a.shareGoals(field(0x4B8), a.trailStatus()))
++        assertTrue(b.shareGoals(field(), b.trailStatus()))
++        pump()
++        b.observe(field(0x4B8).copy(inBattle = true))
++        b.observe(field(0x4B8).copy(cachedTabs = setOf("GUIDE")))
++        pump()
++        assertTrue(b.trailStatus().goals!!.text.contains("0/13"))
++        b.observe(field(0x4B8))
++        pump()
++        a.observe(field())
++        pump()
++        assertTrue(a.trailStatus().goals!!.text.contains("1/13"))
++        assertTrue(a.trailStatus().goals!!.text.contains("BROCK"))
++        assertEquals(setOf("map:3:1"), a.progress)
++        assertNull(a.trailStatus().rematches.firstOrNull())
++    }
++
++    @Test fun rejectsReportsWithoutAnOfferAndInvalidUpdates() {
++        val goals = SharedGoals("FIRERED")
++        val partner = SharedGoals("FIRERED")
++        assertTrue(goals.offer(field()))
++        val invite = goals.frame(1, 0)!!
++        assertFalse(goals.receive("$invite:1", 1))
++        assertFalse(partner.receive("$invite:1", 1))
++        assertTrue(partner.offer(field(0x820)))
++        assertTrue(goals.receive(partner.frame(1, 0)!!, 1))
++        assertTrue(partner.receive(invite, 1))
++        assertNull(partner.frame(2, 0))
++        assertFalse(goals.receive("$invite:1", 0))
++        assertFalse(goals.receive("$invite:2000", 1))
++        assertFalse(goals.receive("$invite:01", 1))
++        assertFalse(goals.receive("$invite:ffffffffffffffff", 1))
++        val update = partner.frame(3, 1)!!
++        assertEquals("$invite:1", update)
++        assertTrue(goals.receive(update, 1))
++        assertFalse(goals.receive(update, 1))
++        assertFalse(goals.receive("$invite:0", 1))
++        goals.stop()
++        assertTrue(goals.receive("$invite:3", 1))
++        assertFalse(goals.page(5).text.contains("BROCK"))
++        assertEquals("goals1:stop", goals.frame(4, 3))
++        assertNull(goals.frame(5, 4))
++    }
++
++    @Test fun activeGuidesAcrossGbaGameBoyAndDsUseTheirOwnOutcomeRules() {
++        val cases = mutableListOf(
++            field(0x820) to "MISTY",
++            field(0x820).copy(guideTables = GUIDE_TABLES_LEAFGREEN_REV1) to "MISTY",
++            field(0x867).copy(game = GameKind.EMERALD, guideTables = GUIDE_TABLES_EMERALD) to "BRAWLY",
++            field(0x820).copy(game = GameKind.GAIA, guideTables = GUIDE_TABLES_GAIA) to "ARIA",
++        )
++        for (game in listOf(GameKind.RED, GameKind.BLUE, GameKind.YELLOW, GameKind.HEARTGOLD, GameKind.SOULSILVER)) {
++            val ds = game == GameKind.HEARTGOLD || game == GameKind.SOULSILVER
++            val bank = SaveBank(if (ds) 0x20000 else 0x40000, 0, 16)
++            val progress = SaveProgress(byteArrayOf(), byteArrayOf(), listOf(bank to byteArrayOf(1, 0)))
++            cases.add(field().copy(game = game, guideTables = null, progress = progress) to if (ds) "BUGSY" else "MISTY")
++        }
++        for ((view, next) in cases) {
++            val name = view.game!!.name
++            val host = pair(true, name)
++            val guest = pair(false, name)
++            pump(3, host, guest)
++            assertTrue(name, host.shareGoals(view, host.trailStatus()))
++            assertTrue(name, guest.shareGoals(view, guest.trailStatus()))
++            pump(6, host, guest)
++            val board = host.trailStatus().goals!!
++            assertEquals(board, guest.trailStatus().goals)
++            assertTrue("$name $board", board.text.contains(next) && board.text.contains("1/"))
++            assertTrue(host.progress.isEmpty())
++        }
++    }
++
++    @Test fun cancellingBeforeTheFirstSendDeclinesAnInvitationInFlight() {
++        pump()
++        assertTrue(a.shareGoals(field(), a.trailStatus()))
++        assertTrue(b.shareGoals(field(), b.trailStatus()))
++        val crossing = b.frame()
++        a.stopGoals()
++        assertTrue(a.receive(crossing))
++        assertTrue(b.receive(a.frame()))
++        pump()
++        assertFalse(b.trailStatus().goals!!.stop)
++        assertFalse(a.trailStatus().goals!!.offer)
++        assertEquals("Together • 0 shared milestones", a.status)
++    }
++
++    @Test fun allBossesAndOlderPeersDoNotManufactureTrailOrJournalProgress() {
++        val flags = ((0x820..0x827) + (0x4b8..0x4bc)).toIntArray()
++        val all = field(*flags)
++        pump()
++        assertTrue(a.shareGoals(all, a.trailStatus()))
++        // Until the peer explicitly opts in, only the public catalogue
++        // identifier is transmitted, including on an ordinary link.
++        pump(20)
++        assertFalse(b.trailStatus().goals!!.text.contains("13/13"))
++        assertTrue(b.shareGoals(all, b.trailStatus()))
++        pump()
++        assertTrue(a.trailStatus().goals!!.text.contains("13/13"))
++        assertTrue(b.trailStatus().goals!!.text.contains("All shared goals met"))
++        assertNull(a.trailStatus().join)
++        assertTrue(a.progress.isEmpty() && b.progress.isEmpty())
++        a.observe(all.copy(guideTables = GUIDE_TABLES_LEAFGREEN_REV1))
++        pump()
++        assertFalse(a.trailStatus().goals!!.stop)
++        assertFalse(b.trailStatus().goals!!.stop)
++    }
++}
+diff --git a/third_party/patches/melonds-pokedaisy.patch b/third_party/patches/melonds-pokedaisy.patch
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -494,7 +494,7 @@
+  
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  
+-@@ -369,9 +561,414 @@
++@@ -369,9 +561,502 @@
+  }
+  
+  
+@@ -903,14 +903,102 @@
+ +    }
+ +};
+ +
+++
+++// One authenticated field card at 2x. Round the cap and jacket separately,
+++// preserving the original live texture, transparency and foot position.
+++struct NewBarkPlayerRelief
+++{
+++    static constexpr int N=10, Count=N*N*2;
+++    std::array<Vertex,(N+1)*(N+1)> vertices {};
+++    std::array<Polygon,Count> polygons {};
+++
+++    static bool Matches(const Polygon& p)
+++    {
+++        if (p.NumVertices!=4 || p.Type==1 || p.Degenerate || p.Translucent ||
+++            p.IsShadowMask || p.IsShadow || p.WBuffer || p.Attr!=0x001f8081 ||
+++            (p.TexParam>>16)!=0x2d23 || p.TexPalette!=0xdc) return false;
+++        for (int i=0;i<4;++i)
+++        {
+++            const Vertex& v=*p.Vertices[i];
+++            const bool right=i==1 || i==2, bottom=i<=1;
+++            if (v.Clipped || p.FinalZ[i]!=14743040 || p.FinalW[i]!=10595 ||
+++                v.HiresPosition[0]!=(right?2309:1786) || v.HiresPosition[1]!=(bottom?1616:1093) ||
+++                v.TexCoords[0]!=(right?512:0) || v.TexCoords[1]!=(bottom?512:0)) return false;
+++        }
+++        return true;
+++    }
+++
+++    static float cap(float x,float y)
+++    {
+++        float u=(x-16)/11, v=(y-12)/10;
+++        return std::max(0.0f,1-u*u-v*v);
+++    }
+++
+++    static float height(float x,float y)
+++    {
+++        float u=(x-16)/7, v=(y-23)/6;
+++        return cap(x,y) + 0.47f*std::max(0.0f,1-u*u-v*v);
+++    }
+++
+++    void Build(const Polygon& native)
+++    {
+++        constexpr int X[N+1]={0,5,8,11,14,16,18,21,24,27,32};
+++        constexpr int Y[N+1]={0,5,8,11,14,17,20,23,26,29,32};
+++        std::array<s32,(N+1)*(N+1)> z {};
+++        for (int j=0;j<=N;++j)
+++        for (int i=0;i<=N;++i)
+++        {
+++            int index=j*(N+1)+i;
+++            auto& v=vertices[index];
+++            const float x=X[i],y=Y[j],h=height(x,y),dome=cap(x,y);
+++            const float nx=3*(height(x-1,y)-height(x+1,y));
+++            const float ny=3*(height(x,y-1)-height(x,y+1));
+++            const float light=(-0.72f*nx-0.58f*ny+0.39f)/std::sqrt(1+nx*nx+ny*ny);
+++            const float shade=1+std::min(1.0f,h*4)*std::clamp(0.34f*(light-0.23f),-0.24f,0.08f);
+++            // Outer corners are the original 2x renderer's one-pixel miter.
+++            // Shared grid vertices avoid expanding adjacent triangles independently.
+++            const int px=std::lround(222+x*67/32+0.21f*(x-16)*dome);
+++            const int py=std::lround(135+y*68/32-1.4f*dome);
+++            v.HiresPosition[0]=px*8; v.HiresPosition[1]=py*8;
+++            v.FinalPosition[0]=px/2; v.FinalPosition[1]=py/2;
+++            v.TexCoords[0]=X[i]*16; v.TexCoords[1]=Y[j]*16;
+++            z[index]=native.FinalZ[0]-s32(std::lround(h*4096));
+++            for (int c=0;c<3;++c)
+++                v.FinalColor[c]=std::clamp(s32(std::lround(native.Vertices[0]->FinalColor[c]*shade)),0,511);
+++        }
+++        int count=0;
+++        for (int j=0;j<N;++j)
+++        for (int i=0;i<N;++i)
+++        {
+++            int a=j*(N+1)+i,b=a+1,c=a+N+1,d=c+1;
+++            for (const auto& ids:std::array<std::array<int,3>,2>{{{c,d,a},{d,b,a}}})
+++            {
+++                auto& p=polygons[count++];
+++                p=native;
+++                p.NumVertices=3;
+++                p.YTop=10000; p.YBottom=-10000;
+++                for (int k=0;k<3;++k)
+++                {
+++                    p.Vertices[k]=&vertices[ids[k]];
+++                    p.FinalZ[k]=z[ids[k]];
+++                    auto& pos=p.Vertices[k]->FinalPosition;
+++                    if (pos[1]<p.YTop) {p.VTop=k; p.YTop=pos[1]; p.XTop=pos[0];}
+++                    if (pos[1]>p.YBottom) {p.VBottom=k; p.YBottom=pos[1]; p.XBottom=pos[0];}
+++                }
+++            }
+++        }
+++    }
+++};
+++
+ +void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon, bool frostCrown) const
+  {
+      rp->PolyData = polygon;
+ +    rp->FrostCrown = frostCrown;
+++    rp->PlayerSurface = false;
+  
+      // render key: depending on what we're drawing
+      // opaque polygons:
+-@@ -427,10 +1024,10 @@
++@@ -427,10 +1112,10 @@
+      while (z > 0xFFFF) { z >>= 1; zshift++; }
+  
+      u32 x, y;
+@@ -925,7 +1013,7 @@
+      }
+      else
+      {
+-@@ -459,6 +1056,15 @@
++@@ -459,6 +1144,15 @@
+          }
+      }*/
+  
+@@ -941,7 +1029,7 @@
+      *vptr++ = x | (y << 16);
+      *vptr++ = z | (w << 16);
+  
+-@@ -476,6 +1082,45 @@
++@@ -476,6 +1170,45 @@
+      return vptr;
+  }
+  
+@@ -987,7 +1075,7 @@
+  void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys)
+  {
+      u32* vptr = &VertexBuffer[0];
+-@@ -488,6 +1133,15 @@
++@@ -488,6 +1221,15 @@
+      {
+          RendererPolygon* rp = &polygons[i];
+          Polygon* poly = rp->PolyData;
+@@ -1003,7 +1091,7 @@
+  
+          rp->IndicesOffset = iidx;
+          rp->NumIndices = 0;
+-@@ -501,6 +1155,8 @@
++@@ -501,6 +1243,8 @@
+          u32 vtxattr = polyattr & 0x1F00C8F0;
+          if (poly->FacingView) vtxattr |= (1<<8);
+          if (poly->WBuffer)    vtxattr |= (1<<9);
+@@ -1012,7 +1100,7 @@
+  
+          // assemble vertices
+          if (poly->Type == 1) // line
+-@@ -625,8 +1281,8 @@
++@@ -625,8 +1369,8 @@
+                  cS *= cW;
+                  cT *= cW;
+  
+@@ -1023,7 +1111,7 @@
+  
+                  u32 w = (u32)cW;
+  
+-@@ -677,6 +1333,14 @@
++@@ -677,6 +1421,14 @@
+              }
+          }
+  
+@@ -1031,14 +1119,14 @@
+ +        // edges round apart and the clear colour shows through between them, a black line. Opaque polygons grow: each edge
+ +        // moves out by a texel or two, square to itself, the corners mitred (pushing the corners away from the centre
+ +        // left long thin strips as thin). Translucent ones are left alone: they'd blend twice where they overlap.
+-+        if (CurScale > 1 && poly->Type != 1 && !poly->Translucent && !poly->IsShadowMask && vidx - vidx_first >= 3 &&
+++        if (CurScale > 1 && !rp->PlayerSurface && poly->Type != 1 && !poly->Translucent && !poly->IsShadowMask && vidx - vidx_first >= 3 &&
+ +            (!BetterPolygons || poly->NumVertices == 3))   // (better splitting adds a centre vertex)
+ +            GrowPolygon(&VertexBuffer[vidx_first * 7], vidx - vidx_first, CurScale >= 5 ? 2.0f : 1.0f);
+ +
+          rp->EdgeIndicesOffset = eidx;
+          rp->NumEdgeIndices = 0;
+  
+-@@ -752,9 +1416,9 @@
++@@ -752,9 +1504,9 @@
+  void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+  {
+      u32 flags = 0;
+@@ -1051,7 +1139,7 @@
+  
+      GLboolean fogenable = (gpu3d.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;
+  
+-@@ -1054,6 +1718,7 @@
++@@ -1054,6 +1806,7 @@
+  
+      if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
+      {
+@@ -1059,7 +1147,7 @@
+          glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+          glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+  
+-@@ -1115,14 +1780,41 @@
++@@ -1115,14 +1868,41 @@
+  
+  void GLRenderer::RenderFrame(GPU& gpu)
+  {
+@@ -1103,7 +1191,7 @@
+  
+      for (int i = 0; i < 32; i++)
+      {
+-@@ -1171,9 +1863,7 @@
++@@ -1171,9 +1951,7 @@
+      ShaderConfig.uFogShift = gpu.GPU3D.RenderFogShift;
+  
+      glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
+@@ -1114,7 +1202,7 @@
+  
+      // SUCKY!!!!!!!!!!!!!!!!!!
+      // TODO: detect when VRAM blocks are modified!
+-@@ -1204,14 +1894,28 @@
++@@ -1204,14 +1982,28 @@
+          else if (mask & (1<<5)) vram = gpu.VRAM_F;
+          else if (mask & (1<<6)) vram = gpu.VRAM_G;
+  
+@@ -1145,7 +1233,7 @@
+  
+      glDisable(GL_BLEND);
+      glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+-@@ -1252,20 +1956,86 @@
++@@ -1252,20 +2044,104 @@
+          glDrawArrays(GL_TRIANGLES, 0, 2*3);
+      }
+  
+@@ -1199,9 +1287,27 @@
+ +        const bool canAddBackdrop = canAddCrown &&
+ +            numPolygons * 11u + 3u * (NewBarkCrownRelief::Count +
+ +                NewBarkBackdropRelief::MaximumCards * NewBarkBackdropRelief::MaximumTriangles) < MaxVertices;
+++        constexpr int playerBudget=NewBarkPlayerRelief::Count;
+++        constexpr int maxExtra=playerBudget+NewBarkCrownRelief::Count+
+++            NewBarkBackdropRelief::MaximumCards*NewBarkBackdropRelief::MaximumTriangles;
+++        bool playerEligible=!wide && CurScale==2 && canAddCrown && FieldPlayerHook &&
+++            numPolygons+maxExtra<MaxPolygons && numPolygons*11u+3u*maxExtra<MaxVertices;
+ +        for (u32 i = 0; i < numPolygons; i++)
+ +        {
+ +            if (polygonRAM[i]->Degenerate) continue;
+++            if (playerEligible && NewBarkPlayerRelief::Matches(*polygonRAM[i]) &&
+++                FieldPlayerHook(gpu,*polygonRAM[i],FieldMaterialUser))
+++            {
+++                static thread_local NewBarkPlayerRelief player;
+++                player.Build(*polygonRAM[i]);
+++                for (auto& triangle:player.polygons)
+++                {
+++                    SetupPolygon(&PolygonList[npolys], &triangle);
+++                    PolygonList[npolys++].PlayerSurface=true;
+++                }
+++                playerEligible=false;
+++                continue;
+++            }
+ +
+ +            if (!drawnCrown && canAddCrown && crown.Build(gpu, *polygonRAM[i]))
+ +            {
+@@ -1242,7 +1348,7 @@
+                  firsttrans = npolys;
+  
+              npolys++;
+-@@ -1282,7 +2052,8 @@
++@@ -1282,7 +2158,8 @@
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
+  
+@@ -1252,7 +1358,7 @@
+      }
+  }
+  
+-@@ -1296,16 +2067,30 @@
++@@ -1296,16 +2173,30 @@
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+      glReadBuffer(GL_COLOR_ATTACHMENT0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+@@ -1285,7 +1391,7 @@
+      CurGLCompositor.RenderFrame(gpu, *this);
+  }
+  
+-@@ -1321,9 +2106,24 @@
++@@ -1321,9 +2212,24 @@
+      if (line == 0)
+      {
+          glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+@@ -1310,7 +1416,7 @@
+      }
+  
+      u64* ptr = (u64*)&Framebuffer[stride * line];
+-@@ -1340,7 +2140,7 @@
++@@ -1340,7 +2246,7 @@
+  
+  void GLRenderer::SetupAccelFrame()
+  {
+@@ -1325,7 +1431,7 @@
+ diff --git a/src/GPU3D_OpenGL.h b/src/GPU3D_OpenGL.h
+ --- a/src/GPU3D_OpenGL.h
+ +++ b/src/GPU3D_OpenGL.h
+-@@ -51,6 +51,31 @@
++@@ -51,6 +51,32 @@
+      void BindOutputTexture(int buffer) override;
+  
+      static std::unique_ptr<GLRenderer> New() noexcept;
+@@ -1350,6 +1456,7 @@
+ +    // Host material ownership is sampled on this render frame, never taken from last frame's telemetry.
+ +    u32 (*FieldMaterialHook)(const GPU& gpu, void* user) = nullptr;
+ +    void* FieldMaterialUser = nullptr;
+++    bool (*FieldPlayerHook)(const GPU&, const Polygon&, void*) = nullptr;
+ +    static constexpr int FieldDetailSize = 256;
+ +    bool PrepareFieldDetail() noexcept;
+ +    static constexpr int BattleDetailSize = 256;
+@@ -1357,11 +1464,12 @@
+  private:
+      // Used by New()
+      GLRenderer(GLCompositor&& compositor) noexcept;
+-@@ -71,14 +96,22 @@
++@@ -71,14 +97,23 @@
+          u32 EdgeIndicesOffset;
+  
+          u32 RenderKey;
+ +        bool FrostCrown;
+++        bool PlayerSurface;
+      };
+  
+      GLCompositor CurGLCompositor;
+@@ -1382,7 +1490,7 @@
+      u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, u32* vptr) const;
+      void BuildPolygons(RendererPolygon* polygons, int npolys);
+      int RenderSinglePolygon(int i) const;
+-@@ -108,7 +141,7 @@
++@@ -108,7 +143,7 @@
+      {
+          float uScreenSize[2];       // vec2       0 / 2
+          u32 uDispCnt;               // int        2 / 1
+@@ -1391,7 +1499,7 @@
+          float uToonColors[32][4];   // vec4[32]   4 / 128
+          float uEdgeColors[8][4];    // vec4[8]    132 / 32
+          float uFogColor[4];         // vec4       164 / 4
+-@@ -137,15 +170,15 @@
++@@ -137,15 +172,15 @@
+      // * bit9: W-buffering (?)
+  
+      GLuint VertexBufferID {};
+@@ -1410,7 +1518,7 @@
+  
+      GLuint TexMemID {};
+      GLuint TexPalMemID {};
+-@@ -153,12 +186,24 @@
++@@ -153,12 +188,24 @@
+      int ScaleFactor {};
+      bool BetterPolygons {};
+      int ScreenW {}, ScreenH {};

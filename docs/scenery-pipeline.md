@@ -4099,3 +4099,26 @@ DS profiles inspect the branched pines in an admitted scene, check camera
 movement and snow and retain touch and menu controls. Changes on one
 engine do not establish coverage on another. Use matching fixture, clock,
 shader and APK identities in review.
+
+### Perspective camera in Pallet Town (0888)
+
+Red, Blue and Yellow share a 40-degree camera on the registered exterior.
+Use the native map position to cast ground rays and project walls, sloped
+roofs, windows and thresholds. Scale figures at their feet inside the
+existing export tiles. A map, pose or viewport outside the supported set
+keeps its existing camera. Never apply the lens to native dialogue, menus
+or the original 2D view.
+
+Compare the same start in summer and winter. Walk to the flower bed, past
+the side of the lab and through its door. Check the southern resident at
+the lower screen edge at 256 by 144. Watch the handoff between an offscreen
+resident and its native sprite. Capture text and Start, then verify the
+return to the field. Preserve the separate camera controls and baseline
+frame digests.
+
+Test the new resident, fence and flower surfaces independently in GBA.
+Check that scripted overlays and snow coverage survive. In New Bark, use
+the registered outdoor 2x scale and compare the player with 1x controls.
+Shared boss tracking uses two-way consent, matched guides and current
+session checks. It does not write story flags. A local two-peer test
+cannot establish hardware multiplayer readiness.

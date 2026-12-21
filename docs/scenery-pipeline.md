@@ -4204,3 +4204,19 @@ clipping. At the FireRed lab, check the western trim, treetop contact and
 the resident beside the fence. Compare perspective movement on a straight
 walk with the previous 40 degree camera using matching viewports and inputs.
 Review stills, motion and pacing on the exact signed APK before release.
+
+### Surface continuity at 32 degrees
+
+Pallet's oblique pass hides parts of trunks and boughs behind their crowns.
+A lower camera exposes the missing surfaces. Keep the original contact shadows,
+then project the registered tree solids through the same lens as the houses.
+Review the far tree line and the near corners during a turn in Red, Blue and
+Yellow, both in summer and winter. Check the detailed border variety separately.
+
+The upright New Bark resident uses one foot depth for its native front. A
+second extruded layer at a different depth can pull the hair apart mid-turn.
+Keep exact half-texel edges for actor pixels and leave the larger footprint for
+foliage. Compare opaque pixels against the live pose and position in Gold,
+Silver and Crystal. The east resident can move two pixels in Crystal. Verify
+the native route and state hashes alongside any image comparisons. Retain
+FireRed and the original 2D views as controls.

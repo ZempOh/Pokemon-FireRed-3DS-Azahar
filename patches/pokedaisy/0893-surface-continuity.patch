@@ -1,0 +1,234 @@
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -889,7 +889,15 @@
+                             view->out[at]=color;
+                             view->depth[at]=actorDepth;
+                         }
+-                    } else voxelActorPixel(view,ax,ay,foot,k,color);
++                    }
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++                    // The Johto camera reprojects an upright, source-owned quad.
++                    // Extruded backing pixels have different depths and pull
++                    // apart in the lens. Retain the complete front on one foot.
++                    else if (gbJohtoMiniTarget && commonActorFoot && actorFeet[k])
++                        voxelSpritePixel(view,ax,ay,foot,k,color);
++#endif
++                    else voxelActorPixel(view,ax,ay,foot,k,color);
+                 }
+                 if ((gbGen1BattleCrc==0x7d527d62u || gbGen1BattleCrc==0x9f7fdd53u) && gbRoute12BoardwalkProfile &&
+                     gbRam(gbCfg[GB_YCOORD]-3)==0x17 && k<4 && view->actorCoverage &&
+@@ -1095,12 +1103,13 @@
+     if (markForegroundRoof) v->actorCoverage->drawingOccluder=false;
+ }
+ 
+-static void redTree(const struct VoxelView* v, int x, int y, uint32_t alpha) {
+-    redBox(v,x-2,y-2,4,4,0,11,alpha|RED_COLOR(122,90,67));
+-    redBox(v,x-6,y-6,12,12,7,5,climateLeafColor(alpha|RED_COLOR(83,133,92)));
+-    redBox(v,x-7,y-7,14,14,11,5,climateLeafColor(alpha|RED_COLOR(106,153,103)));
+-    redBox(v,x-5,y-5,10,10,15,5,climateLeafColor(alpha|RED_COLOR(126,173,115)));
+-    redBox(v,x-3,y-3,6,6,19,4,climateLeafColor(alpha|RED_COLOR(154,192,133)));
++typedef void (*RedTreeBox)(const struct VoxelView*,int,int,int,int,int,int,uint32_t);
++static void redTree(const struct VoxelView* v, int x, int y, uint32_t alpha, RedTreeBox box) {
++    box(v,x-2,y-2,4,4,0,11,alpha|RED_COLOR(122,90,67));
++    box(v,x-6,y-6,12,12,7,5,climateLeafColor(alpha|RED_COLOR(83,133,92)));
++    box(v,x-7,y-7,14,14,11,5,climateLeafColor(alpha|RED_COLOR(106,153,103)));
++    box(v,x-5,y-5,10,10,15,5,climateLeafColor(alpha|RED_COLOR(126,173,115)));
++    box(v,x-3,y-3,6,6,19,4,climateLeafColor(alpha|RED_COLOR(154,192,133)));
+ }
+ static void redRoundTree(const struct VoxelView* view, int x, int y, uint32_t alpha) {
+     voxelPropBox(view,x-2,y-2,4,4,0,10,alpha|RED_COLOR(117,82,59));
+@@ -2919,28 +2928,37 @@
+     return key^(key>>15);
+ }
+ 
++static bool palletDetailedTree(const struct GbSnap* snap,int col,int row) {
++    return gbGen1BattleCrc==0x9f7fdd53u && (unsigned)(col-6)<20 && (unsigned)(row-6)<18 &&
++           gbVoxelSignature(snap,col,row)==0x3b3a2b2au;
++}
++
+ // A clipped crown made from two-pixel boughs. Anchor the parting, leaf
+ // grain and snow exposure to the tree, independent of camera phase.
+-static void palletBorderTree(const struct VoxelView* v,int x,int y,uint32_t alpha) {
+-    if (voxelX(v,x+7,y+7)<0 || voxelX(v,x-7,y-7)>=v->width ||
+-        voxelY(v,y+7,0)<0 || voxelY(v,y-7,23)>=v->height) return;
++static void palletBorderTree(const struct VoxelView* v,int x,int y,uint32_t alpha,RedTreeBox lensBox) {
++    if (!lensBox) {
++        if (voxelX(v,x+7,y+7)<0 || voxelX(v,x-7,y-7)>=v->width ||
++            voxelY(v,y+7,0)<0 || voxelY(v,y-7,23)>=v->height) return;
++        // A contact shadow on the ground alone. Never darken neighboring props.
++        for (int py=voxelY(v,y-4,0);py<=voxelY(v,y+5,0);++py) {
++            if ((unsigned)py>=(unsigned)v->height) continue;
++            const int wy=voxelWorldY(v,py,0),dy=wy-y;
++            const uint32_t ground=(uint32_t)(wy-v->top+1)*512u;
++            for (int dx=-6;dx<=6;++dx) {
++                const int r=dx*dx+2*dy*dy,px=voxelX(v,x+dx,wy);
++                if (r>38 || (unsigned)px>=(unsigned)v->width) continue;
++                const int i=py*v->width+px;
++                if (v->depth[i]==ground)
++                    v->out[i]=voxelShade(v->out[i],r<14 ? 180 : 216+r);
++            }
++        }
++    }
+     const unsigned seed=palletSeed(x,y);
+-    // A contact shadow on the ground alone. Never darken neighboring props.
+-    for (int py=voxelY(v,y-4,0);py<=voxelY(v,y+5,0);++py) {
+-        if ((unsigned)py>=(unsigned)v->height) continue;
+-        const int wy=voxelWorldY(v,py,0),dy=wy-y;
+-        const uint32_t ground=(uint32_t)(wy-v->top+1)*512u;
+-        for (int dx=-6;dx<=6;++dx) {
+-            const int r=dx*dx+2*dy*dy,px=voxelX(v,x+dx,wy);
+-            if (r>38 || (unsigned)px>=(unsigned)v->width) continue;
+-            const int i=py*v->width+px;
+-            if (v->depth[i]==ground)
+-                v->out[i]=voxelShade(v->out[i],r<14 ? 180 : 216+r);
+-        }
+-    }
++    const RedTreeBox trunk=lensBox ? lensBox : redBox;
++    const RedTreeBox bough=lensBox ? lensBox : voxelPropBox;
+     const uint32_t bark=alpha|RED_COLOR(124,91,66);
+-    redBox(v,x-3,y-2,6,4,0,2,voxelShade(bark,213));
+-    redBox(v,x-2,y-2,4,4,1,11,bark);
++    trunk(v,x-3,y-2,6,4,0,2,voxelShade(bark,213));
++    trunk(v,x-2,y-2,4,4,1,11,bark);
+     const uint32_t shade=climateCanopyColor(alpha|RED_COLOR(50,111,85),68);
+     const uint32_t leaf=climateCanopyColor(alpha|RED_COLOR(118,175,115),192);
+     const uint32_t crest=climateLeafColor(alpha|RED_COLOR(176,214,133));
+@@ -2963,7 +2981,7 @@
+         const unsigned light=(unsigned)(top-14)*29u+((grain>>24)&15u);
+         uint32_t tone=light<108 ? climateMix(shade,leaf,light*2u+36u) :
+                                   climateMix(leaf,crest,(light-108u)*7u/4u);
+-        voxelPropBox(v,x+2*i-1,y+2*j-1,2,2,base,top-base,tone);
++        bough(v,x+2*i-1,y+2*j-1,2,2,base,top-base,tone);
+     }
+ }
+ 
+@@ -3059,6 +3077,43 @@
+ 
+ #if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
+ #include "pk_town_lens.h"
++
++// The low camera sees trunk and bough surfaces hidden under the crown in
++// the oblique source. Rasterize the same solids through the house lens,
++// with front, top and the camera-facing side sharing projected vertices.
++static void palletTreeFace(const struct VoxelView* v,int x,int y,int w,int d,int z,int h,uint32_t ink) {
++    struct PkLensPaint paint={.v=v};
++    const float eye=v->centreX-PK_FIELD_EYE*v->width/PK_FIELD_MAG;
++    if(eye<x || eye>x+w)
++        pkLensFace(&paint,eye<x?x:x+w,y,z,0,d,h,0,voxelShade(ink,165));
++    pkLensFace(&paint,x,y,z+h,w,d,0,0,ink);
++    pkLensFace(&paint,x,y+d,z,w,0,h,0,voxelShade(ink,200));
++}
++
++static void palletLensTrees(const struct VoxelView* v,const struct GbSnap* snap,
++                            const uint8_t* materials,uint32_t alpha) {
++    for(int row=0;row<v->rows;row++) {
++        const int y=v->top+16*row+8;
++        float sx,sy;
++        pk_lens_project(v->width,v->height,0,y+7-v->centreY,0,&sx,&sy);
++        if(sy<0)continue;
++        pk_lens_project(v->width,v->height,0,y-7-v->centreY,23,&sx,&sy);
++        if(sy>=v->height)break;
++        // The lowest, most distant corners bound this row horizontally.
++        const float q=pk_lens_project(v->width,v->height,0,y-7-v->centreY,0,&sx,&sy);
++        const float left=v->centreX+pk_lens_ray_x(v->width,0,1.f/q);
++        const float right=v->centreX+pk_lens_ray_x(v->width,v->width,1.f/q);
++        for(int col=0;col<v->cols;col++){
++            const int i=row*v->cols+col;
++            if(materials[i]!=RED_TREE)continue;
++            const int x=v->left+16*col+8;
++            if(x+7<left || x-7>right)continue;
++            if(palletDetailedTree(snap,voxelFloor(x,16),voxelFloor(y,16)))
++                palletBorderTree(v,x,y,alpha,palletTreeFace);
++            else redTree(v,x,y,alpha,palletTreeFace);
++        }
++    }
++}
+ #if SCENERY_GEN1_VOLUME_BLOOMS
+ struct GbLensFlower { int x,y; uint32_t ink; };
+ // Rasterize petals into the final view. Using the resampled depth of the
+@@ -3905,11 +3960,9 @@
+                 } else redCutTree(&view,x,y,alpha,nearHero);
+             }
+             if (material==RED_TREE) {
+-                if (garden && gbGen1BattleCrc==0x9f7fdd53u &&
+-                    (unsigned)(left+col-6)<20 && (unsigned)(top+row-6)<18 &&
+-                    gbVoxelSignature(snap,left+col,top+row)==0x3b3a2b2au)
+-                    palletBorderTree(&view,x+8,y+8,alpha);
+-                else redTree(&view,x+8,y+8,alpha);
++                if (garden && palletDetailedTree(snap,left+col,top+row))
++                    palletBorderTree(&view,x+8,y+8,alpha,NULL);
++                else redTree(&view,x+8,y+8,alpha,redBox);
+             }
+             if (garden && material==RED_FIELD && detail==RED_DETAIL_NONE &&
+                 gbVoxelSignature(snap,left+col,top+row)==0x23392323u)
+@@ -4064,7 +4117,8 @@
+         view.width=original.w;view.height=original.h;
+         view.centreX=ox+original.x+original.w/2;
+         view.centreY=oy+original.y+original.h/2;
+-        pkLensScene(&view,&enlarged,floor,art,alpha);
++        pkLensScene(&view,&enlarged,floor,art,alpha,materials);
++        palletLensTrees(&view,snap,materials,alpha);
+ #if SCENERY_GEN1_VOLUME_BLOOMS
+         gbLensGarden(&view,&flowerArt,pending,pendingCount,ox,oy);
+ #endif
+diff --git a/app/src/main/cpp/pk_town_lens.h b/app/src/main/cpp/pk_town_lens.h
+--- a/app/src/main/cpp/pk_town_lens.h
++++ b/app/src/main/cpp/pk_town_lens.h
+@@ -176,7 +176,7 @@
+     return s<10?5*s+4:54;
+ }
+ static void pkLensSceneBase(struct VoxelView* dst,const struct VoxelView* src,
+-                        const uint32_t* ground,const uint32_t* art,uint32_t alpha,bool pallet) {
++                        const uint32_t* ground,const uint32_t* art,uint32_t alpha,const uint8_t* pallet) {
+     int w=dst->width,h=dst->height;
+     // Sample the receding ground with inverse rays. Near and far view extents
+     // are kept inside a separately rendered, overscanned source map rectangle.
+@@ -218,14 +218,23 @@
+         const bool actor=!pallet && (dz&511u);
+         if((z<=0 && !actor) || z>68)continue;
+         int wx=x-src->width/2+src->centreX-voxelFloor(wy-src->centreY,4);
++        // Pallet trees cast shadows in the source pass. Draw the actual
++        // boxes instead of reprojecting the subset visible from above.
++        if(pallet){
++            unsigned col=(unsigned)(wx-src->left)/16u,row=(unsigned)(wy-src->top)/16u;
++            if(col<(unsigned)src->cols && row<(unsigned)src->rows &&
++               pallet[row*src->cols+col]==RED_TREE)continue;
++        }
+         float px,py,scale=pk_lens_project(w,h,(float)(wx-dst->centreX)+.5f,wy-dst->centreY+.4f,z,&px,&py);
+         if(actor){
+             scale=pk_lens_project(w,h,(float)(wx-dst->centreX)+.5f,wy-dst->centreY,0,&px,&py);
+             py-=(z-.5f)*scale;
+         }
+         if(px< -2 || py< -2 || px>=w+2 || py>=h+2)continue;
+-        int a=(int)floorf(px-.67f*scale+.5f),b=(int)floorf(py-.68f*scale+.5f);
+-        int right=(int)floorf(px+.66f*scale+.5f),bottom=(int)floorf(py+.68f*scale+.5f);
++        // One projected cell per native texel on an upright actor. Enlarging
++        // adjacent texels as for foliage merges one-pixel gaps between eyes.
++        int a=(int)floorf(px-(actor?.5f:.67f)*scale+.5f),b=(int)floorf(py-(actor?.5f:.68f)*scale+.5f);
++        int right=(int)floorf(px+(actor?.5f:.66f)*scale+.5f),bottom=(int)floorf(py+(actor?.5f:.68f)*scale+.5f);
+         int contact=wy;
+         if(z>2)for(int k=0;k<upperCount;k++){
+             const struct GbBloomWindow* window=gbBloomWindows+k;
+@@ -248,6 +257,6 @@
+ 
+ 
+ static void pkLensScene(struct VoxelView* dst,const struct VoxelView* src,
+-                        const uint32_t* ground,const uint32_t* art,uint32_t alpha){
+-    pkLensSceneBase(dst,src,ground,art,alpha,true);
+-}
++                        const uint32_t* ground,const uint32_t* art,uint32_t alpha,const uint8_t* materials){
++    pkLensSceneBase(dst,src,ground,art,alpha,materials);
++}
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -2467,7 +2467,7 @@
+         redVoxelActors(snap,&view,ox,oy,alpha,true,false,false);
+         gbJohtoMiniTarget=NULL;
+         gbNObjs=beforeCoast;
+-        pkLensSceneBase(&target,&view,floor,NULL,alpha,false);
++        pkLensSceneBase(&target,&view,floor,NULL,alpha,NULL);
+         johtoLensHomes(&target);
+         gbMiniFinish(&target);
+         climateAtmosphere(target.out,target.depth,target.width,target.height);

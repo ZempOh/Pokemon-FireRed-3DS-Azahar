@@ -1,0 +1,21 @@
+diff --git a/app/src/main/cpp/pk_johto_lens.h b/app/src/main/cpp/pk_johto_lens.h
+--- a/app/src/main/cpp/pk_johto_lens.h
++++ b/app/src/main/cpp/pk_johto_lens.h
+@@ -45,8 +45,16 @@
+         // During allocation, the current tile is unset for two frames,
+         // then the AI can briefly propose a step that it takes back.
+         if(a[13]==255){
+-            if(a[16]!=16 || (a[17]!=13 && a[17]!=14) ||
++            // Event 3 can also probe the north tile for one tick. Its
++            // first OAM frame is still pending and the feet are at home.
++            const bool north=a[17]==12 && a[18]==16 && a[19]==13 &&
++                a[7]==1 && a[8]==4 && a[9]==1 && a[10]==16;
++            if(a[16]!=16 || (a[17]!=13 && a[17]!=14 && !north) ||
+                !((!a[18] && !a[19]) || (a[18]==16 && a[19]==13)))return;
++            if(north){
++                const uint8_t* back=gbRom(0xc5200,64);
++                if(!back || memcmp(gbVram+0x28*16,back,64))return;
++            }
+         }else if(a[16]!=16 || a[17]!=13 || a[18]!=16 || a[19]!=13)return;
+         face=(a[13]<16 ? a[13]:a[8])>>2&3;
+     }

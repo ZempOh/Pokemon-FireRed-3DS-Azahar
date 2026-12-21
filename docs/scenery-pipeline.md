@@ -4170,3 +4170,13 @@ approach to the sign. Only known source art and positions are eligible.
 Check before and after the native dialogue. Narrow viewports and other
 owner flags still require independent review. No patch grants device credit.
 
+
+### New Bark turn visibility
+
+On the Gold and Silver east walk, inspect the instant the resident turns
+north. Event 3 can propose a north step for one emulated frame while the
+first object tile is pending. Require the home cell, same source owner,
+pending direction and verified rear pose before drawing that transition.
+Keep the actor at the current foot position. Compare Crystal and the
+original 2D controls. Inspect every capture frame near the turn, as a
+sparse contact sheet missed a 16 ms gap.

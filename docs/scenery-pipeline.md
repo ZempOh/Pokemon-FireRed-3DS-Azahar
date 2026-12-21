@@ -4044,3 +4044,10 @@ the breeze cycle. Run the original 2D control for each game.
 These are development checks. A matched desktop replay does not qualify an
 APK. Review the exact signed build on the Thor before recording a device result.
 
+
+## Field motion, seasonal battles and paired challenges
+
+See [the motion pipeline](motion-sources.md) for the pinned inputs, per-game
+routes and fixture checks. Regenerate the owner table when the actor registry
+changes. Keep unsupported routes visible in the report. Verify field weather
+on both sides of a battle and require a native 2D control for each profile.

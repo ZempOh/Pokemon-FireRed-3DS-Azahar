@@ -1,0 +1,1659 @@
+diff --git a/app/src/main/cpp/pk_battle_ambience.h b/app/src/main/cpp/pk_battle_ambience.h
+new file mode 100644
+index 0000000..1e6c72e
+--- /dev/null
++++ b/app/src/main/cpp/pk_battle_ambience.h
+@@ -0,0 +1,85 @@
++/* CPU translation of the permitted Dramatic Shape star-ring animation
++ * (ShinyFx.draw) and atmospheric phase lookup (DayNight, ForestAtmos).
++ * Native palette ownership is checked before the ring is armed. */
++#pragma once
++static unsigned pdLightPhase(void) {
++    // Manual settings keep a neutral lamp for controlled day comparisons.
++    if((voxelClimate.config&3)!=1)return 0;
++    time_t now=time(NULL);
++    if(now<0)return 0;
++    static time_t at;
++    static unsigned light;
++    if(at==now)return light;
++    struct tm t;
++#ifdef _WIN32
++    if(localtime_s(&t,&now))return 0;
++#else
++    if(!localtime_r(&now,&t))return 0;
++#endif
++    at=now;
++    const int h=t.tm_hour;
++    light=h<5||h>=21 ? 5 : h<7 ? 2 : h<9 ? 1 : h<17 ? 0 : h<18 ? 1 : h<19 ? 3 : 4;
++    return light;
++}
++static inline uint32_t pdStageLight(uint32_t pigment,unsigned phase,int y,bool forest) {
++    if(!phase)return pigment;
++    const unsigned char* tone=pdMotionLight[phase];
++    uint32_t tinted=0;
++    for(int ch=0;ch<3;ch++){
++        unsigned raw=(pigment>>(8*ch))&255u;
++        unsigned response=(raw*(tone[ch]+1u)+128u)>>8;
++        tinted|=response<<(8*ch);
++    }
++    // Warm glancing light, then cool residual skylight behind the trees.
++    uint32_t c=arenaTint(pigment,tinted,phase>=4 ? 173u:126u);
++    if(forest && y<126)
++        c=arenaTint(c,arenaRgb(tone[3],tone[4],tone[5]),(unsigned)(126-y)/3);
++    return c;
++}
++static bool pdShinyFront(uint32_t art,int y,uint32_t pal) {
++    for(unsigned i=0;i<sizeof(battleFamilyFronts)/sizeof(*battleFamilyFronts);i++){
++        const struct BattleFamilyFront* row=battleFamilyFronts+i;
++        if(row->art==art && row->y==y && row->shinyPalette==pal &&
++           row->normalPalette!=pal)return true;
++    }
++    return false;
++}
++static void pdStarRing(unsigned age,int centre,int base,int height,int radius) {
++    const float u=age/(60.f*PD_BURST_LIFE);
++    if(u>=1)return;
++    const float ease=u*(2.f-u);
++    const unsigned light=(unsigned)((1.f-u*u)*244.f);
++    float rx=radius*PD_BURST_RING_X_FRAC;
++    if(rx<height*PD_BURST_RING_X_MIN)rx=height*PD_BURST_RING_X_MIN;
++    float ry=height*PD_BURST_RING_Y_FRAC;
++    float grow=PD_BURST_RING_START+(1.f-PD_BURST_RING_START)*ease;
++    float chest=base-height*(PD_BURST_CHEST_FRAC+PD_BURST_RISE_FRAC*ease);
++    for(int i=1;i<=PD_BURST_STARS;i++){
++        float a=i*(6.283185307f/PD_BURST_STARS);
++        int x=centre+(int)(cosf(a)*rx*grow),y=(int)(chest-sinf(a)*ry*grow);
++        int arm=(int)(height*PD_BURST_SIZE_FRAC*(1.f-.6f*u)*(i&1?.5f:.35f));
++        for(int j=-arm;j<=arm;j++){
++            unsigned k=light*(arm+1-abs(j))/(arm+1);
++            meadowBlend(x+j,y,arenaRgb(255,247,150),k);
++            meadowBlend(x,y+j,arenaRgb(255,254,218),k);
++            if(abs(j)<=1)meadowBlend(x+j,y+1,arenaRgb(255,241,165),k/2);
++        }
++    }
++}
++static void pdEntrance(const uint16_t* a,unsigned frame,int cx,int foot,int width,int height,bool attacking) {
++    static uint32_t previous,game;
++    static unsigned last,opened;
++    const unsigned tile=a[2]&1023u;
++    const uint8_t* indexed=(const uint8_t*)G->video.vram+0x10000+tile*32;
++    const uint32_t art=battleVolumeFingerprint(indexed,2048);
++    const uint16_t* colors=linePalBuf[0]+256+16*(a[2]>>12);
++    if(!pdShinyFront(art,a[0]&255,battleVolumeFingerprint((const uint8_t*)(colors+1),30))) {
++        previous=0;
++        return;
++    }
++    if(game!=solidRom || previous!=art || frame-last>120u){
++        opened=frame;game=solidRom;previous=art;
++    }
++    last=frame;
++    if(!attacking)pdStarRing(frame-opened,cx,foot,height*2,width);
++}
+diff --git a/app/src/main/cpp/pk_battle_meadow.h b/app/src/main/cpp/pk_battle_meadow.h
+index aef7355..d05cddc 100644
+--- a/app/src/main/cpp/pk_battle_meadow.h
++++ b/app/src/main/cpp/pk_battle_meadow.h
+@@ -351,10 +351,18 @@ static void meadowForestGround(void) {
+     }
+ }
+ 
+-static void meadowPrepareStage(void) {
++#include "pk_battle_weather.h"
++#include "pk_battle_ambience.h"
++
++static void meadowPrepareStage(bool climate) {
++    static unsigned cachedLight,cachedPhase;
++    const unsigned phase=climate?pdLightPhase():0;
++    const unsigned light=climate?climateColorEpoch:0;
+     static bool cachedForest;
+     const bool forest=meadowForestMap();
+-    if(meadowReady && cachedForest==forest)return;
++    if(meadowReady && cachedForest==forest && cachedLight==light && cachedPhase==phase)return;
++    cachedPhase=phase;
++    cachedLight=light;
+     cachedForest=forest;
+     meadowSeed=0x974111u;
+     if(forest)meadowForestGround();
+@@ -369,6 +377,8 @@ static void meadowPrepareStage(void) {
+         meadowBlade(x,y,h,k%13-6,k%3==0?arenaRgb(227,232,89):arenaRgb(39,126,67));
+         if(k%6==0)meadowBloom(x,y-6,3,1,k%12==0?arenaRgb(255,110,77):arenaRgb(255,255,210));
+     }
++    if(climate)for(int y=0;y<ARENA_H;y++)for(int x=0;x<ARENA_W;x++)
++        meadow[y][x]=pdStageLight(meadowMaterial(meadow[y][x],y),phase,y,forest);
+     memcpy(meadowBase,meadow,sizeof(meadow));
+     meadowReady=true;
+ }
+@@ -520,6 +530,7 @@ static bool meadowCastFront(const uint16_t* a,int ox,int oy) {
+     const int height=foot-top+1;
+     const int cx=ox*2+left+right+1,cy=138;
+     const int width=right-left+1;
++    pdEntrance(a,G->video.frameCounter,cx,cy,width,height,fieldStrike.move!=0);
+     const int w=width+height/5+4, h=5+height/6;
+     const uint32_t cool=arenaRgb(33,66,60);
+     // Project the upper form away from the point of contact, feather
+@@ -548,7 +559,10 @@ static bool meadowCastFront(const uint16_t* a,int ox,int oy) {
+     return true;
+ }
+ static void meadowAnimate(unsigned frame,const uint32_t* native,uint32_t alpha) {
+-    meadowPrepareStage();
++    const bool climate=meadowClimate();
++    const unsigned lamp=climate?pdLightPhase():0;
++    meadowPrepareStage(climate);
++    if(climate)frame=(unsigned)(voxelClimate.lastMs*60/1000);
+     memcpy(meadow,meadowBase,sizeof(meadow));
+     meadowSeed=87844313u;
+     // Camera-stable spears and a wind line crossing the clearings.
+@@ -558,11 +572,18 @@ static void meadowAnimate(unsigned frame,const uint32_t* native,uint32_t alpha)
+         if((x>213 && x<486 && y<175) || (x>=0 && x<=200 && y<202 && y>132))continue;
+         int gust=(int)(3*sinf((float)(frame%360u)*.034906585f+x*.034f));
+         int h=5+(int)meadowRoll(10);
+-        meadowBlade(x,y,h,1+gust,arenaRgb(46,133,77));
+-        meadowBlade(x+2,y,h*2/3,3+gust,arenaRgb(207,237,109));
+-        if(i%7==0)meadowBloom(x-1,y,2,gust,arenaRgb(255,184,98));
++        uint32_t stem=arenaRgb(46,133,77),tip=arenaRgb(207,237,109),petal=arenaRgb(255,184,98);
++        if(lamp) {
++            stem=pdStageLight(stem,lamp,y,false);
++            tip=pdStageLight(tip,lamp,y,false);
++            petal=pdStageLight(petal,lamp,y,false);
++        }
++        meadowBlade(x,y,h,1+gust,climate?meadowMaterial(stem,y):stem);
++        meadowBlade(x+2,y,h*2/3,3+gust,climate?meadowMaterial(tip,y):tip);
++        if(i%7==0)meadowBloom(x-1,y,2,gust,climate?climateBloomColor(petal):petal);
+     }
+-    for (int i=0;i<23;i++){
++    if(climate && voxelClimate.weather>=2 && voxelClimate.blend)meadowWeather(meadowForestMap());
++    else for (int i=0;i<23;i++){
+         int x=(int)((frame/3u+meadowRoll(613))%640u)-80;
+         int y=25+(int)meadowRoll(123);
+         y+=(int)(8.f*sinf((float)i+frame%240u*.02617994f));
+@@ -630,7 +651,19 @@ static void meadowDetail(const uint32_t* frame,struct PkWideView v,uint32_t alph
+     if(io(0x0e)!=0x5a0b || (io(0)&0x18c7)!=0x1840){ useLive();return; }
+     const unsigned now=G->video.frameCounter;
+     meadowObserve(now);
++    // Keep cosmetic stage transitions separate from persistent field weather.
++    // Resuming a state or changing cartridges seeds from the live field again.
++    static struct VoxelClimate battleClimate;
++    static unsigned lastGame,lastDraw;
++    const struct VoxelClimate field=voxelClimate;
++    if(lastGame!=solidRom || now-lastDraw>4u || field.config!=battleClimate.config)
++        battleClimate=field;
++    lastGame=solidRom;
++    lastDraw=now;
++    voxelClimate=battleClimate;
+     meadowAnimate(now,frame,alpha);
++    battleClimate=voxelClimate;
++    voxelClimate=field;
+     if(fade)for(int y=0;y<ARENA_H;y++)
+         for(int x=0;x<ARENA_W;x++)
+             meadow[y][x]=arenaTint(meadow[y][x],0xffffffu,(unsigned)fade);
+diff --git a/app/src/main/cpp/pk_battle_weather.h b/app/src/main/cpp/pk_battle_weather.h
+new file mode 100644
+index 0000000..bf1b0ac
+--- /dev/null
++++ b/app/src/main/cpp/pk_battle_weather.h
+@@ -0,0 +1,127 @@
++/* Cosmetic, read-only stage climate for reviewed Kanto battles. The field
++ * header still identifies scripted weather after a direct battle load. */
++#pragma once
++static bool meadowClimate(void) {
++    const unsigned mode=voxelClimate.config&3;
++    if(mode!=1 && mode!=2)return false;
++    const uint32_t header=(uint32_t)C[PK_WIDE_MAP_HEADER];
++    if(!header || !r32(header))return false;
++    const unsigned type=r8(header+0x17);
++    if(type<1 || type>3)return false;
++    const unsigned sky=r8(header+0x16);
++    // Rocket's Viridian Forest has static SHADE, not precipitation.
++    if(sky>2 && !(sky==11 && meadowForestMap()))return false;
++    // gBattleWeather, confirmed by the Solar Beam sun-test operand in
++    // each of the five ROMs. Suppress cosmetic weather for any nonzero flag.
++    if(r16(solidRom==0x964763c0u?0x02023e9cu:0x02023f1cu))return false;
++    // A direct-load manual preset has no earlier field pass to fade from.
++    const bool cold=!voxelClimate.lastMs;
++    climateUpdateRaw(1,0);
++    if(cold && mode==2) {
++        voxelClimate.blend=voxelClimate.seasonBlend=256;
++        if(voxelClimate.weather==3)voxelClimate.snowCover=256;
++    }
++    climateColorCacheRefresh();
++    return voxelClimate.seasonBlend || voxelClimate.blend;
++}
++
++// Keep the greens in shade much darker than exposed foliage and turf.
++// Preserve the ochre trunk facets and the cut sides of the platforms.
++static uint32_t meadowMaterial(uint32_t c,int y) {
++    unsigned r=c&255,g=(c>>8)&255,b=(c>>16)&255;
++    bool green=g>r && g>b;
++    bool turf=y>=94 && g>158 && b+42<g && r<g+38;
++    unsigned depth=y<=74?0u:y>=138?64u:(unsigned)y-74;
++    if(green || turf) {
++        unsigned light=(r+2*g+b)/4;
++        unsigned crown=28+light*218/255;
++        unsigned exposure=crown+(146+light*110/255-crown)*depth/64;
++        c=climateCanopyColor(c,exposure);
++    }
++    unsigned f=voxelClimate.blend;
++    switch(voxelClimate.weather){
++    case 2:
++        // Cloudbank above the canopy, wet shadow underfoot.
++        return arenaTint(c,arenaRgb(38,63,93),f*(100-22*depth/64)/256);
++    case 3:
++        return arenaTint(c,arenaRgb(189,217,249),f*(87-53*depth/64)/256);
++    case 4:
++        return arenaTint(c,arenaRgb(227,232,230),f*(196-y*2/3)/256);
++    }
++    return c;
++}
++
++static void meadowWeather(bool forest) {
++    const unsigned f=voxelClimate.blend;
++    if(!f)return;
++    const int weather=voxelClimate.weather;
++    const uint64_t ms=voxelClimate.lastMs;
++    if(weather==4) {
++        // Low, soft wisps drifting through a second plane of mist.
++        for(int i=0;i<8;i++){
++            int x=(int)((ms/(41+i*3)+i*373)%960)-240;
++            int y=59+i*17;
++            for(int k=1;k<6;k++)meadowOval(x,y,72+k*16,k+2,arenaRgb(244,249,249),f/18);
++        }
++        return;
++    }
++    if(weather!=2 && weather!=3)return;
++    const bool rain=weather==2;
++    if(rain) {
++        // Broken strips of sky reflected by shallow puddles below the far ledge.
++        for(int i=0;i<16;i++) {
++            int x=(i*137+67)%600-60,y=174+(i*17+3)%37;
++            int w=7+(i*67)%16;
++            meadowOval(x,y,w,2,arenaRgb(165,210,242),f/7);
++            meadowOval(x+3,y-1,w/2,1,arenaRgb(177,220,249),f/9);
++            int shimmer=(int)(3*sinf(i+(ms%4000)*.0015707963f));
++            for(int j=-3;j<=3;j++)meadowBlend(x+shimmer+j,y-1,0x00fff3dcu,f/4);
++        }
++    }
++    const int count=(voxelClimate.config&128)?228:154;
++    for(int i=0;i<(forest?count*2/3:count);i++){
++        unsigned seed=(unsigned)i*2654435761u;
++        int layer=i%3;
++        int target=135+(int)((seed>>12)%94);
++        unsigned speed=rain?235+layer*117:26+layer*16;
++        unsigned cycle=target+(rain?77:13);
++        uint64_t step=ms*speed/1000+(seed>>8);
++        int y=(int)(step%cycle)-14;
++        int x=(int)((seed+step/cycle*379)%ARENA_W)-ARENA_MARGIN;
++        if(rain){
++            x+=(target-y)/4;
++            // Wrap the slant through both widescreen edges.
++            if(x>=ARENA_W-ARENA_MARGIN)x-=ARENA_W;
++            if(y<target){
++                int len=6+layer*4;
++                for(int j=0;j<len;j++)
++                    meadowBlend(x+j/4,y-j,arenaRgb(207,232,255),
++                                f*(76+layer*41)*(len-j)/(256*len));
++            } else {
++                int t=y-target;
++                int u=x-(target-y)/4;
++                // Never place a ripple across the vertical face of the ledge.
++                if(target<169 && (u<235 || u>467 ||
++                   (u-352)*(u-352)/121+(target-124)*(target-124)/7>121))continue;
++                int w=2+t/7;
++                for(int j=-w;j<=w;j++){
++                    int dy=(j*j*2<w*w)?1:0;
++                    unsigned a=f*(63-t)/144;
++                    meadowBlend(u+j,target+dy,arenaRgb(196,233,255),a);
++                    meadowBlend(u+j,target-dy,arenaRgb(137,199,219),a/2);
++                }
++            }
++        } else {
++            x+=(int)(10*sinf(i+(ms%12000)*.0015707963f));
++            unsigned a=f*(112+layer*67)/256;
++            if(y>target-16)a=a*(target-y)/16;
++            meadowBlend(x,y,0xffffffu,a);
++            meadowBlend(x+1,y,0xffffffu,a);
++            if(layer)meadowBlend(x,y+1,0xffffffu,a);
++            if(layer==2){
++                meadowBlend(x-1,y,0xffffffu,a/2);
++                meadowBlend(x,y-1,0xffffffu,a/2);
++            }
++        }
++    }
++}
+diff --git a/app/src/main/cpp/pk_gen1_field_actor_relief.h b/app/src/main/cpp/pk_gen1_field_actor_relief.h
+index 97733ac..514a24d 100644
+--- a/app/src/main/cpp/pk_gen1_field_actor_relief.h
++++ b/app/src/main/cpp/pk_gen1_field_actor_relief.h
+@@ -2,10 +2,13 @@
+ 
+ struct GbActorShell {
+     int first;
++    bool sculpt, step, side, mirror;
++    uint8_t depth[16][16];
+     uint16_t rim[16], core[16];
+ };
+ 
+ static void gbActorContours(struct GbActorShell* shell, const uint8_t* art, bool mirror) {
++    shell->sculpt=false;
+     uint16_t contour[16]={0};
+     for (int y=0;y<16;++y) for (int x=0;x<16;++x) {
+         int column=mirror?15-x:x;
+@@ -24,12 +27,96 @@ static void gbActorContours(struct GbActorShell* shell, const uint8_t* art, bool
+     }
+ }
+ 
++// Pallet's two walkers can move between native OAM and the extra wide
++// strips. Their hidden image index is FF in the strips. Bind by the live
++// sheet allocation and exact ROM pose instead of guessing from the screen.
++static bool gbPalletPose(const struct GbSnap* snap,const struct GbObj* o,
++                          unsigned table,const uint8_t* live) {
++    static const struct { uint8_t slot,id; } actors[]={{0,1},{2,0x0d},{3,0x2f}};
++    for (int i=0;i<3;++i) {
++        const int slot=actors[i].slot, id=actors[i].id;
++        const int sheet=snap->spr2[16*slot+14];
++        if (snap->spr1[16*slot]!=id || sheet<1 || sheet>10) continue;
++        const int tile=(o->tile&127)-12*(sheet-1);
++        if (tile<0 || tile>8 || (tile&3)) continue;
++        const uint8_t* entry=gbRom(table+4*(id-1),4);
++        if (!entry || entry[2]!=0xc0) continue;
++        const int addr=entry[0]|(entry[1]<<8);
++        if (addr<0x4000 || addr+384>0x8000) continue;
++        const int frame=tile/4+((o->tile&128)?3:0);
++        const uint8_t* art=gbRom(gbLinear(entry[3],addr)+frame*64,64);
++        if (art && !memcmp(art,live,64)) return true;
++    }
++    return false;
++}
++
++// Separate rounded head, coat and boots. The actual stepped tile (not the
++// simulation clock) lowers the head, swings the leading leg and narrows the
++// side profile. The outer bevel follows the mirrored source silhouette.
++static void gbPalletSculpt(struct GbActorShell* body,const struct GbObj* o) {
++    body->sculpt=true;
++    body->step=(o->tile&128)!=0;
++    body->side=(o->tile&127)%12==8;
++    body->mirror=(o->attr&32)!=0;
++    memset(body->depth,0,sizeof(body->depth));
++    for (int y=1;y<15;++y) for (int x=1;x<15;++x) {
++        if (!(body->rim[y]&(1u<<x))) continue;
++        const int u=body->mirror ? 15-x : x, row=y-body->step;
++        const int dx=2*u-15, dy=2*row-9;
++        const int head=6-(dx*dx+dy*dy)/21;
++        const int torso=4-(dx*dx+4*(row-11)*(row-11))/22;
++        const int boot=(u<8 ? 5 : 10)+(body->step && body->side ? (u<8 ? -1 : 1) : 0);
++        const int leg=(u-boot)*(u-boot)+(y-14)*(y-14);
++        const int lift=body->step && u<8 ? 3 : 2;
++        int z=head>torso ? head : torso;
++        if (leg<5 && z<lift) z=lift;
++        if (!(body->core[y]&(1u<<x)) && z>2) z=2;
++        body->depth[y][x]=(uint8_t)(z>0 ? z : 1);
++    }
++}
++
++static uint32_t gbPalletLight(const struct GbActorShell* body,int x,int y,int ink,uint32_t color) {
++    // Preserve every outline, eye and other original dark pixel, including
++    // the two eyes crossing the 8x8 tile boundary in the down-facing pose.
++    if (ink==3 || !body->depth[y][x]) return color;
++    const int dx=body->depth[y][x+1]-body->depth[y][x-1];
++    const int dy=body->depth[y+1][x]-body->depth[y-1][x];
++    const int light=237+11*dx+10*dy-(y==10+body->step ? 22 : 0);
++    if (light>256) return climateMix(color,0xffffffffu,(unsigned)gbClamp(2*(light-256),0,120));
++    return voxelShade(color,(unsigned)gbClamp(light,152,256));
++}
++
++// Ground-only contact. Never darken an object, roof, raised garden or
++// another sprite. On a stride the supported foot carries the contact.
++static void gbPalletContact(const struct VoxelView* view,const struct GbActorShell* body,
++                            int x,int foot) {
++    const int sx=x+8+(body->step ? (body->mirror ? -2 : 2) : 0);
++    const int sy=voxelY(view,foot,0);
++    const int width=body->step ? 18 : 32;
++    for (int j=-1;j<=1;++j) for (int i=-5;i<=5;++i) {
++        const int d=i*i+11*j*j;
++        if (d>=width || (unsigned)(sx+i)>=(unsigned)view->width ||
++            (unsigned)(sy+j)>=(unsigned)view->height) continue;
++        const int at=(sy+j)*view->width+sx+i;
++        const uint32_t key=view->depth[at];
++        if (!key || (key&511u)) continue;
++        const int ground=view->top+(int)(key/512u)-1;
++        if (abs(ground-foot)>2 || voxelY(view,ground,0)!=sy+j) continue;
++        view->out[at]=voxelShade(view->out[at],(unsigned)(162+90*d/width));
++    }
++}
++
+ static void gbActorReliefPixel(const struct VoxelView* view, const struct GbActorShell* shell,
+-                               int x, int y, int foot, int order, int px, int py, uint32_t color,
++                               int x, int y, int foot, int order, int px, int py, int ink, uint32_t color,
+                                const int offsetX[3], const int offsetY[3]) {
+     static const unsigned shade[3]={214,176,150};
+     unsigned bit=1u<<px;
+     int layers=(shell->core[py]&bit)?3:(shell->rim[py]&bit)?2:1;
++    if (shell->sculpt) {
++        const int z=shell->depth[py][px];
++        layers=z>=4 ? 3 : z>=2 ? 2 : 1;
++        color=gbPalletLight(shell,px,py,ink,color);
++    }
+     for (int i=layers-1;i>=0;--i) {
+         int back=foot-2*(i+1);
+         if (back<view->top) continue;
+@@ -80,13 +167,21 @@ static int gbFieldActorShells(const struct GbSnap* snap, struct GbActorShell* sh
+     const uint32_t table=gbActorSheetTable();
+     if (!table || gbR->sgbBorders || gbR->d.sgbRenderMode || gbWinPart || (gbLcdc&6)!=2)
+         return first;
++    // US/EU Blue and Yellow use the same three Pallet actors. Yellow's
++    // allocation shifts both NPCs one sheet later. Read each live slot.
++    const bool palletCart=gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0xd6da8a1au ||
++                          gbGen1BattleCrc==0x7d527d62u;
++    const bool pallet=palletCart && !snap->text && !snap->battle &&
++        snap->tileset==0 && snap->w==10 && snap->h==9 && gbRam(gbCfg[GB_YCOORD]-3)==0;
++    const int limit=pallet ? gbNObjs : gbNativeObjCount;
+     int count=first;
+-    for (int k=0;k+3<gbNativeObjCount && count<10;++k) {
++    for (int k=0;k+3<limit && count<10;++k) {
+         const struct GbObj* o=&gbObjs[k];
+         const bool mirror=(o->attr&0x20)!=0;
+         int x=o->x-(mirror?8:0), y=o->y, step=mirror?-8:8;
+-        if ((o->tile&3) || o->tile>252 || (o->attr&0xc0) ||
+-            x<0 || y<0 || x+16>GBW || y+16>GBH) continue;
++        const bool outside=x<0 || y<0 || x+16>GBW || y+16>GBH;
++        if ((o->tile&3) || o->tile>252 || (o->attr&0xc0) || (!pallet && outside)) continue;
++        if (k<gbNativeObjCount && k+3>=gbNativeObjCount) continue;
+         if (o[1].x!=o->x+step || o[1].y!=y || o[2].x!=o->x || o[2].y!=y+8 ||
+             o[3].x!=o[1].x || o[3].y!=y+8) continue;
+         const unsigned attrMask=gbCgb ? 0xff : 0xf8;
+@@ -96,12 +191,14 @@ static int gbFieldActorShells(const struct GbSnap* snap, struct GbActorShell* sh
+         if (!ordered) continue;
+         const uint8_t* art=gbVram+((gbCgb && (o->attr&8))?0x2000:0)+o->tile*16;
+         const int owner=gbActorSourceOwner(snap,o,table,art,mirror);
+-        if (owner<0) continue;
++        const bool sculpt=pallet && gbPalletPose(snap,o,table,art);
++        if (!sculpt && (owner<0 || k>=gbNativeObjCount || outside)) continue;
+         struct GbActorShell* shell=&shells[count++];
+         shell->first=k;
+         gbActorContours(shell,art,mirror);
++        if (sculpt) gbPalletSculpt(shell,o);
+ #ifdef PK_GB_ACTOR_WITNESS
+-        fprintf(stderr,"ACTOR %d %u %u %d %d %d\n",k,snap->spr1[owner*16],
++        if (owner>=0) fprintf(stderr,"ACTOR %d %u %u %d %d %d\n",k,snap->spr1[owner*16],
+                 snap->spr1[owner*16+2]&15,x,y,owner);
+ #endif
+         k+=3;
+diff --git a/app/src/main/cpp/pk_motion_profiles.h b/app/src/main/cpp/pk_motion_profiles.h
+new file mode 100644
+index 0000000..7b1dd17
+--- /dev/null
++++ b/app/src/main/cpp/pk_motion_profiles.h
+@@ -0,0 +1,82 @@
++/* Generated by scenery_animation_profiles.py. Dramatic Shape by scottcandy34,
++ * 33dea39d52a36641bca9499ad8ad59774ac183ae. See docs/motion-sources.md. */
++#pragma once
++#define PD_RIG_BREAK_ANGLE 16384
++#define PD_RIG_BREAK_MOVE 0.5f
++#define PD_RIG_FPS 30
++#define PD_BURST_LIFE 0.75f
++#define PD_BURST_STARS 10
++#define PD_BURST_CHEST_FRAC 0.5f
++#define PD_BURST_RISE_FRAC 0.16f
++#define PD_BURST_SIZE_FRAC 0.2f
++#define PD_BURST_RING_X_FRAC 1.5f
++#define PD_BURST_RING_X_MIN 0.34f
++#define PD_BURST_RING_Y_FRAC 0.62f
++#define PD_BURST_RING_START 0.72f
++static const unsigned char pdMotionLight[6][6] = {
++    {255,255,255,199,219,178}, /* day */
++    {255,232,208,214,194,148}, /* golden */
++    {255,216,192,204,178,168}, /* dawn */
++    {255,192,168,199,168,148}, /* dusk */
++    {184,160,200,133,128,168}, /* violet */
++    {120,136,192,87,102,143}, /* night */
++};
++static const struct PdMotionOwner { uint32_t crc,images; unsigned char local,kind; } pdMotionOwners[] = {
++    {0xdd88761cu,0x083a00a0u,255,1},
++    {0xdd88761cu,0x083a07c0u,2,2},
++    {0xdaffececu,0x083a00f0u,255,1},
++    {0xdaffececu,0x083a0810u,2,2},
++    {0xdaffececu,0x083a06d8u,1,2},
++    {0xe4deb9beu,0x088669f4u,255,1},
++    {0xe4deb9beu,0x0885e86cu,3,2},
++    {0x263a1187u,0x08801f78u,255,1},
++    {0x263a1187u,0x08802818u,1,2},
++    {0x964763c0u,0x08416318u,255,1},
++    {0x964763c0u,0x08416b68u,2,2},
++    {0x5e704d77u,0x083a00a0u,255,1},
++    {0x5e704d77u,0x083a07c0u,2,2},
++    {0xb9465c5au,0x083a00a0u,255,1},
++    {0xb9465c5au,0x09858a6cu,1,2},
++    {0x2be557a3u,0x08505a8cu,255,1},
++    {0x2be557a3u,0x08505dd4u,3,2},
++    {0x25c3d89fu,0x0881042cu,255,1},
++    {0x25c3d89fu,0x08810b9cu,1,2},
++    {0x25c3d89fu,0x0881335cu,10,0},
++    {0xfba55dd8u,0x08eb3810u,255,1},
++    {0x63478921u,0x083a1b40u,255,1},
++    {0xf2d16ebdu,0x083a1b40u,255,1},
++    {0xf2d16ebdu,0x083a1750u,3,2},
++    {0x4b3d4957u,0x08ec0ff0u,255,1},
++    {0x4b3d4957u,0x083a0688u,6,2},
++    {0x6c5ee1b2u,0x083a00a0u,255,1},
++    {0x6c5ee1b2u,0x083a0988u,6,2},
++    {0xcec21496u,0x08b9b5a0u,255,1},
++    {0x558ae42fu,0x087ad180u,255,1},
++    {0x558ae42fu,0x08c62518u,254,0},
++    {0x14465a33u,0x085ceb60u,255,1},
++    {0x14465a33u,0x085cec50u,3,2},
++};
++static const int16_t pdClipIdle[][3] = {
++    {0,0,0},
++    {50,35,0},
++    {100,80,0},
++    {135,130,0},
++    {130,146,0},
++    {100,122,0},
++    {45,66,0},
++    {10,18,0},
++    {0,0,0},
++    {-15,-8,0},
++};
++static const int16_t pdClipStride[][3] = {
++    {0,0,0},
++    {450,100,32},
++    {710,200,57},
++    {490,148,38},
++    {100,30,12},
++    {0,0,0},
++    {-450,100,-32},
++    {-710,200,-57},
++    {-490,148,-38},
++    {-100,30,-12},
++};
+diff --git a/app/src/main/cpp/pk_motion_rig.h b/app/src/main/cpp/pk_motion_rig.h
+new file mode 100644
+index 0000000..a0514e1
+--- /dev/null
++++ b/app/src/main/cpp/pk_motion_rig.h
+@@ -0,0 +1,42 @@
++/* PokÃ©daisy field rig. Sampling rules adapted with permission from
++ * scottcandy34, Dramatic Shape Voxel Mod, lib/StadiumRig.lua. */
++#pragma once
++#include <stdint.h>
++#include "pk_motion_profiles.h"
++
++struct PdJoint { int turn, lift, reach; };
++static inline int pdAngleDelta(int a,int b) {
++    int d=b-a;
++    return d>32768 ? d-65536 : d< -32768 ? d+65536 : d;
++}
++static inline struct PdJoint pdPoseSample(const int16_t (*keys)[3],unsigned count,
++                                         unsigned ms,unsigned framesPerKey,
++                                         unsigned loopStart,int wrap,int height) {
++    if(!count || !framesPerKey || height<1)return (struct PdJoint){0};
++    if(loopStart>=count)loopStart=0;
++    const uint64_t ticks=(uint64_t)ms*PD_RIG_FPS;
++    const uint64_t span=(uint64_t)framesPerKey*1000u;
++    unsigned i=(unsigned)(ticks/span);
++    if(i>=count)i=wrap ? loopStart+(i-loopStart)%(count-loopStart) : count-1;
++    unsigned j=i+1<count ? i+1 : wrap ? loopStart : i;
++    const int16_t *a=keys[i],*b=keys[j];
++    const int d=pdAngleDelta(a[0],b[0]),h=b[1]-a[1],r=b[2]-a[2];
++    const int jump=(int)(height*256.f*PD_RIG_BREAK_MOVE);
++    // A discontinuity holds the entire joint, never an isolated channel.
++    if(d>PD_RIG_BREAK_ANGLE || d< -PD_RIG_BREAK_ANGLE ||
++       (int64_t)h*h+(int64_t)r*r>(int64_t)jump*jump)
++        return (struct PdJoint){a[0],a[1],a[2]};
++    int w=(int)((ticks%span)*4096u/span);
++    return (struct PdJoint){a[0]+d*w/4096,a[1]+h*w/4096,a[2]+r*w/4096};
++}
++static inline int pdMotionKind(unsigned slot,uint32_t crc,uint32_t images,unsigned local) {
++    if(!slot || slot>sizeof(pdMotionOwners)/sizeof(pdMotionOwners[0]))return 0;
++    const struct PdMotionOwner* a=&pdMotionOwners[slot-1];
++    return a->crc==crc && a->images==images && a->local==local ? a->kind : 0;
++}
++static inline struct PdJoint pdFieldPose(unsigned ms,int walking,int slot,int height) {
++    if(walking)return pdPoseSample(pdClipStride,sizeof(pdClipStride)/sizeof(*pdClipStride),
++                                    ms,1,0,1,height);
++    return pdPoseSample(pdClipIdle,sizeof(pdClipIdle)/sizeof(*pdClipIdle),
++                        ms+slot*173u,9,0,1,height);
++}
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+index 507ac80..f9a894b 100644
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -601,6 +601,15 @@ static void redVoxelActorsWithForest(const struct GbSnap* snap, const struct Vox
+         // both rows to the same physical foot before perspective projection.
+         if (bluePalletOffscreen || (forest && k>=gbNativeObjCount && o->tile<120))
+             foot=oy+o->y+(((k-gbNativeObjCount)&3)<2 ? 16 : 8);
++        const struct GbActorShell* shell=NULL;
++        for (int i=0;i<count;++i)
++            if (k>=shells[i].first && k-shells[i].first<4) {
++                shell=&shells[i];
++                break;
++            }
++        // Both rows project from the boots. Otherwise the lower row's
++        // shaded backing wins depth over the eyes on the upper row.
++        if (shell && shell->sculpt) foot=oy+gbObjs[shell->first].y+16;
+         if (commonActorFoot && actorFeet[k]) foot=actorFeet[k];
+         // Yellow Route 12: keep the cap and eyes on the same projection
+         // plane as the feet for the south-facing standing pose.
+@@ -712,12 +721,6 @@ static void redVoxelActorsWithForest(const struct GbSnap* snap, const struct Vox
+             const int inside=northNpcTop>0 ? northNpcTop : 0;
+             y0=nativeY+(y0-nativeY)*inside/8;
+         }
+-        const struct GbActorShell* shell=NULL;
+-        for (int i=0;i<count;++i)
+-            if (k>=shells[i].first && k-shells[i].first<4) {
+-                shell=&shells[i];
+-                break;
+-            }
+         const int quadrant=shell ? k-shell->first : 0;
+         const bool rounded=shell!=NULL;
+         const bool northTrail=northTrailFirst>=0 && k>=northTrailFirst && k-northTrailFirst<4;
+@@ -735,6 +738,7 @@ static void redVoxelActorsWithForest(const struct GbSnap* snap, const struct Vox
+         if (rounded) {
+             qx=((quadrant&1)^((o->attr>>5)&1))*8;
+             qy=(quadrant/2)*8;
++            if (!quadrant && shell->sculpt) gbPalletContact(view,shell,x0-qx,foot);
+             for (int i=0;i<3;++i) {
+                 int back=foot-2*(i+1);
+                 offsetX[i]=voxelX(view,wx,back)-x0;
+@@ -784,8 +788,8 @@ static void redVoxelActorsWithForest(const struct GbSnap* snap, const struct Vox
+                 // Pallet's extended NPCs are reconstructed beyond native OAM.
+                 // Only a winning blossom pixel may yield to opaque head ink.
+                 if (view->actorCoverage && !view->actorCoverage->roofMaskDepthOcclusion &&
+-                    gbGen1BattleCrc==0x9f7fdd53u && gbRam(gbCfg[GB_YCOORD]-3)==0 &&
+-                    k>=gbNativeObjCount && !(o->attr&0x80) && o->tile<120 &&
++                    (gbGen1BattleCrc==0x9f7fdd53u || (gbGen1BattleCrc==0x7d527d62u && shell && shell->sculpt)) &&
++                    gbRam(gbCfg[GB_YCOORD]-3)==0 && k>=gbNativeObjCount && !(o->attr&0x80) && o->tile<120 &&
+                     (((k-gbNativeObjCount)&3)<2 || sourceRow<6) &&
+                     voxelSurfaceCoversActor(view,x0+xx,y0+yy)) {
+                     const int at=(y0+yy)*view->width+x0+xx;
+@@ -825,14 +829,18 @@ static void redVoxelActorsWithForest(const struct GbSnap* snap, const struct Vox
+                 }
+                 if (rounded) {
+                     const int ax=x0+xx,ay=y0+yy;
+-                    const bool front=forest && k>=4 && !(o->attr&0x80) &&
+-                        (unsigned)(o->x+xx)<GBW && (unsigned)(o->y+sourceRow)<GBH &&
++                    // Keep Blue's original source-visible foreground rule
++                    // for the walker below the native viewport.
++                    const bool blueFront=bluePalletOffscreen && o->y>=GBH;
++                    const bool forestFront=forest && k>=4 && (unsigned)(o->x+xx)<GBW &&
++                        (unsigned)(o->y+sourceRow)<GBH;
++                    const bool front=(blueFront || forestFront) && !(o->attr&0x80) &&
+                         (unsigned)ax<(unsigned)view->width && (unsigned)ay<(unsigned)view->height;
+                     const uint32_t covered=front ? view->depth[ay*view->width+ax] : 0;
+                     const uint32_t actorDepth=(uint32_t)(foot-view->top+1)*512u+511u-(unsigned)k;
+-                    gbActorReliefPixel(view,shell,x0+xx,y0+yy,foot,k,qx+xx,qy+sourceRow,color,offsetX,offsetY);
++                    gbActorReliefPixel(view,shell,x0+xx,y0+yy,foot,k,qx+xx,qy+sourceRow,idx,color,offsetX,offsetY);
+                     if (front && covered>actorDepth && !(covered&511u) &&
+-                        redCanopyAtDepth(view,forest,ax,ay,covered)) {
++                        (blueFront || redCanopyAtDepth(view,forest,ax,ay,covered))) {
+                         view->out[ay*view->width+ax]=color;
+                         view->depth[ay*view->width+ax]=actorDepth;
+                     }
+@@ -3722,7 +3730,7 @@ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWide
+         (crc==0x9f7fdd53u || crc==0xd6da8a1au || crc==0x7d527d62u);
+     struct SolidTree flowerArt;
+     struct VoxelActorCoverage bloomMask;
+-    if (garden && !view.actorCoverage && gbGen1BattleCrc==0x9f7fdd53u) {
++    if (garden && !view.actorCoverage && (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u)) {
+         for (int i=gbNativeObjCount; i+3<gbNObjs; i+=4) {
+             const struct GbObj* o=&gbObjs[i];
+             if (o->y<GBH-8 || o->tile>=120) continue;
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+index 05767f1..c448eb3 100644
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -1,4 +1,4 @@
+-// PokeDaisy — WIDE: the overworld past the GBA's 240 px, rebuilt from the game's own memory.
++// PokeDaisy â€” WIDE: the overworld past the GBA's 240 px, rebuilt from the game's own memory.
+ //
+ // The game keeps only a 256x256 ring of map tiles in VRAM (field_camera.c), so a wider PPU
+ // would show wrap-around garbage. Instead the strips beside the real frame are drawn the way
+@@ -306,7 +306,7 @@ static uint32_t ghostInfo(uint32_t sb1, int gfx) {
+         if (table == 0 || !tables) {
+             bool isVar = id >= from && id < from + 16;
+             int count = C[PK_WIDE_OBJ_GFX_COUNT] ? C[PK_WIDE_OBJ_GFX_COUNT] : from + 16;
+-            if (!isVar && id >= count) return 0;   // past the table (expansion's overworld Pokémon: their own graphics)
++            if (!isVar && id >= count) return 0;   // past the table (expansion's overworld PokÃ©mon: their own graphics)
+             if (isVar) {
+                 if (hop) return 0;
+                 gfx = varGet(sb1, 0x4010 + id - from);   // VAR_OBJ_GFX_ID_*
+@@ -950,7 +950,7 @@ static void tintPalettes(struct GBAVideoRenderer* r, const uint16_t* pal) {
+     tintShown = on;
+ }
+ 
+-// FOLLOWER (companion/data/Follower.kt): a Pokémon walking a tile behind the player, drawn as one more hardware sprite -
++// FOLLOWER (companion/data/Follower.kt): a PokÃ©mon walking a tile behind the player, drawn as one more hardware sprite -
+ // a hidden OAM entry, the last 16 OBJ tiles and an OBJ palette slot no shown sprite uses - written as each frame starts
+ // drawing and the game's own bytes put back after its last line, so the game, its save and its states never hold it
+ // (a tile the game writes in the meantime keeps the game's). Where it stands is an offset from the player's tile (map
+@@ -2245,15 +2245,19 @@ static bool nativeRoofReadablePlayer(const struct Piece* piece) {
+ /* A native opaque silhouette yields thin details and a fuller curved core.
+  * Read the live indexed art so each native turn and animation frame has its
+  * own shell. Palette index zero remains transparent. */
++#include "pk_motion_rig.h"
+ enum { FIELD_ACTOR_SLICES = 4 };
+ struct FieldActorShell {
+     uint32_t rim[32], core[32], crown[32];
+     int dx[FIELD_ACTOR_SLICES], dy[FIELD_ACTOR_SLICES];
+-    bool roundedFace, hflip;
++    bool roundedFace, hflip, sculpt;
++    int top,height;
++    uint8_t left[32],right[32];
++    struct PdJoint pose;
+ };
+ 
+ static void fieldActorShell(const struct Piece* sprite, const struct VoxelView* view,
+-                            const uint8_t* vram, int foot, int rise, bool roundedFace, struct FieldActorShell* shell) {
++                            const uint8_t* vram, int foot, int rise, bool roundedFace, int pose, struct FieldActorShell* shell) {
+     uint32_t silhouette[32]={0};
+     memset(shell,0,sizeof(*shell));
+     shell->roundedFace=roundedFace;
+@@ -2276,7 +2280,29 @@ static void fieldActorShell(const struct Piece* sprite, const struct VoxelView*
+         uint32_t row=shell->core[y];
+         shell->crown[y]=row&(row<<1)&(row>>1)&shell->core[y-1]&shell->core[y+1];
+     }
+-    const int slices=roundedFace ? FIELD_ACTOR_SLICES : FIELD_ACTOR_SLICES-1;
++    if (pose>=0 && sprite->nativeActor && !sprite->flyerDepth) {
++        const struct NativeFieldActorProfile* actor=&nativeFieldActors[sprite->nativeActor-1];
++        const int kind=pdMotionKind(sprite->nativeActor,solidRom,actor->images,actor->local);
++        int first=0,last=31;
++        while(first<32 && !silhouette[first])first++;
++        while(last>first && !silhouette[last])last--;
++        const int height=last-first+1;
++        if(kind && height>=14 && height<=32) {
++            shell->sculpt=true;
++            shell->top=first;
++            shell->height=height;
++            shell->pose=pdFieldPose((unsigned)voxelClimate.lastMs,pose>=3,sprite->nativeActor,height);
++            for(int y=first;y<=last;y++){
++                uint32_t row=silhouette[y];
++                int a=0,b=sprite->w-1;
++                while(a<b && !(row&(1u<<a)))a++;
++                while(b>a && !(row&(1u<<b)))b--;
++                shell->left[y]=(uint8_t)a;
++                shell->right[y]=(uint8_t)b;
++            }
++        }
++    }
++    const int slices=(roundedFace || shell->sculpt) ? FIELD_ACTOR_SLICES : FIELD_ACTOR_SLICES-1;
+     for (int layer=0;layer<slices;++layer) {
+         int back=foot-2*(layer+1);
+         shell->dx[layer]=voxelX(view,sprite->x,back)-voxelX(view,sprite->x,foot);
+@@ -2326,19 +2352,55 @@ static uint32_t fieldActorRoundedFace(const struct FieldActorShell* shell,
+     return result;
+ }
+ 
++// Shoulder and head are separate lobes. Keep contact, native contours,
++// expression ink, palette swaps and object priority at their source pixels.
++static uint32_t fieldActorSculpt(const struct FieldActorShell* shell,
++                                 int px,int py,uint32_t c,int* depth) {
++    const int a=shell->left[py],b=shell->right[py],w=b-a+1;
++    const int v=(py-shell->top)*100/shell->height;
++    int u=(2*px-a-b)*128/w;
++    if(shell->hflip)u=-u;
++    const int turn=shell->pose.turn;
++    const int axis=u+(v<55?turn/64:turn/128);
++    const int body=v<55 ? (v-26)*4 : v<82 ? (v-67)*7 : (v-91)*9;
++    // Quadratic cross sections, with a narrow neck and two separate boots.
++    const int radius=axis*axis+body*body;
++    if(v>=82 || w<=4)*depth=*depth>2?2:*depth;
++    else if(v>=51 && v<=57)*depth=*depth>2?2:*depth;
++    else if(radius<8500 && *depth>=2)*depth=v<55?4:3;
++    else if(radius>17300 && *depth>=2)--*depth;
++    if(!(shell->rim[py]&(1u<<px)))return c;
++    const unsigned r=c&255,g=(c>>8)&255,bch=(c>>16)&255;
++    if((r+2*g+bch)<320 || (v>=30 && v<=50 && u>-85 && u<85))return c;
++    int light=257-axis/4-body/6;
++    if(v>=51 && v<=57)light-=26;
++    if(v>55 && v<83)light+=shell->pose.lift/14+(axis>0?1:-1)*shell->pose.reach/4;
++    if(v<29 && radius<8300 && axis<0)light+=11;
++    if(v>=82)light-=12;
++    if(light<188)light=188;
++    if(light>293)light=293;
++    if(light<=256)return voxelShade(c,(unsigned)light);
++    unsigned result=c&0xff000000u;
++    for(unsigned shift=0;shift<24;shift+=8){
++        unsigned val=(((c>>shift)&255u)*(unsigned)light)>>8;
++        result|=(val>255?255:val)<<shift;
++    }
++    return result;
++}
+ static void fieldActorPixel(const struct VoxelView* view,const struct FieldActorShell* shell,
+                              int x,int y,int foot,int order,int px,int py,uint32_t color) {
+     static const unsigned shade[FIELD_ACTOR_SLICES]={216,173,142,132};
+     uint32_t bit=1u<<px;
+     int depth=(shell->core[py]&bit) ? 3 : (shell->rim[py]&bit) ? 2 : 1;
+     if (shell->roundedFace && (shell->crown[py]&bit)) ++depth;
++    if(shell->sculpt)color=fieldActorSculpt(shell,px,py,color,&depth);
+     while (depth>0) {
+         int back=foot-2*depth;
+         --depth;
+         if (back<view->top) continue;
+         voxelSpritePixel(view,x+shell->dx[depth],y+shell->dy[depth],back,order,voxelShade(color,shade[depth]));
+     }
+-    if (shell->roundedFace) color=fieldActorRoundedFace(shell,px,py,color);
++    if (shell->roundedFace && !shell->sculpt) color=fieldActorRoundedFace(shell,px,py,color);
+     voxelSpritePixel(view,x,y,foot,order,color);
+ }
+ 
+@@ -2480,12 +2542,12 @@ static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, in
+             }
+             if (roundActor) {
+                 const bool roundedFace=nativePose>=0 && nativeFieldActors[p[i].nativeActor-1].roundedFace;
+-                fieldActorShell(&p[i],voxel,vram,foot,z,roundedFace,&shell);
++                fieldActorShell(&p[i],voxel,vram,foot,z,roundedFace,nativePose,&shell);
+             }
+ #ifdef PK_FIELD_ACTOR_HOST_WITNESS
+             if (nativePose>=0) {
+                 int minX=vx-1,minY=vy-3,maxX=vx+bw,maxY=vy+bh;
+-                const int slices=shell.roundedFace ? FIELD_ACTOR_SLICES : FIELD_ACTOR_SLICES-1;
++                const int slices=(shell.roundedFace || shell.sculpt) ? FIELD_ACTOR_SLICES : FIELD_ACTOR_SLICES-1;
+                 for (int d=0;d<slices;++d) {
+                     if (vx+shell.dx[d]<minX) minX=vx+shell.dx[d];
+                     if (vy+shell.dy[d]<minY) minY=vy+shell.dy[d];
+@@ -2888,7 +2950,7 @@ static bool battleEdgeBroken(int side) {
+  * above the text box (retail's intro grass, an animation's backdrop), or stops short of the edge (the intro's rocks).
+  * The banner's rows don't count as going on: sliding in or out it has tiles past the edge for a moment, and read as
+  * scenery the strip was mirrored in for those frames, a piece of the platform flashing at the side (GitHub #258). */
+-#define BATTLE_BANNER_ROWS 32   // Unbound's banner when a Pokémon on the bench levels up, across the top
++#define BATTLE_BANNER_ROWS 32   // Unbound's banner when a PokÃ©mon on the bench levels up, across the top
+ static bool battleBgScenery[2][2];
+ 
+ static void findBattleBgScenery(void) {
+@@ -3073,7 +3135,7 @@ static void drawBattleRegion(int x0, int y0, int x1, int y1, bool skipFrame, uin
+ 
+ // --- menu screens ------------------------------------------------------------------------------------
+ //
+-// A menu screen (party, bag, Pokédex, summary...) sits on a background layer - stripes, a frame, a pattern - with its
++// A menu screen (party, bag, PokÃ©dex, summary...) sits on a background layer - stripes, a frame, a pattern - with its
+ // windows and text on the layers in front. Past the frame's edges only that bottom layer goes on, drawn as a wider
+ // PPU would (its own scroll, wrapping around its 256 / 512 px), so the screen continues its own backdrop instead of
+ // repeating any of its text.
+@@ -3452,7 +3514,7 @@ static int playerGraphics(void) {
+ /**
+  * PLAYER LOOK: the player's sprite set up again from its graphics record, as ObjectEventSetGraphicsId does when the
+  * player gets on a bike - OAM shape and size, animations, frame table, subsprite tables, the centre-to-corner offsets -
+- * and its frame copied again (animBeginning). A look that changes the record (a Pokémon's 32x32 frames) or moves its frame
++ * and its frame copied again (animBeginning). A look that changes the record (a PokÃ©mon's 32x32 frames) or moves its frame
+  * table (into the ROM's tail, which the next look rewrites) would otherwise go on drawing from the old one until the
+  * next map. The game's own records and every Gen 3 player record are 32 px tall, so the sprite's place stays. Returns 1
+  * when it was done. Vanilla-shaped games only (an 8-bit graphics id, gSprites' 0x44-byte layout).
+@@ -4752,16 +4814,16 @@ static void allowRunning(void) {
+ void pk_field_wild(uint32_t addr, bool wasOff) {
+     F.wild = addr;
+     // Configured with WILD ENCOUNTERS already OFF (the game resumed from a state taken while it was): a switch already on
+-    // is ours from before the app restarted, so ON puts it back. It used to stay on, and no wild Pokémon came again.
++    // is ours from before the app restarted, so ON puts it back. It used to stay on, and no wild PokÃ©mon came again.
+     wildOwned = wasOff;
+ }
+ 
+ /** WILD ENCOUNTERS: the game's own switch (StandardWildEncounter returns at once while it's 1; fishing, Sweet Scent and
+  * scripted battles don't look at it), rolled every frame the player is free on the field, so the step that would have
+- * met a Pokémon finds it off with [keep]% left. Left alone in a battle, a script or FireRed's quest log replay (which
++ * met a PokÃ©mon finds it off with [keep]% left. Left alone in a battle, a script or FireRed's quest log replay (which
+  * turns it on itself). NORMAL puts it back to 0 whenever it finds it on the free field, ours or not: nothing else
+  * sets it there (CFRU only reads it), and a savestate taken while OFF carries it on - loaded with NORMAL, or across a
+- * restart, it stayed on and no wild Pokémon came again (GitHub #298). */
++ * restart, it stayed on and no wild PokÃ©mon came again (GitHub #298). */
+ static void wildRoll(int s, int keep) {
+     if (!F.wild || (s & (PK_FIELD_LOCKED | PK_FIELD_BATTLE))) return;
+     if (F.questLog && (r8(F.questLog) == 2 || r8(F.questLog) == 3)) return;
+@@ -4877,7 +4939,7 @@ static bool barEdge(int x, int y) {
+     return f == v || f == (color(c, 0) & 0xFFFFFF);
+ }
+ 
+-/** BG0 is opaque all the way across line y (a bar, not two windows that each touch an edge: Unbound's POKéDEX label
++/** BG0 is opaque all the way across line y (a bar, not two windows that each touch an edge: Unbound's POKÃ©DEX label
+  * and clock reach the screen's edges with the field between them). Sprites over it (the bar's icons) don't matter. */
+ static bool bg0Across(int y) {
+     for (int x = 1; x < PK_WIDE_W - 1; x++) {
+@@ -7850,7 +7912,7 @@ static int solidBuildingsPrepare(const struct Snap* s,struct VoxelView* v,int cx
+ 
+ /* Per-line scroll effects can put pixels from another cell under a map mask.
+  * Keep the native source art in that case. */
+-// These source cells use primary palette indices 1–4 for needles only.
++// These source cells use primary palette indices 1â€“4 for needles only.
+ static bool sceneryOpenForestFrost(const struct Snap* s) {
+     static const struct {
+         uint32_t rom,layout,primary,secondary;
+@@ -11534,7 +11596,7 @@ static int viewInner(struct mCore* core, const uint32_t* frame, uint32_t* out, s
+     // the last window stays, rather than the menu's bars and a zoom pulling in.
+     bool flyHold = flyOn && !valid && !battle;
+     bool menu = !valid && !battle && !flyHold && menuScreen();
+-    // A menu screen opened from a battle (POKéMON, BAG: gMain.inBattle stays set) is part of the battle for the
++    // A menu screen opened from a battle (POKÃ©MON, BAG: gMain.inBattle stays set) is part of the battle for the
+     // camera: a battle always pulls in to 1x, and its sub-screens used to read as SCENE_MENU, which AUTO ZOOM IN
+     // OFF leaves zoomed out - the party / bag screen zoomed out and the battle zoomed back in after it.
+     bool inBattle = C[PK_WIDE_GMAIN] && (r8((uint32_t) (C[PK_WIDE_GMAIN] + C[PK_WIDE_INBATTLE_OFF])) & 2);
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+index cb551a0..004207b 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+@@ -7,6 +7,7 @@ import android.widget.Toast
+ import com.pokedaisy.app.adventure.AdventureSession
+ import com.pokedaisy.app.adventure.AdventureJournal
+ import com.pokedaisy.app.adventure.AdventureProfile
++import com.pokedaisy.app.adventure.TrainerTrail
+ import com.pokedaisy.app.adventure.observe
+ import com.pokedaisy.app.companion.data.SnapshotView
+ import com.pokedaisy.app.duel.PeerDuel
+@@ -107,6 +108,7 @@ internal class LanLinkAdventure(
+         private lateinit var agreement: AdventureJournal.Agreement
+         @Volatile var durable = false
+         private var store: AdventureJournal.Store? = null
++        private var trailStore: AdventureJournal.Store? = null
+         private var remembered = emptySet<String>()
+         private var checked = 0
+         override fun context() = "/field5/$game/$digest"
+@@ -145,8 +147,10 @@ internal class LanLinkAdventure(
+                 if (pair != null) {
+                     val local = checkNotNull(profile)
+                     check(current()?.view?.let(local::matches) == true)
+-                    store = AdventureJournal.Store(File(activity.noBackupFilesDir, "adventure"), local.scope, pair)
+-                    remembered = checkNotNull(store).read()
++                    val dir = File(activity.noBackupFilesDir, "adventure")
++                    store = AdventureJournal.Store(dir, local.scope, pair)
++                    trailStore = AdventureJournal.Store(dir, local.scope, pair, trail = true)
++                    remembered = checkNotNull(store).read() + checkNotNull(trailStore).read()
+                     durable = true
+                 }
+                 session = AdventureSession(host, game, digest, connection, remembered, millis = ::now)
+@@ -170,7 +174,9 @@ internal class LanLinkAdventure(
+                 if (!remembered.containsAll(confirmed)) {
+                     val sameSave = AdventureProfile.identify(checkNotNull(gameFile()), digest, saveFile(), sample.view)
+                     check(sameSave?.scope == local.scope)
+-                    checkNotNull(store).keep(confirmed)
++                    val (trail, field) = confirmed.partition { it.startsWith("trail:") }
++                    checkNotNull(store).keep(field.toSet())
++                    if (trail.isNotEmpty()) checkNotNull(trailStore).keep(trail.toSet())
+                     remembered = remembered + confirmed
+                 }
+                 checked = confirmed.size
+@@ -186,12 +192,14 @@ internal class LanLinkAdventure(
+         val sample = current()
+         val offer = session.assist
+         val duel = peer.duel.status()
++        val trail = session.trailAction
+         val action = when {
+             offer?.delegated == true && peer.host -> "Revoke handoff"
+             offer?.delegated == true && offer.pick == null -> "Play one move"
+             offer != null && !peer.host && offer.pick == null -> "Suggest a move"
+             offer != null && peer.host && offer.pick != null -> "Review move"
+             offer != null -> "Waiting for partner"
++            trail.isNotEmpty() -> trail
+             peer.host && sample != null && session.canAssist(sample.view) -> "Ask for help"
+             duel.invited && !duel.offered -> "Sparring invitation"
+             duel.moves.isNotEmpty() -> "Choose a sparring move"
+@@ -256,7 +264,7 @@ internal class LanLinkAdventure(
+                     connect(null)
+                 } else {
+                     prompt = AlertDialog.Builder(activity).setTitle("Remember shared progress?")
+-                        .setMessage("If both players agree, exchange anonymous profile keys and remember badges, map visits and Hall of Fame milestones on each device. Only this pair of saved trainers on this game version can resume. Your game saves stay separate.")
++                        .setMessage("If both players agree, exchange anonymous profile keys and remember badges, map visits, Trainer Trail wins and Hall of Fame milestones on each device. Only this pair of saved trainers on this game version can resume. Your game saves stay separate.")
+                         .setNegativeButton("Cancel", null)
+                         .setNeutralButton("Session only") { _, _ -> connect(null) }
+                         .setPositiveButton("Remember") { _, _ -> connect(profile) }.show()
+@@ -276,12 +284,14 @@ internal class LanLinkAdventure(
+             else "\nSession only. Your saves remain separate."
+         if (offer == null) {
+             val duel = peer.duel.status()
+-            builder.setNeutralButton(if (duel.finished) "Result" else "Party spar") { _, _ -> sparMenu(peer) }
+-            builder.setMessage(info + if (peer.host)
++            builder.setNeutralButton(if (duel.finished) "Result" else "Party spar") { _, _ -> battleMenu(peer) }
++            builder.setMessage(info + "\n\nTeam up against three trainers on the Trainer Trail." + if (peer.host)
+                 "\n\nIn a trainer battle, ask for a suggestion. With a supported cursor you can also highlight a move for your partner to play once."
+             else "\n\nYour partner can ask for advice or let you play one move in their trainer battle.")
+             if (peer.host && session.canAssist(view())) builder.setPositiveButton("Ask for help") { _, _ ->
+                 requestHelp(peer, session)
++            } else builder.setPositiveButton("Trainer Trail") { _, _ ->
++                battleMenu(peer, cooperative = true)
+             }
+         } else {
+             val label = "${offer.player} vs ${offer.opponent}"
+@@ -351,9 +361,10 @@ internal class LanLinkAdventure(
+         prompt = dialog.show()
+     }
+ 
+-    private fun sparMenu(peer: Peer) {
++    private fun battleMenu(peer: Peer, cooperative: Boolean = false) {
+         if (!active(peer)) return message("Wait for both games to be connected.")
+         val duel = peer.duel
++        val session = peer.session ?: return
+         val scroll = android.widget.ScrollView(activity)
+         val panel = android.widget.LinearLayout(activity).apply {
+             orientation = android.widget.LinearLayout.VERTICAL
+@@ -362,7 +373,7 @@ internal class LanLinkAdventure(
+         }
+         scroll.addView(panel)
+         prompt?.dismiss()
+-        val dialog = AlertDialog.Builder(activity).setTitle("Friendly party spar")
++        val dialog = AlertDialog.Builder(activity).setTitle(if (cooperative) "Trainer Trail" else "Friendly party spar")
+             .setView(scroll)
+             .setNegativeButton("Back", null)
+             .setNeutralButton("End session") { _, _ ->
+@@ -387,21 +398,57 @@ internal class LanLinkAdventure(
+             })
+         }
+ 
++        fun trailPage(status: TrainerTrail.Status) {
++            line(status.summary)
++            if (status.join != null || !status.active) {
++                line("A cooperative challenge outside the game. Each player brings the first healthy Pokémon " +
++                    "with a supported attack. Both must agree before sharing its species and up to two attacking move IDs.")
++                line("Each turn, choose an attack, cover the team or rally your partner. Win within 12 turns. " +
++                    "No game rewards or save changes.")
++                line(if (peer.durable) "Shared wins are remembered for this trainer pair." else "This trail lasts for this session.")
++            }
++            if (status.join != null) {
++                button(if (status.active) "Accept and share lead" else "Invite to face ${status.join.trainer}") {
++                    val sample = current()
++                    if (sample == null || point(sample) == null || !session.joinTrail(sample.view, status)) {
++                        message("Return to the field with a healthy Pokémon and a usable attack, then try again.")
++                    }
++                }
++            }
++            status.choices.forEachIndexed { index, label ->
++                button(label) {
++                    if (!session.trailPick(status.stamp, index)) message("That turn has changed.")
++                }
++            }
++            if (status.active) {
++                button(if (status.finished) "Return to trail" else "Leave challenge") {
++                    if (!session.leaveTrail(status.stamp)) message("The challenge has changed.")
++                }
++                line("Back keeps this challenge open. Leaving ends it for both players.")
++            }
++        }
++
+         // Keep the turn sheet open. Rebuild only when a decision or result changes,
+         // and bind every tap to the displayed match and turn.
+         val refresh = object : Runnable {
+-            var shown: PeerDuel.Status? = null
++            var shown: Any? = null
+             override fun run() {
+                 if (!dialog.isShowing || prompt !== dialog) return
+                 if (live !== peer || peer.session == null || activity.isFinishing || activity.isDestroyed) {
+                     dialog.dismiss()
+                     return
+                 }
+-                val status = duel.status()
+-                if (status != shown) {
+-                    shown = status
++                val page: Any = if (cooperative) session.trailStatus() else duel.status()
++                if (page != shown) {
++                    shown = page
+                     panel.removeAllViews()
+                     scroll.scrollTo(0, 0)
++                    if (page is TrainerTrail.Status) {
++                        trailPage(page)
++                        scroll.postDelayed(this, 250L)
++                        return
++                    }
++                    val status = page as PeerDuel.Status
+                     line(status.summary)
+                     if (status.offered && (!status.finished || status.requested)) {
+                         line("Back keeps your spar or invitation open. End session cancels it and disconnects both players.")
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureJournal.kt b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureJournal.kt
+index 6280212..188e8a3 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureJournal.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureJournal.kt
+@@ -111,9 +111,13 @@ internal object AdventureJournal {
+     }
+ 
+     /** No fallback to a device-wide or title-wide file. Invalid records never become local evidence. */
+-    class Store(private val dir: File, profile: String, pair: String) {
++    class Store(private val dir: File, profile: String, pair: String, trail: Boolean = false) {
+         init { require(hex.matches(profile) && hex.matches(pair)) }
+-        private val scope = token(HEADER, profile, pair)
++        // Older builds can still read the original journal after a Trail win.
++        private val scope = token(if (trail) "PDJ1-trail1" else HEADER, profile, pair)
++        private val valid: (String) -> Boolean = if (trail) {
++            { id -> TrainerTrail.stages.any { it.record == id } }
++        } else ::permitted
+         private val target = File(dir, "$scope.pdj")
+         fun read(): Set<String> = synchronized(AdventureJournal) {
+             if (!target.exists()) return@synchronized emptySet()
+@@ -121,13 +125,13 @@ internal object AdventureJournal {
+             val lines = target.readLines()
+             require(lines.size in 2..4098 && lines[0] == "$HEADER $scope")
+             val ids = lines.drop(2)
+-            require(ids.all(::permitted) && ids == ids.distinct().sorted())
++            require(ids.all(valid) && ids == ids.distinct().sorted())
+             require(lines[1] == token(scope, ids.joinToString("\n")))
+             ids.toSet()
+         }
+ 
+         fun keep(confirmed: Set<String>) = synchronized(AdventureJournal) {
+-            require(confirmed.size <= 4096 && confirmed.all(::permitted))
++            require(confirmed.size <= 4096 && confirmed.all(valid))
+             val prior = read()
+             if (prior.containsAll(confirmed)) return@synchronized
+             val ids = (prior + confirmed).sorted()
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
+index 4cf57fb..0d66016 100644
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/AdventureSession.kt
+@@ -100,6 +100,72 @@ class AdventureSession(
+     private var moveSent = 0
+     private var done = false
+     private var peerDone = false
++    private var trail: TrainerTrail? = null
++
++    private fun trailStamp() = (generation.toLong() shl 32) + turn
++    internal val trailAction: String @Synchronized get() = when {
++        closed -> ""
++        trail?.finished == true -> "Trainer Trail result"
++        trail?.ready == true -> if (move < 0) "Choose a team move" else "Trainer Trail"
++        trail != null -> "Waiting for partner"
++        TrainerTrail.find(peerOffer) != null -> "Trainer Trail invitation"
++        else -> ""
++    }
++
++    @Synchronized internal fun trailStatus(): TrainerTrail.Status {
++        val stamp = trailStamp()
++        val battle = trail
++        val invited = TrainerTrail.find(peerOffer)
++        if (battle != null) {
++            val synced = battle.ready && seen(battle.sentAt)
++            val locked = move >= 0 || pending != "-" || battle.round != turn
++            val summary = when {
++                peerOffer != "-" && peerOffer != offer -> "Different stages selected. Leave and try again."
++                !synced -> "${battle.stage.trainer} · Waiting for your partner to join…"
++                battle.finished && battle.round != turn -> "Confirming the final turn…"
++                else -> battle.summary(locked)
++            }
++            val result = battle.finished && battle.round == turn
++            return TrainerTrail.Status(stamp, summary, trailAction, active = true, finished = result,
++                choices = if (synced && !locked && !battle.finished) battle.choices() else emptyList())
++        }
++        val stages = TrainerTrail.stages
++        val next = invited ?: stages.firstOrNull { it.record !in confirmed } ?: stages.last()
++        val cleared = stages.count { it.record in confirmed }
++        val info = stages.joinToString("\n") {
++            "${if (it.record in confirmed) "✓" else it.number}  ${it.trainer}"
++        }
++        val requirement = next.requirement(confirmed)
++        val message = when {
++            closed -> "Disconnected"
++            !idle() || received == 0 -> "Synchronizing…"
++            requirement != null -> requirement
++            invited != null -> "Partner invites you to face ${next.trainer}."
++            cleared == stages.size -> "Trail complete! Replay the final challenge together."
++            else -> "Next up · ${next.trainer}"
++        }
++        val available = idle() && received > 0 && requirement == null && help.current() == null &&
++            offer == "-" && (peerOffer == "-" || invited != null)
++        return TrainerTrail.Status(stamp, "$cleared/${stages.size} trainers cleared\n$info\n\n$message",
++            trailAction, next.takeIf { available }, active = invited != null)
++    }
++
++    @Synchronized internal fun joinTrail(view: SnapshotView, expected: TrainerTrail.Status): Boolean {
++        val stage = expected.join ?: return false
++        if (trailStatus() != expected) return false
++        val lead = TrainerTrail.select(stage, view, game) ?: return false
++        if (!propose(stage.id)) return false
++        trail = TrainerTrail(stage, lead, host)
++        return true
++    }
++
++    @Synchronized internal fun trailPick(stamp: Long, index: Int): Boolean {
++        if (stamp != trailStamp() || index !in trailStatus().choices.indices) return false
++        return choose(index)
++    }
++
++    @Synchronized internal fun leaveTrail(stamp: Long): Boolean =
++        stamp == trailStamp() && (trail != null || TrainerTrail.find(peerOffer) != null) && leaveBattle()
+ 
+     private fun seen(seq: Int) = seq > 0 && acknowledged >= seq
+     private fun idle() = !closed && pending == "-" && generation == peerGeneration
+@@ -151,10 +217,12 @@ class AdventureSession(
+     @Synchronized fun challenge() = peerOffer == "-" && propose("P")
+     @Synchronized fun accept() = incomingChallenge && propose("A")
+     @Synchronized fun trainer(id: String) = ID.matches(id) &&
++        TrainerTrail.find("T:$id") == null &&
+         (peerOffer == "-" || peerOffer == "T:$id") && propose("T:$id")
+ 
+     @Synchronized fun choose(move: Int): Boolean {
+         if (!idle() || !trainerReady || this.move >= 0 || move !in 0..3) return false
++        trail?.let { if (!it.ready || !seen(it.sentAt) || it.finished || it.round != turn) return false }
+         this.move = move
+         pending = "M:$turn:$move"
+         return true
+@@ -180,6 +248,7 @@ class AdventureSession(
+     }
+ 
+     private fun resetEncounter(epoch: Int) {
++        trail = null
+         generation = epoch
+         offer = "-"
+         peerOffer = "-"
+@@ -189,6 +258,8 @@ class AdventureSession(
+     }
+ 
+     private fun resetTurn(number: Int) {
++        // Only count a local victory after both D actions close the same turn.
++        trail?.let { if (it.won && it.round == number) milestone(it.stage.record) }
+         turn = number
+         done = false
+         peerDone = false
+@@ -210,6 +281,12 @@ class AdventureSession(
+             return ""
+         }
+         sent++
++        trail?.let {
++            if (trainerReady && it.sentAt == 0 && pending == "-") {
++                pending = it.mine.packet
++                it.sentAt = sent
++            }
++        }
+         val report = unreported.removeFirstOrNull()?.also { inFlight.addLast(sent to it) } ?: "-"
+         val op = pending
+         when {
+@@ -246,6 +323,13 @@ class AdventureSession(
+         if (!readAction(epoch, op) || !help.receive(parts[8], ack)) return false
+         if (offer != "-" || peerOffer != "-") help.cancel()
+         received = seq
++        trail?.let { battle ->
++            turnMoves?.let { choices ->
++                if (battle.finished || !battle.ready || battle.round != turn) return false
++                battle.play(choices)
++                check(nextTurn())
++            }
++        }
+         if (report != "-") {
+             partner.add(report)
+             if (report in reported) confirmed.add(report)
+@@ -282,7 +366,11 @@ class AdventureSession(
+                 if (peerOffer != "-" && !(host && peerOffer == "P")) return false
+                 peerOffer = op
+             }
++            op.startsWith("L:") -> {
++                if (!trainerReady || trail?.receiveLead(op, game) != true) return false
++            }
+             op.startsWith("M:$turn:") -> {
++                trail?.let { if (!it.ready || !seen(it.sentAt) || it.finished) return false }
+                 val choice = op.substringAfterLast(':')
+                 if (!trainerReady || peerMove >= 0 || choice.length != 1 || choice[0] !in '0'..'3' ||
+                     op != "M:$turn:$choice"
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerTrail.kt b/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerTrail.kt
+new file mode 100644
+index 0000000..78236f2
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/TrainerTrail.kt
+@@ -0,0 +1,154 @@
++package com.pokedaisy.app.adventure
++
++import com.pokedaisy.app.companion.data.SnapshotView
++import com.pokedaisy.app.companion.data.GameKind
++import com.pokedaisy.app.companion.data.activeGame
++import com.pokedaisy.app.companion.data.activeMoveData
++import com.pokedaisy.app.companion.data.activeSpeciesTypeData
++import com.pokedaisy.app.companion.data.moveMultiplierPct
++import com.pokedaisy.app.companion.data.speciesName
++
++/** Paired challenge rules v1. The cartridge supplies a healthy lead and move
++ * tables only. Both peers resolve the same two choices in host, guest order. */
++internal class TrainerTrail(val stage: Stage, val mine: Lead, private val host: Boolean) {
++    data class Stage(
++        val number: Int, val trainer: String, val foe: Int, val health: Int,
++        val pattern: List<Int>, val maps: Int, val badges: Int,
++    ) {
++        val record = "trail:$number"
++        val id = "T:trail1:$number"
++        fun requirement(progress: Set<String>): String? {
++            if (number > 1 && "trail:${number - 1}" !in progress) return "Clear stage ${number - 1} together"
++            val visited = progress.count { it.startsWith("map:") }
++            val earned = progress.count { it.startsWith("badge:") }
++            if (visited >= maps || badges > 0 && earned >= badges) return null
++            val goal = if (badges == 1) "1 badge" else "$badges badges"
++            return if (number == 1) "Visit a common map" else
++                "Share $maps maps or $goal · $visited maps, $earned badges so far"
++        }
++    }
++
++    data class Status(
++        val stamp: Long, val summary: String, val action: String = "",
++        val join: Stage? = null, val active: Boolean = false, val finished: Boolean = false,
++        val choices: List<String> = emptyList(),
++    )
++
++    data class Attack(val id: Int, val name: String, val damage: Int)
++    data class Lead(val species: Int, val name: String, val attacks: List<Attack>, val opponent: String) {
++        // The final numbers are redundant. Reject a disagreement in the derived
++        // rules rather than trusting the other peer to set damage.
++        val packet = "L:$species:" + attacks.joinToString(":") { "${it.id}:${it.damage}" }
++    }
++
++    companion object {
++        val stages = listOf(
++            Stage(1, "Scout Fern", 1, 155, listOf(18, 24, 45), 1, 0),
++            Stage(2, "Surfer Kai", 7, 225, listOf(30, 58, 18), 2, 1),
++            Stage(3, "Ace Nova", 4, 300, listOf(28, 40, 70, 20), 4, 2),
++        )
++        // Lazarus omits all three Kanto starters. Preserve each stage's type
++        // matchup with Bellsprout, Poliwag and Growlithe from its own tables.
++        private val opponentRosters = mapOf(
++            GameKind.LAZARUS to listOf(69, 60, 58),
++        )
++        fun find(id: String) = stages.firstOrNull { it.id == id }
++        private const val TEAM = 160
++        private const val LIMIT = 12
++
++        private fun lead(stage: Stage, species: Int, moves: List<Int>): Lead? {
++            if (species !in 1..65535) return null
++            val own = activeSpeciesTypeData[species] ?: return null
++            val foe = opponentRosters[activeGame]?.get(stage.number - 1) ?: stage.foe
++            val enemy = activeSpeciesTypeData[foe] ?: return null
++            val attacks = moves.distinct().mapNotNull { id ->
++                if (id !in 1..65535) return@mapNotNull null
++                val move = activeMoveData[id]?.takeIf { it.power > 0 } ?: return@mapNotNull null
++                val power = if (move.power == 1) 50 else move.power.coerceIn(10, 150)
++                val type = moveMultiplierPct(move.name, move.type, enemy.type1, enemy.type2).coerceIn(0, 400)
++                val same = if (move.type == own.type1 || move.type == own.type2) 125 else 100
++                Attack(id, move.name, ((10 + power / 5) * type * same / 10000).coerceIn(0, 60))
++            }.take(2)
++            return if (attacks.isEmpty()) null else Lead(species, speciesName(species), attacks, speciesName(foe))
++        }
++
++        fun select(stage: Stage, view: SnapshotView, game: String): Lead? {
++            if (view.game?.name != game || view.game != activeGame || !view.connected || view.inBattle ||
++                view.error != null || view.unsupported || view.cachedTabs != null || view.bestEffort != null ||
++                view.blocked != null || view.gamePicker != null) return null
++            return view.party.take(6).firstNotNullOfOrNull { mon ->
++                if (mon.isEgg || mon.hp !in 1..mon.maxHp) null else
++                    lead(stage, mon.species, mon.moves.take(4).filter { it.pp in 1..255 }.map { it.id })
++            }
++        }
++    }
++
++    var sentAt = 0
++    private var fighters: List<Lead>? = null
++    private var team = TEAM
++    private var foe = stage.health
++    private var log = ""
++    var round = 1
++        private set
++    val ready get() = fighters != null
++    val won get() = foe == 0
++    val finished get() = won || team == 0 || round > LIMIT
++    private val incoming get() = stage.pattern[(round - 1) % stage.pattern.size]
++    private val opponent = mine.opponent
++
++    fun receiveLead(op: String, game: String): Boolean {
++        if (ready || activeGame.name != game || op.length > 40) return false
++        val parts = op.split(':')
++        if (parts.size != 4 && parts.size != 6) return false
++        val species = parts[1].toIntOrNull() ?: return false
++        val ids = (2 until parts.size step 2).map { parts[it].toIntOrNull() ?: return false }
++        val partner = lead(stage, species, ids)?.takeIf { it.packet == op } ?: return false
++        fighters = if (host) listOf(mine, partner) else listOf(partner, mine)
++        return true
++    }
++
++    private fun Lead.move(slot: Int) = attacks.getOrNull(slot)?.takeIf { it.damage > 0 }
++        ?: Attack(0, "Team jab", 18)
++
++    fun choices() = listOf(0, 1).map { slot ->
++        val attack = mine.move(slot)
++        "${attack.name} · ${attack.damage} damage"
++    } + listOf("Cover · block 45 damage", "Rally · double partner’s attack and heal 12 HP")
++
++    fun play(picks: Pair<Int, Int>) {
++        check(ready && !finished)
++        val slots = listOf(picks.first, picks.second)
++        var blocked = 0
++        var healed = 0
++        val notes = checkNotNull(fighters).mapIndexed { i, lead ->
++            val result = when (val slot = slots[i]) {
++                2 -> { blocked += 45; "covered" }
++                3 -> { healed += 12; "rallied" }
++                else -> {
++                    val attack = lead.move(slot)
++                    val damage = attack.damage * if (slots[1 - i] == 3) 2 else 1
++                    foe = (foe - damage).coerceAtLeast(0)
++                    "${attack.name} −$damage"
++                }
++            }
++            "${lead.name} $result"
++        }
++        val hit = if (won) 0 else (incoming - blocked).coerceAtLeast(0)
++        team = ((team + healed).coerceAtMost(TEAM) - hit).coerceAtLeast(0)
++        log = notes.joinToString(" · ") + "\n$opponent dealt $hit damage."
++        round++
++    }
++
++    fun summary(locked: Boolean): String {
++        val other = checkNotNull(fighters)[if (host) 1 else 0]
++        val state = when {
++            won -> "Victory together!"
++            finished -> if (team == 0) "Team knocked out" else "Turn limit reached"
++            locked -> "Choice locked · waiting for partner"
++            else -> "Turn $round/$LIMIT · incoming attack $incoming"
++        }
++        return "${stage.trainer} · $opponent $foe/${stage.health} HP\n" +
++            "You · ${mine.name}    Partner · ${other.name}\nShared HP $team/$TEAM\n$state" +
++            if (log.isEmpty()) "" else "\n\n$log"
++    }
++}
+diff --git a/app/src/test/kotlin/com/pokedaisy/app/adventure/TrainerTrailTest.kt b/app/src/test/kotlin/com/pokedaisy/app/adventure/TrainerTrailTest.kt
+new file mode 100644
+index 0000000..3327593
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/adventure/TrainerTrailTest.kt
+@@ -0,0 +1,217 @@
++package com.pokedaisy.app.adventure
++
++import com.pokedaisy.app.companion.data.GameKind
++import com.pokedaisy.app.companion.data.MonView
++import com.pokedaisy.app.companion.data.MoveView
++import com.pokedaisy.app.companion.data.SnapshotView
++import com.pokedaisy.app.companion.data.activeGame
++import org.junit.After
++import org.junit.Assert.*
++import org.junit.Before
++import org.junit.Rule
++import org.junit.Test
++import org.junit.rules.TemporaryFolder
++
++class TrainerTrailTest {
++    @get:Rule val tmp = TemporaryFolder()
++    private val savedGame = activeGame
++    @Before fun setup() { activeGame = GameKind.FIRERED }
++    @After fun restore() { activeGame = savedGame }
++    private val field = "map:3:0"
++    private fun session(first: Boolean, history: Set<String> = setOf(field)) =
++        AdventureSession(first, "FIRERED", "aa".repeat(20), "new-connection", history)
++    private val host = session(true)
++    private val guest = session(false)
++
++    private fun view(id: Int = 4, move: Int = 52) =
++        SnapshotView(connected = true, game = GameKind.FIRERED, party = listOf(
++            MonView(id, "Private", 5, 11, 19, "", emptyList(), null, nickname = "Secret",
++                moves = listOf(MoveView("Untrusted", "", 4, 250, id = move)))
++        ))
++
++    private fun tick(n: Int = 1) = repeat(n) {
++        val h = host.frame()
++        val g = guest.frame()
++        assertTrue(h.length < 256 && g.length < 256)
++        assertTrue(host.receive(g))
++        assertTrue(guest.receive(h))
++    }
++
++    private fun start(a: SnapshotView = view(), b: SnapshotView = view(1, 22)) {
++        tick(3)
++        assertTrue(host.joinTrail(a, host.trailStatus()))
++        assertTrue(guest.joinTrail(b, guest.trailStatus()))
++        tick(4)
++        assertEquals(4, host.trailStatus().choices.size)
++        assertEquals(4, guest.trailStatus().choices.size)
++    }
++
++    private fun play(a: Int, b: Int) {
++        val turn = host.trailStatus().stamp
++        assertTrue(host.trailPick(turn, a))
++        assertFalse(host.trailPick(turn, 2))
++        tick()
++        assertEquals(turn, host.trailStatus().stamp)
++        assertTrue(guest.trailPick(turn, b))
++        tick(5)
++        assertFalse(guest.trailPick(turn, b))
++        assertEquals(host.trailStatus().stamp, guest.trailStatus().stamp)
++    }
++
++    @Test fun noLeadUntilMutualConsentAndNoReplayedInvitation() {
++        tick(2)
++        val clean = view()
++        val first = host.trailStatus()
++        for (bad in listOf(clean.copy(inBattle = true), clean.copy(connected = false),
++            clean.copy(game = GameKind.RED), clean.copy(party = listOf(clean.party.first().copy(isEgg = true))),
++            clean.copy(party = listOf(clean.party.first().copy(hp = 0))), view(4, 45), view(65535))) {
++            assertFalse(host.joinTrail(bad, first))
++        }
++        assertTrue(host.joinTrail(clean, first))
++        repeat(5) {
++            val h = host.frame()
++            assertFalse(h.contains("L:") || h.contains("Secret") || h.contains("Private"))
++            assertTrue(host.receive(guest.frame()))
++            assertTrue(guest.receive(h))
++        }
++        val invitation = guest.trailStatus()
++        assertTrue(invitation.active)
++        assertFalse(host.trailPick(first.stamp, 0))
++        assertTrue(guest.leaveTrail(invitation.stamp))
++        tick(3)
++        assertFalse(guest.joinTrail(clean, invitation))
++        assertFalse(host.joinTrail(clean, first))
++        assertEquals(setOf(field), host.progress)
++    }
++
++    @Test fun forgedPowerOrMissingConsentStopsTheSession() {
++        tick(2)
++        assertTrue(host.joinTrail(view(), host.trailStatus()))
++        assertTrue(guest.joinTrail(view(), guest.trailStatus()))
++        tick(2)
++        val packet = host.frame()
++        assertTrue(packet.contains("L:4:52:45"))
++        assertFalse(guest.receive(packet.replace("L:4:52:45", "L:4:52:99")))
++        assertEquals("", guest.frame())
++        assertEquals(setOf(field), guest.progress)
++        val fresh = session(false)
++        val unsolicited = session(true).frame().replace(".0.-.-", ".0.L:4:52:45.-")
++        assertFalse(fresh.receive(unsolicited))
++    }
++
++    @Test fun completeCampaignUsesAcknowledgedWinsAndCommonMapsOrBadges() {
++        start()
++        play(0, 2)
++        assertTrue(guest.trailStatus().summary.contains("Shared HP 160/160"))
++        repeat(2) { play(0, 3) }
++        assertTrue(host.trailStatus().finished)
++        assertTrue(guest.trailStatus().summary.contains("Victory"))
++        assertEquals(setOf(field, "trail:1"), guest.progress)
++        assertTrue(guest.leaveTrail(guest.trailStatus().stamp))
++        tick(3)
++        assertNull(host.trailStatus().join)
++        assertTrue(host.milestone("map:3:1"))
++        tick(3)
++        assertNull(guest.trailStatus().join)
++        assertTrue(guest.milestone("map:3:1"))
++        start(view(25, 85))
++        repeat(2) { play(0, 3) }
++        assertTrue("trail:2" in guest.progress)
++        assertTrue(host.leaveTrail(host.trailStatus().stamp))
++        tick(3)
++        assertNull(guest.trailStatus().join)
++        for (player in listOf(host, guest)) {
++            assertTrue(player.milestone("badge:1"))
++            assertTrue(player.milestone("badge:2"))
++        }
++        start(view(7, 57))
++        repeat(3) { play(0, 3) }
++        assertTrue("trail:3" in host.progress)
++        assertTrue(guest.leaveTrail(guest.trailStatus().stamp))
++        tick(3)
++        assertTrue(host.trailStatus().summary.contains("Trail complete"))
++        assertEquals(host.progress, guest.progress)
++    }
++
++    @Test fun lazarusUsesSupportedOpponentsAcrossTheEntireCampaign() {
++        activeGame = GameKind.LAZARUS
++        val history = (0..3).map { "map:3:$it" }.toSet()
++        fun player(first: Boolean) = AdventureSession(first, "LAZARUS", "ab".repeat(20), "lazarus-test", history)
++        val a = player(true)
++        val b = player(false)
++        fun exchange() = repeat(6) {
++            val x = a.frame()
++            val y = b.frame()
++            assertTrue(a.receive(y) && b.receive(x))
++        }
++        val leads = listOf(58 to 52, 25 to 85, 60 to 57)
++        val opponents = listOf("Bellsprout", "Poliwag", "Growlithe")
++        exchange()
++        leads.forEachIndexed { index, (species, move) ->
++            val own = view(species, move).copy(game = activeGame)
++            val other = view(10, 33).copy(game = activeGame)
++            assertTrue(a.joinTrail(own, a.trailStatus()))
++            assertTrue(b.joinTrail(other, b.trailStatus()))
++            exchange()
++            assertTrue(a.trailStatus().summary.contains(opponents[index]))
++            assertTrue(b.trailStatus().summary.contains(opponents[index]))
++            repeat(3) {
++                if (!a.trailStatus().finished) {
++                    val stamp = a.trailStatus().stamp
++                    assertTrue(a.trailPick(stamp, 0) && b.trailPick(stamp, 3))
++                    exchange()
++                }
++            }
++            assertTrue("trail:${index + 1}" in a.progress)
++            assertEquals(a.progress, b.progress)
++            assertTrue(a.leaveTrail(a.trailStatus().stamp))
++            exchange()
++        }
++    }
++
++    @Test fun noCreditOnTimeoutWithdrawalOrDisconnectDuringChoice() {
++        start()
++        repeat(12) { play(2, 2) }
++        assertTrue(host.trailStatus().summary.contains("Turn limit"))
++        assertEquals(setOf(field), guest.progress)
++        assertTrue(host.leaveTrail(host.trailStatus().stamp))
++        start()
++        play(0, 3)
++        val stamp = guest.trailStatus().stamp
++        assertTrue(guest.trailPick(stamp, 3))
++        tick()
++        assertTrue(host.leaveTrail(stamp))
++        tick(3)
++        assertEquals(setOf(field), guest.progress)
++        start()
++        assertFalse(host.trailPick(stamp, 0))
++        host.close()
++        guest.close()
++        assertTrue(host.trailStatus().choices.isEmpty())
++        assertFalse(guest.trailStatus().active)
++        assertEquals(setOf(field), host.progress)
++    }
++
++    @Test fun trailJournalIsSeparateAndReconcilesOnlyCommonWins() {
++        val id = AdventureJournal.token("saved-profile")
++        val pair = AdventureJournal.token("pair")
++        val old = AdventureJournal.Store(tmp.root, id, pair)
++        val wins = AdventureJournal.Store(tmp.root, id, pair, trail = true)
++        old.keep(setOf(field))
++        wins.keep(setOf("trail:1", "trail:2"))
++        assertTrue(runCatching { wins.keep(setOf(field)) }.isFailure)
++        assertTrue(runCatching { wins.keep(setOf("trail:4")) }.isFailure)
++        assertTrue(runCatching { old.keep(wins.read()) }.isFailure)
++        assertEquals(setOf(field), old.read())
++        assertTrue(AdventureJournal.Store(tmp.root, id, AdventureJournal.token("other"), true).read().isEmpty())
++        val a = session(true, old.read() + wins.read())
++        val b = session(false, setOf(field, "trail:1"))
++        repeat(6) {
++            val x = a.frame()
++            val y = b.frame()
++            assertTrue(a.receive(y) && b.receive(x))
++        }
++        assertEquals(setOf(field, "trail:1"), a.progress)
++        assertEquals(a.progress, b.progress)
++    }
++}

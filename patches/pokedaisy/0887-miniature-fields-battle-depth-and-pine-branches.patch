@@ -1,0 +1,941 @@
+diff --git a/app/src/main/cpp/pk_battle_volume.h b/app/src/main/cpp/pk_battle_volume.h
+--- a/app/src/main/cpp/pk_battle_volume.h
++++ b/app/src/main/cpp/pk_battle_volume.h
+@@ -100,9 +100,75 @@
+     v->x+=arm*(pose->spine*.25f)*(1.f-.045f*v->z);
+     v->y-=arm*(pose->lift*.25f);
+ }
++
++// A continuous front surface for the detailed mesh. Heights are in sixteenths
++// of a source pixel. Shared corner samples keep neighbouring triangles joined.
++// Only the currently owned 4-bit frame supplies shape, never palette brightness.
++struct BattleRelief {
++    uint8_t height[65][65], light[65][65];
++};
++
++static inline int battleReliefSample(const struct BattleRelief* relief,int x,int y) {
++    return (unsigned)x<=64 && (unsigned)y<=64 ? relief->height[y][x] : 0;
++}
++
++static void battleReliefBuild(struct BattleRelief* relief,uint8_t ink[64][64]) {
++    // Two chamfer distances. The silhouette rounds the whole figure. The
++    // shorter one raises broad contiguous regions such as a cap or shoulder.
++    uint8_t shape[64][64], region[64][64];
++    memset(relief,0,sizeof(*relief));
++    for(int pass=0;pass<2;pass++) {
++        const int step=pass?-1:1, first=pass?63:0;
++        for(int y=first;(unsigned)y<64;y+=step)for(int x=first;(unsigned)x<64;x+=step) {
++            const unsigned color=ink[y][x];
++            if (!color) {shape[y][x]=region[y][x]=0;continue;}
++            int body=pass?shape[y][x]:54, patch=pass?region[y][x]:14;
++            for(int i=0;i<4;i++) {
++                // The preceding cell in this row, then three in the preceding row.
++                const int xx=x+(i==0?-step:(i-2)*step), yy=y-(i?step:0);
++                const bool inside=(unsigned)xx<64 && (unsigned)yy<64;
++                const int run=i==0||i==2?3:4;
++                const int a=run+(inside?shape[yy][xx]:0);
++                const int b=run+(inside && ink[yy][xx]==color?region[yy][xx]:0);
++                if(a<body)body=a;
++                if(b<patch)patch=b;
++            }
++            shape[y][x]=(uint8_t)body;
++            region[y][x]=(uint8_t)patch;
++        }
++    }
++    for(int y=1;y<64;y++)for(int x=1;x<64;x++) {
++        if(!ink[y][x] || !ink[y-1][x] || !ink[y][x-1] || !ink[y-1][x-1])continue;
++        int sum=0;
++        for(int j=y-1;j<=y;j++)for(int i=x-1;i<=x;i++) {
++            int h=shape[j][i];
++            sum+=3*h-h*h/50+2*(region[j][i]-3);
++        }
++        relief->height[y][x]=(uint8_t)((sum+2)/4);
++    }
++    // A wide derivative rounds the large forms without beveling individual
++    // ink dots. Recessed parts receive a little occlusion from above.
++    for(int y=0;y<=64;y++)for(int x=0;x<=64;x++) {
++        const int h=relief->height[y][x];
++        if(!h) {relief->light[y][x]=239;continue;}
++        int dx=0,dy=0;
++        for(int i=-1;i<=1;i++) {
++            int w=i?1:2;
++            dx+=w*(battleReliefSample(relief,x+2,y+i)-battleReliefSample(relief,x-2,y+i));
++            dy+=w*(battleReliefSample(relief,x+i,y+2)-battleReliefSample(relief,x+i,y-2));
++        }
++        int shade=(dx*4+dy*6)/16;
++        int cover=battleReliefSample(relief,x-2,y-3)-h-12;
++        // Compress glancing angles to retain the source highlights and faces.
++        int light=231+shade*70/(64+(shade<0?-shade:shade))-(cover>0?cover/3:0);
++        relief->light[y][x]=(uint8_t)(light<176?176:light>255?255:light);
++    }
++}
++
+ static void battleVolumeTriangle(struct BattleVolumePixel* surface, int scale, struct BattleVolumeVertex a,
+         struct BattleVolumeVertex b, struct BattleVolumeVertex c, uint8_t ink, uint8_t light,
+-        uint8_t face, float yaw, float pitch, int cellX, int cellY, bool sourceUv,const struct BattleArticulation* pose) {
++        uint8_t face, float yaw, float pitch, int cellX, int cellY, bool sourceUv,const struct BattleArticulation* pose,
++        const struct BattleRelief* relief) {
+     const struct BattleVolumeVertex src[3] = {a, b, c};
+     struct BattleVolumeVertex v[3] = {a, b, c};
+     for (int i = 0; i < 3; ++i) {
+@@ -113,6 +179,15 @@
+         v[i].y *= scale;
+     }
+     a = v[0]; b = v[1]; c = v[2];
++    // Interpolate displacement along the camera ray *after* posing. Native
++    // faces, feet and palette UVs retain their screen registration while the
++    // sculpted depth participates in the same occlusion test as the side walls.
++    float height[3],illumination[3];
++    if(relief)for(int i=0;i<3;i++){
++        int lx=(int)src[i].x,ly=(int)src[i].y;
++        height[i]=relief->height[ly][lx]*(1.f/16.f);
++        illumination[i]=relief->light[ly][lx];
++    }
+     float det = (b.y-c.y)*(a.x-c.x) + (c.x-b.x)*(a.y-c.y);
+     if (fabsf(det) < .0001f) return;
+     int x0 = (int)floorf(fminf(a.x, fminf(b.x,c.x)));
+@@ -128,8 +203,10 @@
+         if (u < -.0001f || w < -.0001f || r < -.0001f) continue;
+         float z = u*a.z + w*b.z + r*c.z;
+         struct BattleVolumePixel* pixel = &surface[y*width+x];
+-        if (!pixel->ink || z < pixel->depth) {
+-            *pixel = (struct BattleVolumePixel){ .depth=z, .ink=ink, .light=light, .face=face };
++        const float depth=relief?z-(u*height[0]+w*height[1]+r*height[2]):z;
++        if (!pixel->ink || depth < pixel->depth) {
++            unsigned lit=relief?(unsigned)(.5f+u*illumination[0]+w*illumination[1]+r*illumination[2]):light;
++            *pixel = (struct BattleVolumePixel){ .depth=depth, .ink=ink, .light=lit, .face=face };
+             if (sourceUv) {
+                 // Inverse of the linear projection at the winning surface depth.
+                 // Clamp the border to the emitting cell, including side faces.
+@@ -151,8 +228,8 @@
+ static void battleVolumeQuad(struct BattleVolumePixel* surface, int scale, struct BattleVolumeVertex a,
+         struct BattleVolumeVertex b, struct BattleVolumeVertex c, struct BattleVolumeVertex d,
+         uint8_t ink, uint8_t light, uint8_t face, float yaw, float pitch, int cellX, int cellY, bool sourceUv,const struct BattleArticulation* pose) {
+-    battleVolumeTriangle(surface, scale, a, b, c, ink, light, face, yaw, pitch, cellX, cellY, sourceUv,pose);
+-    battleVolumeTriangle(surface, scale, a, c, d, ink, light, face, yaw, pitch, cellX, cellY, sourceUv,pose);
++    battleVolumeTriangle(surface, scale, a, b, c, ink, light, face, yaw, pitch, cellX, cellY, sourceUv,pose,NULL);
++    battleVolumeTriangle(surface, scale, a, c, d, ink, light, face, yaw, pitch, cellX, cellY, sourceUv,pose,NULL);
+ }
+ 
+ static void battleVolumeRaster(struct BattleVolumePixel* surface, int scale,
+@@ -175,13 +252,17 @@
+         if (below < depths[y][x]) depths[y][x] = below;
+         if (!depths[y][x]) continue;
+     }
++    struct BattleRelief relief;
++    if(scale==BATTLE_DETAIL_SCALE)battleReliefBuild(&relief,mask);
+     for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) {
+         uint8_t ink = mask[y][x], size = depths[y][x];
+         if (!size) continue;
+         struct BattleVolumeVertex a = {x,y,0}, b = {x+1,y,0};
+         struct BattleVolumeVertex c = {x+1,y+1,0}, d = {x,y+1,0};
+         uint8_t light = 237 + size*3;
+-        battleVolumeQuad(surface,scale,a,b,c,d,ink,light,1,yaw,pitch,x,y,sourceUv,pose);
++        const struct BattleRelief* cap=scale==BATTLE_DETAIL_SCALE?&relief:NULL;
++        battleVolumeTriangle(surface,scale,a,b,c,ink,light,1,yaw,pitch,x,y,sourceUv,pose,cap);
++        battleVolumeTriangle(surface,scale,a,c,d,ink,light,1,yaw,pitch,x,y,sourceUv,pose,cap);
+         struct BattleVolumeVertex A={x,y,size}, B={x+1,y,size};
+         struct BattleVolumeVertex C={x+1,y+1,size}, D={x,y+1,size};
+         battleVolumeQuad(surface,scale,A,B,C,D,ink,170,5,yaw,pitch,x,y,sourceUv,pose);
+@@ -273,35 +354,17 @@
+     return light < 0 ? 0 : light > 255 ? 255 : (unsigned)light;
+ }
+ 
+-/* Light the silhouette envelope from upper left. A wider distance field
+- * gives the body a curved read while retaining the authored one-pixel edges.
+- * Apply the broad lobe to front surfaces only so geometry keeps its own sides. */
++// Preserve each renderer's contrast setting, including the softer GB
++// profiles. The shared front mesh has already evaluated its vertex normals.
+ static inline void battleVolumeFrontLightBuildStrength(struct BattleVolumeDetail* detail,
+                                                         const uint8_t* art,int strength) {
+-    uint8_t height[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART];
+-    for (int y=0;y<BATTLE_VOLUME_ART;++y) for (int x=0;x<BATTLE_VOLUME_ART;++x) {
+-        unsigned left=battleVolumeThickness(height,x-1,y)+1;
+-        unsigned above=battleVolumeThickness(height,x,y-1)+1;
+-        unsigned h=left<above ? left : above;
+-        height[y][x]=battleVolumeInk(art,x,y) ? (h<16 ? h : 16) : 0;
+-    }
+-    for (int y=BATTLE_VOLUME_ART-1;y>=0;--y) for (int x=BATTLE_VOLUME_ART-1;x>=0;--x) {
+-        unsigned right=battleVolumeThickness(height,x+1,y)+1;
+-        unsigned below=battleVolumeThickness(height,x,y+1)+1;
+-        if (right<height[y][x]) height[y][x]=right;
+-        if (below<height[y][x]) height[y][x]=below;
+-    }
+-    for (int v=0;v<BATTLE_DETAIL_SIZE;++v) for (int u=0;u<BATTLE_DETAIL_SIZE;++u) {
++    (void)art;
++    if(strength==256)return;
++    for(int v=0;v<BATTLE_DETAIL_SIZE;v++)for(int u=0;u<BATTLE_DETAIL_SIZE;u++) {
+         struct BattleVolumePixel* p=&detail->pixels[v][u];
+-        if (p->face!=1) continue;
+-        int x=p->u/4, y=p->v/4;
+-        if (height[y][x]<2) continue;
+-        int gx=(int)battleVolumeThickness(height,x+3,y)-(int)battleVolumeThickness(height,x-3,y);
+-        int gy=(int)battleVolumeThickness(height,x,y+3)-(int)battleVolumeThickness(height,x,y-3);
+-        int broad=3*gx+5*gy-28;
+-        if (broad<-62) broad=-62;
+-        int light=(int)p->light+broad*strength/256;
+-        p->light=light>255 ? 255 : light;
++        if(p->face!=1)continue;
++        int light=250+((int)p->light-250)*strength/256;
++        p->light=light<0?0:light>255?255:light;
+     }
+ }
+ 
+diff --git a/app/src/main/cpp/pk_gb_miniature.h b/app/src/main/cpp/pk_gb_miniature.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_gb_miniature.h
+@@ -0,0 +1,117 @@
++#pragma once
++#include "pk_miniature.h"
++
++// Exact player and town-resident sheets. Verify every visible frame against
++// the table entry and live VRAM, including the separate Crystal object bank.
++struct GbMiniProfile {
++    uint32_t crc,table,palette,sheet[3];
++};
++static const struct GbMiniProfile gbMiniProfiles[]={
++    {0x9f7fdd53,0x17b27,0x946a62ad,{0x14180,0x15380,0x10d80}},
++    {0xd6da8a1a,0x17b27,0x946a62ad,{0x14180,0x15380,0x10d80}},
++    {0x7d527d62,0x142a9,0x4421cf22,{0x14571,0x15771,0x13125}},
++    {0x6bde3c3e,0x147de,0xe4693018,{0xc0000,0xc39c0,0}},
++    {0x8ad48636,0x147de,0xe4693018,{0xc0000,0xc39c0,0}},
++    {0x3358e30a,0x14736,0xe4693018,{0xc0000,0xc39c0,0}}
++};
++
++static uint32_t gbMiniBlend(uint32_t a,uint32_t b,unsigned n) {
++    uint32_t c=0;
++    for(unsigned shift=0;shift<24;shift+=8)
++        c|=((((a>>shift)&255)*(16-n)+((b>>shift)&255)*n+8)/16)<<shift;
++    return c;
++}
++
++static bool gbMiniColors(const struct GbMiniProfile* profile,int attr,int kind,uint32_t* p) {
++    uint32_t tone[3],hash=2166136261u;
++    for(int i=0;i<3;i++){
++        tone[i]=gbObjColor((uint8_t)attr,i+1,0)&0xffffffu;
++        for(unsigned b=0;b<24;b+=8) hash=(hash^((tone[i]>>b)&255))*16777619u;
++    }
++    if(hash!=profile->palette)return false;
++    const uint32_t skin=tone[0],dark=tone[2],accent=tone[1];
++    const uint32_t cloth=gbMiniBlend(accent,dark,gbGen==1?4:1);
++    const uint32_t trim=gbMiniBlend(skin,dark,3);
++    const uint32_t hair=gbMiniBlend(kind==5?accent:dark,kind==5?dark:accent,kind==5?6:3);
++    if(kind<=4){
++        p[1]=gbMiniBlend(accent,dark,10);p[2]=skin;p[3]=trim;
++        p[6]=gbMiniBlend(accent,dark,13);p[7]=gbMiniBlend(accent,dark,8);
++        p[8]=dark;p[9]=skin;p[10]=gbMiniBlend(accent,skin,6);
++        p[11]=accent;p[12]=cloth;
++    }else{
++        p[1]=skin;p[2]=trim;p[3]=accent;p[5]=hair;p[6]=gbMiniBlend(hair,dark,8);
++        p[9]=gbMiniBlend(accent,dark,5);p[11]=gbMiniBlend(accent,dark,8);
++        p[13]=dark;p[14]=kind==6?cloth:skin;
++    }
++    return true;
++}
++
++static bool gbMiniature(const struct GbSnap* s,const struct VoxelView* v,int ox,int oy,int k) {
++    if(k+3>=gbNativeObjCount || !s->ok || s==&gbGood || s->battle || s->text ||
++       gbR->sgbBorders || gbR->d.sgbRenderMode || gbWinPart || (gbLcdc&6)!=2 ||
++       s->w!=10 || s->h!=9)return false;
++    const bool johto=gbGen==2;
++    int loc=gbGoldSilver?0xda00:0xdcb5;
++    const uint32_t table=johto?gbCfg[GB_SPRITE_DATA]:gbActorSheetTable();
++    if(johto ? (!gbCgb || gbRam(loc)!=24 || gbRam(loc+1)!=4)
++             : (!table || s->tileset || gbRam(gbCfg[GB_YCOORD]-3)!=0))return false;
++    const struct GbMiniProfile* profile=NULL;
++    for(unsigned i=0;i<sizeof gbMiniProfiles/sizeof *gbMiniProfiles;i++)
++        if(gbMiniProfiles[i].crc==gbGen1BattleCrc && gbMiniProfiles[i].table==table)
++            profile=gbMiniProfiles+i;
++    if(!profile)return false;
++    const struct GbObj* o=gbObjs+k;
++    const int mirror=(o->attr&32)!=0,x=o->x-8*mirror,y=o->y;
++    const int bank=johto&&!gbGoldSilver?8:0;
++    if(x<0 || y<0 || x+16>GBW || y+16>GBH || (o->tile&3) || o->tile>252)return false;
++    for(int q=0;q<4;q++){
++        const struct GbObj* a=o+q;
++        if(a->tile!=o->tile+q || a->x!=x+8*((q&1)^mirror) || a->y!=y+8*(q/2) ||
++           (a->attr&(gbCgb?255:248))!=(bank+mirror*32) || gbObjectRomTiles[k+q])return false;
++    }
++    int matches=0,kind=0,phase=0,dir=0;
++    const uint8_t* live=gbVram+(bank?0x2000:0)+16*o->tile;
++    for(int role=0;role<(johto?2:3);role++){
++        const int id=role==0?1:johto?41:role==1?13:47;
++        const int owner=johto?role:role==0?0:role+1;
++        const uint8_t* e=johto?s->objs+40*owner:s->spr1+16*owner;
++        if(e[0]!=id)continue;
++        if(johto){
++            if((e[4]&1)||(e[6]&0x87)||e[13]>=16)continue;
++            int dx=(int8_t)(uint8_t)(s->scx-gbScx);
++            int dy=(int8_t)(uint8_t)(s->scy-gbScy);
++            int sx=64+dx+(int8_t)(uint8_t)(e[23]+e[25]-s->objs[23]);
++            int sy=60+dy+(int8_t)(uint8_t)(e[24]+e[26]-s->objs[24]);
++            if(!role?(x!=64 || y!=60):(abs(sx-x)>2 || abs(sy-y)>2))continue;
++        }else if(e[2]==255 || abs(e[6]-x)>2 || abs(e[4]-y)>2 ||
++                 (owner && gbToggledOff(s,owner)))continue;
++        int base=johto?e[2]:12*(s->spr2[16*owner+14]-1);
++        int tile=(o->tile&127)-base;
++        if(base<0 || tile<0 || tile>8 || (tile&3))continue;
++        int entrySize=johto?6:4;
++        const uint8_t* entry=gbRom(table+entrySize*(id-1),entrySize);
++        if(!entry || entry[2]!=0xc0 || (johto && (entry[4]!=1 || entry[5]!=0)) ||
++           gbLinear(entry[3],(uint16_t)(entry[0]|entry[1]<<8))!=profile->sheet[role])continue;
++        int frame=tile/4+((o->tile&128)?3:0);
++        const uint8_t* source=gbRom(profile->sheet[role]+64*frame,64);
++        if(!source || memcmp(source,live,64))continue;
++        matches++;
++        kind=role==0?(johto?4:3):role==1?(johto?6:5):7;
++        dir=tile/4;
++        phase=(frame<3)?0:1+(dir==2?((e[johto?13:2]&3)==3):mirror);
++    }
++    if(matches!=1)return false;
++    uint32_t palette[16]={0};
++    if(!gbMiniColors(profile,o->attr,kind,palette))return false;
++    int foot=oy+y+16;
++    if(foot<v->top || foot>=v->top+v->rows*VOXEL_TILE)return false;
++    int sx=voxelX(v,ox+x+8,foot),sy=voxelY(v,foot,0);
++    if(sx<10 || sy<22 || sx+10>v->width || sy+2>v->height)return false;
++    int pose=phase?2+2*dir+phase:dir;
++    uint32_t depth=(uint32_t)(foot-v->top+1)*512u+511u-(unsigned)k;
++    bool queued=pk_mini_queue(kind,pose,mirror,sx,sy,depth,palette);
++#ifdef PK_GB_MINIATURE_TRACE
++    if(queued)fprintf(stderr,"MINI %d %d %d %d %d %d %d %d\n",kind,pose,mirror,sx,sy,k,x,y);
++#endif
++    return queued;
++}
+diff --git a/app/src/main/cpp/pk_miniature.c b/app/src/main/cpp/pk_miniature.c
+--- a/app/src/main/cpp/pk_miniature.c
++++ b/app/src/main/cpp/pk_miniature.c
+@@ -140,7 +140,7 @@
+    }
+ }
+ 
+-static void shape1(const Paint* pal) {
++static void shape1(const Paint* pal,int kind) {
+     volume(0,11.3,0,6.7,6.9,4.45,3.1,0,pal[12]);
+     volume(0,7,0,6,2.4,4.3,3,0,mixColor(pal[6],mixColor(((Paint){17,19,32}),pal[8],0.12000000),0.34000000));
+     volume(0,17.5,0,3.6,3.5,3.1,2,0,pal[3]);
+@@ -202,6 +202,20 @@
+     volume(0,33.7,-0.4,11.45,6.65,10.3,2.55,1,pal[12]);
+     volume(0,34,-0.4,11.18,6.41,10.08,2.55,1,mixColor(pal[12],pal[11],0.42000000));
+     volume(0,39.92,0,2.12,1.01,1.85,2.8,1,pal[12]);
++    if(kind==3 || kind==4){
++        // The Johto cap has its brim at the back. Preserve the exposed
++        // forehead and keep the original straight front bill on Kanto.
++        int side=kind==4?-1:1;
++        volume(0,29.1,side*9.4,10.4,1.35,6.55,2.7,1,pal[8]);
++        volume(0,29.8,side*9.4,10.5,.95,6.7,2.7,1,pal[10]);
++        volume(0,30.3,side*9.4,10.2,.75,6.62,2.7,1,pal[12]);
++        if (kind==4){
++            volume(0,30.8,9.6,4,2,1.5,3,1,pal[8]);
++            volume(0,30.1,10.8,3.8,.65,.65,4,1,pal[10]);
++            volume(0,12.8,4.5,6.3,.85,.45,5,0,pal[10]);
++        }
++        return;
++    }
+     volume(0,29.65,2.9,11.45,1.55,9.45,3.1,1,pal[9]);
+     volume(0,28.1,9.18,10.6,1.21,6.71,2.8,1,mixColor(pal[6],mixColor(((Paint){17,19,32}),pal[8],0.12000000),0.34000000));
+     volume(0,29.05,9.18,10.8,1,6.9,2.8,1,pal[10]);
+@@ -209,7 +223,7 @@
+     volume(0,32.4,10.2,2.4,2.3,1.04,8,1,pal[9]);
+     volume(-1,32.1,11.2,1.05,1.1,0.85,8,1,pal[12]);
+ }
+-static void shape2(const Paint* pal) {
++static void shape2(const Paint* pal,int kind) {
+     volume(0,11.3,0,6.7,6.9,4.45,3.1,0,pal[14]);
+     volume(0,7,0,6,2.4,4.3,3,0,pal[9]);
+     volume(0,17.5,0,3.6,3.5,3.1,2,0,pal[2]);
+@@ -259,6 +273,22 @@
+     volume(-4,27.6,9.35,2.35,0.7,0.7,8,1,pal[6]);
+     volume(4,27.6,9.35,2.35,0.7,0.7,8,1,pal[6]);
+     volume(0,19.7,9.3,1.7,0.58,0.55,2,1,pal[6]);
++    if(kind==5 || kind==6){
++        // Independent hair and hem are attached to the head and body.
++        volume(0,30,-1,11.8,9,10.4,2.45,1,pal[5]);
++        volume(0,25,-6.5,11,8.6,5,2.5,1,pal[6]);
++        for(int side=-1;side<=1;side+=2){
++            volume(side*9.65,25,1,2.85,6.15,6.3,2.4,1,pal[5]);
++            volume(side*8.8,28,5,2.6,4,3.5,2.4,1,pal[6]);
++            if(kind==6)volume(side*11,24,-3,3.6,3.7,4,2.4,1,pal[5]);
++        }
++        for(int k=-2;k<=2;k++)
++            volume(k*3.45,31.4+abs(k)*.4,7.6-abs(k),2.8,3.3,3.1,2.3,1,pal[5]);
++        volume(0,9,0,7.45,3.9,5.5,3,0,pal[14]);
++        volume(0,7,0,8.2,1.75,6.0,3.4,0,pal[14]);
++        volume(0,11.2,0,7,1.02,5.2,3,0,pal[11]);
++        return;
++    }
+     volume(0,31,-0.8,11,8,10.1,2.4,1,pal[5]);
+     volume(-7.8,31.64,4.9,3.74,3.4,4.1,2.4,1,mixColor(pal[6],pal[5],0.50000000));
+     volume(-7.3,34.4,4.2,3.44,4,4.4,2.4,1,lightColor(pal[5],0.98000000));
+@@ -283,10 +313,13 @@
+ #include <android/log.h>
+ #endif
+ enum { MAX_MODELS=4, GRID=5, COLS=WIDTH/GRID, ROWS=HEIGHT/GRID };
+-typedef struct { Paint pal[16]; bool ready[12]; uint8_t rgba[12][HEIGHT][WIDTH][4]; } PoseCache;
++typedef struct { int kind; Paint pal[16]; bool ready[12]; uint8_t rgba[12][HEIGHT][WIDTH][4]; } PoseCache;
+ typedef struct { int x,y,kind,pose; uint32_t level; Paint pal[16]; } Actor;
+ typedef struct { int32_t x,y; uint32_t image[HEIGHT][WIDTH]; } Tile;
+-static PoseCache cache[2];
++// Reuse the GBA caches across cartridges. A model switch invalidates
++// its pose data even when two residents share the same live palette.
++static PoseCache cache[3];
++static int cacheIndex(int kind){return kind<=2?kind-1:kind<=4?0:kind==7?2:1;}
+ static Actor actors[MAX_MODELS];
+ static Tile tiles[MAX_MODELS];
+ static int requested,finished,frameW,frameH;
+@@ -295,7 +328,7 @@
+ static int currentModel;
+ void pk_mini_begin(void){requested=finished=0;currentFrame=NULL;}
+ bool pk_mini_queue(int kind,int pose,int mirror,int x,int y,uint32_t level,const uint32_t palette[16]){
+- if(kind<1||kind>2||pose<0||pose>8||!palette||requested==MAX_MODELS)return false;
++ if(kind<1||kind>7||pose<0||pose>8||!palette||requested==MAX_MODELS)return false;
+  int heading=pose<3?pose:(pose-3)/2;
+  if(heading==2&&mirror)heading=3;
+  int stepIndex=pose<3?0:1+((pose-3)&1);
+@@ -310,21 +343,22 @@
+  return true;
+ }
+ static void prepare(const Actor* a){
+- PoseCache* c=&cache[a->kind-1];
+- if(memcmp(a->pal,c->pal,sizeof c->pal)){
++ PoseCache* c=&cache[cacheIndex(a->kind)];
++ if(c->kind!=a->kind||memcmp(a->pal,c->pal,sizeof c->pal)){
++    c->kind=a->kind;
+     memcpy(c->pal,a->pal,sizeof c->pal);memset(c->ready,0,sizeof c->ready);
+     if(currentModel==a->kind)currentModel=0;
+  }
+  if(c->ready[a->pose])return;
+  if(currentModel!=a->kind){
+     nCells=0;memset(indexCell,0,sizeof indexCell);
+-    if(a->kind==1)shape1(c->pal);else shape2(c->pal);
++    if(a->kind==1||a->kind==3||a->kind==4)shape1(c->pal,a->kind);else shape2(c->pal,a->kind);
+     currentModel=a->kind;
+  }
+  static const int angle[4]={9,169,-69,69};
+  int heading=a->pose/3,phase=a->pose%3;
+  rot=angle[heading]*.01745329252f;cam=17*.01745329252f;
+- scale=GRID*.558f;step=phase==0?0:phase==1?.89f:-.89f;
++ scale=GRID*(a->kind>2?.435f:.558f);step=phase==0?0:phase==1?.89f:-.89f;
+  look=(heading>=2?(heading==3?-7:7):4)*.01745329252f;
+  memset(target,0,sizeof target);memset(solid,0,sizeof solid);
+  render(cells,nCells);
+@@ -352,7 +386,7 @@
+     const Actor* a=actors+n;
+     prepare(a);
+     Tile* t=tiles+n;t->x=a->x;t->y=a->y;
+-    const uint8_t (*tex)[WIDTH][4]=cache[a->kind-1].rgba[a->pose];
++    const uint8_t (*tex)[WIDTH][4]=cache[cacheIndex(a->kind)].rgba[a->pose];
+     for(int iy=0;iy<ROWS;iy++)for(int ix=0;ix<COLS;ix++){
+         int sx=t->x+ix,sy=t->y+iy,xx=ix*GRID,yy=iy*GRID;
+         bool visible=(unsigned)sx<(unsigned)w&&(unsigned)sy<(unsigned)h;
+@@ -401,3 +435,9 @@
+  }
+  memcpy(buffer,tiles,sizeof(Tile)*finished);return finished;
+ }
++
++// The GB field stages through gbRaw before copying to the caller. Retain
++// the exact identity requirement for the copied frame and its later HUD.
++void pk_mini_copy_target(const uint32_t* original,const uint32_t* copy,int w,int h){
++ if(finished&&original==currentFrame&&copy&&w==frameW&&h==frameH)currentFrame=copy;
++}
+diff --git a/app/src/main/cpp/pk_miniature.h b/app/src/main/cpp/pk_miniature.h
+--- a/app/src/main/cpp/pk_miniature.h
++++ b/app/src/main/cpp/pk_miniature.h
+@@ -6,3 +6,4 @@
+ bool pk_mini_queue(int kind,int pose,int mirror,int x,int y,uint32_t level,const uint32_t palette[16]);
+ void pk_mini_finish(uint32_t* image,const uint32_t* depth,int w,int h,uint32_t crc);
+ int pk_mini_export(void* buffer,size_t capacity,const uint32_t* frame,int w,int h);
++void pk_mini_copy_target(const uint32_t* original,const uint32_t* copy,int w,int h);
+diff --git a/app/src/main/cpp/pk_miniature_profiles.h b/app/src/main/cpp/pk_miniature_profiles.h
+--- a/app/src/main/cpp/pk_miniature_profiles.h
++++ b/app/src/main/cpp/pk_miniature_profiles.h
+@@ -41,6 +41,29 @@
+             hash=(hash^(colors[i]>>8))*16777619u;
+         }
+         if (hash==table[k].paletteHash) return table[k].rig;
++        // Radical Red Pallet updates the player palette from the game
++        // clock after restore. Keep exact native tint fingerprints, including
++        // the intermediate update, and shade using the live object colors.
++        if (b->crc==0xfba55dd8u && b->images==0x08eb3810u && b->local==255 &&
++            group==3 && map==0 && table[k].rig==1) {
++            static const uint32_t palletTints[] = {
++                0x0082b3e8u,0x02c7f5ffu,0x02c99d7du,0x03eed389u,0x0404bbb7u,0x0a7f259cu,
++                0x0ae15a06u,0x0b8247fbu,0x0c4d9719u,0x0e8008bfu,0x15a5e41cu,0x1c8582d2u,
++                0x2962edecu,0x2b89d940u,0x34789c47u,0x34e310f0u,0x35b6e747u,0x364d9fbfu,
++                0x39e9b6f4u,0x3b3bb05fu,0x3bb582c9u,0x3d1f52b4u,0x4017458fu,0x423c95c9u,
++                0x454a9400u,0x455d2fa9u,0x4d26b2d4u,0x4df3b13cu,0x50b73829u,0x5108f629u,
++                0x513b1a26u,0x52e4fa23u,0x5573ebf0u,0x56329e85u,0x5665347bu,0x57378dd9u,
++                0x5832a74cu,0x6154a04cu,0x615c3b7cu,0x63911c71u,0x648bf26bu,0x69f1cdddu,
++                0x6e4d0c1bu,0x75e47e7cu,0x81e90e01u,0x8d0c1b9du,0x8dd7af95u,0x8ecefdfau,
++                0x91e046e3u,0x9b889967u,0x9c9410a4u,0x9cbd1167u,0xa47a56e9u,0xaa28657au,
++                0xaac86763u,0xaff933f2u,0xbf0522b5u,0xc0035096u,0xc5708c55u,0xc93f609fu,
++                0xc9a3ee3eu,0xca6cfc7bu,0xd309c9c9u,0xdc6bc015u,0xe1b8c395u,0xe2677c98u,
++                0xe6b0f95fu,0xea9f05e6u,0xeb00df69u,0xeef5bf37u,0xf384749au,0xf389cc94u,
++                0xf44351adu,0xfffd27b1u,
++            };
++            for (unsigned t=0;t<sizeof palletTints/sizeof palletTints[0];++t)
++                if (hash==palletTints[t]) return table[k].rig;
++        }
+     }
+     return 0;
+ }
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -62,6 +62,9 @@
+ }
+ 
+ #include "pk_gen1_field_actor_relief.h"
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++#include "pk_gb_miniature.h"
++#endif
+ #include "pk_yellow_field_follower.h"
+ 
+ // The exact Strength boulder has a four-tile still sheet. Item balls can
+@@ -571,6 +574,12 @@
+             k<gbNativeObjCount && (o->tile&127)<12 && !(o->attr&0x80) &&
+             (o->x==64 || o->x==72) && (o->y==60 || o->y==68) &&
+             gbRam(gbGoldSilver?0xda00:0xdcb5)==24 && gbRam(gbGoldSilver?0xda01:0xdcb6)==3;
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++        if (gbMiniature(snap,view,ox,oy,k)) {
++            k+=3;
++            continue;
++        }
++#endif
+         if (k==johtoPlayer) {
+             gbJohtoDrawPlayer(snap,view,ox,oy,k,alpha);
+             k+=3;
+@@ -914,6 +923,9 @@
+             }
+         }
+     }
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    pk_mini_finish(view->out,view->depth,view->width,view->height,gbGen1BattleCrc);
++#endif
+ }
+ 
+ static void redVoxelActors(const struct GbSnap* snap,const struct VoxelView* view,int ox,int oy,
+diff --git a/app/src/main/cpp/pk_wide_buildings.h b/app/src/main/cpp/pk_wide_buildings.h
+--- a/app/src/main/cpp/pk_wide_buildings.h
++++ b/app/src/main/cpp/pk_wide_buildings.h
+@@ -173,6 +173,36 @@
+     }
+ }
+ #include "pk_lab_detail.h"
++
++/* A tiled ridge and a louvred dormer. Use the matched house's live roof
++ * palette even during local fades. The entire relief sits behind the eave
++ * and above the wall, so no wall UV or doorway is extended into the lane. */
++static void solidHipDormer(struct SolidBuildingContext* ctx) {
++    const struct SolidBuilding* b=ctx->building;
++    const struct VoxelView* v=ctx->view;
++    const int x=b->x,y=b->y,h=b->rise;
++    const uint32_t tile=b->art[22*80+40],shadow=voxelShade(tile,110);
++    voxelPropBox(v,x+11,y+46,58,6,h+54,3,shadow);
++    for(int i=0;i<7;++i)
++        voxelPropBox(v,x+12+i*8,y+46,7,5,h+56,2,tile);
++
++    // The box intersects the front roof slope at height 41 near its lip.
++    voxelPropBox(v,x+31,y+54,18,15,h+40,11,tile);
++    voxelPropBox(v,x+32,y+68,16,3,h+42,8,shadow);
++    for(int i=0;i<3;++i)
++        voxelPropBox(v,x+34,y+70,12,1,h+43+i*2,1,tile);
++    voxelPropBox(v,x+30,y+67,20,4,h+40,2,shadow);
++
++    // Twin slopes with a closed front gable and a narrow projecting lip.
++    SceneryBuildingVertex a={29,50,71,30,24},b0={51,50,71,50,24},c={40,57,71,40,15};
++    SceneryBuildingVertex d=a,e=b0,f=c;
++    d.z=e.z=f.z=48;
++    f.y=56; // Intersect the ridge instead of leaving a floating back edge.
++    d.v=e.v=f.v=12;
++    solidBuildingTriangle(ctx,&a,&b0,&c,156);
++    SceneryBuilding_Quad(ctx,solidBuildingTriangle,d,a,c,f,181);
++    SceneryBuilding_Quad(ctx,solidBuildingTriangle,f,c,b0,e,255);
++}
+ static void solidBuildingDrawSurfaces(const struct VoxelView* view,const struct SolidBuilding* building,
+                                       enum SolidBuildingSurface surface) {
+     const struct SceneryBuildingProfile* p=building->profile;
+@@ -197,6 +227,11 @@
+         : material==FACADE_ASHLAR ? voxelAshlarTexture() : 0;
+     struct SolidBuildingContext ctx={.surface=surface,.view=view,.building=building,.facadeTexture=facade,.material=material,.regional=regional};
+     SceneryBuilding_Emit(&ctx,solidBuildingTriangle,&p->shape);
++    if (surface==SOLID_SURFACES_ALL && material==FACADE_BOARDS && !regional &&
++        !building->nativeActorRoofReveal && p->width==5 && p->height==5 && p->cells[0]==641 &&
++        p->shape.roofKind==0 && p->shape.back==16 && p->shape.depth==80 &&
++        p->shape.wallHeight==32 && p->shape.ridgeHeight==56 && p->shape.hipInset==12)
++        solidHipDormer(&ctx);
+     if (surface==SOLID_SURFACES_ALL && material==FACADE_ASHLAR && !regional &&
+         !building->nativeActorRoofReveal && p->width==7 && p->height==5 && p->cells[0]==680 &&
+         p->shape.wallHeight==32 && p->shape.depth==80 && p->shape.roofKind==1) labDetail(view,building);
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -3176,10 +3176,15 @@
+     }
+     // A wild battle's flashes and wipe run on the field with wIsInBattle already set: the pull-in starts with them.
+     const struct GbSnap* match = !valid ? NULL : bestSnap == 2 ? &gbGood : &gbSnaps[bestSnap];
++    // The stock Gold and Silver START panel does not set Crystal's font
++    // flag. Respect its visible box even as the game fills in its text.
++    const bool stockStart = voxel && !centre && gbGoldSilver && valid &&
++        (gbScreen[0][10]&255)==GB_START_TILE_L && (gbScreen[0][19]&255)==GB_START_TILE_R &&
++        (gbScreen[1][10]&255)==0x7c && (gbScreen[1][19]&255)==0x7c;
+     gbLastScene = fade ? PK_WIDE_SCENE_FADE
+                 : battle ? (valid ? PK_WIDE_SCENE_BATTLE_START : PK_WIDE_SCENE_OFF)
+                 : !valid ? PK_WIDE_SCENE_MENU
+-                : match->text ? PK_WIDE_SCENE_TEXT : PK_WIDE_SCENE_FIELD;
++                : (match->text || stockStart) ? PK_WIDE_SCENE_TEXT : PK_WIDE_SCENE_FIELD;
+     gbLastClose = gbLastScene != PK_WIDE_SCENE_FIELD;
+ 
+     bool voxelRendered = false;
+@@ -3245,6 +3250,9 @@
+     unsigned houseSamples = 0;
+     if (voxelRendered) {
+         memcpy(out, gbRaw, (size_t)v.w * (size_t)v.h * sizeof(*out));
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++        pk_mini_copy_target(gbRaw,out,v.w,v.h);
++#endif
+         gbMix = 256;
+     } else {
+         gbCompose(frame, out, v, alpha, valid && gbLastScene == PK_WIDE_SCENE_FIELD);
+diff --git a/app/src/main/cpp/pk_wide_solid.h b/app/src/main/cpp/pk_wide_solid.h
+--- a/app/src/main/cpp/pk_wide_solid.h
++++ b/app/src/main/cpp/pk_wide_solid.h
+@@ -245,10 +245,14 @@
+     static const float dx[8]={1,.70710678f,0,-.70710678f,-1,-.70710678f,0,.70710678f};
+     static const float dy[8]={0,.70710678f,1,.70710678f,0,-.70710678f,-1,-.70710678f};
+     // A flared trunk, three overlapping skirts and a single shared peak.
+-    static const float radius[]={3.5f,2.25f,7.3f,15.3f,10.f,13.1f,7.3f,9.5f,0};
++    static const float radius[]={3.9f,2.25f,7.3f,15.5f,9.1f,13.5f,6.6f,9.7f,0};
+     static const float height[]={.16f,11,7.8f,12.6f,19.5f,20.4f,26.1f,27,33.9f};
+     static const float bend[]={0,0,0,0,.16f,.22f,.45f,.57f,1};
+-    static const int light[]={132,0,125,179,122,216,146,250};
++    // Twist each upper tier around the same trunk. Offset adjacent skirts
++    // by half a facet, so their lobes alternate without adding triangles.
++    static const float twist[]={0,0,0,0,.1951f,.3827f,.1951f,0,0};
++    static const float scale[]={1,1,1,1,.9808f,.9239f,.9808f,1,1};
++    static const int light[]={136,0,113,179,110,217,131,250};
+     static const int sun[]={-62,-46,-19,30,58,45,7,-32};
+     struct SolidVertex rings[2][8];
+     solidCanopyShadow(view,t,winter);
+@@ -262,20 +266,26 @@
+         for(int i=0;i<8;++i) {
+             const int side=(i+(int)(seed>>29))&7;
+             const int lobes=(int)((seed>>(side*3))&7u);
+-            const float trim=k>2 && k<8 ? (float)lobes*.27f : 0;
+-            const float r=(radius[k]-trim)*(k>=2 ? fullness+vigor*.09f+(k>=5?spread:0.f) : 1.f);
+-            const float z=height[k]*crownLift-((k>6 && form==2) ? (k==8?3:1) : 0)-(k&1 ? trim : 0);
+-            ring[i]=(struct SolidVertex){x+dx[i]*r+(lean+skew)*bend[k]+(k>=2?offX:0),
+-                                        y+dy[i]*r+(k>=2?offY:0),t->rise+z,0,0};
++            const float trim=k>2 && k<8 ? (float)lobes*.24f : 0;
++            const float scallop=(side&1) ? 1.f : -1.f;
++            const float flare=k==0 ? scallop*.9f : k>=3 && (k&1) ? scallop*.85f : 0;
++            const float r=(radius[k]-trim+flare)*(k>=2 ? fullness+vigor*.09f+(k>=5?spread:0.f) : 1.f);
++            const float z=height[k]*crownLift-((k>6 && form==2) ? (k==8?3:1) : 0)-(k&1 ? trim+flare : 0);
++            const float ux=dx[i]*scale[k]-dy[i]*twist[k];
++            const float uy=dy[i]*scale[k]+dx[i]*twist[k];
++            ring[i]=(struct SolidVertex){x+ux*r+(lean+skew)*bend[k]+(k>=2?offX:0),
++                                        y+uy*r+(k>=2?offY:0),t->rise+z,0,0};
+         }
+         if (k==0 || k==2) continue; // bark and crown have independent bases
+         struct SolidVertex* base=rings[1-(k&1)];
+         for (int i=0;i<8;++i) {
+             int j=(i+1)&7;
+             struct SolidVertex a=base[i],b=base[j],c=ring[j],d=ring[i];
+-            // Fold the two halves of the live leaf band down each tier.
+-            a.u=d.u=8; b.u=c.u=24;
+-            a.v=b.v=24; c.v=d.v=(k==8 ? 8 : 14);
++            // Spread each live leaf cluster over two adjoining facets.
++            // Avoid compressing the full source band into each narrow face.
++            const int patch=(i+k+(int)(seed&1u))&1;
++            a.u=d.u=8+8*patch; b.u=c.u=16+8*patch;
++            a.v=b.v=k==8 ? 16 : 23; c.v=d.v=k==8 ? 8 : 16;
+             int shade=light[k-1]+sun[i]+(k>=4 ? (int)(winter>>5) : 0);
+             if(k>2)shade+=(int)(seed&31u)-18;
+             if (shade>256) shade=256;
+diff --git a/third_party/patches/melonds-pokedaisy.patch b/third_party/patches/melonds-pokedaisy.patch
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -494,7 +494,7 @@
+  
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  
+-@@ -369,9 +561,404 @@
++@@ -369,9 +561,414 @@
+  }
+  
+  
+@@ -584,8 +584,11 @@
+ +    {
+ +        // Taper the four distinct native branch tiers at their roots. The
+ +        // common broad shoulder connects the lobes so they cannot form plates.
+-+        return 0.35f*cap(x,y,35,26,22)+0.47f*cap(x,y,22,13,7)
+-+             + 0.56f*cap(x,y,31,18,7)+0.64f*cap(x,y,41,22,8)+0.50f*cap(x,y,49,19,8);
+++        const float side=(x-32.0f)/24.0f;
+++        const float tilt=side*(1.0f-side*side);
+++        return 0.32f*cap(x,y,35,26,22)+0.65f*cap(x,y+tilt,22,13,7)
+++             + 0.76f*cap(x,y-3*tilt,31,18,7)+0.84f*cap(x,y+2*tilt,41,22,8)
+++             + 0.55f*cap(x,y,49,19,8);
+ +    }
+ +
+ +    static bool HasNativeMaterial(const GPU& gpu)
+@@ -769,9 +772,16 @@
+ +        const float shoulderWidth = std::clamp(5.0f+(v-16.0f)*0.30f,5.0f,13.8f);
+ +        const float crossSection = (coneU-16.0f)/shoulderWidth;
+ +        const float radial = std::max(0.0f,1.0f-crossSection*crossSection);
+-+        const float upperBranch = std::max(0.0f,1.0f-std::abs(v-31.0f)/13.0f);
+-+        const float lowerBranch = std::max(0.0f,1.0f-std::abs(v-46.0f)/17.0f);
+-+        return radial*(0.58f*upperBranch+0.90f*lowerBranch);
+++        // Three staggered whorls. Keep the outer silhouette, trunk, polygon
+++        // budget and source UVs fixed. Offset the shoulders in local coordinates
+++        // so the same crown retains its shape while the camera moves.
+++        const float phase=(int(std::floor(u/32.0f))&1) ? -1.0f : 1.0f;
+++        const float lean=phase*crossSection;
+++        const float top=std::max(0.0f,1.0f-std::abs(v-23.0f+lean*1.5f)/8.0f);
+++        const float upper=std::max(0.0f,1.0f-std::abs(v-32.4f-lean*1.4f)/8.4f);
+++        const float lower=std::max(0.0f,1.0f-std::abs(v-44.8f+lean*2.1f)/10.0f);
+++        const float skirt=std::max(0.0f,1.0f-std::abs(v-54.0f-lean)/8.0f);
+++        return radial*(0.48f*top+0.87f*upper+1.04f*lower+0.40f*skirt);
+ +    }
+ +
+ +    bool Build(const Polygon& native)
+@@ -900,7 +910,7 @@
+  
+      // render key: depending on what we're drawing
+      // opaque polygons:
+-@@ -427,10 +1014,10 @@
++@@ -427,10 +1024,10 @@
+      while (z > 0xFFFF) { z >>= 1; zshift++; }
+  
+      u32 x, y;
+@@ -915,7 +925,7 @@
+      }
+      else
+      {
+-@@ -459,6 +1046,15 @@
++@@ -459,6 +1056,15 @@
+          }
+      }*/
+  
+@@ -931,7 +941,7 @@
+      *vptr++ = x | (y << 16);
+      *vptr++ = z | (w << 16);
+  
+-@@ -476,6 +1072,45 @@
++@@ -476,6 +1082,45 @@
+      return vptr;
+  }
+  
+@@ -977,7 +987,7 @@
+  void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys)
+  {
+      u32* vptr = &VertexBuffer[0];
+-@@ -488,6 +1123,15 @@
++@@ -488,6 +1133,15 @@
+      {
+          RendererPolygon* rp = &polygons[i];
+          Polygon* poly = rp->PolyData;
+@@ -993,7 +1003,7 @@
+  
+          rp->IndicesOffset = iidx;
+          rp->NumIndices = 0;
+-@@ -501,6 +1145,8 @@
++@@ -501,6 +1155,8 @@
+          u32 vtxattr = polyattr & 0x1F00C8F0;
+          if (poly->FacingView) vtxattr |= (1<<8);
+          if (poly->WBuffer)    vtxattr |= (1<<9);
+@@ -1002,7 +1012,7 @@
+  
+          // assemble vertices
+          if (poly->Type == 1) // line
+-@@ -625,8 +1271,8 @@
++@@ -625,8 +1281,8 @@
+                  cS *= cW;
+                  cT *= cW;
+  
+@@ -1013,7 +1023,7 @@
+  
+                  u32 w = (u32)cW;
+  
+-@@ -677,6 +1323,14 @@
++@@ -677,6 +1333,14 @@
+              }
+          }
+  
+@@ -1028,7 +1038,7 @@
+          rp->EdgeIndicesOffset = eidx;
+          rp->NumEdgeIndices = 0;
+  
+-@@ -752,9 +1406,9 @@
++@@ -752,9 +1416,9 @@
+  void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+  {
+      u32 flags = 0;
+@@ -1041,7 +1051,7 @@
+  
+      GLboolean fogenable = (gpu3d.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;
+  
+-@@ -1054,6 +1708,7 @@
++@@ -1054,6 +1718,7 @@
+  
+      if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
+      {
+@@ -1049,7 +1059,7 @@
+          glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+          glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+  
+-@@ -1115,14 +1770,41 @@
++@@ -1115,14 +1780,41 @@
+  
+  void GLRenderer::RenderFrame(GPU& gpu)
+  {
+@@ -1093,7 +1103,7 @@
+  
+      for (int i = 0; i < 32; i++)
+      {
+-@@ -1171,9 +1853,7 @@
++@@ -1171,9 +1863,7 @@
+      ShaderConfig.uFogShift = gpu.GPU3D.RenderFogShift;
+  
+      glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
+@@ -1104,7 +1114,7 @@
+  
+      // SUCKY!!!!!!!!!!!!!!!!!!
+      // TODO: detect when VRAM blocks are modified!
+-@@ -1204,14 +1884,28 @@
++@@ -1204,14 +1894,28 @@
+          else if (mask & (1<<5)) vram = gpu.VRAM_F;
+          else if (mask & (1<<6)) vram = gpu.VRAM_G;
+  
+@@ -1135,7 +1145,7 @@
+  
+      glDisable(GL_BLEND);
+      glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+-@@ -1252,20 +1946,84 @@
++@@ -1252,20 +1956,86 @@
+          glDrawArrays(GL_TRIANGLES, 0, 2*3);
+      }
+  
+@@ -1202,15 +1212,17 @@
+ +                    SetupPolygon(&PolygonList[npolys++], &triangle, frostCrown);
+ +                continue;
+ +            }
+-+            if (canAddBackdrop && backdropCount < NewBarkBackdropRelief::MaximumCards &&
+-+                NewBarkBackdropRelief::IsOwner(*polygonRAM[i]))
+++            // Keep snow tied to the native material even if an edge card is
+++            // clipped or exceeds the tessellation budget.
+++            const bool backdropOwner = canAddCrown && NewBarkBackdropRelief::IsOwner(*polygonRAM[i]);
+++            if (backdropOwner && (canAddBackdrop || wantsCrownFrost))
+ +            {
+ +                if (!checkedBackdrop)
+ +                {
+ +                    checkedBackdrop=true;
+ +                    hasBackdrop=NewBarkBackdropRelief::HasNativeMaterial(gpu);
+ +                }
+-+                if (hasBackdrop)
+++                if (hasBackdrop && canAddBackdrop && backdropCount < NewBarkBackdropRelief::MaximumCards)
+ +                {
+ +                    static thread_local std::array<NewBarkBackdropRelief,NewBarkBackdropRelief::MaximumCards> cards;
+ +                    auto& card=cards[backdropCount];
+@@ -1220,17 +1232,17 @@
+ +                        ++backdropCount;
+ +                        expandedBackdrop+=card.count;
+ +                        for (int j=0;j<card.count;++j)
+-+                            SetupPolygon(&PolygonList[npolys++], &card.polygons[j]);
+++                            SetupPolygon(&PolygonList[npolys++], &card.polygons[j], wantsCrownFrost);
+ +                        continue;
+ +                    }
+ +                }
+ +            }
+-+            SetupPolygon(&PolygonList[npolys], polygonRAM[i]);
+++            SetupPolygon(&PolygonList[npolys], polygonRAM[i], backdropOwner && hasBackdrop && wantsCrownFrost);
+ +            if (firsttrans < 0 && polygonRAM[i]->Translucent)
+                  firsttrans = npolys;
+  
+              npolys++;
+-@@ -1282,7 +2040,8 @@
++@@ -1282,7 +2052,8 @@
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
+  
+@@ -1240,7 +1252,7 @@
+      }
+  }
+  
+-@@ -1296,16 +2055,30 @@
++@@ -1296,16 +2067,30 @@
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+      glReadBuffer(GL_COLOR_ATTACHMENT0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+@@ -1273,7 +1285,7 @@
+      CurGLCompositor.RenderFrame(gpu, *this);
+  }
+  
+-@@ -1321,9 +2094,24 @@
++@@ -1321,9 +2106,24 @@
+      if (line == 0)
+      {
+          glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+@@ -1298,7 +1310,7 @@
+      }
+  
+      u64* ptr = (u64*)&Framebuffer[stride * line];
+-@@ -1340,7 +2128,7 @@
++@@ -1340,7 +2140,7 @@
+  
+  void GLRenderer::SetupAccelFrame()
+  {
+@@ -1643,7 +1655,7 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -591,6 +607,267 @@
++@@ -591,6 +607,278 @@
+      return ret;
+  }
+  
+@@ -1790,6 +1802,17 @@
+ +    float needle = index == 13u ? 0.44 : index == 14u ? 0.72 : 1.0;
+ +    float shade = max(base.r, max(base.g, base.b));
+ +    vec3 frost = (0.30 + 0.63 * shade) * vec3(0.92, 0.98, 1.03);
+++    // Verified paired pine atlas. Catch fresh snow along the raised tufts,
+++    // leaving alpha, trunk, dark needles and both outside seams untouched.
+++    if (descriptor == 0x2db308a0u)
+++    {
+++        float tufts = abs(fract((fTexcoord.x + floor(fTexcoord.y * 0.25) * 1.5) * 0.18) - 0.5);
+++        float ridge = smoothstep(0.07, 0.42, tufts);
+++        vec3 ice = vec3(0.68, 0.82, 1.0) * (0.55 + 0.48 * shade + 0.09 * ridge);
+++        float bough = 0.18 + 0.59 * needle + 0.07 * ridge;
+++        float reachMask = 1.0 - smoothstep(reach - 18.0, reach + 4.0, fTexcoord.y);
+++        return mix(base, ice, clamp(reachMask * bough * accumulation * (0.61 + 0.35 * drift), 0.0, 0.96));
+++    }
+ +    return mix(base, frost, peak * needle * accumulation * drift);
+ +}
+ +
+@@ -1911,7 +1934,7 @@
+  vec4 FinalColor()
+  {
+      vec4 col;
+-@@ -602,7 +879,7 @@
++@@ -602,7 +890,7 @@
+          if ((uDispCnt & (1<<1)) == 0)
+          {
+              // toon
+@@ -1920,7 +1943,7 @@
+              vcol.rgb = tooncolor;
+          }
+          else
+-@@ -639,7 +916,7 @@
++@@ -639,7 +927,7 @@
+      {
+          if ((uDispCnt & (1<<1)) != 0)
+          {
+@@ -1929,7 +1952,7 @@
+              col.rgb = min(col.rgb + tooncolor, 1.0);
+          }
+      }
+-@@ -700,88 +977,88 @@
++@@ -700,88 +988,88 @@
+  void main()
+  {
+      vec4 col = FinalColor();

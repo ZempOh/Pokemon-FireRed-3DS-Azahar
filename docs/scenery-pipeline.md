@@ -4083,3 +4083,19 @@ are shared companion progress. Do not infer changes to cartridge saves
 from a team goal or rematch.
 
 Host runs and exact signed Android reviews are separate evidence.
+
+### Field figures, battle relief and pine branches (0887)
+
+Use the active cartridge palette and live pose for recognized figures.
+For the six Game Boy profiles compare the field, walking and opening Start
+in the same scene. In Gold and Silver verify no model survives over a menu.
+For Radical Red include local dawn and palette transitions. The native
+fallback is necessary while a sprite is only partially decoded.
+
+Check roof edges, canopies and the ground at their bases in both seasons.
+Compare silhouette, highlights and shadow on both battle poses, including
+hit flashes and the original menu, across the 17 GBA profiles. On the two
+DS profiles inspect the branched pines in an admitted scene, check camera
+movement and snow and retain touch and menu controls. Changes on one
+engine do not establish coverage on another. Use matching fixture, clock,
+shader and APK identities in review.

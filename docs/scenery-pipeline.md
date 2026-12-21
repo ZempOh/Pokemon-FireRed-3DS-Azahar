@@ -4122,3 +4122,30 @@ the registered outdoor 2x scale and compare the player with 1x controls.
 Shared boss tracking uses two-way consent, matched guides and current
 session checks. It does not write story flags. A local two-peer test
 cannot establish hardware multiplayer readiness.
+
+### Camera depth in Pallet Town and New Bark Town
+
+The field camera looks down at 40 degrees. Its near distance stops
+magnification from running away. The camera never changes navigation,
+interaction reach or the native position. Only accepted English map and
+layout signatures use this path. Keep the original 2D display available.
+
+In Red, Blue and Yellow, compare the sign and the yellow flower at (7,10)
+in summer and winter. The earlier projected color surface dropped alternate
+petal rows. Draw the actual triangles in the camera, then give the actor
+pass the depth from before the flower bed. Check both the nearby player and
+the resident across the street. Use a walking recording for parallax and
+exclude the stationary minimap from horizontal displacement measurements.
+
+In FireRed, use the Pallet lab scene at (16,14). Project the tree canopy,
+roofs, walls and both actors at their respective ground elevations.
+Test the lab door, menu, resident at the camera edge and 2D control.
+In Gold, Silver and Crystal, check the four New Bark building footprints
+at both supported widths, 256 and 320. Inspect the north sign and winter
+canopy. Reject a failed signature instead of applying another town's layout.
+
+For Better Emerald 2 Route 212, compare the dormant item with the collected,
+changed-flag and changed-script controls. Only the registered item on its
+original sand tile is eligible. Test collection separately.
+A camera log confirms activation only. Device review and release remain separate.
+

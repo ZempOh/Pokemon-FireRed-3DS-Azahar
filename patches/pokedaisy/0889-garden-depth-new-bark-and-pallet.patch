@@ -1,0 +1,870 @@
+diff --git a/app/src/main/cpp/pk_gb_miniature.h b/app/src/main/cpp/pk_gb_miniature.h
+--- a/app/src/main/cpp/pk_gb_miniature.h
++++ b/app/src/main/cpp/pk_gb_miniature.h
+@@ -99,7 +99,11 @@
+     }
+ }
+ 
++// Johto projects ordinary OAM with the source depth owners. Queue
++// recognized figures in final camera coordinates and resolve them last.
++static const struct VoxelView* gbJohtoMiniTarget;
+ static void gbMiniFinish(const struct VoxelView* v) {
++    if(gbJohtoMiniTarget)return;
+     for(unsigned i=0;i<gbBloomCount;++i) {
+         struct GbBloomWindow* w=gbBloomWindows+i;
+         if(!w->actor)continue;
+@@ -159,6 +163,7 @@
+ // The perspective renderer uses its own persistent depth target.
+ static const uint32_t* gbMiniLensDepth;
+ static bool gbMiniature(const struct GbSnap* s,const struct VoxelView* v,int ox,int oy,int k) {
++    if(gbJohtoMiniTarget)v=gbJohtoMiniTarget;
+     const bool reconstructed=k>=gbNativeObjCount;
+     if(k+3>=gbNObjs || (reconstructed ? gbGen!=1 : k+3>=gbNativeObjCount) ||
+        !s->ok || s==&gbGood || s->battle || s->text ||
+diff --git a/app/src/main/cpp/pk_gba_field_lens.h b/app/src/main/cpp/pk_gba_field_lens.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_gba_field_lens.h
+@@ -0,0 +1,73 @@
++#pragma once
++// Pallet's source map is built by the usual terrain and object passes.
++// Inverse rays intersect each terrain elevation. Registered buildings are
++// emitted separately through their own triangles with the same lens.
++static void pkGbaFieldScene(struct VoxelView* dst,const struct VoxelView* src,
++                            const struct SolidBuilding* houses,int n) {
++    const int w=dst->width,h=dst->height;
++    const float pitch=.64278761f,ca=.76604444f,dist=1.38f*h;
++    int elevations[32],count=0;
++    for(int i=0;i<src->cols*src->rows;i++){
++        int rise=src->rises[i],j=0;
++        while(j<count&&elevations[j]!=rise)j++;
++        if(j==count && count<32)elevations[count++]=rise;
++    }
++    for(int y=0;y<h;y++){
++        float off=y+.5f-h*.5f;
++        float denom=1.16f*dist*pitch+off*ca;
++        float step[32];
++        int row[32];
++        for(int i=0;i<count;i++){
++            int z=elevations[i];
++            float ry=(off*(dist-pitch*z)+1.16f*dist*ca*z)/denom;
++            row[i]=dst->centreY+(int)floorf(ry);
++            step[i]=(dist-ca*ry-pitch*z)/(1.16f*dist);
++        }
++        for(int x=0;x<w;x++){
++            int sy=dst->top-1,wx=0,z=0;
++            for(int j=0;j<count;j++){
++                if(row[j]<=sy)continue;
++                int tx=dst->centreX+(int)floorf((x+.5f-w*.5f)*step[j]);
++                if(voxelRiseAt(src,tx,row[j])!=elevations[j])continue;
++                wx=tx;sy=row[j];z=elevations[j];
++            }
++            if(sy<dst->top){
++                sy=dst->centreY+(int)floorf(off*dist/denom);
++                wx=dst->centreX+(int)floorf((x+.5f-w*.5f)*(dist-ca*(sy-dst->centreY))/(1.16f*dist));
++                z=voxelRiseAt(src,wx,sy);
++            }
++            int k=y*w+x,a=wx-src->left,b=sy-src->top;
++            int px=voxelX(src,wx,sy),py=voxelY(src,sy,z);
++            uint32_t ink=(unsigned)a<(unsigned)src->stride && (unsigned)b<(unsigned)(src->rows*16)
++                ?src->texture[b*src->stride+a]:0xff6d9955u;
++            uint32_t level=(uint32_t)(sy-dst->top+1)*512u;
++            if((unsigned)px<(unsigned)src->width && (unsigned)py<(unsigned)src->height){
++                int at=py*src->width+px;
++                if(src->depth[at]<=level+512u)ink=src->out[at];
++            }
++            for(int i=0;i<n;i++){
++                const struct SolidBuilding* bld=houses+i;
++                int dx=wx-bld->x,dy=sy-bld->y;
++                int bw=bld->profile->width*16,bh=bld->profile->height*16;
++                int d=dx>bw?dx-bw:0;if(dy-bh>d)d=dy-bh;
++                if(dx>=0 && dy>24 && d<10)ink=voxelShade(ink,208+d*5);
++            }
++            dst->out[k]=ink;dst->depth[k]=level;
++        }
++    }
++    // Recover each winning raised detail using its stored world depth.
++    // World height is relative to the same datum as the building vertices.
++    for(int y=0;y<src->height;y++)for(int x=0;x<src->width;x++){
++        int at=y*src->width+x;uint32_t key=src->depth[at];if(!key)continue;
++        int wy=src->top-1+(int)(key>>9);
++        int z=voxelY(src,wy,0)-y;
++        int wx=x-src->width/2+src->centreX-voxelFloor(wy-src->centreY,4);
++        if(z==voxelRiseAt(src,wx,wy) || z<0 || z>88)continue;
++        float px,py,scale=pk_lens_project(w,h,wx-dst->centreX+.5f,wy-dst->centreY+.5f,z,&px,&py);
++        if(px< -3||py< -3||px>w+3||py>h+3)continue;
++        int left=(int)floorf(px-.67f*scale+.5f),right=(int)floorf(px+.67f*scale+.5f);
++        int top=(int)floorf(py-.68f*scale+.5f),bottom=(int)floorf(py+.68f*scale+.5f);
++        for(int row=top;row<bottom;row++)for(int col=left;col<right;col++)
++            voxelPixel(dst,col,row,wy,src->out[at]);
++    }
++}
+diff --git a/app/src/main/cpp/pk_johto_lens.h b/app/src/main/cpp/pk_johto_lens.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_johto_lens.h
+@@ -0,0 +1,81 @@
++#pragma once
++// Stock GBC New Bark. Eight-pixel tile anchors from the verified 10x9 blockset.
++struct JohtoHome { int tx,ty,width,half; };
++static const struct JohtoHome johtoHomes[]={
++    {20,12,12,4},{36,16,8,4},{16,32,8,2},{32,36,8,2}
++};
++static uint32_t johtoHomeArt[4][96*64];
++static bool johtoLensAccept(const struct GbSnap* s,struct PkWideView v){
++    const bool viewport=(v.w==320 && v.h==180 && v.x==-80 && v.y==-18) ||
++                        (v.w==256 && v.h==144 && v.x==-48 && v.y==0);
++    if(!viewport || !s->ok || s==&gbGood ||
++       s->battle || s->text || gbR->sgbBorders || gbR->d.sgbRenderMode || gbWinPart ||
++       (gbLcdc&6)!=2 || gbNativeObjCount<4 || s->px>=s->w*2 || s->py>=s->h*2 ||
++       gbRam(gbGoldSilver?0xda01:0xdcb6)!=4 || voxelClimate.nativeWeather)return false;
++    for(int i=0;i<4;i++){
++        struct JohtoHome a=johtoHomes[i];
++        int x=a.tx,y=a.ty,last=x+a.width-1,door=x+(i==0?4:2);
++        if(gbTile(s,x,y)!=0x10 || gbTile(s,last,y)!=0x12 ||
++           gbTile(s,x,y+a.half)!=0x1a || gbTile(s,last,y+a.half)!=0x1c ||
++           gbTile(s,door,y+2*a.half-1)!=0x39 || gbTile(s,door+1,y+2*a.half-1)!=0x3a)
++           return false;
++    }
++    return true;
++}
++// Only enable when every facade texel fits the overscanned input.
++static bool johtoLensFits(int left,int top,int right,int bottom){
++    for(int i=0;i<4;i++){
++        struct JohtoHome a=johtoHomes[i];
++        if(a.tx*8<left || a.ty*8<top || (a.tx+a.width)*8>right ||
++           (a.ty+2*a.half)*8>bottom)return false;
++    }
++    return true;
++}
++static void johtoLensPrepare(const struct VoxelView* v,uint32_t* ground,const uint32_t* trail){
++    for(int i=0;i<4;i++){
++        struct JohtoHome a=johtoHomes[i];
++        for(int j=0;j<a.half*16;j++)for(int k=0;k<a.width*8;k++){
++            int x=a.tx*8-v->left+k,y=a.ty*8-v->top+j;
++
++            johtoHomeArt[i][j*a.width*8+k]=ground[y*v->stride+x];
++            ground[y*v->stride+x]=trail[(j&7)*8+(k&7)];
++        }
++    }
++}
++static void johtoHomeShade(const struct VoxelView* v,uint32_t* ground){
++    for(int i=0;i<4;i++){
++        struct JohtoHome a=johtoHomes[i];
++        const int x=a.tx*8,y=(a.ty+a.half)*8,w=a.width*8,d=a.half*8;
++        for(int j=y-2;j<y+d+16;j++)for(int k=x-24;k<x+w+5;k++){
++            if((unsigned)(k-v->left)>=(unsigned)v->stride ||
++               (unsigned)(j-v->top)>=(unsigned)(v->rows*16))continue;
++            int shade=pkLensShade(k,j,x,y,w,d);
++            if(shade){
++                uint32_t* ink=&ground[(j-v->top)*v->stride+k-v->left];
++                *ink=voxelShade(*ink,256-shade);
++            }
++        }
++    }
++}
++static void johtoLensHomes(const struct VoxelView* v){
++    for(int i=0;i<4;i++){
++        struct JohtoHome a=johtoHomes[i];
++        int x=a.tx*8,depth=a.half*8,y=a.ty*8+2*depth;
++        int w=a.width*8,z=depth;
++        uint32_t* roof=johtoHomeArt[i],*wall=roof+w*depth;
++        struct PkLensPaint mat={v,wall};
++        uint32_t side=voxelShade(wall[w*3+10],174);
++        pkLensFace(&mat,x,y,z,w,0,-z,8,0);
++        int edge=v->centreX<x?x:x+w;
++        if(v->centreX<x || v->centreX>x+w) {
++            pkLensFace(&mat,edge,y-depth,0,0,depth,z,0,side);
++            pkLensFace(&mat,edge,y-depth,0,0,depth,3,0,voxelShade(side,173));
++            pkLensFace(&mat,edge,y-depth,z-3,0,depth,3,0,voxelShade(side,141));
++        }
++        const uint32_t trim=voxelShade(roof[(depth-2)*w+12],163);
++        pkLensFace(&mat,x,y,z-1,w,0,1,0,trim);
++        mat.art=roof;
++        pkLensFace(&mat,x,y-depth,z,w,depth,0,8,0);
++        pkLensFace(&mat,x,y-depth,z,w,2,0,0,trim);
++    }
++}
+diff --git a/app/src/main/cpp/pk_lab_detail.h b/app/src/main/cpp/pk_lab_detail.h
+--- a/app/src/main/cpp/pk_lab_detail.h
++++ b/app/src/main/cpp/pk_lab_detail.h
+@@ -7,6 +7,10 @@
+                      int x,int y,int z,int w,int d,int h,uint32_t tint) {
+     const int back=labRoofDepth(y)+b->y, front=labRoofDepth(y+d)+b->y, top=z+h+b->rise;
+     const int x0=b->x+x;
++    if(v==pkGbaLensTarget){
++        pkGbaLensPrism(v,b,x0,back,top-h,w,front>back?front-back:1,h,tint);
++        return;
++    }
+     for (int wy=back;wy<front;wy++) {
+         const int px=voxelX(v,x0,wy), py=voxelY(v,wy,top);
+         if (voxelY(v,wy+1,top)==py && wy+1<front) continue;
+@@ -25,7 +29,7 @@
+     const uint32_t stone=b->art[19*w+30],steel=b->art[45*w+31],
+                    ink=b->art[24*w+92],copper=b->art[30*w+92],
+                    trim=b->art[55*w+53],glass=b->art[71*w+20];
+-    for (int dy=0;dy<41;dy++) {
++    if(v!=pkGbaLensTarget)for (int dy=0;dy<41;dy++) {
+         const int wy=b->y+labRoofDepth(30+dy);
+         if(wy==b->y+labRoofDepth(29+dy))continue;
+         const int px=voxelX(v,b->x+82,wy), py=voxelY(v,wy,b->rise+32);
+diff --git a/app/src/main/cpp/pk_miniature.c b/app/src/main/cpp/pk_miniature.c
+--- a/app/src/main/cpp/pk_miniature.c
++++ b/app/src/main/cpp/pk_miniature.c
+@@ -461,7 +461,8 @@
+  requested=finished=0;currentFrame=NULL;
+  pk_mini_lens(0,0,0);
+ }
+-bool pk_mini_queue(int kind,int pose,int mirror,int x,int y,uint32_t level,const uint32_t palette[16]){
++static bool queueModel(int kind,int pose,int mirror,int x,int y,uint32_t level,const uint32_t palette[16],
++                       bool worldFoot,int mx,int my,int rise){
+  if(kind<1||kind>16||pose<0||pose>8||!palette||requested==MAX_MODELS)return false;
+  int heading=pose<3?pose:(pose-3)/2;
+  if(heading==2&&mirror)heading=3;
+@@ -473,7 +474,7 @@
+     float wy=ceilf((y-lensH/2)*4.f/3.f);
+     float wx=(x-lensW/2)-floorf(wy*.25f);
+     float sx,sy;
+-    a.zoom=pk_lens_project(lensW,lensH,wx,wy,0,&sx,&sy);
++    a.zoom=pk_lens_project(lensW,lensH,worldFoot?mx:wx,worldFoot?my:wy,rise,&sx,&sy);
+     if(!(a.zoom>0) || !isfinite(a.zoom) || !isfinite(sx) || !isfinite(sy))return false;
+     // Pack a partially visible figure inside the same export rectangle.
+     // Keep the true projected center at subpixel precision inside it.
+@@ -490,6 +491,12 @@
+  while(insert>0&&actors[insert-1].level>level){actors[insert]=actors[insert-1];--insert;}
+  actors[insert]=a;
+  return true;
++}
++bool pk_mini_queue(int kind,int pose,int mirror,int x,int y,uint32_t level,const uint32_t palette[16]){
++ return queueModel(kind,pose,mirror,x,y,level,palette,false,0,0,0);
++}
++bool pk_mini_world(int kind,int pose,int mirror,int dx,int dy,int rise,uint32_t level,const uint32_t palette[16]){
++ return lensW && queueModel(kind,pose,mirror,0,0,level,palette,true,dx,dy,rise);
+ }
+ static void prepare(const Actor* a){
+  PoseCache* c=&cache[cacheIndex(a->kind)];
+diff --git a/app/src/main/cpp/pk_miniature.h b/app/src/main/cpp/pk_miniature.h
+--- a/app/src/main/cpp/pk_miniature.h
++++ b/app/src/main/cpp/pk_miniature.h
+@@ -9,3 +9,5 @@
+ void pk_mini_finish(uint32_t* image,const uint32_t* depth,int w,int h,uint32_t crc);
+ int pk_mini_export(void* buffer,size_t capacity,const uint32_t* frame,int w,int h);
+ void pk_mini_copy_target(const uint32_t* original,const uint32_t* copy,int w,int h);
++
++bool pk_mini_world(int kind,int pose,int mirror,int dx,int dy,int rise,uint32_t level,const uint32_t palette[16]);
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -3053,6 +3053,48 @@
+ 
+ #if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
+ #include "pk_town_lens.h"
++#if SCENERY_GEN1_VOLUME_BLOOMS
++struct GbLensFlower { int x,y; uint32_t ink; };
++// Rasterize petals into the final view. Using the resampled depth of the
++// ground under the player for flower geometry drops every other petal row.
++// Save the actual underlying scenery for actor visibility, independently.
++static void gbLensGarden(const struct VoxelView* v,struct SolidTree* art,
++                         const struct GbLensFlower* flowers,int count,int ox,int oy) {
++    gbBloomCount=0;
++    if(!count)return;
++    for(int k=0;k+3<gbNObjs && gbBloomCount<4;k++) {
++        const struct GbObj* o=gbObjs+k;
++        if((o->tile&3) || o[1].tile!=o->tile+1 || o[2].tile!=o->tile+2 || o[3].tile!=o->tile+3)continue;
++        int foot=oy+o->y+16;
++        int x=ox+o->x-((o->attr&32)?8:0)+8;
++        float sx,sy;
++        pk_lens_project(v->width,v->height,x-v->centreX,foot-v->centreY,0,&sx,&sy);
++        int left=(int)floorf(sx+.5f)-GB_UPPER_W/2,top=(int)floorf(sy+.5f)-GB_UPPER_H;
++        if(left+GB_UPPER_W<=0 || left>=v->width || top+GB_UPPER_H<=0 || top>=v->height)continue;
++        struct GbBloomWindow* w=gbBloomWindows+gbBloomCount++;
++        memset(w,0,sizeof(*w));
++        w->object=k;
++        w->x=left<0?0:left+GB_UPPER_W>v->width?v->width-GB_UPPER_W:left;
++        w->y=top<0?0:top+GB_UPPER_H>v->height?v->height-GB_UPPER_H:top;
++        for(int j=0;j<GB_UPPER_H;j++)
++            memcpy(w->previous+j*GB_UPPER_W,v->depth+(w->y+j)*v->width+w->x,GB_UPPER_W*sizeof(uint32_t));
++    }
++    const struct VoxelView* previous=pkGbaLensTarget;
++    pkGbaLensTarget=v;
++    for(int i=0;i<count;i++){
++        art->art[1]=flowers[i].ink;
++        palletBlossom(v,art,flowers[i].x,flowers[i].y);
++    }
++    pkGbaLensTarget=previous;
++    for(unsigned j=0;j<gbBloomCount;j++){
++        struct GbBloomWindow* w=gbBloomWindows+j;
++        for(int i=0;i<GB_UPPER_N;i++){
++            uint32_t z=v->depth[(w->y+i/GB_UPPER_W)*v->width+w->x+i%GB_UPPER_W];
++            if(z>w->previous[i])w->bloom[i]=z;
++        }
++    }
++}
++#endif
+ #endif
+ static bool gbVoxelDraw(const struct GbSnap* snap, int ox, int oy, struct PkWideView v, uint32_t alpha) {
+     if (gbGen != 1 || !voxelViewportFits(v.w,v.h)) return false;
+@@ -3768,7 +3810,10 @@
+     struct SolidTree flowerArt;
+     struct VoxelActorCoverage bloomMask;
+ #if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
+-    if(garden && volumeBlooms && !view.actorCoverage)gbBloomBegin(&view,ox,oy);
++    struct GbLensFlower pending[128];
++    int pendingCount=0;
++    if(lens)gbBloomCount=0;
++    else if(garden && volumeBlooms && !view.actorCoverage)gbBloomBegin(&view,ox,oy);
+ #endif
+     if (garden && !view.actorCoverage && (gbGen1BattleCrc==0x9f7fdd53u || gbGen1BattleCrc==0x7d527d62u)) {
+         for (int i=gbNativeObjCount; i+3<gbNObjs; i+=4) {
+@@ -3940,6 +3985,11 @@
+                         flowerArt.art[1]=climateBloomColor(voxelShade(alpha|color,tone));
+                         if (view.actorCoverage==&bloomMask) bloomMask.drawingOccluder=true;
+ #if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++                        if(lens && pendingCount<128){
++                            pending[pendingCount++]=(struct GbLensFlower){fx,fy,flowerArt.art[1]};
++                            if(view.actorCoverage==&bloomMask)bloomMask.drawingOccluder=false;
++                            continue;
++                        }
+                         gbBloomSample(&view,fx,fy,false);
+ #endif
+                         palletBlossom(&view,&flowerArt,fx,fy);
+@@ -3994,6 +4044,9 @@
+         view.centreX=ox+original.x+original.w/2;
+         view.centreY=oy+original.y+original.h/2;
+         pkLensScene(&view,&enlarged,floor,art,alpha);
++#if SCENERY_GEN1_VOLUME_BLOOMS
++        gbLensGarden(&view,&flowerArt,pending,pendingCount,ox,oy);
++#endif
+         pk_mini_lens(view.width,view.height,1);
+ #ifdef __ANDROID__
+         static unsigned lensFrames;
+diff --git a/app/src/main/cpp/pk_town_lens.h b/app/src/main/cpp/pk_town_lens.h
+--- a/app/src/main/cpp/pk_town_lens.h
++++ b/app/src/main/cpp/pk_town_lens.h
+@@ -24,6 +24,7 @@
+     const struct VoxelView* d=brush->v;
+     int shade=255;
+     switch (brush->kind) {
++    case 8: return brush->art[v*brush->w+u]; // native texture slab
+     case 1:{
+         // Fetch the original face, including the cartridge's own doors and windows.
+         int col=brush->origin+u-d->left;
+@@ -160,8 +161,8 @@
+     int s=hi-lo;
+     return s<10?5*s+4:54;
+ }
+-static void pkLensScene(struct VoxelView* dst,const struct VoxelView* src,
+-                        const uint32_t* ground,const uint32_t* art,uint32_t alpha) {
++static void pkLensSceneBase(struct VoxelView* dst,const struct VoxelView* src,
++                        const uint32_t* ground,const uint32_t* art,uint32_t alpha,bool pallet) {
+     int w=dst->width,h=dst->height;
+     // Sample the receding ground with inverse rays. Near and far view extents
+     // are kept inside a separately rendered, overscanned source map rectangle.
+@@ -183,7 +184,7 @@
+                 int n=py*src->width+px;
+                 if(src->depth[n]<=level+512u)ink=src->out[n];
+             }
+-            int shade=pkLensShade(wx,sy,160,144,64,48)+pkLensShade(wx,sy,288,144,64,48)+pkLensShade(wx,sy,256,256,96,32);
++            int shade=pallet ? pkLensShade(wx,sy,160,144,64,48)+pkLensShade(wx,sy,288,144,64,48)+pkLensShade(wx,sy,256,256,96,32) : 0;
+             if(shade)ink=voxelShade(ink,256-shade);
+             dst->out[k]=ink;dst->depth[k]=level;
+         }
+@@ -200,9 +201,14 @@
+         if(!dz)continue;
+         int wy=(int)(dz/512)+src->top-1;
+         int z=voxelY(src,wy,0)-y;
+-        if(z<=0 || z>68)continue;
++        const bool actor=!pallet && (dz&511u);
++        if((z<=0 && !actor) || z>68)continue;
+         int wx=x-src->width/2+src->centreX-voxelFloor(wy-src->centreY,4);
+         float px,py,scale=pk_lens_project(w,h,(float)(wx-dst->centreX)+.5f,wy-dst->centreY+.4f,z,&px,&py);
++        if(actor){
++            scale=pk_lens_project(w,h,(float)(wx-dst->centreX)+.5f,wy-dst->centreY,0,&px,&py);
++            py-=(z-.5f)*scale;
++        }
+         if(px< -2 || py< -2 || px>=w+2 || py>=h+2)continue;
+         int a=(int)floorf(px-.67f*scale+.5f),b=(int)floorf(py-.68f*scale+.5f);
+         int right=(int)floorf(px+.66f*scale+.5f),bottom=(int)floorf(py+.68f*scale+.5f);
+@@ -220,8 +226,14 @@
+             voxelPixel(dst,t,r,contact,src->out[at]);
+     }
+     gbBloomCount=0;
++    if(!pallet)return;
+     pkLensHome(dst,art,160,144,64,48,alpha);
+     pkLensHome(dst,art,288,144,64,48,alpha);
+     pkLensHome(dst,art,256,256,96,32,alpha);
+ }
+ 
++
++static void pkLensScene(struct VoxelView* dst,const struct VoxelView* src,
++                        const uint32_t* ground,const uint32_t* art,uint32_t alpha){
++    pkLensSceneBase(dst,src,ground,art,alpha,true);
++}
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -47,6 +47,7 @@
+ #include "pk_wide_solid.h"
+ #include "pk_wide_props.h"
+ #include "pk_wide_buildings.h"
++#include "pk_gba_field_lens.h"
+ #include "pk_voxel_climate.h"
+ #include "pk_scenery_candidates.h"
+ #include "pk_scenery_ocean_routes.h"
+@@ -238,7 +239,7 @@
+ struct Ghost {
+     int x, y, w, h;      // its box, in VMap pixels
+     uint32_t pixels;     // its frame's 4bpp tiles (ROM)
+-    bool hflip, projectedPickup;
++    bool hflip, projectedPickup, shorePickup;
+     int prio;            // OAM priority, from its elevation
+     uint32_t palTag;
+ };
+@@ -453,6 +454,15 @@
+     g->projectedPickup |= scenerySeaglassRoute104PickupMap(s) && ox==MAP_OFFSET && oy==MAP_OFFSET &&
+         x==39 && y==15 && r8(t)==21 && gfx==59 && flag==0x03ea && r32(t+0x10)==0x0832e451u &&
+         images==0x085cfb20u && inanimate && w==16 && h==32;
++    // Route 212 shore. Only mirror this dormant pickup from the wide flat
++    // view. takeGhosts excludes live objects and addGhost checks its flag.
++    g->shorePickup=solidRom==0x2be557a3u && s->group==0 && s->num==30 &&
++        mapHeader && r32(mapHeader)==0x089d90c0u && r32(mapHeader+4)==0x089dfe94u &&
++        s->primary==0x083df704u && s->secondary==0x083df77cu &&
++        ox==MAP_OFFSET && oy==MAP_OFFSET && x==20 && y==60 && r8(t)==10 &&
++        gfx==59 && flag==0x03f8 && r32(t+0x10)==0x08290e2au &&
++        images==0x08506c34u && inanimate && w==16 && h==16;
++    g->projectedPickup |= g->shorePickup;
+     // Use the native wide-view standing frame after its flag, bounds,
+     // local object ownership and sprite sheet checks have passed.
+     g->projectedPickup |= ox==MAP_OFFSET && oy==MAP_OFFSET && !inanimate &&
+@@ -2020,7 +2030,9 @@
+         // at the frame and gone inside it (GitHub #208).
+         if (!px4 || g->palTag == 0x8001 || g->palTag == 0x8002 || !romPalette(g->palTag) ||
+             !ghostPalette(g->palTag, alpha, pal)) continue;
+-        const int foot=gy+g->h-1;
++        // The south lip rises eight pixels above this sand tile. Seat the
++        // ball inside its tile so the lip still occludes at its real depth.
++        const int foot=gy+g->h-1-(voxel && g->shorePickup ? 9 : 0);
+         const int vx=voxel ? voxelX(voxel,gx,foot) : 0;
+         const int vy=voxel ? voxelY(voxel,foot,voxelRiseAt(voxel,gx+g->w/2,foot))-g->h+1 : 0;
+         for (int yy = 0; yy < g->h; yy++) {
+@@ -2590,11 +2602,24 @@
+             if(rig) {
+                 uint32_t palette[16];
+                 for(int t=0;t<16;t++)palette[t]=color(swatch[t],0);
+-                miniature=pk_mini_queue(rig,pose,p[i].hflip,vx+8,vy+31,
++                if(voxel==pkGbaLensTarget){
++                    int wx=p[i].x+8,rise=voxelRiseAt(voxel,wx,foot);
++                    miniature=pk_mini_world(rig,pose,p[i].hflip,wx-voxel->centreX,foot-voxel->centreY,rise,
++                        (uint32_t)(foot-voxel->top+1)*512u+511u-(unsigned)i,palette);
++#ifdef PK_MINIATURE_TEST
++                    fprintf(stderr,"WORLD %d %d %d %d %d %d\n",rig,pose,wx-voxel->centreX,foot-voxel->centreY,rise,miniature);
++#endif
++                }else miniature=pk_mini_queue(rig,pose,p[i].hflip,vx+8,vy+31,
+                     (uint32_t)(foot-voxel->top+1)*512u+511u-(unsigned)i,palette);
+             }
+         }
+ #endif
++        if(voxel && voxel==pkGbaLensTarget && p[i].world){
++            float px,py;int wx=p[i].x+bw/2;
++            pk_lens_project(voxel->width,voxel->height,wx-voxel->centreX,foot-voxel->centreY,
++                            voxelRiseAt(voxel,wx,foot),&px,&py);
++            vx=(int)floorf(px+.5f)-bw/2;vy=(int)floorf(py+.5f)-bh+1;
++        }
+         const bool tunnelRock=voxel && p[i].solidKind==8 && p[i].pal==2 &&
+             modernRusturfNativeFog(s);
+         bool sourceHmDepth = false;
+@@ -6827,7 +6852,7 @@
+ 
+ static int solidTreesPrepare(const struct Snap* s, struct VoxelView* v, int cx, int cy,
+                              uint32_t* texture, struct SolidTree* trees, int cap, uint32_t alpha,
+-                             unsigned winterLeafOpacity) {
++                             unsigned winterLeafOpacity,bool terrainLens) {
+     int snow = solidRom == 0x4b3d4957 && s->primary == 0x08725ab4;
+     int kanto = sceneryKanto(solidRom,s->primary);
+     int reviewedGround=sceneryTallTreeGround(solidRom,s->primary,0);
+@@ -6863,6 +6888,12 @@
+             (ids[4]==20||ids[4]==22||ids[4]==36||ids[4]==38) &&
+             (ids[5]==21||ids[5]==23||ids[5]==37||ids[5]==39);
+         if(!ok || n==cap)continue;
++        // Exclude canopies outside the overscan image before consuming a slot.
++        if(terrainLens){
++            int foot=v->top+row*16+41;
++            int px=voxelX(v,v->left+col*16+16,foot),py=voxelY(v,foot,0);
++            if(px< -28 || px>v->width+28 || py< -16 || py>v->height+80)continue;
++        }
+         bool stacked=solidRom==0x63478921u && s->primary==0x082d4a94u &&
+             (ids[0]==180 || ids[0]==22) && ids[1]==ids[0]+1 &&
+             ids[2]==30 && ids[3]==31 &&
+@@ -10126,7 +10157,23 @@
+     // Include the extra rows and columns the projected view can see. Align the
+     // source window to the live map grid so cell boundaries follow camera motion.
+     int buildingMargin=solidBuildingMargin(s);
+-    struct VoxelSourceWindow source = voxelSourceWindow(cx, cy, v.x, v.y, v.w, v.h, buildingMargin);
++    struct PkWideView sourceView=v;
++    bool lens=false;
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    lens=solidRom==0xdd88761cu && palletScenery(s) && solidGroundAligned(href,vref) &&
++        !guest.active && v.w<=384 && v.h<=216 && v.w*10>=v.h*15;
++#ifdef PK_MINIATURE_TEST
++    if(getenv("NO_LENS"))lens=false;
++#endif
++#endif
++    if(lens){
++        int dx=v.x+v.w/2,dy=v.y+v.h/2;
++        sourceView.w=(v.w*3/2)&~1;
++        sourceView.h=(v.h*5/3)&~1;
++        sourceView.x=dx-sourceView.w/2-v.h/5;
++        sourceView.y=dy-sourceView.h/2-v.h/8;
++    }
++    struct VoxelSourceWindow source = voxelSourceWindow(cx, cy, sourceView.x,sourceView.y,sourceView.w,sourceView.h,buildingMargin);
+     int left = source.left, top = source.top, right = source.right, bottom = source.bottom;
+     int w = right - left, h = bottom - top;
+     if (w > BUF_W || h > BUF_H) return false;
+@@ -10135,7 +10182,9 @@
+     static size_t textureCap;
+     static uint32_t* depth;
+     static size_t depthCap;
+-    size_t textureSize = (size_t) w * h, depthSize = (size_t) v.w * v.h;
++    size_t textureSize=(size_t)w*h, depthSize=(size_t)v.w*v.h;
++    size_t staged=lens?(size_t)sourceView.w*sourceView.h:0;
++    depthSize+=2*staged;
+     if (textureCap < textureSize) {
+         uint32_t* next = realloc(texture, textureSize * sizeof(*texture));
+         if (!next) return false;
+@@ -10252,7 +10301,8 @@
+         for (int y=0; y<VOXEL_TILE; ++y) for (int x=0; x<VOXEL_TILE; ++x)
+             faceRock[y*VOXEL_TILE+x]=solidMaterialPixel(s,rockTile,x,y,alpha);
+     const struct VoxelTerrainFaces terrainFaces = {faceCells,rockTile?faceRock:NULL,cx,cy};
+-    struct VoxelView voxel = { out, depth, texture, v.w, v.h, v.x + v.w / 2, v.y + v.h / 2,
++    struct VoxelView voxel = { lens?depth+staged:out, depth, texture,
++                               sourceView.w, sourceView.h, sourceView.x+sourceView.w/2,sourceView.y+sourceView.h/2,
+                                left, top, cols, rows, w, rises,
+                                sceneryRoute212SouthFaces(s,cellX,cellY,cols,rows,hiddenSouthFaces),
+                                faceCells ? &terrainFaces : NULL };
+@@ -10955,7 +11005,7 @@
+     if (redwoodAligned)
+         sceneryRedwoodCrownsPrepare(s,&voxel,cellX,cellY,texture,alpha,&redwoodCrowns);
+     static struct SolidTree trees[256];
+-    int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity);
++    int treeCount=solidTreesPrepare(s,&voxel,cx,cy,texture,trees,256,alpha,winterLeafOpacity,lens);
+     static struct ModernSmallTree modernSmallTrees[64];
+     const int modernSmallTreeCount=modernRoute116SmallTreesPrepare(s,&voxel,cellX,cellY,
+         alpha,modernSmallTrees,64);
+@@ -11372,10 +11422,14 @@
+             break;
+         }
+     }
+-    for (int i=0;i<buildingCount;++i) solidBuildingDraw(&voxel,&buildings[i]);
++    if(!lens)for (int i=0;i<buildingCount;++i) solidBuildingDraw(&voxel,&buildings[i]);
+     const unsigned canopySnow=climateWinterCanopyBlend();
+     const unsigned canopyRain=voxelClimate.weather==2 ? voxelClimate.blend : 0u;
+     for (int i=0;i<treeCount;++i) {
++        if(lens){
++            solidCanopyShadow(&voxel,&trees[i],canopySnow);
++            continue;
++        }
+         if(ashLayer && &trees[i]!=revealCanopy){
+             int tx=(trees[i].x-left)/16,ty=(trees[i].y-top)/16;
+             if(tx>=0 && ty>=0 && tx+1<cols && ty+1<rows){
+@@ -11508,6 +11562,28 @@
+         const unsigned cover=voxelClimate.weather>=2 ? voxelClimate.blend : 0;
+         scenerySunSweep(&voxel,92u-(cover*66u)/256u);
+     }
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    if(lens){
++        const struct VoxelView sourceScene=voxel;
++        voxel.out=out;voxel.width=v.w;voxel.height=v.h;
++        voxel.centreX=v.x+v.w/2;voxel.centreY=v.y+v.h/2;
++        voxel.depth=depth+2*staged;
++        pkGbaFieldScene(&voxel,&sourceScene,buildings,buildingCount);
++        pkGbaLensTarget=&voxel;
++        for(int i=0;i<buildingCount;++i)solidBuildingDraw(&voxel,&buildings[i]);
++        for(int i=0;i<treeCount;i++)
++            solidTreeWhorls(&voxel,&trees[i],cx,cy,voxelClimate.lastMs,canopyRain,canopySnow);
++        pk_mini_lens(v.w,v.h,1);
++#ifdef PK_MINIATURE_TEST
++        fprintf(stderr,"GBA_LENS %d %d %d %d %d %d %d %d %d %d\n",cx,cy,s->posX,s->posY,buildingCount,treeCount,propCount,w,h,npieces[shown]);
++#endif
++#ifdef __ANDROID__
++        static unsigned lensTelemetry;
++        if(!(lensTelemetry++&255u))__android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "town perspective crc=%08x view=%dx%d pitch=40 family=GBA_LENS",solidRom,v.w,v.h);
++#endif
++    }
++#endif
+     if (guest.active) drawVisitor(&voxel,s->group,s->num,s->width,s->height,
+         s->posX,s->posY,cx,cy,voxelClimate.lastMs,alpha);
+     drawObjects(s, cx, cy, left, top, right, bottom, texture, w, alpha, &voxel);
+@@ -11560,9 +11636,10 @@
+ 
+     SCENERY_FRAME_MARK(cost7);
+     SCENERY_FRAME_ADD(6,cost6,cost7);
+-    climateAtmosphere(out, depth, v.w, v.h);
++    pkGbaLensTarget=NULL;
++    climateAtmosphere(out, voxel.depth, v.w, v.h);
+ #if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
+-    pk_mini_finish(out,depth,v.w,v.h,solidRom);
++    pk_mini_finish(out,voxel.depth,v.w,v.h,solidRom);
+ #endif
+     voxelProbePixel=out[(v.h/2)*v.w+v.w/2];voxelProbeCx=cx;voxelProbeCy=cy;
+ 
+diff --git a/app/src/main/cpp/pk_wide_buildings.h b/app/src/main/cpp/pk_wide_buildings.h
+--- a/app/src/main/cpp/pk_wide_buildings.h
++++ b/app/src/main/cpp/pk_wide_buildings.h
+@@ -12,6 +12,8 @@
+ #define SOLID_BUILDING_MAX_W 320
+ #define SOLID_BUILDING_MAX_H 160
+ #define SOLID_BUILDING_CAP 12
++#include "pk_field_lens.h"
++
+ struct SolidBuilding {
+     const struct SceneryBuildingProfile* profile;
+     int x,y,rise;
+@@ -26,6 +28,8 @@
+     const struct SolidBuilding* building;
+     const uint8_t* facadeTexture;
+     unsigned material;
++    bool flat;
++    uint32_t fill;
+     const struct SceneryRegionalFacade* regional;
+ #ifdef __ANDROID__
+     unsigned facadeSamples;
+@@ -82,7 +86,8 @@
+     if(a->y==0 && b->y==0 && c->y==0)return; /* Closed model underside is never visible from this camera. */
+     struct SolidBuildingContext* ctx=opaque;
+     const struct VoxelView* view=ctx->view;const struct SolidBuilding* building=ctx->building;
+-    const SceneryBuildingVertex* p[3]={a,b,c};float sx[3],sy[3],wy[3];
++    const SceneryBuildingVertex* p[3]={a,b,c};float sx[3],sy[3],wy[3],q[3];
++    const bool lens=view==pkGbaLensTarget;
+     const SceneryBuildingShape* shape=&building->profile->shape;
+     const bool lab=ctx->material==FACADE_ASHLAR && !ctx->regional && !building->nativeActorRoofReveal &&
+         building->profile->width==7 && building->profile->height==5 && building->profile->cells[0]==680 &&
+@@ -106,6 +111,11 @@
+             height*=.17f+.55f*progress;
+         }
+         float wx=building->x+p[i]->x;wy[i]=building->y+depth;
++        if(lens){
++            q[i]=pk_lens_project(view->width,view->height,wx-view->centreX,wy[i]-view->centreY,
++                                 building->rise+height,sx+i,sy+i);
++            continue;
++        }
+         sx[i]=view->width*.5f+wx-view->centreX+(wy[i]-view->centreY)*.25f;
+         sy[i]=view->height*.5f+(wy[i]-view->centreY)*.75f-building->rise-height;
+     }
+@@ -137,6 +147,15 @@
+         float wa=((sy[1]-sy[2])*(x+.5f-sx[2])+(sx[2]-sx[1])*(y+.5f-sy[2]))/den;
+         float wb=((sy[2]-sy[0])*(x+.5f-sx[2])+(sx[0]-sx[2])*(y+.5f-sy[2]))/den;
+         float wc=1-wa-wb;if(wa<-.0001f||wb<-.0001f||wc<-.0001f)continue;
++        if(lens){
++            float inv=1.f/(wa*q[0]+wb*q[1]+wc*q[2]);
++            wa*=q[0]*inv;wb*=q[1]*inv;wc*=q[2]*inv;
++            if(ctx->flat) {
++                int level=(int)floorf(wa*wy[0]+wb*wy[1]+wc*wy[2]+.01f);
++                voxelPixel(view,x,y,level,voxelShade(ctx->fill,shade));
++                continue;
++            }
++        }
+         const float sourceU=wa*a->u+wb*b->u+wc*c->u;
+         const float sourceV=wa*a->v+wb*b->v+wc*c->v;
+         int u=(int)sourceU,v=(int)sourceV;
+@@ -172,16 +191,45 @@
+         voxelPixel(view,x,y,(int)floorf(wa*wy[0]+wb*wy[1]+wc*wy[2]),voxelShade(color,lit));
+     }
+ }
++static void pkGbaLensPrism(const struct VoxelView* v,const struct SolidBuilding* b,
++                           int x,int y,int z,int w,int d,int h,uint32_t ink){
++    struct SolidBuildingContext brush={.view=v,.building=b,.flat=true,.fill=ink};
++    int left=x-b->x,right=left+w,back=y-b->y,front=back+d,base=z-b->rise,top=base+h;
++    SceneryBuildingVertex bl={left,base,back},br={right,base,back},fl={left,base,front},fr={right,base,front};
++    SceneryBuildingVertex tl={left,top,back},tr={right,top,back},cl={left,top,front},cr={right,top,front};
++    SceneryBuilding_Quad(&brush,solidBuildingTriangle,bl,fl,cl,tl,176);
++    SceneryBuilding_Quad(&brush,solidBuildingTriangle,fr,br,tr,cr,193);
++    SceneryBuilding_Quad(&brush,solidBuildingTriangle,fl,fr,cr,cl,198);
++    SceneryBuilding_Quad(&brush,solidBuildingTriangle,tl,tr,cr,cl,248);
++}
++
+ #include "pk_lab_detail.h"
+ 
+ /* A tiled ridge and a louvred dormer. Use the matched house's live roof
+  * palette even during local fades. The entire relief sits behind the eave
+  * and above the wall, so no wall UV or doorway is extended into the lane. */
++static void pkGbaLensRoofBox(const struct VoxelView* v,const struct SolidBuilding* b,
++                             int x,int y,int w,int d,int z,int h,uint32_t tint){
++    pkGbaLensPrism(v,b,x,y,z,w,d,h,tint);
++}
+ static void solidHipDormer(struct SolidBuildingContext* ctx) {
+     const struct SolidBuilding* b=ctx->building;
+     const struct VoxelView* v=ctx->view;
+     const int x=b->x,y=b->y,h=b->rise;
+     const uint32_t tile=b->art[22*80+40],shadow=voxelShade(tile,110);
++    if(v==pkGbaLensTarget) {
++    pkGbaLensRoofBox(v,b,x+11,y+46,58,6,h+54,3,shadow);
++    for(int i=0;i<7;++i)
++        pkGbaLensRoofBox(v,b,x+12+i*8,y+46,7,5,h+56,2,tile);
++
++    // The box intersects the front roof slope at height 41 near its lip.
++    pkGbaLensRoofBox(v,b,x+31,y+54,18,15,h+40,11,tile);
++    pkGbaLensRoofBox(v,b,x+32,y+68,16,3,h+42,8,shadow);
++    for(int i=0;i<3;++i)
++        pkGbaLensRoofBox(v,b,x+34,y+70,12,1,h+43+i*2,1,tile);
++    pkGbaLensRoofBox(v,b,x+30,y+67,20,4,h+40,2,shadow);
++
++    } else {
+     voxelPropBox(v,x+11,y+46,58,6,h+54,3,shadow);
+     for(int i=0;i<7;++i)
+         voxelPropBox(v,x+12+i*8,y+46,7,5,h+56,2,tile);
+@@ -193,6 +241,7 @@
+         voxelPropBox(v,x+34,y+70,12,1,h+43+i*2,1,tile);
+     voxelPropBox(v,x+30,y+67,20,4,h+40,2,shadow);
+ 
++    }
+     // Twin slopes with a closed front gable and a narrow projecting lip.
+     SceneryBuildingVertex a={29,50,71,30,24},b0={51,50,71,50,24},c={40,57,71,40,15};
+     SceneryBuildingVertex d=a,e=b0,f=c;
+@@ -207,7 +256,7 @@
+                                       enum SolidBuildingSurface surface) {
+     const struct SceneryBuildingProfile* p=building->profile;
+     int width=p->width*16,front=p->height*16;
+-    if (surface!=SOLID_SURFACES_ROOF && !building->groundContact)
++    if (view!=pkGbaLensTarget && surface!=SOLID_SURFACES_ROOF && !building->groundContact)
+     for(int y=(int)p->shape.back+3;y<front+8;y++) {
+         const int wy=building->y+y,py=voxelY(view,wy,building->rise);
+         // One shadow application per screen row even under 3:4 foreshortening.
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1898,6 +1898,9 @@
+     return true;
+ }
+ 
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++#include "pk_johto_lens.h"
++#endif
+ static bool gbStockJohtoDraw(const struct GbSnap* snap, int ox, int oy,
+                               struct PkWideView v, uint32_t alpha) {
+     if (gbGen != 2 || !gbCgb || !voxelViewportFits(v.w,v.h)) return false;
+@@ -1921,15 +1924,30 @@
+     const bool pier12=profile && profile->number==JOHTO_ROUTE12;
+     const bool coast = profile && profile->number==JOHTO_CHERRYGROVE;
+     const bool town = profile && profile->number==JOHTO_NEW_BARK || coast;
++    bool johtoLens=false;
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    const struct PkWideView original=v;
++    johtoLens=profile && profile->number==JOHTO_NEW_BARK && johtoLensAccept(snap,v);
++    if(johtoLens) {
++        v.w=480; v.h=288;
++        v.x=original.x+original.w/2-280;
++        v.y=original.y+original.h/2-201;
++        struct VoxelSourceWindow check=voxelSourceWindow(ox,oy,v.x,v.y,v.w,v.h,0);
++        if(!johtoLensFits(ox+check.left,oy+check.top,ox+check.right,oy+check.bottom)){
++            johtoLens=false;
++            v=original;
++        }
++    }
++#endif
+     const struct VoxelSourceWindow window=voxelSourceWindow(ox,oy,v.x,v.y,v.w,v.h,0);
+     const int w=window.right-window.left, h=window.bottom-window.top;
+     if (w<=0 || h<=0 || w>PK_WIDE_MAX_VIEW_W || h>PK_WIDE_MAX_VIEW_H) return false;
+     const int left=ox+window.left, top=oy+window.top;
+-    static uint32_t floor[GB_BUF], depth[VOXEL_MAX_W*VOXEL_MAX_H];
++    static uint32_t floor[GB_BUF], depth[VOXEL_MAX_W*VOXEL_MAX_H], johtoBack[480*288];
+     static const uint8_t flat[GB_BUF/(VOXEL_TILE*VOXEL_TILE)];
+     static uint8_t material[GB_BUF/(VOXEL_TILE*VOXEL_TILE)], trees[GB_BUF/64];
+     const struct VoxelView view={
+-        .out=gbRaw, .depth=depth, .texture=floor, .width=v.w, .height=v.h,
++        .out=johtoLens?johtoBack:gbRaw, .depth=depth, .texture=floor, .width=v.w, .height=v.h,
+         .centreX=ox+v.x+v.w/2, .centreY=oy+v.y+v.h/2,
+         .left=left, .top=top, .cols=w/VOXEL_TILE, .rows=h/VOXEL_TILE, .stride=w, .rises=flat
+     };
+@@ -2261,6 +2279,12 @@
+                 memcpy(floor+at+iy*w,meadow+iy*8,8*sizeof(*floor));
+         }
+     }
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    if(johtoLens){
++        johtoLensPrepare(&view,floor,trail);
++        johtoHomeShade(&view,floor);
++    }
++#endif
+     const struct VoxelGroundMaterial ground={material,0,0};
+     voxelTerrainWithGround(&view,floor,&ground);
+     struct SolidTree lowerCanopy, upperCanopy, blades;
+@@ -2429,6 +2453,34 @@
+         if (fixed && eligible && sx<=-16 && !gbOamHas(sx,sy,beforeCoast))
+             gbAddStanding(sx,sy,3,0x24,2,0);
+     }
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++    if(johtoLens) {
++        static uint32_t targetZ[320*180];
++        struct VoxelView target=view;
++        target.out=gbRaw;target.depth=targetZ;
++        target.width=original.w;target.height=original.h;
++        target.centreX=ox+original.x+original.w/2;
++        target.centreY=oy+original.y+original.h/2;
++        gbJohtoMiniTarget=&target;
++        pk_mini_lens(target.width,target.height,1);
++        redVoxelActors(snap,&view,ox,oy,alpha,false,false,false);
++        gbJohtoMiniTarget=NULL;
++        gbNObjs=beforeCoast;
++        pkLensSceneBase(&target,&view,floor,NULL,alpha,false);
++        johtoLensHomes(&target);
++        gbMiniFinish(&target);
++        climateAtmosphere(target.out,target.depth,target.width,target.height);
++#ifdef PK_GB_MINIATURE_TRACE
++        fprintf(stderr,"JOHTO_LENS %d %d %d %d\n",snap->px,snap->py,target.centreX,target.centreY);
++#endif
++#ifdef __ANDROID__
++        static unsigned lensTelemetry;
++        if(!(lensTelemetry++&255u))__android_log_print(ANDROID_LOG_INFO,"pokedaisy",
++            "town perspective crc=%08x view=%dx%d pitch=40 family=JOHTO_LENS",gbGen1BattleCrc,target.width,target.height);
++#endif
++        return true;
++    }
++#endif
+     redVoxelActors(snap,&view,ox,oy,alpha,false,false,false);
+     gbNObjs=beforeCoast;
+     climateAtmosphere(view.out,view.depth,view.width,view.height);
+diff --git a/app/src/main/cpp/pk_wide_solid.h b/app/src/main/cpp/pk_wide_solid.h
+--- a/app/src/main/cpp/pk_wide_solid.h
++++ b/app/src/main/cpp/pk_wide_solid.h
+@@ -1,5 +1,7 @@
+ // Solid common trees, textured from the current ROM frame (including palette fades).
+ #pragma once
++#include "pk_field_lens.h"
++static const struct VoxelView* pkGbaLensTarget;
+ #include <math.h>
+ #ifndef SCENERY_ROCK_SAMPLE_TEXELS
+ #define SCENERY_ROCK_SAMPLE_TEXELS VOXEL_LEDGE_TEXTURE_SIZE
+@@ -17,6 +19,10 @@
+     struct SolidVertex p[3] = {a,b,c};
+     float sx[3], sy[3];
+     for (int i=0;i<3;i++) {
++        if(view==pkGbaLensTarget){
++            pk_lens_project(view->width,view->height,p[i].x-view->centreX,p[i].y-view->centreY,p[i].z,sx+i,sy+i);
++            continue;
++        }
+         sx[i]=view->width*.5f+p[i].x-view->centreX+(p[i].y-view->centreY)*.25f;
+         sy[i]=view->height*.5f+(p[i].y-view->centreY)*.75f-p[i].z;
+     }
+@@ -230,7 +236,11 @@
+                             int originX,int originY,uint64_t ms,unsigned rain,unsigned winter) {
+     const int x=t->x+16,y=t->y+42;
+     const int px=voxelX(view,x,y),py=voxelY(view,y,t->rise);
+-    if(px < -20 || px>=view->width+20 || py < -12 || py>=view->height+52)return;
++    if(view==pkGbaLensTarget){
++        float ux,uy;
++        pk_lens_project(view->width,view->height,x-view->centreX,y-view->centreY,t->rise,&ux,&uy);
++        if(ux< -59||ux>view->width+59||uy< -24||uy>view->height+140)return;
++    }else if(px < -20 || px>=view->width+20 || py < -12 || py>=view->height+52)return;
+     const int wx=x+originX,wy=y+originY;
+     uint32_t seed=((uint32_t)wx*2654435761u)^((uint32_t)wy*2246822519u);
+     seed^=seed>>16;
+@@ -255,7 +265,7 @@
+     static const int light[]={136,0,113,179,110,217,131,250};
+     static const int sun[]={-62,-46,-19,30,58,45,7,-32};
+     struct SolidVertex rings[2][8];
+-    solidCanopyShadow(view,t,winter);
++    if(view!=pkGbaLensTarget)solidCanopyShadow(view,t,winter);
+     const float vigor=((seed>>13)&15u)*(1.f/15.f);
+     const float crownLift=(form==1?1.19f:form==2?.90f:1.f)+.18f*((seed>>5)&7u)/7.f;
+     const float spread=form==2?.35f:form==1?-.13f:form==0?.16f:0.f;

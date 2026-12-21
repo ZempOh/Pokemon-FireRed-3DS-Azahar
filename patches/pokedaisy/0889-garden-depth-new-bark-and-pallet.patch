@@ -675,8 +675,8 @@ diff --git a/app/src/main/cpp/pk_wide_buildings.h b/app/src/main/cpp/pk_wide_bui
 +                           int x,int y,int z,int w,int d,int h,uint32_t ink){
 +    struct SolidBuildingContext brush={.view=v,.building=b,.flat=true,.fill=ink};
 +    int left=x-b->x,right=left+w,back=y-b->y,front=back+d,base=z-b->rise,top=base+h;
-+    SceneryBuildingVertex bl={left,base,back},br={right,base,back},fl={left,base,front},fr={right,base,front};
-+    SceneryBuildingVertex tl={left,top,back},tr={right,top,back},cl={left,top,front},cr={right,top,front};
++    SceneryBuildingVertex bl={.x=left,.y=base,.z=back,.u=0,.v=0},br={.x=right,.y=base,.z=back,.u=0,.v=0},fl={.x=left,.y=base,.z=front,.u=0,.v=0},fr={.x=right,.y=base,.z=front,.u=0,.v=0};
++    SceneryBuildingVertex tl={.x=left,.y=top,.z=back,.u=0,.v=0},tr={.x=right,.y=top,.z=back,.u=0,.v=0},cl={.x=left,.y=top,.z=front,.u=0,.v=0},cr={.x=right,.y=top,.z=front,.u=0,.v=0};
 +    SceneryBuilding_Quad(&brush,solidBuildingTriangle,bl,fl,cl,tl,176);
 +    SceneryBuilding_Quad(&brush,solidBuildingTriangle,fr,br,tr,cr,193);
 +    SceneryBuilding_Quad(&brush,solidBuildingTriangle,fl,fr,cr,cl,198);

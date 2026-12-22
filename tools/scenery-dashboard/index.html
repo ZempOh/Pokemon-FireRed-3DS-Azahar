@@ -247,6 +247,10 @@
                     t ? t.slice(0,2).join(" → ") : "⚪", t ? t.slice(2).join(" → ") : "⚪", ...matches];
           })
         ]);
+        matrix("Additional checks outside the gameplay count", [
+          ["CRC", "Evidence"],
+          ...Object.entries(latest.additional)
+        ]);
         data.tables.forEach((rows,i) => matrix(["Declared ROM features","Linux and 3DS tabs","Companion reads"][i] +
           " · documentation only · " + (rows.length-1) + " rows", rows));
         filter.oninput = () => {

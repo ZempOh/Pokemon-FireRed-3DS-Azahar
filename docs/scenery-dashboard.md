@@ -116,3 +116,20 @@ and verification tools. Set POKEDAISY_QA_RECEIPT to an optional local JSON
 file with stage and sha256 fields for the device status. The dashboard
 shows the status only if its hash matches the QA build. Never include
 device serials, saves or private paths in the checked-in matrix.
+
+### Additional configuration and DS checks
+
+For a local Fakemon FireRed v2.0 ROM (5e704d77), use Java 17 with the shared
+debug Kotlin classes and Kotlin standard library on the classpath to run
+`tools/CheckDerived.java` with the ROM path. Redirect stdout to a private
+text file and supply that file as the second argument to
+`tools/check_arm64_profiles.py` after the QA APK. The ROM-derived row
+enabled Wide and field lookups. The initial replay without that row failed
+during setup. Gameplay remains unverified.
+
+The registered HeartGold and SoulSilver revisions each ran 1,110 frames
+in New Bark on the earlier PC renderer ds-new-bark-flowers-f06bc94.
+Native and 2x captures were inspected and disposable saves remained
+unchanged. The isolated APK selector recognized both registered CRCs and
+rejected the distinct US CRCs ffd28f00 and ebb387e7. Those host runs are
+excluded from the 8,000 comparisons because the Android GL wrapper differs.

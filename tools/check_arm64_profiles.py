@@ -11,7 +11,9 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
 from unicorn.arm64_const import UC_ARM64_REG_LR, UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_X0, UC_ARM64_REG_X2
 
 
-def check(apk):
+def check(apk, fakemon_row=None):
+    if not __debug__:
+        raise RuntimeError("Run with Python assertions enabled")
     profiles = json.loads(Path(__file__).with_name("scenery-dashboard").joinpath("android.json").read_text("utf8"))["profiles"]
     with zipfile.ZipFile(apk) as archive:
         native = archive.read("lib/arm64-v8a/libpokedaisy.so")
@@ -64,9 +66,31 @@ def check(apk):
                              ("pkWideVoxelKnows", "pkWideKnows", "pkFieldKnows", "pkWideSpriteDetailKnows")}
         passed.append(crc)
     assert invoke(prefix + "pkSculptKnows", 0) == 0
+    def register_derived(path):
+        import struct
+        from unicorn.arm64_const import UC_ARM64_REG_X1, UC_ARM64_REG_X3
+        base, values = path.read_text().splitlines()
+        row = json.loads(values)
+        assert len(row) < 4096 and int(base,16) == 0xdd88761c
+        value = 0x5e704d77
+        address = stop - 32768
+        cpu.mem_write(address, struct.pack("<%di" % len(row), *row))
+        cpu.reg_write(UC_ARM64_REG_X0, value)
+        cpu.reg_write(UC_ARM64_REG_X1, int(base, 16))
+        cpu.reg_write(UC_ARM64_REG_X2, address)
+        cpu.reg_write(UC_ARM64_REG_X3, len(row))
+        cpu.reg_write(UC_ARM64_REG_LR, stop)
+        cpu.reg_write(UC_ARM64_REG_SP, stop - 16)
+        cpu.emu_start(symbols["pk_wide_add_derived"], stop, count=10000)
+        assert cpu.reg_read(UC_ARM64_REG_PC)==stop and cpu.reg_read(UC_ARM64_REG_X0)==1
+        assert invoke(prefix + "pkWideKnows", value)
+        assert invoke(prefix + "pkFieldKnows", value)
+        print('Fakemon derived registration and field lookup passed',file=sys.stderr)
+    if fakemon_row is not None:
+        register_derived(fakemon_row)
     return {"apk": hashlib.sha256(apk.read_bytes()).hexdigest(),
             "library": hashlib.sha256(native).hexdigest(), "recognized": passed, "capabilities": capabilities}
 
 
 if __name__ == "__main__":
-    print(json.dumps(check(Path(sys.argv[1])), indent=2))
+    print(json.dumps(check(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None), indent=2))

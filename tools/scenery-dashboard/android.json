@@ -3344,7 +3344,7 @@
       "daffecec": 360,
       "fba55dd8": 360
     },
-    "notes": "Replays and timing are from 0898 before packaging changes. Both APKs passed the selector checks. Static matches exclude runtime addresses and the separate DS renderer. No angled scenes were triggered in the four RR tests.",
+    "notes": "Gameplay replays and timings predate the packaging changes. Both APKs passed the selector checks. Native columns show static lookups only. DS uses a separate renderer. RR runs did not trigger the angled camera.",
     "stillReview": [
       "7d527d62",
       "3358e30a",
@@ -3370,6 +3370,11 @@
       "daffecec": "RR",
       "fba55dd8": "RR"
     },
-    "devicePackage": "PokeDaisy QA 0898 · com.pokedaisy.app.qa898"
+    "devicePackage": "PokeDaisy QA 0898 · com.pokedaisy.app.qa898",
+    "additional": {
+      "5e704d77": "Fakemon · Isolated APK accepted the verified ROM-derived row for Wide and field lookup. Gameplay pending.",
+      "b64a5efb": "HeartGold · New Bark, 1,110 frames on an older PC renderer. Disposable save unchanged.",
+      "968cde08": "SoulSilver · New Bark, 1,110 frames on an older PC renderer. Disposable save unchanged."
+    }
   }
 }

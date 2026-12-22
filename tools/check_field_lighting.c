@@ -24,5 +24,15 @@ int main(void) {
     voxelFieldLighting(&v);
     assert(out[2]==256+(pk_sculpt_enabled()?24:34));
     assert(out[0]==256 && out[1]==256);
+    // An isolated high pixel must not project through a protected diagonal.
+    voxelClimate.outdoor=0;
+    depth[0]=9*512;
+    depth[4]=UINT32_MAX;
+    out[8]=256;
+    voxelFieldLighting(&v);
+    assert(out[8]==256);
+    depth[4]=9*512;
+    voxelFieldLighting(&v);
+    assert(out[8]==(pk_sculpt_enabled()?250:244));
     puts("field lighting checks passed");
 }

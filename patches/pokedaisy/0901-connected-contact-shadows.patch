@@ -1,0 +1,20 @@
+--- a/app/src/main/cpp/pk_field_lighting.h
++++ b/app/src/main/cpp/pk_field_lighting.h
+@@ -35,7 +35,16 @@
+         if (x) shade+=3*voxelContact(row,depth[i-1]);
+         if (y) shade+=3*voxelContact(row,depth[i-w]);
+         if (x+1<w) shade+=voxelContact(row,depth[i+1]);
+-        if (x>=2 && y>=2) shade+=2*voxelContact(row,depth[i-2*w-2]);
++        // Taper diagonal contact across two adjacent taps. Never cast a
++        // detached shadow across an empty pixel, UI mask or depth break.
++        if (x && y) {
++            unsigned nearTap=voxelContact(row,depth[i-w-1]);
++            shade+=nearTap;
++            if (nearTap && x>=2 && y>=2) {
++                unsigned farTap=voxelContact(row,depth[i-2*w-2]);
++                shade+=farTap<nearTap ? farTap : nearTap;
++            }
++        }
+         // Existing sculpted surfaces already have baked directional shading.
+         if (sculpt) shade=(shade+1)/2;
+         // Use each object's ground position so tall roofs stay one color.

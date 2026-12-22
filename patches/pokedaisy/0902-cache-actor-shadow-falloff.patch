@@ -1,0 +1,39 @@
+--- a/app/src/main/cpp/pk_miniature.c
++++ b/app/src/main/cpp/pk_miniature.c
+@@ -596,12 +596,25 @@
+  render(cells,nCells,sculpt);
+  memcpy(c->rgba[a->pose],target,sizeof target);c->ready[a->pose]=true;
+ }
++// The emulation thread owns this renderer. The shadow footprint is fixed
++// in model space, even when the lens changes the sample coordinates.
++// Cache only the falloff. Terrain colors and foreground coverage stay live.
++enum { SHADOW_X=23, SHADOW_Y=135, SHADOW_W=120, SHADOW_H=43 };
++static float shadowWeight[SHADOW_H][SHADOW_W];
++static void prepareShadow(void){
++ static bool ready;
++ if(ready)return;
++ for(int y=0;y<SHADOW_H;y++)for(int x=0;x<SHADOW_W;x++){
++    float u=(x+SHADOW_X-80)/(GRID*.558f),z=(y+SHADOW_Y-158)/(GRID*.558f);
++    shadowWeight[y][x]=.40f*expf(-u*u*.018f-z*z*.20f)+.26f*expf(-(u-5)*(u-5)*.0072f-(z+1.5f)*(z+1.5f)*.052f);
++ }
++ ready=true;
++}
+ static uint32_t shadePixel(uint32_t under,int x,int y,bool outline){
+- if(!outline&&(y<135||y>177||x<23||x>142))return under;
+  float amount=0;
+  if(!outline){
+-    float u=(x-80)/(GRID*.558f),z=(y-158)/(GRID*.558f);
+-    amount=.40f*expf(-u*u*.018f-z*z*.20f)+.26f*expf(-(u-5)*(u-5)*.0072f-(z+1.5f)*(z+1.5f)*.052f);
++    if((unsigned)(x-SHADOW_X)>=SHADOW_W || (unsigned)(y-SHADOW_Y)>=SHADOW_H)return under;
++    amount=shadowWeight[y-SHADOW_Y][x-SHADOW_X];
+  }
+  uint32_t c=0xff000000u;
+  for(int i=0;i<3;i++){
+@@ -622,6 +635,7 @@
+ void pk_mini_finish(uint32_t* image,const uint32_t* depth,int w,int h,uint32_t crc){
+  pk_mini_lens(0,0,0);
+  if((!requested && !liveCount)||!image||!depth||w<1||h<1)return;
++ if(requested)prepareShadow();
+  int baseCount=0;
+  for(int j=0;j<liveCount && baseCount<MAX_MODELS-requested;j++)
+     if(miniLiveDraw(&tiles[baseCount],&miniLive[j],image,depth,w,h))baseCount++;

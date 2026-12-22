@@ -3344,7 +3344,7 @@
       "daffecec": 360,
       "fba55dd8": 360
     },
-    "notes": "0902 passed 48 packaged ARM64 lighting checks and 300 synthetic mode checks. PC routes sample every 15 frames. All 42 route traces matched the 0901 reference with the same camera configuration. Zero camera or actor frames means the route did not exercise that path. Actor timings measure one PC draw. Android FPS is unmeasured. DS results cover boot and Expand. Candidate versions are inferred from filenames.",
+    "notes": "QA 0902 passed 48 packaged ARM64 lighting checks and 300 synthetic mode checks. All 42 sampled traces matched 0901. The full PC runs below include those 21,560 checkpoints. Zero camera or actor frames means that route did not exercise the feature. DS checks cover boot and Expand only. Candidate versions are inferred from filenames. Thor performance is unmeasured.",
     "stillReview": [
       "7d527d62",
       "3358e30a",
@@ -3752,6 +3752,330 @@
         ],
         "cases": 576
       }
-    ]
+    ],
+    "everyFrame": {
+      "14465a33": {
+        "samples": 33000,
+        "changed3D": 6247,
+        "changed4D": 6246,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 148,
+            "tiles": 148
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 6493,
+            "tiles": 6520
+          }
+        }
+      },
+      "3358e30a": {
+        "samples": 19800,
+        "changed3D": 1224,
+        "changed4D": 1224,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 1224,
+            "actorFrames": 1215,
+            "tiles": 1215
+          },
+          "4": {
+            "lensFrames": 1224,
+            "actorFrames": 1215,
+            "tiles": 1215
+          }
+        }
+      },
+      "4b3d4957": {
+        "samples": 33000,
+        "changed3D": 22312,
+        "changed4D": 22126,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 22086,
+            "tiles": 28998
+          }
+        }
+      },
+      "558ae42f": {
+        "samples": 33000,
+        "changed3D": 24775,
+        "changed4D": 24763,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 24721,
+            "tiles": 43110
+          }
+        }
+      },
+      "5e704d77": {
+        "samples": 33000,
+        "changed3D": 12477,
+        "changed4D": 12467,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 5469,
+            "tiles": 5469
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 12478,
+            "tiles": 13246
+          }
+        }
+      },
+      "6bde3c3e": {
+        "samples": 19800,
+        "changed3D": 1231,
+        "changed4D": 1231,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 1231,
+            "actorFrames": 1223,
+            "tiles": 1223
+          },
+          "4": {
+            "lensFrames": 1231,
+            "actorFrames": 1230,
+            "tiles": 2453
+          }
+        }
+      },
+      "7d527d62": {
+        "samples": 13200,
+        "changed3D": 7568,
+        "changed4D": 7568,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 688,
+            "actorFrames": 679,
+            "tiles": 2034
+          },
+          "4": {
+            "lensFrames": 688,
+            "actorFrames": 679,
+            "tiles": 2034
+          }
+        }
+      },
+      "8ad48636": {
+        "samples": 19800,
+        "changed3D": 1231,
+        "changed4D": 1231,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 1231,
+            "actorFrames": 1223,
+            "tiles": 1223
+          },
+          "4": {
+            "lensFrames": 1231,
+            "actorFrames": 1230,
+            "tiles": 2453
+          }
+        }
+      },
+      "9f7fdd53": {
+        "samples": 13200,
+        "changed3D": 7585,
+        "changed4D": 7585,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 691,
+            "actorFrames": 677,
+            "tiles": 2029
+          },
+          "4": {
+            "lensFrames": 691,
+            "actorFrames": 677,
+            "tiles": 2029
+          }
+        }
+      },
+      "d6da8a1a": {
+        "samples": 13200,
+        "changed3D": 7585,
+        "changed4D": 7585,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 691,
+            "actorFrames": 677,
+            "tiles": 2015
+          },
+          "4": {
+            "lensFrames": 691,
+            "actorFrames": 677,
+            "tiles": 2015
+          }
+        }
+      },
+      "daffecec": {
+        "samples": 13200,
+        "changed3D": 7483,
+        "changed4D": 7467,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 1075,
+            "tiles": 2130
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 7439,
+            "tiles": 9262
+          }
+        }
+      },
+      "dd88761c": {
+        "samples": 13200,
+        "changed3D": 7383,
+        "changed4D": 7367,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 1120,
+            "actorFrames": 6590,
+            "tiles": 6590
+          },
+          "4": {
+            "lensFrames": 1120,
+            "actorFrames": 7339,
+            "tiles": 8107
+          }
+        }
+      },
+      "f2d16ebd": {
+        "samples": 33000,
+        "changed3D": 27609,
+        "changed4D": 27609,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 27609,
+            "tiles": 95434
+          }
+        }
+      },
+      "fba55dd8": {
+        "samples": 33000,
+        "changed3D": 24165,
+        "changed4D": 24074,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 15,
+            "tiles": 15
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 24165,
+            "tiles": 24196
+          }
+        }
+      }
+    },
+    "dsFrames": {
+      "b64a5efb": {
+        "nativeMatches": 1110,
+        "changedFrames": 188,
+        "expandedFrames": 1110,
+        "wideChanges": 156
+      },
+      "968cde08": {
+        "nativeMatches": 1110,
+        "changedFrames": 192,
+        "expandedFrames": 1110,
+        "wideChanges": 160
+      }
+    }
   }
 }

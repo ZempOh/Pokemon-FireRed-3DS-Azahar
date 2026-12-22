@@ -201,14 +201,15 @@
         const count = data.profiles.length;
         const latest = data.pcChecks;
         const frames = Object.values(latest.frames).reduce((sum, n) => sum + n, 0);
-        const routes = latest.portable || {};
-        const ds = latest.dsSmoke || {};
+        const routes = {...latest.portable, ...latest.everyFrame};
+        const ds = latest.dsFrames || {};
         const current = Object.keys(routes).length + Object.keys(ds).length;
         const matched = Object.values(routes).reduce((sum, run) => sum + run.samples, 0);
         status.textContent = latest.date + " · ARM64 QA · " + latest.build + " · " +
           latest.recognized.length + "/" + count + " native selector checks · " +
           current + "/" + count + " PC runs (" + Math.round(100 * current / count) + "% coverage), including " +
-          Object.keys(ds).length + " DS smoke tests · " + matched.toLocaleString() + " native checkpoints. " +
+          Object.keys(ds).length + " DS smoke tests · " + matched.toLocaleString() + " three-mode checkpoints and " +
+          Object.values(ds).reduce((sum, r) => sum + r.nativeMatches, 0).toLocaleString() + " DS native pairs. " +
           tested + "/" + count + " profiles replayed on 0898 (" + Math.round(100*tested/count) +
           "%). " + frames.toLocaleString() + " PC frame comparisons including the earlier 5,480. " +
           "The selector check exercises the packaged native code without running a game. " +
@@ -241,16 +242,18 @@
           tables.append(heading, box);
         }
         matrix("0902 PC results · output changes are not visual approvals", [
-          ["Game", "Profile CRC", "ARM64 lighting", "Native matches", "2D → 3D changes", "3D → 4D changes", "DS Expand", "Candidate awaiting verification"],
+          ["Game", "Profile CRC", "ARM64 lighting", "PC route", "Native matches", "2D → 3D changes", "3D → 4D changes", "DS Expand", "Candidate awaiting verification"],
           ...data.profiles.map(([crc, name]) => {
             const run = routes[crc];
             const pending = ds[crc] ? "➖" : "⚪";
             return [name, crc, latest.lighting?.includes(crc) ? "🟢 Synthetic" : "⚪",
-                    run?.samples ?? pending, run?.changed3D ?? pending, run?.changed4D ?? pending,
-                    ds[crc] ? "🟡 Boot · " + ds[crc] + " frames per run" : "➖", latest.missingInputs?.[name] ?? "—"];
+                    ds[crc] ? "🟡 Boot only" : latest.everyFrame?.[crc] ? "🟢 Every frame" : run ? "🟢 Sampled" : "⚪ Untested",
+                    run?.samples ?? ds[crc]?.nativeMatches ?? pending, run?.changed3D ?? pending, run?.changed4D ?? pending,
+                    ds[crc] ? ds[crc].expandedFrames + " frames · " + ds[crc].wideChanges + " changes" : "➖",
+                    latest.missingInputs?.[name] ?? "—"];
           })
         ]);
-        matrix("Camera and actor coverage · sampled frames", [
+        matrix("Camera and actor coverage · PC routes", [
           ["Game", "Samples", "3D camera", "4D camera", "3D actors", "4D actors", "4D tiles exported"],
           ...data.profiles.filter(([crc]) => routes[crc]?.render).map(([crc, name]) => {
             const run = routes[crc];

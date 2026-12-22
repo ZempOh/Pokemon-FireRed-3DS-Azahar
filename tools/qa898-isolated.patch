@@ -1,0 +1,161 @@
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -12,18 +12,12 @@
+          opened by raw path from native code, which scoped storage otherwise
+          blocks outside this app's own sandbox. Sideloaded app, not distributed
+          via Play, so the "All files access" review restriction doesn't apply. -->
+-    <uses-permission
+-        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+-        tools:ignore="ScopedStorage" />
++
+
+     <!-- Android 8-10's counterpart of MANAGE_EXTERNAL_STORAGE (which only exists from 11):
+          the linked ROMs / saves folders are opened by raw path (StorageAccess). -->
+-    <uses-permission
+-        android:name="android.permission.READ_EXTERNAL_STORAGE"
+-        android:maxSdkVersion="29" />
+-    <uses-permission
+-        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+-        android:maxSdkVersion="29" />
++
++
+
+     <!-- Outbound HTTPS, and co-op's own traffic (see below): library cover art (Settings > Cover Art) from SteamGridDB's
+          API with a user-supplied key (Prefs.steamGridDbApiKey / SteamGridDbClient) and
+@@ -42,7 +36,7 @@
+     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+     <!-- In-app update: hands a downloaded release APK to Android's installer (AppUpdateFlow). -->
+-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
++
+
+     <!-- Lets AppUpdateFlow find Android's installer (package visibility, 11+) and open
+          the update APK with it directly, not through an "Open with" prompt. -->
+@@ -56,7 +50,7 @@
+     <application
+         android:name=".PokeDaisyApp"
+         android:allowBackup="false"
+-        android:requestLegacyExternalStorage="true"
++        android:requestLegacyExternalStorage="false"
+         android:icon="@mipmap/ic_launcher"
+         android:roundIcon="@mipmap/ic_launcher_round"
+         android:label="@string/app_name"
+@@ -77,19 +71,7 @@
+                 <action android:name="android.intent.action.MAIN" />
+                 <category android:name="android.intent.category.LAUNCHER" />
+             </intent-filter>
+-            <intent-filter>
+-                <action android:name="android.intent.action.VIEW" />
+-                <category android:name="android.intent.category.DEFAULT" />
+-                <category android:name="android.intent.category.BROWSABLE" />
+-                <data android:mimeType="*/*" android:pathPattern=".*\\.gba" />
+-                <!-- Game Boy / Color, with TelemetrySampler.GAME_BOY_SUPPORT. -->
+-                <data android:mimeType="*/*" android:pathPattern=".*\\.gb" />
+-                <data android:mimeType="*/*" android:pathPattern=".*\\.gbc" />
+-                <!-- Nintendo DS, with TelemetrySampler.NDS_SUPPORT. -->
+-                <data android:mimeType="*/*" android:pathPattern=".*\\.nds" />
+-                <!-- A ROM hack's BPS patch: PATCH A ROM (RomPatchFlow). -->
+-                <data android:mimeType="*/*" android:pathPattern=".*\\.bps" />
+-            </intent-filter>
++
+         </activity>
+
+         <!-- For frontends (Cocoon, iiSU, ES-DE, ...): started explicitly with the
+@@ -101,7 +83,7 @@
+         <activity
+             android:name=".LaunchActivity"
+             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+-            android:exported="true"
++            android:exported="false"
+             android:excludeFromRecents="true"
+             android:noHistory="true"
+             android:taskAffinity=""
+@@ -119,16 +101,11 @@
+         <!-- Co-op invite links (pokedaisy://coop/<ticket>): parsed, handed to Settings' pairing; reads nothing else (see CoopLinkActivity). -->
+         <activity
+             android:name=".CoopLinkActivity"
+-            android:exported="true"
++            android:exported="false"
+             android:excludeFromRecents="true"
+             android:noHistory="true"
+             android:theme="@style/Theme.PokeDaisy.Launch">
+-            <intent-filter>
+-                <action android:name="android.intent.action.VIEW" />
+-                <category android:name="android.intent.category.DEFAULT" />
+-                <category android:name="android.intent.category.BROWSABLE" />
+-                <data android:scheme="pokedaisy" android:host="coop" />
+-            </intent-filter>
++
+         </activity>
+
+         <!-- Serves a downloaded update APK (cache/updates/) to the package installer. -->
+--- a/app/src/debug/AndroidManifest.xml
++++ b/app/src/debug/AndroidManifest.xml
+@@ -11,7 +11,7 @@
+     <application android:networkSecurityConfig="@xml/network_security_config_debug">
+         <activity
+             android:name=".PokeDaisyActivity"
+-            android:exported="true"
++            android:exported="false"
+             tools:replace="android:exported" />
+     </application>
+ </manifest>
+--- a/app/src/dev/res/values/strings.xml
++++ b/app/src/dev/res/values/strings.xml
+@@ -1,5 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <!-- The dev build (beside the release app): its own name in the launcher. -->
+ <resources>
+-    <string name="app_name">PokéDaisy</string>
++    <string name="app_name">PokeDaisy QA 0898</string>
+ </resources>
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -156,7 +156,7 @@
+         // google-services.json has no client for its id.
+         create("dev") {
+             initWith(getByName("debug"))
+-            applicationIdSuffix = ".voxelpreview"
++            applicationIdSuffix = ".qa898"
+             buildConfigField("boolean", "CRASHLYTICS", "false")
+             matchingFallbacks += listOf("debug")
+         }
+--- a/app/src/main/kotlin/com/pokedaisy/app/SavesLocation.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/SavesLocation.kt
+@@ -14,8 +14,7 @@
+     /** The effective saves folder: [Prefs.savesDirOverride] if the user picked
+      * one (see Settings > Folders), else this app's own private files/saves/. */
+     fun dir(context: Context, prefs: Prefs = Prefs(context)): File {
+-        val override = prefs.savesDirOverride
+-        val dir = if (!override.isNullOrBlank()) File(override) else File(context.getExternalFilesDir(null), "saves")
++        val dir = File(context.filesDir, "saves")
+         dir.mkdirs()
+         return dir
+     }
+@@ -29,15 +28,13 @@
+      * ROM first, and starts a new save there ([dirsFor]).
+      */
+     fun saveFor(context: Context, prefs: Prefs, rom: File): File =
+-        saveIn(prefs.romSaveDir(rom)?.let { File(it).apply { mkdirs() } }, dirsFor(rom, RomIdentity.isNds(rom), searchDirs(context, prefs)), rom)
++        resolve(dir(context), rom)
+
+     /** [dirs] for [rom]: a DS game's own folder first - melonDS keeps a game's save beside it (`<rom name>.sav`), so
+      * that's the save the player has, and where a new one goes - while it can be written there (or already holds the
+      * save); then the rest, so a save made elsewhere before still loads. */
+     fun dirsFor(rom: File, nds: Boolean, dirs: List<File>): List<File> {
+-        val beside = rom.absoluteFile.parentFile ?: return dirs
+-        if (!nds || !(beside.canWrite() || resolve(beside, rom).exists())) return dirs
+-        return (listOf(beside) + dirs).distinctBy { it.absolutePath }
++        return dirs
+     }
+
+     /** [saveFor]'s rule: [own] if set, else the first of [dirs] with a save for [rom], else a new one in [dirs]' first. */
+@@ -48,7 +45,7 @@
+
+     /** The saves folder, then the ALSO LOOK IN folders, in [saveFor]'s order. */
+     fun searchDirs(context: Context, prefs: Prefs): List<File> =
+-        (listOf(dir(context, prefs)) + prefs.extraSaveDirs.map(::File)).distinctBy { it.absolutePath }
++        listOf(dir(context))
+
+     /** A folder that already holds saves, offered by first-time setup. */
+     class Suggestion(val dir: File, val saves: Int)

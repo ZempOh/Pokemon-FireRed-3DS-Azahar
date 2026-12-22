@@ -138,7 +138,7 @@
     <details id="androidQA" open>
       <summary>Android compatibility and replay checks</summary>
       <p id="androidStatus">Loading Android evidence…</p>
-      <p>🟢 Host replay passed · 🟡 Partial review · 🔴 Failed · 🔵 In development · ⚪ Untested · ➖ Not applicable</p>
+      <p>🟢 0898 host replay passed · 🟡 Partial review · 🔴 Failed · 🔵 In development · ⚪ Untested · ➖ Not applicable</p>
       <input id="romFilter" type="search" placeholder="Filter by game, CRC or version" aria-label="Filter Android rows">
       <div id="androidTables"></div>
     </details>
@@ -203,7 +203,7 @@
         const frames = Object.values(latest.frames).reduce((sum, n) => sum + n, 0);
         status.textContent = latest.date + " · ARM64 QA · " + latest.build + " · " +
           latest.recognized.length + "/" + count + " native selector checks · " +
-          tested + "/" + count + " profiles replayed (" + Math.round(100*tested/count) +
+          tested + "/" + count + " profiles replayed on 0898 (" + Math.round(100*tested/count) +
           "%). " + frames.toLocaleString() + " PC frame comparisons including the earlier 5,480. " +
           "The selector check exercises the packaged native code without running a game. " +
           "Timings are host milliseconds per frame by route (L left, R right). " +
@@ -235,7 +235,7 @@
           tables.append(heading, box);
         }
         matrix("Graphics profiles · timing before → after", [
-          ["Profile","CRC","Selector","Frames","Normal 2D","3D","4D Mode","Still review","Route","3D ms","4D ms","Voxel","Wide","Field","Sprites"],
+          ["Profile","CRC","Selector","0898 frames","Normal 2D","3D","4D Mode","Still review","Route","3D ms","4D ms","Voxel","Wide","Field","Sprites"],
           ...data.profiles.map(([crc,name]) => {
             const t = data.timings[crc];
             const flags = latest.capabilities[crc];

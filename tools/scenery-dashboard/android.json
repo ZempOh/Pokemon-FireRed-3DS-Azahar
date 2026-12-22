@@ -3145,8 +3145,8 @@
     "fba55dd8"
   ],
   "pcChecks": {
-    "apk": "e34d2a51d1c4b8e979a7aa56bbef664bfc48b5e7cbcd7c08e3d5e3dbdb4bda70",
-    "library": "33fbe6f217affd4b695c1b452cc8d6e275280f19a79f13bc241135beafed438e",
+    "apk": "7b6c233572478dca9bcbed7fab56faa6584f7ac3abfc85eeb02311a3ffa36a43",
+    "library": "a2e931d7529327d2de3e8767894d03f3dfcad7c8168b72261ff6f07a9bcb6fde",
     "recognized": [
       "14465a33",
       "25c3d89f",
@@ -3326,8 +3326,8 @@
         "pkWideSpriteDetailKnows": true
       }
     },
-    "date": "2026-12-21",
-    "build": "Isolated APK e34d2a51d1c4",
+    "date": "2026-12-22",
+    "build": "Isolated 0900 APK 7b6c23357247",
     "frames": {
       "3358e30a": 920,
       "6bde3c3e": 680,
@@ -3344,7 +3344,7 @@
       "daffecec": 360,
       "fba55dd8": 360
     },
-    "notes": "Gameplay replays and timings predate the packaging changes. Both APKs passed the selector checks. Native columns show static lookups only. DS uses a separate renderer. RR runs did not trigger the angled camera.",
+    "notes": "0900 passed 48/48 ARM64 lighting cases and 16/16 Kotlin scale transitions. Synthetic lighting wrote 726,060 bytes vs 1,530,024 on 0898 with identical expected pixels. Device FPS unmeasured. Gameplay columns, review and timings are historical (0898). No 0900 gameplay replays yet. DS uses a separate renderer. RR did not trigger the angled camera.",
     "stillReview": [
       "7d527d62",
       "3358e30a",
@@ -3370,7 +3370,7 @@
       "daffecec": "RR",
       "fba55dd8": "RR"
     },
-    "devicePackage": "PokeDaisy QA 0898 · com.pokedaisy.app.qa898",
+    "devicePackage": "PokeDaisy QA 0900 · com.pokedaisy.app.qa898",
     "additional": {
       "5e704d77": "Fakemon · Isolated APK accepted the verified ROM-derived row for Wide and field lookup. Gameplay pending.",
       "b64a5efb": "HeartGold · New Bark, 1,110 frames on an older PC renderer. Disposable save unchanged.",

@@ -133,3 +133,11 @@ Native and 2x captures were inspected and disposable saves remained
 unchanged. The isolated APK selector recognized both registered CRCs and
 rejected the distinct US CRCs ffd28f00 and ebb387e7. Those host runs are
 excluded from the 8,000 comparisons because the Android GL wrapper differs.
+
+## QA 0900 · 2026-12-22 · 063ceda
+
+Apply the numbered patches through 0900. For a disposable QA build only, apply tools/qa898-isolated.patch followed by tools/qa900-import-only.patch in the Android source root. The QA app keeps its separate package ID. Install only when that package is absent.
+
+With JAVA_HOME and GRADLE_USER_HOME pointing to the build environment, run python tools/check_ds_scale.py <android-root>. The pre-0899 harness lost the 1 to 2 transition. The patched selector passed 16 cases. With Unicorn and pyelftools installed, run python tools/check_arm64_lighting.py <apk> <matching-unstripped-library>. Both builds matched the reference across 849,888 pixels. Output writes fell from 1,530,024 to 726,060 bytes. This measures synthetic buffer traffic only.
+
+The 0900 APK passed 25 selector checks. Keep 0898 replay evidence separate until new gameplay captures are available. Thor validation is pending both transfers.

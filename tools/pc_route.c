@@ -56,7 +56,42 @@ static uint32_t fingerprint(const uint32_t *pixels, int count) {
     return h;
 }
 
+// This tests the emulator's in-memory state, independently of Android save files.
+// Compare all native pixels, including the first frame after loading.
+static int check_state(int first, int pixels) {
+    struct mCore *core = pkMainCore();
+    size_t size = core->stateSize(core);
+    const size_t bytes = (size_t)pixels * sizeof(uint32_t);
+    enum { frames = 120 };
+    void *saved = size ? malloc(size) : NULL;
+    unsigned char *reference = calloc(frames, bytes);
+    int ok = 0;
+    if (!saved || !reference || !core->saveState(core, saved)) goto done;
+    for (int pass = 0; pass < 2; ++pass) {
+        if (pass && !core->loadState(core, saved)) goto done;
+        for (int j = 0; j < frames; ++j) {
+            route_millis = 1000 + (uint64_t)(first+j) * 1000 / 60;
+            pk_api_set_keys(j < 40 ? 16 : j < 80 ? 32 : j < 90 ? 1 : 0);
+            pk_api_run_frame();
+            unsigned char *at = reference + j * bytes;
+            if (!pass) memcpy(at, pk_api_video(), bytes);
+            else if (memcmp(at, pk_api_video(), bytes)) {
+                fprintf(stderr, "State mismatch at frame %d\n", j);
+                goto done;
+            }
+        }
+    }
+    printf("RESTORED %d\n", frames);
+    ok = 1;
+done:
+    free(reference);
+    free(saved);
+    return ok;
+}
+
 int main(int argc, char **argv) {
+    int restore = argc > 1 && !strcmp(argv[argc-1], "--check-state");
+    if (restore) --argc;
     int everyFrame = argc > 1 && !strcmp(argv[argc-1], "--every-frame");
     if (everyFrame) --argc;
     if (argc < 5 || argc > 6) return 2;
@@ -107,6 +142,11 @@ int main(int argc, char **argv) {
         if (fprintf(log, "%d,%u,%d,%u\n", i, native, scene, fingerprint(output, vw*vh)) < 0) return 5;
     }
     printf("TILES %d %d\n", actorFrames, actorCount);
+    int restored = !restore || check_state(length, w*h);
     pk_api_deinit();
+    if (!restored) {
+        fclose(log);
+        return 7;
+    }
     return fclose(log) != 0;
 }

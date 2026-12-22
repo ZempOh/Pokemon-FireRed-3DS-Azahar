@@ -60,6 +60,7 @@ def main():
     parser.add_argument("rom", type=Path)
     parser.add_argument("--derived", type=Path)
     parser.add_argument("--every-frame", action="store_true", help="Render all frames, including short transitions")
+    parser.add_argument("--check-state", action="store_true", help="Restore a temporary core state and replay 120 inputs")
     args = parser.parse_args()
     data = json.loads(Path(__file__).with_name("scenery-dashboard").joinpath("android.json").read_bytes())
     try:
@@ -93,12 +94,18 @@ def main():
                 command.append(args.derived.resolve())
             if args.every_frame:
                 command.append("--every-frame")
+            if args.check_state:
+                command.append("--check-state")
             completed = subprocess.run(command, cwd=work, check=True,
                                        timeout=1800 if args.every_frame else 300, capture_output=True)
             report = render_evidence(mode, completed.stdout, completed.stderr, count)
+            if args.check_state and completed.stdout.splitlines().count(b"RESTORED 120") != 1:
+                raise ValueError(f"Missing state replay for mode {mode}")
             if report is not None:
                 counters[mode] = report
         result = compare(root, count, stride=1 if args.every_frame else 15)
+        if args.check_state:
+            result["restoredPerMode"] = 120
         if counters:
             if len(counters) != 3:
                 raise ValueError("Renderer binaries have inconsistent telemetry")

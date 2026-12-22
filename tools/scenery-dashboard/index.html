@@ -119,6 +119,11 @@
       .checks td:first-child, .checks td:nth-child(2) { min-width: auto; }
     }
     @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
+      #androidQA { margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius:12px }
+    #androidQA table { border-collapse:collapse; font-size:14px; width:100% }
+    #androidQA th, #androidQA td { padding:8px; text-align:left; white-space:nowrap; border-bottom:1px solid var(--line) }
+    #androidQA th { position:sticky; top:0; background:#1d2b22 }
+    #androidQA .scroll { overflow:auto; max-height:380px }
   </style>
 </head>
 <body>
@@ -130,6 +135,13 @@
   </header>
   <main>
     <h1>Graphics upgrade progress</h1>
+    <details id="androidQA">
+      <summary>Android compatibility and replay checks</summary>
+      <p id="androidStatus">Loading Android evidence…</p>
+      <p>🟢 Host replay passed · 🟡 Partial review · 🔴 Failed · 🔵 In development · ⚪ Untested · ➖ Not applicable</p>
+      <input id="romFilter" type="search" placeholder="Filter by game, CRC or version" aria-label="Filter Android rows">
+      <div id="androidTables"></div>
+    </details>
     <p class="lead" id="scope">English library</p>
     <div class="alert" id="alert" role="status" aria-live="polite"></div>
     <section class="panel recent" id="recent" aria-labelledby="recent-heading" hidden>
@@ -177,6 +189,60 @@
   </main>
   <script>
     "use strict";
+    async function loadAndroidMatrix() {
+      const status = document.getElementById("androidStatus");
+      const tables = document.getElementById("androidTables");
+      const filter = document.getElementById("romFilter");
+      try {
+        const response = await fetch("/api/android-matrix");
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        const tested = data.profiles.filter(([crc]) => data.replayed.includes(crc)).length;
+        const count = data.profiles.length;
+        status.textContent = data.date + " · ARM64 dev APK 1.6.1 · SHA-256 " + data.apk.slice(0,12) + " · Android " + data.revision + " · Tests " + data.tests +
+          " · " + tested + "/" + count + " graphics profiles replayed (" + Math.round(100*tested/count) +
+          "%). 5,480 host frames, 99 companion tests, 20 contour cases and 35,040 calendar samples. " +
+          "Still comparisons only. Hardware, live multiplayer, motion and save continuity pending. " +
+          "Timing in ms per host frame, single leftward run during compilation. Device speed remains unknown.";
+        function matrix(title, rows) {
+          const heading = document.createElement("h3");
+          heading.textContent = title;
+          const box = document.createElement("div");
+          box.className = "scroll";
+          const table = document.createElement("table");
+          rows.forEach((cells, i) => {
+            const row = table.insertRow();
+            cells.forEach(value => {
+              const cell = document.createElement(i ? "td" : "th");
+              cell.textContent = value;
+              row.append(cell);
+            });
+          });
+          box.append(table);
+          tables.append(heading, box);
+        }
+        matrix("Graphics profiles · timing before → after", [
+          ["Profile","CRC","Normal 2D","3D","4D Mode","Still review","3D ms","4D ms"],
+          ...data.profiles.map(([crc,name]) => {
+            const t = data.timings[crc];
+            const state = data.replayed.includes(crc) ? "🟢" : "⚪";
+            return [name, crc, state, state, state, t ? "🟡" : "⚪",
+                    t ? t.slice(0,2).join(" → ") : "⚪", t ? t.slice(2).join(" → ") : "⚪"];
+          })
+        ]);
+        data.tables.forEach((rows,i) => matrix(["Declared ROM features","Linux and 3DS tabs","Companion reads"][i] +
+          " · documentation only · " + (rows.length-1) + " rows", rows));
+        filter.oninput = () => {
+          for (const row of tables.querySelectorAll("tr")) {
+            row.hidden = row.rowIndex > 0 && !row.textContent.toLowerCase().includes(filter.value.trim().toLowerCase());
+          }
+        };
+      } catch {
+        status.textContent = "Android evidence unavailable.";
+      }
+    }
+    loadAndroidMatrix();
+
     const elements = Object.fromEntries(
       ["sync", "scope", "alert", "recent", "recent-total", "recent-build", "recent-list", "metrics", "coverage-detail", "games", "search", "filter", "status", "queue-count", "queue"]
         .map(id => [id, document.getElementById(id)])

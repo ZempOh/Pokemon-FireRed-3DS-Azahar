@@ -15,6 +15,19 @@ from scenery_dashboard import Progress, handler_for
 
 
 class DashboardTest(unittest.TestCase):
+    def test_android_matrix(self):
+        from scenery_dashboard import PAGE
+        data = json.loads((PAGE.parent / 'android.json').read_text('utf8'))
+        crcs = [row[0] for row in data['profiles']]
+        self.assertEqual(len(crcs), len(set(crcs)))
+        self.assertTrue(set(data['replayed']).issubset(crcs))
+        self.assertTrue(set(data['timings']).issubset(data['replayed']))
+        self.assertEqual(len(data['apk']), 64)
+        for table in data['tables']:
+            self.assertGreater(len(table), 1)
+            self.assertTrue(all(len(row) == len(table[0]) for row in table))
+
+
     def test_refresh_bad_records_and_previous_candidate(self):
         with tempfile.TemporaryDirectory() as root:
             completion = Path(root)

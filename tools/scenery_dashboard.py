@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from collections import Counter
 from datetime import datetime, timezone
 from functools import cache
@@ -17,7 +18,8 @@ from scenery_batch_plan import build_plan
 
 
 TOOLS = Path(__file__).resolve().parent
-COMPLETION = TOOLS.parents[1] / "scenery-completion"
+COMPLETION = Path(os.environ.get("POKEDAISY_COMPLETION", TOOLS.parents[1] / "scenery-completion"))
+sys.path.insert(0, str(COMPLETION))
 PAGE = TOOLS / "scenery-dashboard" / "index.html"
 QUEUE_CHECK = {
     "rooms": "full_size_visual_and_motion_review",
@@ -463,6 +465,8 @@ def handler_for(progress):
             try:
                 if path == "/":
                     self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                elif path == "/api/android-matrix":
+                    self.reply(200, (PAGE.parent / "android.json").read_bytes(), "application/json; charset=utf-8")
                 elif path == "/api/progress":
                     payload = json.dumps(progress.snapshot()).encode("utf-8")
                     self.reply(200, payload, "application/json; charset=utf-8")

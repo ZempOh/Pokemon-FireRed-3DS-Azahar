@@ -38,3 +38,41 @@ Use `--snapshot` on the dashboard command for one machine-readable view. Use
 root to verify refresh, bad records, and stale APK receipt handling with
 disposable files. The dashboard binds to this computer and uses the existing
 release artifacts without serving them.
+
+## Android 0898 development checks, 2026-12-21
+
+Open **Android compatibility and replay checks** in the existing dashboard.
+For a separate worktree set the POKEDAISY_COMPLETION environment variable to
+the absolute scenery-completion directory before launching the server.
+Run `python tools/android_matrix.py PATH_TO_PATCHED_ANDROID` to refresh the
+declared feature tables and graphics profiles. Keep the evidence fields in
+`tools/scenery-dashboard/android.json` tied to the tested revision. Clear
+replayed and timings before recording a new candidate.
+
+### Changes
+
+- 4f95b07e integrates rounded field and battle details, shared weather and the
+  FireRed joint badge pilot. Both partners need field6.
+- 7675690b adds per-row mist weights, directional depth shadows and lighter
+  shading on sculpted surfaces. The selector now says 4D Mode and keeps the
+  existing saved preference keys.
+- 522aee8b adds standalone C checks. Compile tools/check_field_lighting.c
+  with the patched app/src/main/cpp include directory and PK_SCULPT_TEST
+  set to 0 and 1. Run the calendar and battle checks with it set to 1.
+
+### Verification scope
+
+Comparison with the preceding local 3D lighting build covered 3,800 original
+frames and 1,680 additional leftward movement frames. Gameplay traces matched.
+The original 2D controls and standard 3D output matched. The 4D lighting
+changed as intended. Yellow, Crystal and FireRed each had 920 frame
+comparisons. Red, Blue, Gold and Silver each had 680. Only corresponding
+English profiles were exercised. Thumbnails of outdoor scenes were inspected
+for obvious new clipping. No game images or saved states are distributed.
+
+The leftward timing sample was taken during compilation. GB values are mean
+host times and FireRed values are medians. Variation includes slowdowns.
+Do not extrapolate to device performance. Confirm dense foliage, doorway
+occlusion, battle motion, mode switching, DS scenes, paired trainer saves and
+reconnection on hardware. The 28% figure measures host profile coverage only.
+The separately tracked release qualification remains unchanged.

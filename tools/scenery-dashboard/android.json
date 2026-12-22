@@ -3145,8 +3145,8 @@
     "fba55dd8"
   ],
   "pcChecks": {
-    "apk": "59dd1d5c1f2d920d6986a007a140de16bc5382492f58d0215aa0dbfced3c8e68",
-    "library": "013d3d9b2197a3c54797374145d0d18a3100fe04d283dcad4191becfb6faba92",
+    "apk": "9603af4398f15adf1ce606343accca0c46a476f9c695bb2fa6066e7c55e34f31",
+    "library": "382ab7b1ccfa3baeacb09340e8c8c6b13a7f6ab65dd9ec0069bce502a8a33922",
     "recognized": [
       "14465a33",
       "25c3d89f",
@@ -3327,7 +3327,7 @@
       }
     },
     "date": "2026-12-22",
-    "build": "Isolated 0902 APK 59dd1d5c1f2d",
+    "build": "Isolated 0903 APK 9603af4398f1",
     "frames": {
       "3358e30a": 920,
       "6bde3c3e": 680,
@@ -3344,7 +3344,7 @@
       "daffecec": 360,
       "fba55dd8": 360
     },
-    "notes": "QA 0902 passed 48 packaged ARM64 lighting checks and 300 synthetic mode checks. All 42 sampled traces matched 0901. The full PC runs below include those 21,560 checkpoints. Zero camera or actor frames means that route did not exercise the feature. DS checks cover boot and Expand only. Candidate versions are inferred from filenames. Thor performance is unmeasured.",
+    "notes": "QA 0903 · 22a4e8e · 3d1b13c. Packaged ARM64 passed 48 lighting and 300 synthetic mode checks. LeafGreen gained 1,120 camera frames per enhanced mode in Pallet Town. All other three-mode routes matched 0902. State replay compares native pixels after an in-memory restore. DS results cover startup and Expand. Zero camera or actor frames means the route missed that feature. Output changes require visual review. Thor performance remains unmeasured.",
     "stillReview": [
       "7d527d62",
       "3358e30a",
@@ -3370,7 +3370,7 @@
       "daffecec": "RR",
       "fba55dd8": "RR"
     },
-    "devicePackage": "PokeDaisy QA 0902 · com.pokedaisy.app.qa898",
+    "devicePackage": "PokeDaisy QA 0903 · com.pokedaisy.app.qa898",
     "additional": {
       "5e704d77": "Fakemon · Isolated APK accepted the verified ROM-derived row for Wide and field lookup. Gameplay pending.",
       "b64a5efb": "HeartGold · New Bark, 1,110 frames on an older PC renderer. Disposable save unchanged.",
@@ -3424,7 +3424,8 @@
             "actorFrames": 400,
             "tiles": 401
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "3358e30a": {
         "samples": 1320,
@@ -3446,7 +3447,8 @@
             "actorFrames": 81,
             "tiles": 81
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "4b3d4957": {
         "samples": 2200,
@@ -3468,7 +3470,8 @@
             "actorFrames": 1315,
             "tiles": 1651
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "558ae42f": {
         "samples": 2200,
@@ -3490,7 +3493,8 @@
             "actorFrames": 1483,
             "tiles": 2636
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "5e704d77": {
         "samples": 2200,
@@ -3512,7 +3516,8 @@
             "actorFrames": 737,
             "tiles": 758
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "6bde3c3e": {
         "samples": 1320,
@@ -3534,7 +3539,8 @@
             "actorFrames": 82,
             "tiles": 163
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "7d527d62": {
         "samples": 880,
@@ -3556,7 +3562,8 @@
             "actorFrames": 45,
             "tiles": 124
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "8ad48636": {
         "samples": 1320,
@@ -3578,7 +3585,8 @@
             "actorFrames": 82,
             "tiles": 163
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "9f7fdd53": {
         "samples": 880,
@@ -3600,7 +3608,8 @@
             "actorFrames": 45,
             "tiles": 122
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "d6da8a1a": {
         "samples": 880,
@@ -3622,7 +3631,8 @@
             "actorFrames": 45,
             "tiles": 120
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "daffecec": {
         "samples": 880,
@@ -3635,16 +3645,17 @@
             "tiles": 0
           },
           "3": {
-            "lensFrames": 0,
+            "lensFrames": 74,
             "actorFrames": 70,
             "tiles": 140
           },
           "4": {
-            "lensFrames": 0,
+            "lensFrames": 74,
             "actorFrames": 401,
             "tiles": 492
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "dd88761c": {
         "samples": 880,
@@ -3666,7 +3677,8 @@
             "actorFrames": 393,
             "tiles": 414
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "f2d16ebd": {
         "samples": 2200,
@@ -3688,7 +3700,8 @@
             "actorFrames": 1773,
             "tiles": 6121
           }
-        }
+        },
+        "restoredPerMode": 120
       },
       "fba55dd8": {
         "samples": 2200,
@@ -3710,7 +3723,8 @@
             "actorFrames": 1604,
             "tiles": 1604
           }
-        }
+        },
+        "restoredPerMode": 120
       }
     },
     "dsSmoke": {
@@ -3985,12 +3999,12 @@
             "tiles": 0
           },
           "3": {
-            "lensFrames": 0,
+            "lensFrames": 1120,
             "actorFrames": 1075,
             "tiles": 2130
           },
           "4": {
-            "lensFrames": 0,
+            "lensFrames": 1120,
             "actorFrames": 7439,
             "tiles": 9262
           }

@@ -138,7 +138,7 @@
     <details id="androidQA" open>
       <summary>Android compatibility and replay checks</summary>
       <p id="androidStatus">Loading Android evidence…</p>
-      <p>🟢 0898 host replay passed · 🟡 Partial review · 🔴 Failed · 🔵 In development · ⚪ Untested · ➖ Not applicable</p>
+      <p>🟢 Listed check passed · 🟡 Partial review · 🔴 Failed · 🔵 In development · ⚪ Untested · ➖ Not applicable</p>
       <input id="romFilter" type="search" placeholder="Filter by game, CRC or version" aria-label="Filter Android rows">
       <div id="androidTables"></div>
     </details>
@@ -214,7 +214,7 @@
           "%). " + frames.toLocaleString() + " PC frame comparisons including the earlier 5,480. " +
           "The selector check exercises the packaged native code without running a game. " +
           "Timings are host milliseconds per frame by route (L left, R right). " +
-          "Hardware, multiplayer and save continuity remain pending.";
+            "Hardware, multiplayer and battery save continuity remain pending.";
         const notes = document.createElement("p");
         notes.textContent = latest.notes;
         if (latest.devicePackage) {
@@ -241,14 +241,15 @@
           box.append(table);
           tables.append(heading, box);
         }
-        matrix("0902 PC results · output changes are not visual approvals", [
-          ["Game", "Profile CRC", "ARM64 lighting", "PC route", "Native matches", "2D → 3D changes", "3D → 4D changes", "DS Expand", "Candidate awaiting verification"],
+        matrix("PC verification · " + latest.build, [
+          ["Game", "Profile CRC", "ARM64 lighting", "PC route", "Native matches", "2D → 3D changes", "3D → 4D changes", "State replay per mode", "DS Expand", "Candidate awaiting verification"],
           ...data.profiles.map(([crc, name]) => {
             const run = routes[crc];
             const pending = ds[crc] ? "➖" : "⚪";
             return [name, crc, latest.lighting?.includes(crc) ? "🟢 Synthetic" : "⚪",
                     ds[crc] ? "🟡 Boot only" : latest.everyFrame?.[crc] ? "🟢 Every frame" : run ? "🟢 Sampled" : "⚪ Untested",
                     run?.samples ?? ds[crc]?.nativeMatches ?? pending, run?.changed3D ?? pending, run?.changed4D ?? pending,
+                    run?.restoredPerMode ?? latest.portable?.[crc]?.restoredPerMode ?? "⚪",
                     ds[crc] ? ds[crc].expandedFrames + " frames · " + ds[crc].wideChanges + " changes" : "➖",
                     latest.missingInputs?.[name] ?? "—"];
           })

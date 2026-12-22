@@ -34,6 +34,28 @@ class DashboardTest(unittest.TestCase):
             self.assertTrue(all(len(row) == len(table[0]) for row in table))
 
 
+    def test_pc_coverage_has_no_double_counted_or_inferred_results(self):
+        data = json.loads((scenery_dashboard.PAGE.parent / "android.json").read_bytes())
+        checks = data["pcChecks"]
+        names = dict(data["profiles"])
+        routes = {**checks["portable"], **checks["everyFrame"]}
+        ds = checks["dsFrames"]
+        self.assertTrue(routes.keys().isdisjoint(ds))
+        self.assertTrue((routes.keys() | ds.keys()) <= names.keys())
+        self.assertEqual(set(checks["missingInputs"]), {names[k] for k in names.keys() - routes.keys() - ds.keys()})
+        for crc, run in routes.items():
+            if crc in checks["everyFrame"] and crc in checks["portable"]:
+                self.assertEqual(run["samples"], 15 * checks["portable"][crc]["samples"])
+            for field in ("changed3D", "changed4D"):
+                self.assertTrue(0 <= run[field] <= run["samples"])
+            for mode in ("0", "3", "4"):
+                counters = run["render"][mode]
+                for field in ("lensFrames", "actorFrames"):
+                    self.assertTrue(0 <= counters[field] <= (run["samples"] if mode != "0" else 0))
+        for row in ds.values():
+            self.assertEqual(row["nativeMatches"], row["expandedFrames"])
+            self.assertTrue(0 < row["wideChanges"] < row["expandedFrames"])
+
     def test_android_without_private_ledger(self):
         with unittest.mock.patch.object(scenery_dashboard, "gate", None):
             with ThreadingHTTPServer(("127.0.0.1", 0), handler_for(Progress())) as server:

@@ -241,7 +241,7 @@
           tables.append(heading, box);
         }
         matrix("0901 PC results · output changes are not visual approvals", [
-          ["Game", "Profile CRC", "ARM64 lighting", "Native matches", "2D → 3D changes", "3D → 4D changes", "DS Expand", "Missing input"],
+          ["Game", "Profile CRC", "ARM64 lighting", "Native matches", "2D → 3D changes", "3D → 4D changes", "DS Expand", "Candidate awaiting verification"],
           ...data.profiles.map(([crc, name]) => {
             const run = routes[crc];
             const pending = ds[crc] ? "➖" : "⚪";
@@ -250,6 +250,13 @@
                     ds[crc] ? "🟡 Boot · " + ds[crc] + " frames per run" : "➖", latest.missingInputs?.[name] ?? "—"];
           })
         ]);
+        if (latest.conversionChecks) {
+          matrix("Local patch and revision checks", [
+            ["Game", "Registered CRC", "Result"],
+            ...data.profiles.filter(([crc]) => latest.conversionChecks[crc])
+                .map(([crc, name]) => [name, crc, latest.conversionChecks[crc]])
+          ]);
+        }
         matrix("0898 gameplay and timings · current native selectors", [
           ["Profile","CRC","Selector","0898 frames","Normal 2D","3D","4D Mode","Still review","Route","3D ms","4D ms","Voxel","Wide","Field","Sprites"],
           ...data.profiles.map(([crc,name]) => {

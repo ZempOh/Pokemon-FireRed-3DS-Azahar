@@ -240,7 +240,7 @@
           box.append(table);
           tables.append(heading, box);
         }
-        matrix("0901 PC results · output changes are not visual approvals", [
+        matrix("0902 PC results · output changes are not visual approvals", [
           ["Game", "Profile CRC", "ARM64 lighting", "Native matches", "2D → 3D changes", "3D → 4D changes", "DS Expand", "Candidate awaiting verification"],
           ...data.profiles.map(([crc, name]) => {
             const run = routes[crc];
@@ -250,6 +250,21 @@
                     ds[crc] ? "🟡 Boot · " + ds[crc] + " frames per run" : "➖", latest.missingInputs?.[name] ?? "—"];
           })
         ]);
+        matrix("Camera and actor coverage · sampled frames", [
+          ["Game", "Samples", "3D camera", "4D camera", "3D actors", "4D actors", "4D tiles exported"],
+          ...data.profiles.filter(([crc]) => routes[crc]?.render).map(([crc, name]) => {
+            const run = routes[crc];
+            const standard = run.render["3"], sculpt = run.render["4"];
+            return [name, run.samples, standard.lensFrames, sculpt.lensFrames,
+                    standard.actorFrames, sculpt.actorFrames, sculpt.tiles];
+          })
+        ]);
+        if (latest.actorBenchmark) {
+          matrix("PC actor draw · median microseconds over six timed runs", [
+            ["Mode", "0901", "0902", "Output cases matched"],
+            ...latest.actorBenchmark.map(row => [row.mode, ...row.median, row.cases])
+          ]);
+        }
         if (latest.conversionChecks) {
           matrix("Local patch and revision checks", [
             ["Game", "Registered CRC", "Result"],

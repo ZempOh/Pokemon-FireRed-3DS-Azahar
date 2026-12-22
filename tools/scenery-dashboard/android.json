@@ -3145,8 +3145,8 @@
     "fba55dd8"
   ],
   "pcChecks": {
-    "apk": "bccac95c9794965d6c0b3a23e68f2458fd17b361fbeef31f5984ed8c81ed8a7d",
-    "library": "b1a34db53e8bc08e921d5409f317ca4f35c1d91f4cbb55aabf18b0d3cf387bb3",
+    "apk": "59dd1d5c1f2d920d6986a007a140de16bc5382492f58d0215aa0dbfced3c8e68",
+    "library": "013d3d9b2197a3c54797374145d0d18a3100fe04d283dcad4191becfb6faba92",
     "recognized": [
       "14465a33",
       "25c3d89f",
@@ -3327,7 +3327,7 @@
       }
     },
     "date": "2026-12-22",
-    "build": "Isolated 0901 APK bccac95c9794",
+    "build": "Isolated 0902 APK 59dd1d5c1f2d",
     "frames": {
       "3358e30a": 920,
       "6bde3c3e": 680,
@@ -3344,7 +3344,7 @@
       "daffecec": 360,
       "fba55dd8": 360
     },
-    "notes": "0901 passed 48 lighting cases and 300 synthetic mode checks on packaged ARM64 code. PC routes use the same native sources. Counts show matching native frame hashes, with 3D and 4D output differences sampled every 15 frames. DS checks only cover boot and Expand. Historical 0898 replays, still reviews and timings are separate. Device FPS remains unmeasured. Candidate versions come from filenames only and do not count towards coverage.",
+    "notes": "0902 passed 48 packaged ARM64 lighting checks and 300 synthetic mode checks. PC routes sample every 15 frames. All 42 route traces matched the 0901 reference with the same camera configuration. Zero camera or actor frames means the route did not exercise that path. Actor timings measure one PC draw. Android FPS is unmeasured. DS results cover boot and Expand. Candidate versions are inferred from filenames.",
     "stillReview": [
       "7d527d62",
       "3358e30a",
@@ -3370,7 +3370,7 @@
       "daffecec": "RR",
       "fba55dd8": "RR"
     },
-    "devicePackage": "PokeDaisy QA 0901 · com.pokedaisy.app.qa898",
+    "devicePackage": "PokeDaisy QA 0902 · com.pokedaisy.app.qa898",
     "additional": {
       "5e704d77": "Fakemon · Isolated APK accepted the verified ROM-derived row for Wide and field lookup. Gameplay pending.",
       "b64a5efb": "HeartGold · New Bark, 1,110 frames on an older PC renderer. Disposable save unchanged.",
@@ -3406,73 +3406,311 @@
     "portable": {
       "14465a33": {
         "samples": 2200,
-        "changed3D": 406,
-        "changed4D": 30
+        "changed3D": 407,
+        "changed4D": 407,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 8,
+            "tiles": 8
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 400,
+            "tiles": 401
+          }
+        }
       },
       "3358e30a": {
         "samples": 1320,
         "changed3D": 81,
-        "changed4D": 81
+        "changed4D": 81,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 81,
+            "actorFrames": 81,
+            "tiles": 81
+          },
+          "4": {
+            "lensFrames": 81,
+            "actorFrames": 81,
+            "tiles": 81
+          }
+        }
       },
       "4b3d4957": {
         "samples": 2200,
-        "changed3D": 1495,
-        "changed4D": 338
+        "changed3D": 1496,
+        "changed4D": 1471,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 1315,
+            "tiles": 1651
+          }
+        }
       },
       "558ae42f": {
         "samples": 2200,
         "changed3D": 1653,
-        "changed4D": 1651
+        "changed4D": 1652,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 1483,
+            "tiles": 2636
+          }
+        }
       },
       "5e704d77": {
         "samples": 2200,
         "changed3D": 830,
-        "changed4D": 325
+        "changed4D": 830,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 277,
+            "tiles": 277
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 737,
+            "tiles": 758
+          }
+        }
       },
       "6bde3c3e": {
         "samples": 1320,
         "changed3D": 82,
-        "changed4D": 82
+        "changed4D": 82,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 82,
+            "actorFrames": 81,
+            "tiles": 81
+          },
+          "4": {
+            "lensFrames": 82,
+            "actorFrames": 82,
+            "tiles": 163
+          }
+        }
       },
       "7d527d62": {
-        "samples": 800,
-        "changed3D": 439,
-        "changed4D": 426
+        "samples": 880,
+        "changed3D": 518,
+        "changed4D": 505,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 45,
+            "actorFrames": 45,
+            "tiles": 124
+          },
+          "4": {
+            "lensFrames": 45,
+            "actorFrames": 45,
+            "tiles": 124
+          }
+        }
       },
       "8ad48636": {
         "samples": 1320,
         "changed3D": 82,
-        "changed4D": 82
+        "changed4D": 82,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 82,
+            "actorFrames": 81,
+            "tiles": 81
+          },
+          "4": {
+            "lensFrames": 82,
+            "actorFrames": 82,
+            "tiles": 163
+          }
+        }
       },
       "9f7fdd53": {
-        "samples": 800,
-        "changed3D": 440,
-        "changed4D": 428
+        "samples": 880,
+        "changed3D": 520,
+        "changed4D": 508,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 46,
+            "actorFrames": 45,
+            "tiles": 122
+          },
+          "4": {
+            "lensFrames": 46,
+            "actorFrames": 45,
+            "tiles": 122
+          }
+        }
       },
       "d6da8a1a": {
-        "samples": 800,
-        "changed3D": 440,
-        "changed4D": 428
+        "samples": 880,
+        "changed3D": 520,
+        "changed4D": 508,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 46,
+            "actorFrames": 45,
+            "tiles": 120
+          },
+          "4": {
+            "lensFrames": 46,
+            "actorFrames": 45,
+            "tiles": 120
+          }
+        }
       },
       "daffecec": {
-        "samples": 800,
-        "changed3D": 419,
-        "changed4D": 323
+        "samples": 880,
+        "changed3D": 498,
+        "changed4D": 497,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 70,
+            "tiles": 140
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 401,
+            "tiles": 492
+          }
+        }
       },
       "dd88761c": {
-        "samples": 800,
-        "changed3D": 411,
-        "changed4D": 323
+        "samples": 880,
+        "changed3D": 490,
+        "changed4D": 489,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 74,
+            "actorFrames": 349,
+            "tiles": 349
+          },
+          "4": {
+            "lensFrames": 74,
+            "actorFrames": 393,
+            "tiles": 414
+          }
+        }
       },
       "f2d16ebd": {
         "samples": 2200,
         "changed3D": 1838,
-        "changed4D": 1838
+        "changed4D": 1838,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 1773,
+            "tiles": 6121
+          }
+        }
       },
       "fba55dd8": {
         "samples": 2200,
         "changed3D": 1610,
-        "changed4D": 6
+        "changed4D": 1604,
+        "render": {
+          "0": {
+            "lensFrames": 0,
+            "actorFrames": 0,
+            "tiles": 0
+          },
+          "3": {
+            "lensFrames": 0,
+            "actorFrames": 1,
+            "tiles": 1
+          },
+          "4": {
+            "lensFrames": 0,
+            "actorFrames": 1604,
+            "tiles": 1604
+          }
+        }
       }
     },
     "dsSmoke": {
@@ -3496,6 +3734,24 @@
       "2be557a3": "Local BPS needs b7aca3ff and produces 5b5e4ecb, outside this profile",
       "63478921": "Local alternate CRC 10ef71a7",
       "6c5ee1b2": "Local releases 4.0 through 4.1.0 differ from this profile"
-    }
+    },
+    "actorBenchmark": [
+      {
+        "mode": "3D",
+        "median": [
+          184.65,
+          53.7
+        ],
+        "cases": 576
+      },
+      {
+        "mode": "4D",
+        "median": [
+          188.5,
+          53.3
+        ],
+        "cases": 576
+      }
+    ]
   }
 }

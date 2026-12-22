@@ -241,6 +241,17 @@
           box.append(table);
           tables.append(heading, box);
         }
+        if (latest.unitTests) {
+          matrix("PC unit tests · " + latest.build, [
+            ["Run", "Passed", "Failed", "Skipped", "Scope"],
+            ...latest.unitTests.map(row => [
+              row.name, row.passed, row.failed ? "🔴 " + row.failed : 0, row.skipped, row.scope
+            ])
+          ]);
+          const explanation = document.createElement("p");
+          explanation.textContent = latest.unitNotes;
+          tables.append(explanation);
+        }
         matrix("PC verification · " + latest.build, [
           ["Game", "Profile CRC", "ARM64 lighting", "PC route", "Native matches", "2D → 3D changes", "3D → 4D changes", "State replay per mode", "DS Expand", "Candidate awaiting verification"],
           ...data.profiles.map(([crc, name]) => {

@@ -3145,7 +3145,7 @@
     "fba55dd8"
   ],
   "pcChecks": {
-    "apk": "9603af4398f15adf1ce606343accca0c46a476f9c695bb2fa6066e7c55e34f31",
+    "apk": "968c8196903e012650d0decd159d857e87ff306b35bfcc05672134edcc04b706",
     "library": "382ab7b1ccfa3baeacb09340e8c8c6b13a7f6ab65dd9ec0069bce502a8a33922",
     "recognized": [
       "14465a33",
@@ -3327,7 +3327,7 @@
       }
     },
     "date": "2026-12-22",
-    "build": "Isolated 0903 APK 9603af4398f1",
+    "build": "Isolated 0904 APK 968c8196903e",
     "frames": {
       "3358e30a": 920,
       "6bde3c3e": 680,
@@ -3344,7 +3344,7 @@
       "daffecec": 360,
       "fba55dd8": 360
     },
-    "notes": "QA 0903 · 22a4e8e · 3d1b13c. Packaged ARM64 passed 48 lighting and 300 synthetic mode checks. LeafGreen gained 1,120 camera frames per enhanced mode in Pallet Town. All other three-mode routes matched 0902. State replay compares native pixels after an in-memory restore. DS results cover startup and Expand. Zero camera or actor frames means the route missed that feature. Output changes require visual review. Thor performance remains unmeasured.",
+    "notes": "QA 0904 · 485b056 · 7ee237a. The packaged ARM64 renderer is byte-identical to 0903. All 25 selectors, 48 lighting checks and 300 synthetic mode checks passed again. Camera and state results below come from the 0903 PC renderer. DS runs cover boot and Expand only. Zero indicates a feature was not exercised. Visual review and Thor performance testing remain incomplete.",
     "stillReview": [
       "7d527d62",
       "3358e30a",
@@ -3370,7 +3370,7 @@
       "daffecec": "RR",
       "fba55dd8": "RR"
     },
-    "devicePackage": "PokeDaisy QA 0903 · com.pokedaisy.app.qa898",
+    "devicePackage": "PokeDaisy QA 0904 · com.pokedaisy.app.qa898",
     "additional": {
       "5e704d77": "Fakemon · Isolated APK accepted the verified ROM-derived row for Wide and field lookup. Gameplay pending.",
       "b64a5efb": "HeartGold · New Bark, 1,110 frames on an older PC renderer. Disposable save unchanged.",
@@ -4090,6 +4090,40 @@
         "expandedFrames": 1110,
         "wideChanges": 160
       }
-    }
+    },
+    "unitTests": [
+      {
+        "name": "App",
+        "scope": "Gradle dev tests with temporary files",
+        "suites": 174,
+        "passed": 4019,
+        "failed": 0,
+        "skipped": 46
+      },
+      {
+        "name": "Shared",
+        "scope": "Standard Gradle companion run",
+        "suites": 218,
+        "passed": 996,
+        "failed": 0,
+        "skipped": 309
+      },
+      {
+        "name": "Scenery",
+        "scope": "One private ledger test unavailable",
+        "passed": 77,
+        "failed": 0,
+        "skipped": 1
+      },
+      {
+        "name": "Shared with 35 local files",
+        "scope": "Separate repeat with regional revisions",
+        "suites": 218,
+        "passed": 1103,
+        "failed": 6,
+        "skipped": 196
+      }
+    ],
+    "unitNotes": "The expanded run repeats the shared suite. Its six failures were collection-size checks. EXP Share and level caps checked 9 of 15 required builds. HM access, Pokémon Centers and reusable TMs checked 21 of 30. Field items checked 13 of 40. Current test counts exclude the earlier failed build. Local files are never included in the report."
   }
 }

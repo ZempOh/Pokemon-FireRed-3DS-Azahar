@@ -1,0 +1,38 @@
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -1420,8 +1420,11 @@
+             }
+             val voxelWanted = !probeOnly && wideWanted != WideScreen.OFF && wideWanted == wideVoxelGame
+             // Apply at a frame boundary, including a first-frame reset after switching ROMs.
++            // UI changes can arrive during a native call. Cache exactly the scale sent
++            // for this frame so the next frame still sees any newer request.
++            val frameDsScale = if (nds) ndsScale else 1
+             val sculptWanted = if (nds) {
+-                if (ndsScale == 2 && nativeDsClock) sculptProfile else 0
++                if (frameDsScale == 2 && nativeDsClock) sculptProfile else 0
+             } else if (voxelWanted && sculptProfile == wideWanted) wideWanted else 0
+             if (sculptApplied != sculptWanted) {
+                 MgbaCore.pkSetSculptProfile(sculptWanted)
+@@ -1523,7 +1526,7 @@
+             if (onTrainerHandoff?.invoke(quiet) == true && quiet) keys = MgbaCore.Key.A
+             MgbaCore.pkSetKeys(keys)
+             if (nds) {
+-                val desiredBattleDetail = ndsScale == 2 && pokemonDetail
++                val desiredBattleDetail = frameDsScale == 2 && pokemonDetail
+                 if (desiredBattleDetail != ndsBattleDetailApplied) {
+                     MgbaCore.pkNdsSetBattleDetail(desiredBattleDetail)
+                     ndsBattleDetailApplied = desiredBattleDetail
+@@ -1533,9 +1536,9 @@
+                     MgbaCore.pkNdsSetVisualClimate(desiredClimate)
+                     ndsClimateApplied = desiredClimate
+                 }
+-                if (ndsScale != ndsScaleSet) {
+-                    MgbaCore.pkNdsSetScale(ndsScale)
+-                    ndsScaleSet = ndsScale
++                if (frameDsScale != ndsScaleSet) {
++                    MgbaCore.pkNdsSetScale(frameDsScale)
++                    ndsScaleSet = frameDsScale
+                 }
+                 // Fast-forward on the refresh shows the last frame of each group: the others skip their drawing, and
+                 // EXPAND's slices (drawn after a frame, for the next) only come before a shown one - drawing them for

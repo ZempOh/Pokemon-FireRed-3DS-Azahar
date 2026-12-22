@@ -1,0 +1,93 @@
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/LibraryActivity.kt b/app/src/main/kotlin/com/pokedaisy/app/LibraryActivity.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/LibraryActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LibraryActivity.kt
+@@ -627,7 +627,7 @@
+                     OptionListWindow(m, Modifier.fillMaxWidth().padding(horizontal = SCREEN_MARGIN)) {
+                         GbaText(
+                             if (searchQuery.isNotBlank()) tr("No games match your search.") else tr(
+-                                "No ROMs yet. Tap + to add a ROM file (a .gba, .zip or .7z) or your ROMs folders, or drop files into {0}",
++                                "Tap + to import a game. QA saves stay in this app. Imported games are stored in {0}",
+                                 "Android/data/$packageName/files/roms/",
+                             ),
+                             OptionColors.label, OptionColors.labelShadow, small, maxLines = Int.MAX_VALUE,
+@@ -733,7 +733,7 @@
+         Box(Modifier.fillMaxSize()) {
+             if (addMenu) {
+                 OptionSelector(
+-                    tr("ADD GAMES"), AddChoice.entries.toList(), AddChoice.FILE, { tr(it.label) }, m,
++                    tr("ADD GAMES"), listOf(AddChoice.FILE, AddChoice.PATCH), AddChoice.FILE, { tr(it.label) }, m,
+                     onPick = ::pickAdd,
+                     onDismiss = { addMenu = false },
+                     badge = { if (it == AddChoice.PATCH) com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.ROM_PATCH) else null },
+@@ -1210,19 +1210,6 @@
+                 add(RomMenuItem(tr("SAVE EDITOR"), LibraryIcons.Inventory2, opens = true) {
+                     startActivity(Intent(this@LibraryActivity, SaveEditorActivity::class.java).putExtra(SaveEditorActivity.EXTRA_ROM, rom.absolutePath))
+                 })
+-            }
+-            // This game's saves in a folder of its own (another emulator's), or back to the usual search.
+-            add(RomMenuItem(tr("SAVE FOLDER"), LibraryIcons.Folder, opens = true) {
+-                if (!StorageAccess.hasAllFilesAccess(this@LibraryActivity)) {
+-                    StorageAccess.requestAllFilesAccess(this@LibraryActivity)
+-                    Toast.makeText(this@LibraryActivity, tr("Grant \"All files access\", then tap the button again"), Toast.LENGTH_LONG).show()
+-                } else {
+-                    saveFolderTarget = rom
+-                    pickGameSaveFolder.launch(null)
+-                }
+-            })
+-            if (prefs.romSaveDir(rom) != null) {
+-                add(RomMenuItem(tr("DEFAULT SAVE FOLDER"), LibraryIcons.FolderOff) { setGameSaveFolder(rom, null) })
+             }
+             // The game's cheats, on Settings' CHEATS page.
+             add(RomMenuItem(tr("CHEATS"), LibraryIcons.Code, opens = true) {
+@@ -2308,7 +2295,7 @@
+                     OptionListWindow(m, Modifier.fillMaxWidth().padding(horizontal = SCREEN_MARGIN)) {
+                         GbaText(
+                             if (library.isNotEmpty()) emptyViewText(launcher.view) else if (searchQuery.isNotBlank()) tr("No games match your search.") else tr(
+-                                "No ROMs yet. Tap + to add a ROM file (a .gba, .zip or .7z) or your ROMs folders, or drop files into {0}",
++                                "Tap + to import a game. QA saves stay in this app. Imported games are stored in {0}",
+                                 "Android/data/$packageName/files/roms/",
+                             ),
+                             OptionColors.label, OptionColors.labelShadow, small, maxLines = Int.MAX_VALUE,
+@@ -2475,6 +2462,7 @@
+
+     private fun startSetup() {
+         setup = SetupState().apply {
++            readButtons(this)
+             hasAccess = StorageAccess.hasAllFilesAccess(this@LibraryActivity)
+             romsFolders = prefs.romsFolders
+             if (romsFolders.isNotEmpty()) found = RomFolder.found(this@LibraryActivity, prefs).map(::romLabel)
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/SettingsActivity.kt b/app/src/main/kotlin/com/pokedaisy/app/SettingsActivity.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/SettingsActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/SettingsActivity.kt
+@@ -976,7 +976,6 @@
+                 ssLogin.refresh(prefs) { r -> runOnUiThread { r() } }
+                 screen = Screen.SCREENSCRAPER
+             }.takeIf { ScreenScraperClient.enabled },
+-            SettingRow(tk("FOLDERS"), null, opensPage = true, subtitle = "Where ROMs, saves and states live", labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.ROMS_FOLDERS)) { screen = Screen.FOLDERS },
+             SettingRow(tk("HIDDEN GAMES"), RomFolder.hiddenRoms(this@SettingsActivity, prefs).size.takeIf { it > 0 }?.toString() ?: tk("NONE"), opensPage = true) { screen = Screen.HIDDEN },
+             // A game's GameShark / Action Replay / CodeBreaker codes, on their own page.
+             SettingRow(tk("CHEATS"), onOff(prefs.cheatsEnabled), opensPage = true) { screen = Screen.CHEATS },
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/SetupScreen.kt b/app/src/main/kotlin/com/pokedaisy/app/SetupScreen.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/SetupScreen.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/SetupScreen.kt
+@@ -44,8 +44,8 @@
+     enum class Step { ROMS, SAVES, BUTTONS, MEDIA, COVERS }
+
+     /** The steps shown: GAME MEDIA only while ScreenScraper is on. */
+-    val steps: List<Step> = Step.entries.filter { it != Step.MEDIA || ScreenScraperClient.enabled }
+-    var step by mutableStateOf(Step.ROMS)
++    val steps: List<Step> = listOfNotNull(Step.BUTTONS, Step.MEDIA.takeIf { ScreenScraperClient.enabled }, Step.COVERS)
++    var step by mutableStateOf(steps.first())
+     val index get() = steps.indexOf(step)
+     /** Opened by Settings' RUN SETUP: BACK on the first step returns there. */
+     var fromSettings by mutableStateOf(false)
+diff --git a/app/src/dev/res/values/strings.xml b/app/src/dev/res/values/strings.xml
+--- a/app/src/dev/res/values/strings.xml
++++ b/app/src/dev/res/values/strings.xml
+@@ -1,5 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <!-- The dev build (beside the release app): its own name in the launcher. -->
+ <resources>
+-    <string name="app_name">PokeDaisy QA 0898</string>
++    <string name="app_name">PokeDaisy QA 0900</string>
+ </resources>

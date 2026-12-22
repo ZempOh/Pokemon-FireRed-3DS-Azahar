@@ -1,0 +1,29 @@
+diff --git a/app/src/main/cpp/pk_field_lighting.h b/app/src/main/cpp/pk_field_lighting.h
+--- a/app/src/main/cpp/pk_field_lighting.h
++++ b/app/src/main/cpp/pk_field_lighting.h
+@@ -29,7 +29,6 @@
+         const int i=y*w+x;
+         if (!depth[i] || depth[i]==UINT32_MAX) continue;
+         const unsigned row=depth[i]>>9;
+-        uint32_t color=view->out[i];
+         // Sample towards the upper-left light, with a softer second ring.
+         // Read only depth so traversal order cannot smear the source art.
+         unsigned shade=0;
+@@ -39,10 +38,14 @@
+         if (x>=2 && y>=2) shade+=2*voxelContact(row,depth[i-2*w-2]);
+         // Existing sculpted surfaces already have baked directional shading.
+         if (sculpt) shade=(shade+1)/2;
++        // Use each object's ground position so tall roofs stay one color.
++        const unsigned haze = voxelClimate.outdoor && (int)row<focus && row<VOXEL_SOURCE_MAX
++            ? mist[row] : 0;
++        // Most near terrain needs neither effect. Leave its framebuffer lines clean.
++        if (!shade && !haze) continue;
++        uint32_t color=view->out[i];
+         if (shade) color=voxelShade(color,256-shade);
+-        // Use each object's ground position so tall roofs stay one color.
+-        if (voxelClimate.outdoor && (int)row<focus && row<VOXEL_SOURCE_MAX && mist[row])
+-            color=climateMix(color,0x00efdbc4u,mist[row]);
++        if (haze) color=climateMix(color,0x00efdbc4u,haze);
+         view->out[i]=color;
+     }
+ }

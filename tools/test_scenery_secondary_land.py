@@ -227,6 +227,8 @@ class SecondaryLandTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);generate(CAPS,[],root)
    checks=[]
+   land_cases=[]
+   mask_cases=[]
    for p in CAPS:
     if p['game'] in ('modern-emerald','lazarus','seaglass'):
      for land in p['land']:
@@ -235,9 +237,7 @@ class SecondaryLandTests(unittest.TestCase):
     for land in p.get('secondary_land',[]):
      crc=int(p['rom_crc32'],16);primary=int(land['primary'],16);secondary=int(land['secondary'],16)
      for mid in land['ids']:
-      checks.append(f'assert(scenerySecondaryLand({crc}u,{primary}u,{secondary}u,{mid}));')
-      for a,b,c in ((crc+1,primary,secondary),(crc,primary+4,secondary),(crc,primary,secondary+4)):
-       checks.append(f'assert(!scenerySecondaryLand({a}u,{b}u,{c}u,{mid}));')
+      land_cases.append(f'{{{crc}u,{primary}u,{secondary}u,{mid}}}')
    # Explicit Fakemon roof, fence, mailbox, water and unallocated cells.
    for mid in (0x281,0x282,0x284,0x2a5,0x2d2,0x2ff):
     checks.append(f'assert(!scenerySecondaryLand(0x5e704d77,0x082d4a94,0x082d4aac,{mid}));')
@@ -246,8 +246,10 @@ class SecondaryLandTests(unittest.TestCase):
      crc=int(p['rom_crc32'],16);primary=int(group['primary'],16);secondary=int(group['secondary'],16)
      for cell in group['cells']:
       mid=cell['id']
-      for y,bits in enumerate(cell['rows']):checks.append(f'assert(scenerySecondaryLandMask({crc}u,{primary}u,{secondary}u,{mid})[{y}]=={bits});')
-      checks.append(f'assert(!scenerySecondaryLandMask({crc}u,{primary}u,{secondary+4}u,{mid}));')
+      self.assertEqual(len(cell['rows']),16)
+      self.assertTrue(all(0 <= value <= 65535 for value in cell['rows']))
+      rows=','.join(map(str,cell['rows']))
+      mask_cases.append(f'{{{crc}u,{primary}u,{secondary}u,{mid},{{{rows}}}}}')
    checks+=['assert(scenerySecondaryLandMask(0x5e704d77,0x082d4a94,0x082d4aac,0x282)[0]==65535);',
             'assert(scenerySecondaryLandMask(0x5e704d77,0x082d4a94,0x082d4aac,0x282)[15]==0);',
             'assert(!(scenerySecondaryLandMask(0x5e704d77,0x082d4a94,0x082d4aac,0x284)[4]&(1<<4)));',
@@ -258,7 +260,36 @@ class SecondaryLandTests(unittest.TestCase):
             'assert(!sceneryLand(0x5e704d77,0x082d4a94,3));',
             'assert(!(scenerySecondaryLandMask(0x5e704d77,0x082d4a94,0x082d4aac,3)[5]&(1<<8)));',
             'assert(scenerySecondaryLandMask(0x5e704d77,0x082d4a94,0x082d4aac,3)[15]&1);']
-   source=root/'check.c';source.write_text('#include <assert.h>\n#include "pk_scenery_candidates.h"\nint main(void){'+''.join(checks)+'return 0;}')
+   # Keep the generated data separate from the C assertions. Thousands of
+   # repeated assertion strings make the single function expensive to compile.
+   self.assertTrue(land_cases and mask_cases)
+   program="""#include <assert.h>
+#include "pk_scenery_candidates.h"
+struct Land { uint32_t crc, primary, secondary; int id; };
+struct Mask { uint32_t crc, primary, secondary; int id; uint16_t rows[16]; };
+static const struct Land land[] = { %s };
+static const struct Mask masks[] = { %s };
+int main(void) {
+    for (unsigned i = 0; i < sizeof land / sizeof *land; ++i) {
+        struct Land t = land[i];
+        assert(scenerySecondaryLand(t.crc,t.primary,t.secondary,t.id));
+        assert(!scenerySecondaryLand(t.crc+1,t.primary,t.secondary,t.id));
+        assert(!scenerySecondaryLand(t.crc,t.primary+4,t.secondary,t.id));
+        assert(!scenerySecondaryLand(t.crc,t.primary,t.secondary+4,t.id));
+    }
+    for (unsigned i = 0; i < sizeof masks / sizeof *masks; ++i) {
+        const struct Mask *t = masks + i;
+        const uint16_t *rows = scenerySecondaryLandMask(t->crc,t->primary,t->secondary,t->id);
+        assert(rows);
+        for (int y = 0; y < 16; ++y) assert(rows[y] == t->rows[y]);
+        assert(!scenerySecondaryLandMask(t->crc,t->primary,t->secondary+4,t->id));
+    }
+    %s
+    return 0;
+}
+"""
+   source=root/'check.c'
+   source.write_text(program % (',\n'.join(land_cases),',\n'.join(mask_cases),'\n'.join(checks)))
    exe=root/'check';subprocess.run([shutil.which('cc') or shutil.which('gcc'),'-std=c99','-Wall','-Werror','-Wno-unused-function',str(source),'-o',str(exe)],check=True)
    subprocess.run([str(exe)],check=True)
 if __name__=='__main__':unittest.main()

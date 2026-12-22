@@ -135,7 +135,7 @@
   </header>
   <main>
     <h1>Graphics upgrade progress</h1>
-    <details id="androidQA">
+    <details id="androidQA" open>
       <summary>Android compatibility and replay checks</summary>
       <p id="androidStatus">Loading Android evidence…</p>
       <p>🟢 Host replay passed · 🟡 Partial review · 🔴 Failed · 🔵 In development · ⚪ Untested · ➖ Not applicable</p>
@@ -199,11 +199,24 @@
         const data = await response.json();
         const tested = data.profiles.filter(([crc]) => data.replayed.includes(crc)).length;
         const count = data.profiles.length;
-        status.textContent = data.date + " · ARM64 dev APK 1.6.1 · SHA-256 " + data.apk.slice(0,12) + " · Android " + data.revision + " · Tests " + data.tests +
-          " · " + tested + "/" + count + " graphics profiles replayed (" + Math.round(100*tested/count) +
-          "%). 5,480 host frames, 99 companion tests, 20 contour cases and 35,040 calendar samples. " +
-          "Still comparisons only. Hardware, live multiplayer, motion and save continuity pending. " +
-          "Timing in ms per host frame, single leftward run during compilation. Device speed remains unknown.";
+        const latest = data.pcChecks;
+        const frames = Object.values(latest.frames).reduce((sum, n) => sum + n, 0);
+        status.textContent = latest.date + " · ARM64 QA · " + latest.build + " · " +
+          latest.recognized.length + "/" + count + " native selector checks · " +
+          tested + "/" + count + " profiles replayed (" + Math.round(100*tested/count) +
+          "%). " + frames.toLocaleString() + " PC frame comparisons including the earlier 5,480. " +
+          "The selector check exercises the packaged native code without running a game. " +
+          "Timings are host milliseconds per frame by route (L left, R right). " +
+          "Hardware, multiplayer and save continuity remain pending.";
+        const notes = document.createElement("p");
+        notes.textContent = latest.notes;
+        if (latest.devicePackage) {
+          const deviceStatus = document.createElement("p");
+          deviceStatus.id = "thorState";
+          deviceStatus.textContent = latest.devicePackage + " · " + (data.localStatus || "Device check pending");
+          tables.append(deviceStatus);
+        }
+        tables.append(notes);
         function matrix(title, rows) {
           const heading = document.createElement("h3");
           heading.textContent = title;
@@ -222,12 +235,16 @@
           tables.append(heading, box);
         }
         matrix("Graphics profiles · timing before → after", [
-          ["Profile","CRC","Normal 2D","3D","4D Mode","Still review","3D ms","4D ms"],
+          ["Profile","CRC","Selector","Frames","Normal 2D","3D","4D Mode","Still review","Route","3D ms","4D ms","Voxel","Wide","Field","Sprites"],
           ...data.profiles.map(([crc,name]) => {
             const t = data.timings[crc];
+            const flags = latest.capabilities[crc];
+            const matches = ["pkWideVoxelKnows","pkWideKnows","pkFieldKnows","pkWideSpriteDetailKnows"]
+              .map(key => flags[key] ? "Yes" : "—");
             const state = data.replayed.includes(crc) ? "🟢" : "⚪";
-            return [name, crc, state, state, state, t ? "🟡" : "⚪",
-                    t ? t.slice(0,2).join(" → ") : "⚪", t ? t.slice(2).join(" → ") : "⚪"];
+            const selector = latest.recognized.includes(crc) ? "Pass" : "Untested";
+            return [name, crc, selector, latest.frames[crc] ?? "—", state, state, state, latest.stillReview.includes(crc) ? "🟡" : "⚪", latest.routes[crc] ?? "—",
+                    t ? t.slice(0,2).join(" → ") : "⚪", t ? t.slice(2).join(" → ") : "⚪", ...matches];
           })
         ]);
         data.tables.forEach((rows,i) => matrix(["Declared ROM features","Linux and 3DS tabs","Companion reads"][i] +
@@ -242,6 +259,18 @@
       }
     }
     loadAndroidMatrix();
+    async function refreshDevice() {
+      try {
+        const response = await fetch("/api/android-matrix", {cache:"no-store"});
+        if (!response.ok) return;
+        const data = await response.json();
+        const node = document.getElementById("thorState");
+        if (node && data.localStatus) node.textContent = data.pcChecks.devicePackage + " · " + data.localStatus;
+      } catch {
+        // Keep the last local receipt if the dashboard server is temporarily offline.
+      }
+    }
+    setInterval(refreshDevice, 60000);
 
     const elements = Object.fromEntries(
       ["sync", "scope", "alert", "recent", "recent-total", "recent-build", "recent-list", "metrics", "coverage-detail", "games", "search", "filter", "status", "queue-count", "queue"]
@@ -555,7 +584,14 @@
     }
     elements.search.addEventListener("input", updateFilters);
     elements.filter.addEventListener("change", updateFilters);
-    refresh();
+    if (document.body.hasAttribute("data-android-only")) {
+      elements.sync.textContent = "Android results · private Thor ledger offline";
+      for (const child of document.querySelector("main").children) {
+        if (child.id !== "androidQA" && child.tagName !== "H1") child.hidden = true;
+      }
+    } else {
+      refresh();
+    }
   </script>
 </body>
 </html>

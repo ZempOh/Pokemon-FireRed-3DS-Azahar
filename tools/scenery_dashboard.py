@@ -31,11 +31,17 @@ QUEUE_CHECK = {
     "battle": "full_size_visual_and_motion_review",
 }
 sys.path.insert(0, str(COMPLETION / "all16-thor"))
-import hd_library_release_gate as gate
-from asset_sampling import load_policy, selected_pairs
-from sampled_history import historical_sampled_passes
-
-from private_storage import relocated_path
+# The checked-in Android matrix can run without the private Thor ledger.
+# Never synthesize release evidence when the local verification tools are absent.
+try:
+    import hd_library_release_gate as gate
+    from asset_sampling import load_policy, selected_pairs
+    from sampled_history import historical_sampled_passes
+    from private_storage import relocated_path
+except ModuleNotFoundError as exc:
+    gate = None
+    missing_dependency = exc.name
+    print(f"Android-only dashboard, missing {missing_dependency}", file=sys.stderr)
 
 
 def read(path):
@@ -221,6 +227,8 @@ class Progress:
         return rows
 
     def snapshot(self):
+        if gate is None:
+            raise OSError(f"Private QA dependency unavailable: {missing_dependency}")
         ledger_path = self.completion / "fidelity-pilot/library-ledger.json"
         checkpoint_path = self.completion / "checkpoint.json"
         ledger, checkpoint = read(ledger_path), read(checkpoint_path)
@@ -464,9 +472,24 @@ def handler_for(progress):
             path = urlsplit(self.path).path
             try:
                 if path == "/":
-                    self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                    page = PAGE.read_bytes()
+                    if gate is None:
+                        page = page.replace(b"<body>", b"<body data-android-only>", 1)
+                    self.reply(200, page, "text/html; charset=utf-8")
                 elif path == "/api/android-matrix":
-                    self.reply(200, (PAGE.parent / "android.json").read_bytes(), "application/json; charset=utf-8")
+                    data = read(PAGE.parent / "android.json")
+                    receipt = os.environ.get("POKEDAISY_QA_RECEIPT")
+                    if receipt:
+                        try:
+                            local = read(Path(receipt))
+                            if local.get("sha256") == data["pcChecks"].get("apk") and local.get("sha256"):
+                                data["localStatus"] = local["stage"]
+                        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                            pass
+                    self.reply(200, json.dumps(data).encode(), "application/json; charset=utf-8")
+                elif path == "/api/progress" and gate is None and isinstance(progress, Progress):
+                    self.reply(503, b'{"error":"Private Thor ledger offline. Android checks remain available."}',
+                               "application/json; charset=utf-8")
                 elif path == "/api/progress":
                     payload = json.dumps(progress.snapshot()).encode("utf-8")
                     self.reply(200, payload, "application/json; charset=utf-8")

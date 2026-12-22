@@ -44,6 +44,48 @@
       9.35,
       6.13,
       6.47
+    ],
+    "63478921": [
+      2.317,
+      2.142,
+      2.057,
+      2.249
+    ],
+    "6c5ee1b2": [
+      2.135,
+      2.111,
+      2.16,
+      2.119
+    ],
+    "964763c0": [
+      7.112,
+      7.692,
+      7.42,
+      7.518
+    ],
+    "b9465c5a": [
+      2.689,
+      2.471,
+      2.409,
+      2.415
+    ],
+    "cec21496": [
+      7.275,
+      7.084,
+      6.966,
+      7.088
+    ],
+    "daffecec": [
+      8.269,
+      8.321,
+      7.998,
+      8.378
+    ],
+    "fba55dd8": [
+      10.862,
+      10.001,
+      10.34,
+      10.117
     ]
   },
   "tables": [
@@ -3087,12 +3129,247 @@
   ],
   "apk": "6fd99bfba852937201c5ac0bcfb1dbb4401f8f28a5db1a99230bf59714e85805",
   "replayed": [
-    "7d527d62",
     "3358e30a",
-    "dd88761c",
-    "d6da8a1a",
-    "9f7fdd53",
     "6bde3c3e",
-    "8ad48636"
-  ]
+    "7d527d62",
+    "8ad48636",
+    "9f7fdd53",
+    "d6da8a1a",
+    "dd88761c",
+    "63478921",
+    "6c5ee1b2",
+    "964763c0",
+    "b9465c5a",
+    "cec21496",
+    "daffecec",
+    "fba55dd8"
+  ],
+  "pcChecks": {
+    "apk": "e34d2a51d1c4b8e979a7aa56bbef664bfc48b5e7cbcd7c08e3d5e3dbdb4bda70",
+    "library": "33fbe6f217affd4b695c1b452cc8d6e275280f19a79f13bc241135beafed438e",
+    "recognized": [
+      "14465a33",
+      "25c3d89f",
+      "263a1187",
+      "2be557a3",
+      "3358e30a",
+      "4b3d4957",
+      "558ae42f",
+      "5e704d77",
+      "63478921",
+      "6bde3c3e",
+      "6c5ee1b2",
+      "7d527d62",
+      "8ad48636",
+      "964763c0",
+      "968cde08",
+      "9f7fdd53",
+      "b64a5efb",
+      "b9465c5a",
+      "cec21496",
+      "d6da8a1a",
+      "daffecec",
+      "dd88761c",
+      "e4deb9be",
+      "f2d16ebd",
+      "fba55dd8"
+    ],
+    "capabilities": {
+      "14465a33": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "25c3d89f": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "263a1187": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "2be557a3": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": false,
+        "pkFieldKnows": false,
+        "pkWideSpriteDetailKnows": true
+      },
+      "3358e30a": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": false,
+        "pkWideSpriteDetailKnows": true
+      },
+      "4b3d4957": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "558ae42f": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "5e704d77": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": false,
+        "pkFieldKnows": false,
+        "pkWideSpriteDetailKnows": true
+      },
+      "63478921": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "6bde3c3e": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": false,
+        "pkWideSpriteDetailKnows": true
+      },
+      "6c5ee1b2": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "7d527d62": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": false,
+        "pkWideSpriteDetailKnows": true
+      },
+      "8ad48636": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": false,
+        "pkWideSpriteDetailKnows": true
+      },
+      "964763c0": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "968cde08": {
+        "pkWideVoxelKnows": false,
+        "pkWideKnows": false,
+        "pkFieldKnows": false,
+        "pkWideSpriteDetailKnows": false
+      },
+      "9f7fdd53": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": false,
+        "pkWideSpriteDetailKnows": true
+      },
+      "b64a5efb": {
+        "pkWideVoxelKnows": false,
+        "pkWideKnows": false,
+        "pkFieldKnows": false,
+        "pkWideSpriteDetailKnows": false
+      },
+      "b9465c5a": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "cec21496": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "d6da8a1a": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": false,
+        "pkWideSpriteDetailKnows": true
+      },
+      "daffecec": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "dd88761c": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "e4deb9be": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "f2d16ebd": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      },
+      "fba55dd8": {
+        "pkWideVoxelKnows": true,
+        "pkWideKnows": true,
+        "pkFieldKnows": true,
+        "pkWideSpriteDetailKnows": true
+      }
+    },
+    "date": "2026-12-21",
+    "build": "Isolated APK e34d2a51d1c4",
+    "frames": {
+      "3358e30a": 920,
+      "6bde3c3e": 680,
+      "7d527d62": 920,
+      "8ad48636": 680,
+      "9f7fdd53": 680,
+      "d6da8a1a": 680,
+      "dd88761c": 920,
+      "63478921": 360,
+      "6c5ee1b2": 360,
+      "964763c0": 360,
+      "b9465c5a": 360,
+      "cec21496": 360,
+      "daffecec": 360,
+      "fba55dd8": 360
+    },
+    "notes": "Replays and timing are from 0898 before packaging changes. Both APKs passed the selector checks. Static matches exclude runtime addresses and the separate DS renderer. No angled scenes were triggered in the four RR tests.",
+    "stillReview": [
+      "7d527d62",
+      "3358e30a",
+      "dd88761c",
+      "d6da8a1a",
+      "9f7fdd53",
+      "6bde3c3e",
+      "8ad48636"
+    ],
+    "routes": {
+      "7d527d62": "LL",
+      "3358e30a": "LL",
+      "dd88761c": "LL",
+      "d6da8a1a": "LL",
+      "9f7fdd53": "LL",
+      "6bde3c3e": "LL",
+      "8ad48636": "LL",
+      "63478921": "LR",
+      "6c5ee1b2": "LR",
+      "964763c0": "RR",
+      "b9465c5a": "LR",
+      "cec21496": "RR",
+      "daffecec": "RR",
+      "fba55dd8": "RR"
+    },
+    "devicePackage": "PokeDaisy QA 0898 · com.pokedaisy.app.qa898"
+  }
 }

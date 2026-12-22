@@ -76,3 +76,43 @@ Do not extrapolate to device performance. Confirm dense foliage, doorway
 occlusion, battle motion, mode switching, DS scenes, paired trainer saves and
 reconnection on hardware. The 28% figure measures host profile coverage only.
 The separately tracked release qualification remains unchanged.
+
+## Isolated Thor QA build, 2026-12-21
+
+Apply the optional overlay only in a fresh copy of the Android source through
+0898. Keep it outside the normal ordered patch series. From that copy run
+`git -c core.autocrlf=false apply /path/to/tools/qa898-isolated.patch`,
+then Gradle 8.10.2 with JDK 17 and `:app:assembleDev`. Use the file under
+`app/build/outputs/apk/dev/`. Verify the signature, label, permissions and
+package before use. Local development signatures and hashes can differ.
+
+The launcher is **PokeDaisy QA 0898** and the package is
+`com.pokedaisy.app.qa898`. It has private saves, a separate provider,
+no shared-storage permissions, no co-op link handler and no external
+game launch entry point. Use imported copies for testing. Do not uninstall,
+replace or clear the standard app. Wait until both devices have finished
+transferring files and updating paths before running device tests.
+
+### PC coverage
+
+With Python, pyelftools and Unicorn installed, run
+`python tools/check_arm64_profiles.py path/to/app-dev.apk`.
+The check runs the ARM64 selector in memory, supplies the Android logging
+stub, verifies acceptance, rejection and reset, and reports native feature
+lookups. Static lookups omit derived address registrations and DS rendering.
+The 25 registered profiles passed on both APKs. The packaged QA APK and
+the earlier renderer build have separate hashes in android.json.
+
+The additional 2,520 frame comparisons cover Ash Gray, Gaia, Odyssey,
+FireRed & LeafGreen+, Radical, LeafGreen and Dragon's Den. Each ran 120
+frames in each mode. Native gameplay traces matched. The four RR cases
+did not activate the camera lens. The LR cases compare the 2D control and
+both enhanced paths with identical input. Timings are individual host
+samples. They do not establish handheld performance.
+
+The dashboard reads the Android results without private ledger modules.
+Full release qualification still requires the original private evidence
+and verification tools. Set POKEDAISY_QA_RECEIPT to an optional local JSON
+file with stage and sha256 fields for the device status. The dashboard
+shows the status only if its hash matches the QA build. Never include
+device serials, saves or private paths in the checked-in matrix.

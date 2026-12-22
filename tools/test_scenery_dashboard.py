@@ -11,6 +11,7 @@ from unittest.mock import Mock
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
+import scenery_dashboard
 from scenery_dashboard import Progress, handler_for
 
 
@@ -23,11 +24,33 @@ class DashboardTest(unittest.TestCase):
         self.assertTrue(set(data['replayed']).issubset(crcs))
         self.assertTrue(set(data['timings']).issubset(data['replayed']))
         self.assertEqual(len(data['apk']), 64)
+        checks = data["pcChecks"]
+        self.assertEqual(set(checks["frames"]), set(data["replayed"]))
+        self.assertEqual(set(checks["recognized"]), set(crcs))
+        self.assertEqual(set(checks["capabilities"]), set(crcs))
+        self.assertTrue(all(n > 0 for n in checks["frames"].values()))
         for table in data['tables']:
             self.assertGreater(len(table), 1)
             self.assertTrue(all(len(row) == len(table[0]) for row in table))
 
 
+    def test_android_without_private_ledger(self):
+        with unittest.mock.patch.object(scenery_dashboard, "gate", None):
+            with ThreadingHTTPServer(("127.0.0.1", 0), handler_for(Progress())) as server:
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                base = f"http://127.0.0.1:{server.server_port}"
+                try:
+                    with urlopen(base + "/api/android-matrix", timeout=5) as response:
+                        self.assertTrue(json.load(response)["profiles"])
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(base + "/api/progress", timeout=5)
+                    self.assertEqual(error.exception.code, 503)
+                finally:
+                    server.shutdown()
+                    thread.join()
+
+    @unittest.skipIf(scenery_dashboard.gate is None, "Requires private Thor ledger modules")
     def test_refresh_bad_records_and_previous_candidate(self):
         with tempfile.TemporaryDirectory() as root:
             completion = Path(root)

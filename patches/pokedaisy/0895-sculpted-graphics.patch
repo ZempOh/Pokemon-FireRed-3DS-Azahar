@@ -1,0 +1,1379 @@
+diff --git a/app/src/main/cpp/nds/pk_nds_gl.cpp b/app/src/main/cpp/nds/pk_nds_gl.cpp
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -4,6 +4,7 @@
+ #include "pk_nds_gl.h"
+ #include "pk_nds_field.h"
+ #include "../pk_voxel_calendar.h"
++#include "../pk_sculpt_mode.h"
+ #include "pk_nds_wide.h"
+ 
+ #include <NDS.h>
+@@ -711,7 +712,7 @@
+ 
+ // English rev-10 HG/SS, exterior New Bark. A centered card also appears
+ // behind a field menu, so reject active tasks and paused field processes.
+-bool onPlayerCard(const GPU& gpu, const Polygon& p, void* context)
++bool activeNewBarkAvatar(void* context)
+ {
+     auto& nds = *static_cast<NDS*>(context);
+     const auto* profile = gl.roomField;
+@@ -723,6 +724,17 @@
+         roomRead(nds, pm + 8) || roomRead(nds, fs + profile->offTask) ||
+         roomRead(nds, avatar + profile->offAvatarState)) return false;
+ 
++    return true;
++}
++
++bool onSculptField(void* context)
++{
++    return pk_sculpt_enabled() && activeNewBarkAvatar(context);
++}
++
++bool onPlayerCard(const GPU& gpu, const Polygon& p, void* context)
++{
++    if (!activeNewBarkAvatar(context)) return false;
+     // Full 32x32 I4 cell and 16-colour palette witnessed on each game.
+     // Idle and stepping poses have distinct slots. Never admit a slot alone.
+     struct Pose { u32 tex, crc; };
+@@ -891,6 +903,7 @@
+         if (gl.roomField && r->PrepareFieldDetail()) {
+             r->FieldMaterialHook = onFieldMaterial;
+             r->FieldPlayerHook = onPlayerCard;
++            r->FieldSculptHook = onSculptField;
+             r->FieldMaterialUser = nds;
+             LOGI("DS field detail procedural=%dx%d layers=4 period=4x4_native_tiles filter=linear_mipmap_linear target=%dx%d",
+                  GLRenderer::FieldDetailSize, GLRenderer::FieldDetailSize, scale * 256, scale * 192);
+diff --git a/app/src/main/cpp/pk_actor_sculpt.h b/app/src/main/cpp/pk_actor_sculpt.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_actor_sculpt.h
+@@ -0,0 +1,78 @@
++#pragma once
++// Included by pk_battle_volume.h after the standard triangle rasterizer.
++// Source coordinates are never taken from the palette or from another frame.
++static inline int sculptOccupied(uint8_t mask[64][64], int x, int y) {
++    return (unsigned)x<64 && (unsigned)y<64 && mask[y][x]!=0;
++}
++
++struct SculptContour {
++    struct BattleVolumeVertex front, rim, back;
++};
++
++static inline struct SculptContour sculptCorner(uint8_t mask[64][64],
++        const struct BattleRelief* relief,int x,int y,int cx,int cy) {
++    int nw=sculptOccupied(mask,x-1,y-1),ne=sculptOccupied(mask,x,y-1);
++    int sw=sculptOccupied(mask,x-1,y),se=sculptOccupied(mask,x,y);
++    int count=nw+ne+sw+se, dx=ne+se-nw-sw, dy=sw+se-nw-ne;
++    // Isolate diagonal contacts. Adjacent cells otherwise evaluate exactly
++    // the same vertex. Keep offsets below a quarter texel to preserve ink IDs.
++    if(count==2 && nw==se){ dx=x==cx?1:-1; dy=y==cy?1:-1; count=1; }
++    float bend=count==1?.235f:count==3?-.235f:0.f;
++    float lip=count==2?.068f:.073f;
++    float depth=1.62f+relief->height[y][x]*(1.f/43.f);
++    return (struct SculptContour){
++        {x+bend*dx,y+bend*dy,0.f},
++        {x+(bend-lip)*dx,y+(bend-lip)*dy,.76f},
++        {x+(bend+lip)*dx,y+(bend+lip)*dy,depth}
++    };
++}
++
++static void sculptBattle(struct BattleVolumePixel* surface,int scale,
++        uint8_t mask[64][64],float yaw,float pitch,bool sourceUv,
++        const struct BattleArticulation* pose,struct BattleRelief* relief) {
++    battleReliefBuild(relief,mask);
++    // Give even a small part a domed cross-section. The displacement
++    // remains on the camera ray so the native projection and feet stay put.
++    for(int y=0;y<=64;y++)for(int x=0;x<=64;x++){
++        int h=relief->height[y][x];
++        if(h)relief->height[y][x]=(uint8_t)(sqrtf(h*153.f)+.5f);
++    }
++    for(int y=0;y<=64;y++)for(int x=0;x<=64;x++){
++        int h=relief->height[y][x];
++        if(!h && !sculptOccupied(mask,x,y) && !sculptOccupied(mask,x-1,y) &&
++           !sculptOccupied(mask,x,y-1) && !sculptOccupied(mask,x-1,y-1)) continue;
++        int dx=0,dy=0;
++        for(int k=-1;k<=1;k++){
++            int w=k?1:2;
++            dx+=w*(battleReliefSample(relief,x+2,y+k)-battleReliefSample(relief,x-2,y+k));
++            dy+=w*(battleReliefSample(relief,x+k,y+2)-battleReliefSample(relief,x+k,y-2));
++        }
++        // A soft overhead key and bounced fill on steep normals. Derive
++        // the normal across material changes rather than tracing each dot.
++        float d=(.42f*dx+.64f*dy+164.f)/sqrtf((float)(dx*dx+dy*dy)+65536.f);
++        float value=178.f+83.f*d+(h>0?0.f:-10.f);
++        relief->light[y][x]=(uint8_t)(value<140?140:value>255?255:value);
++    }
++    static const int order[4]={3,2,6,4}, ox[4]={0,1,0,-1}, oy[4]={-1,0,1,0};
++    for(int y=0;y<64;y++)for(int x=0;x<64;x++){
++        const uint8_t ink=mask[y][x];
++        if(!ink)continue;
++        struct SculptContour p[4];
++        for(int k=0;k<4;k++)p[k]=sculptCorner(mask,relief,x+(k==1||k==2),y+(k>=2),x,y);
++        for(int k=1;k<=2;k++)
++            battleVolumeTriangle(surface,scale,p[0].front,p[k].front,p[k+1].front,
++                ink,0,1,yaw,pitch,x,y,sourceUv,pose,relief);
++        battleVolumeQuad(surface,scale,p[0].back,p[1].back,p[2].back,p[3].back,
++            ink,151,5,yaw,pitch,x,y,sourceUv,pose);
++        for(int k=0;k<4;k++){
++            if(sculptOccupied(mask,x+ox[k],y+oy[k]))continue;
++            const struct SculptContour a=p[k], b=p[(k+1)&3];
++            float nx=b.front.y-a.front.y, ny=a.front.x-b.front.x;
++            float light=184.f-(24.f*nx+46.f*ny)/sqrtf(nx*nx+ny*ny);
++            battleVolumeQuad(surface,scale,a.front,b.front,b.rim,a.rim,
++                ink,(uint8_t)(light+14),order[k],yaw,pitch,x,y,sourceUv,pose);
++            battleVolumeQuad(surface,scale,a.rim,b.rim,b.back,a.back,
++                ink,(uint8_t)(light-15),order[k],yaw,pitch,x,y,sourceUv,pose);
++        }
++    }
++}
+diff --git a/app/src/main/cpp/pk_battle_volume.h b/app/src/main/cpp/pk_battle_volume.h
+--- a/app/src/main/cpp/pk_battle_volume.h
++++ b/app/src/main/cpp/pk_battle_volume.h
+@@ -4,6 +4,7 @@
+ #include <stdbool.h>
+ #include <stdint.h>
+ #include <string.h>
++#include "pk_sculpt_mode.h"
+ 
+ enum { BATTLE_VOLUME_ART = 64, BATTLE_VOLUME_SIZE = 68, BATTLE_VOLUME_MARGIN = 2 };
+ 
+@@ -17,6 +18,7 @@
+ struct BattleVolume {
+     struct BattleVolumePixel pixels[BATTLE_VOLUME_SIZE][BATTLE_VOLUME_SIZE];
+     uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART];
++    bool sculpt;
+ };
+ 
+ enum {
+@@ -28,6 +30,7 @@
+ struct BattleVolumeDetail {
+     struct BattleVolumePixel pixels[BATTLE_DETAIL_SIZE][BATTLE_DETAIL_SIZE];
+     uint8_t material[BATTLE_DETAIL_MATERIAL_SIZE][BATTLE_DETAIL_MATERIAL_SIZE];
++    bool sculpt;
+ };
+ 
+ struct BattleVolumeVertex { float x, y, z; };
+@@ -184,7 +187,8 @@
+     // sculpted depth participates in the same occlusion test as the side walls.
+     float height[3],illumination[3];
+     if(relief)for(int i=0;i<3;i++){
+-        int lx=(int)src[i].x,ly=(int)src[i].y;
++        // Rounded silhouette corners remain closest to their own grid point.
++        int lx=(int)(src[i].x+.5f),ly=(int)(src[i].y+.5f);
+         height[i]=relief->height[ly][lx]*(1.f/16.f);
+         illumination[i]=relief->light[ly][lx];
+     }
+@@ -232,8 +236,10 @@
+     battleVolumeTriangle(surface, scale, a, c, d, ink, light, face, yaw, pitch, cellX, cellY, sourceUv,pose,NULL);
+ }
+ 
++#include "pk_actor_sculpt.h"
++
+ static void battleVolumeRaster(struct BattleVolumePixel* surface, int scale,
+-        uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART], const uint8_t* art, float yaw, float pitch, bool sourceUv,const struct BattleArticulation* pose) {
++        uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART], const uint8_t* art, float yaw, float pitch, bool sourceUv,const struct BattleArticulation* pose, bool sculpt) {
+     uint8_t depths[64][64];
+     int width = BATTLE_VOLUME_SIZE * scale;
+     memset(surface, 0, (size_t)width*width*sizeof(*surface));
+@@ -241,6 +247,11 @@
+         mask[y][x] = (uint8_t)battleVolumeInk(art, x, y);
+         depths[y][x] = mask[y][x] ? 5 : 0;
+     }
++    struct BattleRelief relief;
++    if(sculpt){
++        sculptBattle(surface,scale,mask,yaw,pitch,sourceUv,pose,&relief);
++        return;
++    }
+     for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) {
+         unsigned left = battleVolumeDistance(depths,x-1,y), above = battleVolumeDistance(depths,x,y-1);
+         if (left < depths[y][x]) depths[y][x] = left;
+@@ -252,7 +263,6 @@
+         if (below < depths[y][x]) depths[y][x] = below;
+         if (!depths[y][x]) continue;
+     }
+-    struct BattleRelief relief;
+     if(scale==BATTLE_DETAIL_SCALE)battleReliefBuild(&relief,mask);
+     for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) {
+         uint8_t ink = mask[y][x], size = depths[y][x];
+@@ -289,7 +299,8 @@
+ 
+ 
+ static void battleVolumeBuild(struct BattleVolume* mesh, const uint8_t* art, float yaw, float pitch) {
+-    battleVolumeRaster(&mesh->pixels[0][0],1,mesh->mask,art,yaw,pitch,false,NULL);
++    mesh->sculpt=pk_sculpt_enabled()!=0;
++    battleVolumeRaster(&mesh->pixels[0][0],1,mesh->mask,art,yaw,pitch,false,NULL,mesh->sculpt);
+ }
+ 
+ static uint8_t battleVolumeNeighbor(const uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART], int x, int y) {
+@@ -301,7 +312,12 @@
+ static inline void battleVolumePoseBuild(struct BattleVolumeDetail* detail, const uint8_t* art,
+                                                  float yaw, float pitch, bool sourceUv,const struct BattleArticulation* pose) {
+     uint8_t mask[BATTLE_VOLUME_ART][BATTLE_VOLUME_ART];
+-    battleVolumeRaster(&detail->pixels[0][0],BATTLE_DETAIL_SCALE,mask,art,yaw,pitch,sourceUv,pose);
++    detail->sculpt=pk_sculpt_enabled()!=0;
++    battleVolumeRaster(&detail->pixels[0][0],BATTLE_DETAIL_SCALE,mask,art,yaw,pitch,sourceUv,pose,detail->sculpt);
++    if(detail->sculpt){
++        memset(detail->material,128,sizeof detail->material);
++        return;
++    }
+     for (int y=0; y<BATTLE_VOLUME_ART; ++y) for (int x=0; x<BATTLE_VOLUME_ART; ++x) {
+         unsigned ink=mask[y][x];
+         int left=battleVolumeNeighbor(mask,x-1,y)!=ink;
+diff --git a/app/src/main/cpp/pk_gen1_battle_back.h b/app/src/main/cpp/pk_gen1_battle_back.h
+--- a/app/src/main/cpp/pk_gen1_battle_back.h
++++ b/app/src/main/cpp/pk_gen1_battle_back.h
+@@ -108,7 +108,7 @@
+ 
+     static struct BattleVolumeDetail detail;
+     static uint32_t meshFingerprint;
+-    if (meshFingerprint!=fingerprint) {
++    if (meshFingerprint!=fingerprint || detail.sculpt!=(pk_sculpt_enabled()!=0)) {
+         uint8_t art[2048]={0};
+         for (int y=0;y<GEN1_BACK_SIZE;++y) for (int x=0;x<GEN1_BACK_SIZE;++x) {
+             unsigned slot=((y/8)*8+x/8)*32+(y%8)*4+(x%8)/2;
+diff --git a/app/src/main/cpp/pk_johto_lens.h b/app/src/main/cpp/pk_johto_lens.h
+--- a/app/src/main/cpp/pk_johto_lens.h
++++ b/app/src/main/cpp/pk_johto_lens.h
+@@ -122,7 +122,10 @@
+     const struct VoxelView* v=b->v;
+     const bool low=depth==16;
+     const int back=y-depth,ridge=back+8,rise=low?3:11,lip=low?2:4,cap=z+rise;
+-    const int left=x-3,span=w+6,dist=y+lip-ridge;
++    // The low southeast house adjoins a sign. Recess the west verge
++    // instead of placing the near roof through its reading face.
++    const int setback=low && pk_sculpt_enabled()?5:0;
++    const int left=x-3+setback,span=w+6-setback,dist=y+lip-ridge;
+     const float eye=v->centreX-PK_FIELD_EYE*v->width/PK_FIELD_MAG;
+     const int side=eye<x?left:left+span;
+     if(eye<left || eye>left+span){
+@@ -222,6 +225,12 @@
+             }
+         }
+         johtoStandingSeam(&mat,x,y,z,w,depth,roof,metal,edgeColor);
++        if(tall && pk_sculpt_enabled()){
++            pkGardenHood(v,x+door,y+3,19,y,12,4,4,metal,cream);
++            for(int j=0;j<(w==96?2:1);++j)
++                pkGardenHood(v,x+(j?16:w-16),y+2,w==96?24:21,y,10,4,3,metal,cream);
++            pkGardenHood(v,x+w/2,y-15,39,y,w*.34f,8,6,metal,edgeColor);
++        }
+ 
+     }
+ }
+diff --git a/app/src/main/cpp/pk_miniature.c b/app/src/main/cpp/pk_miniature.c
+--- a/app/src/main/cpp/pk_miniature.c
++++ b/app/src/main/cpp/pk_miniature.c
+@@ -1,4 +1,5 @@
+ #include "pk_miniature.h"
++#include "pk_sculpt_mode.h"
+ #include "pk_field_lens.h"
+ // Compact solid-voxel actor rasterizer, orthographic camera, single bone per voxel.
+ // No dependency on GLES or Android. Half model units equal one quarter field texel.
+@@ -78,12 +79,71 @@
+  float bounce=cap((18-pt.y)/18);
+  return v(s.r*f+spec+15*rim+2,s.g*f+spec+26*rim+3+6*bounce,s.b*(f*.93f+.05f)+spec+36*rim+7+6*bounce);
+ }
+-static void render(Cell* cells,int count){
++// The articulated transform is affine. Reuse its basis across a cached pose.
++static V sculptAxes[6][4];
++static V sculptRotate(V a,int bone){
++ V* axes=sculptAxes[bone];
++ return sum(times(axes[0],a.x),sum(times(axes[1],a.y),times(axes[2],a.z)));
++}
++
++// Offset a shared grid corner using only its own bone. Flat surfaces stay
++// put. Convex corners turn inward and reentrant corners turn outward.
++static V sculptMiniCorner(V p,int bone,float* light){
++ int x=(int)floorf(p.x),y=(int)floorf(p.y),z=(int)floorf(p.z);
++ int dx=0,dy=0,dz=0,count=0;
++ for(int i=0;i<8;i++){
++    int a=i&1,b=(i>>1)&1,c=i>>2;
++    if(at(x+a,y+b,z+c)!=bone+1)continue;
++    dx+=2*a-1;dy+=2*b-1;dz+=2*c-1;count++;
++ }
++ V inward=v(dx,dy,dz);
++ V normal=sculptRotate(norm(times(inward,-1)),bone);
++ *light=.978f+.082f*dot(normal,v(-.52f,.76f,.39f));
++ V offset=times(inward,.068f*(4-count));
++ if(p.y<=-.5f)offset.y=0;
++ return proj(sum(sculptAxes[bone][3],sculptRotate(sum(p,offset),bone)));
++}
++
++static void sculptMiniTriangle(V a,V b,V c,float la,float lb,float lc,V rgb){
++ float dx=b.x-a.x,dy=b.y-a.y,ex=c.x-a.x,ey=c.y-a.y;
++ float det=dx*ey-dy*ex;
++ if(fabsf(det)<.00001f)return;
++ int x0=fmaxf(0,floorf(fminf(a.x,fminf(b.x,c.x)))),x1=fminf(WIDTH,ceilf(fmaxf(a.x,fmaxf(b.x,c.x))));
++ int y0=fmaxf(0,floorf(fminf(a.y,fminf(b.y,c.y)))),y1=fminf(HEIGHT,ceilf(fmaxf(a.y,fmaxf(b.y,c.y))));
++ float inv=1.f/det;
++ for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++){
++    float px=x+.5f-a.x,py=y+.5f-a.y;
++    float u=(px*ey-py*ex)*inv,t=(py*dx-px*dy)*inv,w=1-u-t;
++    if(u<-.0001f||t<-.0001f||w<-.0001f)continue;
++    float z=w*a.z+u*b.z+t*c.z;
++    if(z<depth[y][x])continue;
++    depth[y][x]=z;
++    float k=w*la+u*lb+t*lc;
++    uint8_t* tex=target[y][x];
++    tex[0]=q(rgb.x*k);tex[1]=q(rgb.y*k);tex[2]=q(rgb.z*k);tex[3]=255;
++ }
++}
++
++static void sculptMiniQuad(V center,V right,V up,int bone,V rgb){
++ V p[4];float l[4];
++ for(int k=0;k<4;k++){
++    V corner=sum(center,sum(times(right,k==1||k==2?.5f:-.5f),times(up,k>=2?.5f:-.5f)));
++    p[k]=sculptMiniCorner(corner,bone,l+k);
++ }
++ sculptMiniTriangle(p[0],p[1],p[2],l[0],l[1],l[2],rgb);
++ sculptMiniTriangle(p[0],p[2],p[3],l[0],l[2],l[3],rgb);
++}
++
++static void render(Cell* cells,int count,bool sculpt){
+  skeleton[0]=(Bone){v(0,8,0),v(0,.33f*fabsf(step),0),0,-step*.11f};
+  skeleton[1]=(Bone){v(0,18,1),v(0,.5f*fabsf(step),0),.022f*fabsf(step),look};
+  for(int side=-1;side<=1;side+=2){
+    skeleton[side<0?2:3]=(Bone){v(7*side,15,0),v(0,.33f*fabsf(step),0),.56f*step*side,0};
+    skeleton[side<0?4:5]=(Bone){v(side*3,7,0),v(0,.65f*fmaxf(step*side,0),0),-.48f*step*side,0};
++ }
++ if(sculpt)for(int j=0;j<6;j++){
++    for(int k=0;k<3;k++)sculptAxes[j][k]=spin(direction[k*2],j);
++    sculptAxes[j][3]=world(v(0,0,0),j);
+  }
+  for(int y=0;y<HEIGHT;y++)for(int x=0;x<WIDTH;x++)depth[y][x]=-1000;
+  for(int i=0;i<count;i++)solid[cells[i].x+32][cells[i].y+8][cells[i].z+32]=1+cells[i].joint;
+@@ -102,7 +162,7 @@
+   smooth=spin(norm(smooth),j);
+   for(int k=0;k<6;k++)if(faces&(1<<k)){
+    V n=direction[k],nn=spin(n,j);
+-   if(pitch(nn,cam).z<.0001f)continue;
++   if(pitch(nn,cam).z<(sculpt?-.45f:.0001f))continue;
+    V right=direction[(k+2)%6],up=direction[(k+4)%6];
+    V front=sum(local,n);
+    int occ=0;
+@@ -111,7 +171,11 @@
+     occ+=(at(other.x,other.y,other.z)!=0);
+    }
+    V pos=world(sum(local,times(n,.5f)),j);
+-   quad(pos,spin(right,j),spin(up,j),shades(cell,nn,smooth,pos,front,occ*.22f));
++   if(sculpt){
++      V soft=norm(sum(times(smooth,.86f),times(nn,.14f)));
++      sculptMiniQuad(sum(local,times(n,.5f)),right,up,j,
++                     shades(cell,soft,smooth,pos,front,occ*.15f));
++   }else quad(pos,spin(right,j),spin(up,j),shades(cell,nn,smooth,pos,front,occ*.22f));
+   }
+  }
+ }
+@@ -439,7 +503,7 @@
+ #include <android/log.h>
+ #endif
+ enum { MAX_MODELS=4, GRID=5, COLS=WIDTH/GRID, ROWS=HEIGHT/GRID };
+-typedef struct { int kind; Paint pal[16]; bool ready[12]; uint8_t rgba[12][HEIGHT][WIDTH][4]; } PoseCache;
++typedef struct { int kind; Paint pal[16]; bool sculpt,ready[12]; uint8_t rgba[12][HEIGHT][WIDTH][4]; } PoseCache;
+ typedef struct { int x,y,kind,pose; uint32_t level; Paint pal[16]; float zoom,shiftX,shiftY; } Actor;
+ typedef struct { int32_t x,y; uint32_t image[HEIGHT][WIDTH]; } Tile;
+ // Reuse the GBA caches across cartridges. A model switch invalidates
+@@ -506,7 +570,9 @@
+ }
+ static void prepare(const Actor* a){
+  PoseCache* c=&cache[cacheIndex(a->kind)];
+- if(c->kind!=a->kind||memcmp(a->pal,c->pal,sizeof c->pal)){
++ const bool sculpt=pk_sculpt_enabled()!=0;
++ if(c->sculpt!=sculpt||c->kind!=a->kind||memcmp(a->pal,c->pal,sizeof c->pal)){
++    c->sculpt=sculpt;
+     c->kind=a->kind;
+     memcpy(c->pal,a->pal,sizeof c->pal);memset(c->ready,0,sizeof c->ready);
+     if(currentModel==a->kind)currentModel=0;
+@@ -525,7 +591,7 @@
+  scale=GRID*(a->kind>=3&&a->kind<=7?.435f:(a->kind==10||a->kind==16?.49f:.558f));step=phase==0?0:phase==1?.89f:-.89f;
+  look=(heading>=2?(heading==3?-7:7):4)*.01745329252f;
+  memset(target,0,sizeof target);memset(solid,0,sizeof solid);
+- render(cells,nCells);
++ render(cells,nCells,sculpt);
+  memcpy(c->rgba[a->pose],target,sizeof target);c->ready[a->pose]=true;
+ }
+ static uint32_t shadePixel(uint32_t under,int x,int y,bool outline){
+diff --git a/app/src/main/cpp/pk_red_battle_pilot.h b/app/src/main/cpp/pk_red_battle_pilot.h
+--- a/app/src/main/cpp/pk_red_battle_pilot.h
++++ b/app/src/main/cpp/pk_red_battle_pilot.h
+@@ -193,7 +193,7 @@
+     const bool sourceLit=ownedFront && (gbGen1BattleCrc==0x9f7fdd53u ||
+         gbGen1BattleCrc==0xd6da8a1au || gbGen1BattleCrc==0x7d527d62u);
+     static uint32_t meshFingerprint;
+-    if (meshFingerprint!=fingerprint || (detailed && (!detailReady || detailSourceLit!=sourceLit))) {
++    if (meshFingerprint!=fingerprint || volume.sculpt!=(pk_sculpt_enabled()!=0) || (detailed && (!detailReady || detailSourceLit!=sourceLit))) {
+         // Retain the native picture's placement and color indices. The
+         // shared helper consumes 4bpp 8x8 tiles in a padded 64-square.
+         uint8_t art[2048]={0};
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -3171,6 +3171,10 @@
+     const uint32_t light=climateCanopyColor(alpha|RED_COLOR(126,173,115),213);
+     const uint32_t tip=climateLeafColor(alpha|(deep?RED_COLOR(176,214,133):RED_COLOR(154,192,133)));
+     palletRootShade(v,x,y);
++    if(pk_sculpt_enabled()){
++        pkGardenCrown(v,x,y,0,7.f,26.f+lift,.44f*lean,bark,pine,leaf,light,seed);
++        return;
++    }
+     palletTreeFace(v,x-3,y-2,6,5,0,2,voxelShade(bark,196));
+     palletTreeFace(v,x-2,y-2,4,4,1,12,bark);
+     palletTreeFace(v,x-1,y+2,1,1,1,6,voxelShade(bark,225));
+diff --git a/app/src/main/cpp/pk_sculpt_garden.h b/app/src/main/cpp/pk_sculpt_garden.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_sculpt_garden.h
+@@ -0,0 +1,83 @@
++// World-space solid ellipsoids. Rays share the field camera's axis, shear and
++// focal length. Keep object contact in world rows for native actor ordering.
++#pragma once
++#include "pk_sculpt_mode.h"
++#include "pk_field_lens.h"
++#include <math.h>
++
++static void pkGardenOrb(const struct VoxelView* v,float x,float y,float z,
++                        float rx,float ry,float rz,uint32_t paint,int front){
++    const float s=PK_FIELD_SIN,c=PK_FIELD_COS,f=PK_FIELD_DIST*v->height;
++    const float eye=v->width*PK_FIELD_EYE,mag=PK_FIELD_MAG;
++    const float ox=.5f*v->width-eye,oy=PK_FIELD_AXIS*v->height;
++    const float centerX=x-v->centreX+eye/mag,centerY=s*(y-v->centreY)-c*z;
++    const float d=1.f-(c*(y-v->centreY)+s*z)/f;
++    const float reach=(c*ry+s*rz)/f;
++    if(d<=reach+.03f)return;
++    const float u=centerX/d,t=centerY/d,px=ox+mag*u,py=oy+mag*t;
++    // Bound both sides by the near face of the enclosing camera-space box.
++    const float dx=mag*(rx+fabsf(u)*reach)/(d-reach);
++    const float dy=mag*(s*ry+c*rz+fabsf(t)*reach)/(d-reach);
++    if(px+dx<0||px-dx>v->width||py+dy<0||py-dy>v->height)return;
++    const int x0=px-dx<0?0:(int)(px-dx),x1=px+dx>=v->width?v->width-1:(int)(px+dx);
++    const int y0=py-dy<0?0:(int)(py-dy),y1=py+dy>=v->height?v->height-1:(int)(py+dy);
++    const float ix=1.f/rx,iy=1.f/ry,iz=1.f/rz;
++    // At the centre plane, A is the displacement from the centre and B
++    // points towards the eye. Solve dot(A+kB,A+kB)=1 in unit-ball space.
++    for(int j=y0;j<=y1;++j){
++        const float sv=(j+.5f-oy)/mag;
++        const float ay=(sv-t)*d*s*iy,az=-(sv-t)*d*c*iz;
++        const float by=(c-s*sv/f)*iy,bz=(s+c*sv/f)*iz;
++        const float aa=ay*ay+az*az-1,ab=ay*by+az*bz,bb=by*by+bz*bz;
++        for(int i=x0;i<=x1;++i){
++            const float su=(i+.5f-ox)/mag,ax=(su-u)*d*ix,bx=-su*ix/f;
++            const float a=bb+bx*bx,b=ab+ax*bx,delta=b*b-a*(aa+ax*ax);
++            if(delta<=0)continue;
++            const float k=(sqrtf(delta)-b)/a;
++            const float nx=ax+k*bx,ny=ay+k*by,nz=az+k*bz;
++            int wy=(int)floorf(y+ny*ry+.001f);
++            if(wy>front)wy=front;
++            if(wy<v->top||wy>=v->top+v->rows*16)continue;
++            // Quantized diffuse bands retain the pixel-art contrast.
++            const float light=.8f*nz-.53f*nx+.25f*ny;
++            const unsigned shade=light>.85f?256:light>.62f?237:light>.31f?214:
++                                 light>.04f?187:light>-.27f?157:129;
++            voxelPixel(v,i,j,wy,voxelShade(paint,shade));
++        }
++    }
++}
++
++// A flared bole supports interlocking clusters. Stay within the authored
++// base and vary only the upper lobe locations, never the walkable cells.
++static void pkGardenCrown(const struct VoxelView* v,int x,int y,int base,float radius,
++                          float height,float lean,uint32_t bark,uint32_t dark,
++                          uint32_t leaf,uint32_t light,unsigned seed){
++    const int limit=y+(int)radius;
++    const float sign=seed&1u?1.f:-1.f;
++    const float side=.40f*radius;
++    pkGardenOrb(v,x,y,base+height*.20f,radius*.265f,radius*.24f,height*.205f,bark,limit);
++    pkGardenOrb(v,x,y,base+height*.06f,radius*.38f,radius*.31f,height*.071f,bark,limit);
++    pkGardenOrb(v,x,y,base+height*.46f,radius*.97f,radius*.90f,height*.246f,voxelShade(dark,195),limit);
++    for(int q=-1;q<=1;q+=2){
++        const float lift=q==sign?.59f:.65f;
++        pkGardenOrb(v,x+side*q+lean*.24f,y+q*radius*.08f,base+height*lift,
++                    radius*.56f,radius*.71f,height*.226f,voxelShade(leaf,q==sign?213:231),limit);
++    }
++    pkGardenOrb(v,x-side*.28f*sign,y+radius*.47f,base+height*.526f,
++                radius*.54f,radius*.50f,height*.197f,voxelShade(leaf,223),limit);
++    pkGardenOrb(v,x+lean+sign*side*.23f,y-radius*.12f,base+height*.786f,
++                radius*.662f,radius*.684f,height*.214f,light,limit);
++    pkGardenOrb(v,x+lean*.6f-sign*side*.68f,y+radius*.37f,base+height*.722f,
++                radius*.42f,radius*.42f,height*.147f,voxelShade(light,222),limit);
++}
++
++// Segmented barrel hood with rolled metal ribs on the reveal. The contact
++// plane stays at the original wall, even where the hood projects forward.
++static void pkGardenHood(const struct VoxelView* v,int x,int y,int z,int front,
++                         float width,float run,float rise,uint32_t cap,uint32_t rib){
++    pkGardenOrb(v,x,y,z,width,run,rise,cap,front);
++    for(int i=-2;i<=2;i++){
++        const float a=i*.35f,r=sqrtf(1.f-a*a);
++        pkGardenOrb(v,x+a*width,y,z,.72f,run*r+.56f,rise*r+.42f,rib,front);
++    }
++}
+diff --git a/app/src/main/cpp/pk_sculpt_mode.h b/app/src/main/cpp/pk_sculpt_mode.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_sculpt_mode.h
+@@ -0,0 +1,23 @@
++#ifndef PK_SCULPT_MODE_H
++#define PK_SCULPT_MODE_H
++/* The emulator thread selects the current cartridge before any draw.
++ * Native Android and the companion GL thread read the same atomic selector.
++ * Existing non-Android ports keep their original renderer. */
++#if defined(__ANDROID__) && !defined(PK_SCULPT_TEST)
++#ifdef __cplusplus
++extern "C" {
++#endif
++int pk_sculpt_enabled(void);
++#ifdef __cplusplus
++}
++#endif
++#else
++static inline int pk_sculpt_enabled(void) {
++#if defined(PK_SCULPT_TEST) && PK_SCULPT_TEST
++    return 1;
++#else
++    return 0;
++#endif
++}
++#endif
++#endif
+diff --git a/app/src/main/cpp/pk_sculpt_profiles.h b/app/src/main/cpp/pk_sculpt_profiles.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_sculpt_profiles.h
+@@ -0,0 +1,37 @@
++#ifndef PK_SCULPT_PROFILES_H
++#define PK_SCULPT_PROFILES_H
++#include <stdint.h>
++/* Exact cartridge allowlist for the opt-in mode. Material support is
++ * determined independently, inside each source-specific renderer. */
++static inline int pk_sculpt_knows(uint32_t crc) {
++    switch (crc) {
++        case 0x14465a33u: /* seaglass */
++        case 0x25c3d89fu: /* letsgo */
++        case 0x263a1187u: /* modern-emerald */
++        case 0x2be557a3u: /* better-emerald-2 */
++        case 0x3358e30au: /* crystal-en */
++        case 0x4b3d4957u: /* unbound */
++        case 0x558ae42fu: /* lazarus */
++        case 0x5e704d77u: /* fakemon */
++        case 0x63478921u: /* ash-gray */
++        case 0x6bde3c3eu: /* gold-en */
++        case 0x6c5ee1b2u: /* odyssey */
++        case 0x7d527d62u: /* yellow-en */
++        case 0x8ad48636u: /* silver-en */
++        case 0x964763c0u: /* frlgplus */
++        case 0x968cde08u: /* soulsilver-en */
++        case 0x9f7fdd53u: /* red-en */
++        case 0xb64a5efbu: /* heartgold-en */
++        case 0xb9465c5au: /* gaia */
++        case 0xcec21496u: /* dragonsden */
++        case 0xd6da8a1au: /* blue-en */
++        case 0xdaffececu: /* leafgreen-en */
++        case 0xdd88761cu: /* firered */
++        case 0xe4deb9beu: /* classic */
++        case 0xf2d16ebdu: /* rocket */
++        case 0xfba55dd8u: /* radical */
++            return 1;
++        default: return 0;
++    }
++}
++#endif
+diff --git a/app/src/main/cpp/pk_town_lens.h b/app/src/main/cpp/pk_town_lens.h
+--- a/app/src/main/cpp/pk_town_lens.h
++++ b/app/src/main/cpp/pk_town_lens.h
+@@ -252,6 +252,16 @@
+         pkLensFace(&mat,cx+1,mid+8,41,7,5,0,0,voxelShade(trim,103));
+     }
+     pkHomePortico(&mat,x+door,front,trim,ivory,roof,glass);
++    if(pk_sculpt_enabled()){
++        // Raised glazing on the laboratory and scalloped window awnings.
++        if(width>70){
++            pkGardenHood(v,x+30,mid+6,ridge-2,front,22,7,6,glass,ivory);
++            pkGardenHood(v,x+18,front+3,22,front,11,4,3,roof,ivory);
++        }
++        pkGardenHood(v,x+width-19,front+3,22,front,11,4,3,roof,ivory);
++        pkGardenOrb(v,x+door,front+9,27,3,1.4f,3,ivory,front);
++        pkGardenOrb(v,x+door,front+10,27,2,1.1f,2,glass,front);
++    }
+ }
+ 
+ static inline int pkLensShade(int wx,int wy, int bx,int by,int width,int depth){
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2328,11 +2328,12 @@
+  * Read the live indexed art so each native turn and animation frame has its
+  * own shell. Palette index zero remains transparent. */
+ #include "pk_motion_rig.h"
++#include "pk_sculpt_mode.h"
+ enum { FIELD_ACTOR_SLICES = 4 };
+ struct FieldActorShell {
+     uint32_t rim[32], core[32], crown[32];
+     int dx[FIELD_ACTOR_SLICES], dy[FIELD_ACTOR_SLICES];
+-    bool roundedFace, hflip, sculpt, taperedRear;
++    bool roundedFace, hflip, sculpt, taperedRear, molded;
+     int top,height;
+     uint8_t left[32],right[32];
+     struct PdJoint pose;
+@@ -2342,7 +2343,8 @@
+                             const uint8_t* vram, int foot, int rise, bool roundedFace, int pose, struct FieldActorShell* shell) {
+     uint32_t silhouette[32]={0};
+     memset(shell,0,sizeof(*shell));
+-    shell->roundedFace=roundedFace;
++    shell->molded=!sprite->flyerDepth && sprite->w<=32 && sprite->h==32 && pk_sculpt_enabled();
++    shell->roundedFace=roundedFace || shell->molded;
+     shell->hflip=sprite->hflip;
+     for (int y=0;y<32;++y) for (int x=0;x<sprite->w;++x) {
+         unsigned tile=sprite->tile+(y/8)*(sprite->w/8)+x/8;
+@@ -2358,7 +2360,7 @@
+         uint32_t row=shell->rim[y];
+         shell->core[y]=row&(row<<1)&(row>>1)&shell->rim[y-1]&shell->rim[y+1];
+     }
+-    if (roundedFace) for (int y=3;y<29;++y) {
++    if (shell->roundedFace) for (int y=3;y<29;++y) {
+         uint32_t row=shell->core[y];
+         shell->crown[y]=row&(row<<1)&(row>>1)&shell->core[y-1]&shell->core[y+1];
+     }
+@@ -2385,7 +2387,7 @@
+             }
+         }
+     }
+-    const int slices=(roundedFace || shell->sculpt) ? FIELD_ACTOR_SLICES : FIELD_ACTOR_SLICES-1;
++    const int slices=(shell->roundedFace || shell->sculpt) ? FIELD_ACTOR_SLICES : FIELD_ACTOR_SLICES-1;
+     for (int layer=0;layer<slices;++layer) {
+         int back=foot-2*(layer+1);
+         shell->dx[layer]=voxelX(view,sprite->x,back)-voxelX(view,sprite->x,foot);
+@@ -2422,7 +2424,9 @@
+     const uint32_t west=shell->hflip ? bit<<1 : bit>>1;
+     const int slopeX=fieldActorFaceRise(shell,py,east)-fieldActorFaceRise(shell,py,west);
+     const int slopeY=fieldActorFaceRise(shell,py+1,bit)-fieldActorFaceRise(shell,py-1,bit);
+-    const int shade=251+10*slopeX+14*slopeY;
++    // Round the diffuse falloff across the existing mask, retaining outline ink.
++    const int shade=shell->molded ? 244+13*slopeX+17*slopeY+4*fieldActorFaceRise(shell,py,bit)
++                                  : 251+10*slopeX+14*slopeY;
+     if (shade<=256) return voxelShade(color,shade<210 ? 210u : (unsigned)shade);
+     /* Highlights are a small diffuse rise on the native pigment. Work in
+      * channels because the packed shadow multiplier cannot saturate. */
+@@ -2578,7 +2582,11 @@
+         }
+         const bool mayRound=voxel && p[i].world && solidActor;
+         const int nativePose=mayRound ? nativeFieldActorPose(&p[i],vram,oam) : -1;
+-        const bool roundActor=mayRound && (p[i].roundedFollower || nativePose>=0);
++        // Reuse the world object classifier. Only upright field silhouettes are
++        // eligible for a generic shell. Never assign a guessed articulated rig.
++        const bool extraShell=mayRound && sw==16 && sh==32 && !p[i].rot && !p[i].vflip &&
++            !p[i].flyerDepth && !nativeWeatherOverlayPass && pk_sculpt_enabled();
++        const bool roundActor=mayRound && (p[i].roundedFollower || nativePose>=0 || extraShell);
+         const bool shadeRestoredFace=p[i].flyerDepth && nativePose>=0 &&
+                                      nativeFieldActors[p[i].nativeActor-1].shadeRestoredFace;
+         const bool roofReveal=roundActor && voxel->actorCoverage && nativeRoofReadablePlayer(&p[i]);
+@@ -5881,7 +5889,7 @@
+     struct BattleVolume* mesh=&cache->mesh;
+     struct BattleVolumeDetail* detail=&cache->detail;
+     const float yaw=target->back ? -.44f : .44f;
+-    if (!cache->meshReady || cache->fingerprint!=target->fingerprint || cache->cartridge!=solidRom) {
++    if (!cache->meshReady || mesh->sculpt!=(pk_sculpt_enabled()!=0) || cache->fingerprint!=target->fingerprint || cache->cartridge!=solidRom) {
+         battleVolumeBuild(mesh,target->art,yaw,-.39f);
+         cache->fingerprint=target->fingerprint;
+         cache->cartridge=solidRom;
+diff --git a/app/src/main/cpp/pk_wide_buildings.h b/app/src/main/cpp/pk_wide_buildings.h
+--- a/app/src/main/cpp/pk_wide_buildings.h
++++ b/app/src/main/cpp/pk_wide_buildings.h
+@@ -392,6 +392,17 @@
+     palletHood(c,42,28,21,8,blue,slate);
+     palletWing(c,43,87,19,26,1,1,silver);
+     palletWing(c,47,80,0,18,6,1,steel);
++    if(pk_sculpt_enabled()){
++        const struct SolidBuilding* b=c->building;
++        const int front=b->y+80;
++        pkGardenHood(c->view,b->x+38,b->y+57,b->rise+40,front,31,11,9,glass,silver);
++        // Twin copper vent cowls and a broad, rounded rain hood.
++        for(int i=-1;i<=1;i+=2){
++            pkGardenOrb(c->view,b->x+90+5*i,b->y+58,b->rise+53,5,5,4,copper,front);
++            pkGardenHood(c->view,b->x+55+i*28,front+3,b->rise+18,front,14,5,4,copper,ivory);
++        }
++        pkGardenHood(c->view,b->x+56,front+4,b->rise+22,front,15,6,5,blue,silver);
++    }
+ }
+ static void palletHomeJoinery(const struct SolidBuildingContext* c) {
+     const uint32_t* a=c->building->art;
+@@ -405,6 +416,11 @@
+     palletHood(c,13,22,17,6,tile,frame);
+     palletHood(c,39,26,17,6,tile,frame);
+     palletWing(c,40,80,5,24,4,2,board);
++    if(pk_sculpt_enabled()){
++        const struct SolidBuilding* b=c->building;
++        pkGardenHood(c->view,b->x+24,b->y+83,b->rise+18,b->y+80,12,5,4,tile,board);
++        pkGardenHood(c->view,b->x+52,b->y+83,b->rise+18,b->y+80,14,5,4,tile,board);
++    }
+ }
+ 
+ static void solidBuildingDrawSurfaces(const struct VoxelView* view,const struct SolidBuilding* building,
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1496,7 +1496,7 @@
+     static uint32_t cached[GB_JOHTO_BATTLE_ROLES];
+     const uint32_t key=gbJohtoBattleProfile->poses[role];
+     struct BattleVolumeDetail* detail=&mesh[role];
+-    if (cached[role]!=key) {
++    if (cached[role]!=key || detail->sculpt!=(pk_sculpt_enabled()!=0)) {
+         battleVolumeDetailBuildMaterial(detail,art,owner->yaw,owner->pitch,true);
+         battleVolumeFrontLightBuildStrength(detail,art,218);
+         cached[role]=key;
+@@ -1532,7 +1532,7 @@
+     static uint32_t cached[GB_JOHTO_BATTLE_ROLES];
+     const uint32_t key = gbJohtoBattleProfile->poses[role];
+     struct BattleVolume* volume = &mesh[role];
+-    if (cached[role] != key) {
++    if (cached[role] != key || volume->sculpt!=(pk_sculpt_enabled()!=0)) {
+         battleVolumeBuild(volume, art, owner->yaw, owner->pitch);
+         cached[role] = key;
+     }
+@@ -2315,6 +2315,8 @@
+                 lowerCanopy.rise=0;
+                 solidTreeContactShadow(&view,&lowerCanopy,frost);
+                 voxelPropBox(&view,wx-2,wy-2,4,4,0,9,groundInk[3]);
++                // Draw New Bark crowns once through the final perspective lens.
++                if(johtoLens && pk_sculpt_enabled())continue;
+                 const bool nearPlayer=maskTrees && abs(wx-ox-72)<28 && abs(wy-oy-76)<48 &&
+                     johtoCrownX>=0 && johtoCrownY>=0 &&
+                     johtoCrownX+24<=view.width && johtoCrownY+24<=view.height;
+@@ -2468,6 +2470,16 @@
+         gbJohtoMiniTarget=NULL;
+         gbNObjs=beforeCoast;
+         pkLensSceneBase(&target,&view,floor,NULL,alpha,NULL);
++        if(pk_sculpt_enabled()){
++            for(int y=0;y<h;y+=8)for(int x=0;x<w;x+=8){
++                const int ht=trees[(y/8)*(w/8)+x/8];
++                if(!ht)continue;
++                const int wx=left+x+8,wy=top+y+ht*8-7;
++                unsigned seed=voxelGroundGrain((unsigned)wx,(unsigned)wy);
++                pkGardenCrown(&target,wx,wy,0,7.5f,12.f+ht*4,.0f,groundInk[3],
++                    lowerCanopy.art[90],upperCanopy.art[91],upperCanopy.art[92],seed);
++            }
++        }
+         johtoLensHomes(&target);
+         gbMiniFinish(&target);
+         climateAtmosphere(target.out,target.depth,target.width,target.height);
+diff --git a/app/src/main/cpp/pk_wide_solid.h b/app/src/main/cpp/pk_wide_solid.h
+--- a/app/src/main/cpp/pk_wide_solid.h
++++ b/app/src/main/cpp/pk_wide_solid.h
+@@ -1,6 +1,7 @@
+ // Solid common trees, textured from the current ROM frame (including palette fades).
+ #pragma once
+ #include "pk_field_lens.h"
++#include "pk_sculpt_garden.h"
+ static const struct VoxelView* pkGbaLensTarget;
+ #include <math.h>
+ #ifndef SCENERY_ROCK_SAMPLE_TEXELS
+@@ -260,6 +261,12 @@
+     const float lean=solidCanopyBreeze(wx,wy,ms,rain,winter);
+     static const float dx[8]={1,.70710678f,0,-.70710678f,-1,-.70710678f,0,.70710678f};
+     static const float dy[8]={0,.70710678f,1,.70710678f,0,-.70710678f,-1,-.70710678f};
++    if(view==pkGbaLensTarget && pk_sculpt_enabled()){
++        pkGardenCrown(view,x,y,t->rise,15.25f,34.f+(seed&7u),lean*1.2f,
++                      voxelShade(t->art[43*32+15],156),t->art[22*32+16],t->art[16*32+13],
++                      t->art[10*32+15],seed);
++        return;
++    }
+     // A flared trunk, three overlapping skirts and a single shared peak.
+     static const float radius[]={3.9f,2.25f,7.3f,15.5f,9.1f,13.5f,6.6f,9.7f,0};
+     static const float height[]={.16f,11,7.8f,12.6f,19.5f,20.4f,26.1f,27,33.9f};
+diff --git a/app/src/main/cpp/pokedaisy_jni.c b/app/src/main/cpp/pokedaisy_jni.c
+--- a/app/src/main/cpp/pokedaisy_jni.c
++++ b/app/src/main/cpp/pokedaisy_jni.c
+@@ -227,6 +227,27 @@
+     uint32_t want = g.core ? (uint32_t) crc : 0;
+     if (want == g.wideCrc) return;
+     g.wideCrc = pk_wide_configure(want) ? want : 0;
++}
++
++#include "pk_sculpt_mode.h"
++#include "pk_sculpt_profiles.h"
++
++static uint32_t pk_sculpt_crc;
++int pk_sculpt_enabled(void) {
++    return __atomic_load_n(&pk_sculpt_crc, __ATOMIC_RELAXED) != 0;
++}
++
++JNIEXPORT jboolean JNICALL
++Java_com_pokedaisy_app_MgbaCore_pkSculptKnows(JNIEnv* env, jobject thiz, jint crc) {
++    return pk_sculpt_knows((uint32_t)crc) ? JNI_TRUE : JNI_FALSE;
++}
++
++// Only the emulation thread writes. The GL renderer reads the selected mode.
++JNIEXPORT void JNICALL
++Java_com_pokedaisy_app_MgbaCore_pkSetSculptProfile(JNIEnv* env, jobject thiz, jint crc) {
++    uint32_t active = pk_sculpt_knows((uint32_t)crc) ? (uint32_t)crc : 0;
++    __atomic_store_n(&pk_sculpt_crc, active, __ATOMIC_RELAXED);
++    LOGI("sculpt renderer crc=%08x enabled=%d", active, active != 0);
+ }
+ 
+ JNIEXPORT jboolean JNICALL
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -83,6 +83,7 @@
+     @Volatile var wideGame = WideScreen.OFF
+     @Volatile var voxelClimateConfig = 0
+     @Volatile var pokemonDetail = false
++    @Volatile var sculptProfile = 0
+     @Volatile var wideVoxelGame = WideScreen.OFF
+     /** Keep supported voxel profiles on the cartridge clock in both 2D and 3D. */
+     @Volatile var voxelNativeClock = false
+@@ -1352,6 +1353,7 @@
+         var ffGroupStart = 0L
+         var rewindApplied = -1   // pkInit dropped any buffer: set it again for this core
+         var wideApplied = WideScreen.OFF   // pkInit starts with WIDE off
++        var sculptApplied: Int? = null
+         var voxelApplied = false
+         var pokemonDetailApplied = false
+         var wideFaultReported = false
+@@ -1417,6 +1419,14 @@
+                 wideCamera?.reset()
+             }
+             val voxelWanted = !probeOnly && wideWanted != WideScreen.OFF && wideWanted == wideVoxelGame
++            // Apply at a frame boundary, including a first-frame reset after switching ROMs.
++            val sculptWanted = if (nds) {
++                if (ndsScale == 2 && nativeDsClock) sculptProfile else 0
++            } else if (voxelWanted && sculptProfile == wideWanted) wideWanted else 0
++            if (sculptApplied != sculptWanted) {
++                MgbaCore.pkSetSculptProfile(sculptWanted)
++                sculptApplied = sculptWanted
++            }
+             if (voxelWanted != voxelApplied) {
+                 MgbaCore.pkWideSetVoxel(voxelWanted)
+                 voxelApplied = voxelWanted
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt b/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
+@@ -91,6 +91,8 @@
+     /** WIDE ([WideScreen]): draw the game whose ROM has this CRC32 ([WideScreen.gameFor]; 0 = off). Emu thread. */
+     external fun pkWideConfigure(crc: Int)
+     external fun pkWideVoxelKnows(crc: Int): Boolean
++    external fun pkSculptKnows(crc: Int): Boolean
++    external fun pkSetSculptProfile(crc: Int)
+     external fun pkWideSetVoxel(on: Boolean)
+     external fun pkWideSetClimate(config: Int)
+     /** WIDE: whether pk_wide.c has tables for the ROM with this CRC32 (pk_wide_games.h). Any thread. */
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -2205,6 +2205,9 @@
+         }
+         override fun setDsResolution(scale: Int) {
+             val prefs = Prefs(this@PokeDaisyActivity)
++            // An explicit resolution selection leaves Sculpted 3D.
++            prefs.setSculptedFor(romKey, false)
++            if (::engine.isInitialized) engine.sculptProfile = 0
+             prefs.setDsResolutionFor(romKey, scale)
+             if (::engine.isInitialized) engine.ndsScale = prefs.dsResolutionFor(romKey)
+             Log.i("pokedaisy", "DS graphics crc=$romKey mode=${if (prefs.dsResolutionFor(romKey) > 1) "3D" else "2D"} scale=${prefs.dsResolutionFor(romKey)}")
+@@ -2443,6 +2446,11 @@
+         override val gameAspect get() = Prefs(this@PokeDaisyActivity).gameAspectFor(romKey)
+         override fun setGameAspect(aspect: com.pokedaisy.app.companion.GameAspect) {
+             if (aspect == com.pokedaisy.app.companion.GameAspect.WIDE) com.pokedaisy.app.companion.FeatureTips.used(TipId.EXPAND)
++            if (romIsNds && aspect == GameAspect.WIDE && sculptedActive) {
++                val prefs = Prefs(this@PokeDaisyActivity)
++                prefs.setSculptedFor(romKey, false)
++                if (::engine.isInitialized) engine.ndsScale = prefs.dsResolutionFor(romKey)
++            }
+             Prefs(this@PokeDaisyActivity).setGameAspectFor(romKey, aspect)
+             runOnUiThread { syncGameScreen() }
+         }
+@@ -2453,10 +2461,36 @@
+             Prefs(this@PokeDaisyActivity).setVoxelClimateFor(romKey, value)
+             runOnUiThread { syncGameScreen() }
+         }
++        override val sculptedSupported get() =
++            (voxelFieldSupported || (stockJohtoDsProfile && dsMelonDs)) &&
++                MgbaCore.pkSculptKnows(romKey.toLongOrNull(16)?.toInt() ?: 0)
++        override val sculptedActive get() =
++            sculptedSupported && Prefs(this@PokeDaisyActivity).sculptedFor(romKey) &&
++                (if (romIsNds) dsResolution == 2 else voxelField)
++
++        override fun chooseGraphics(enhanced: Boolean, sculpted: Boolean) {
++            if (!sculptedSupported) return
++            val prefs = Prefs(this@PokeDaisyActivity)
++            val rounded = enhanced && sculpted
++            prefs.setSculptedFor(romKey, rounded)
++            if (romIsNds) {
++                if (!rounded) {
++                    setDsResolution(if (enhanced) prefs.dsEnhancedResolutionFor(romKey) else 1)
++                } else {
++                    if (gameAspect == GameAspect.WIDE) prefs.setGameAspectFor(romKey, GameAspect.ORIGINAL)
++                    if (::engine.isInitialized) engine.ndsScale = 2
++                }
++                runOnUiThread { syncGameScreen() }
++            } else {
++                prefs.setVoxelFieldFor(romKey, enhanced)
++                setGameAspect(if (enhanced) GameAspect.WIDE else GameAspect.ORIGINAL)
++            }
++        }
+         override val voxelFieldSupported get() = wideSupported && MgbaCore.pkWideVoxelKnows(wideGame)
+         override val voxelField get() = gameAspect == GameAspect.WIDE && Prefs(this@PokeDaisyActivity).voxelFieldFor(romKey)
+         override fun setVoxelField(on: Boolean) {
+             if (!voxelFieldSupported) return
++            Prefs(this@PokeDaisyActivity).setSculptedFor(romKey, false)
+             Prefs(this@PokeDaisyActivity).setVoxelFieldFor(romKey, on)
+             if (on) setGameAspect(GameAspect.WIDE) else runOnUiThread { syncGameScreen() }
+         }
+@@ -3528,6 +3562,7 @@
+         e.runIndoors = p.runIndoors && companionSettings.runIndoorsSupported
+         e.wildFlag = wildFlag
+         e.wildEncounters = p.wildEncounters
++        e.sculptProfile = if (companionSettings.sculptedActive) romKey.toLongOrNull(16)?.toInt() ?: 0 else 0
+         e.ndsScale = p.dsResolutionFor(romKey)
+         e.ndsCpuBoost = p.dsCpuBoost
+         e.setReusableTms(tmSites, p.reusableTms)
+@@ -4627,6 +4662,7 @@
+             engine.pokemonDetail = companionSettings.pokemonDetailSupported && companionSettings.pokemonDetail &&
+                 (stockJohtoDsProfile ||
+                  (prefs.smoothing == Smoothing.OFF && prefs.screenFilter == ScreenFilter.NONE && !prefs.unlitScreen))
++            engine.sculptProfile = if (companionSettings.sculptedActive) romKey.toLongOrNull(16)?.toInt() ?: 0 else 0
+             engine.voxelNativeClock = voxelSupported
+             engine.wideVoxelGame = if (voxelSupported && companionSettings.voxelField) {
+                 wideGame
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/Prefs.kt b/app/src/main/kotlin/com/pokedaisy/app/Prefs.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/Prefs.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/Prefs.kt
+@@ -649,6 +649,12 @@
+         p.getInt("voxel_climate_$crc", if (supported) 1 else 0)
+     fun setVoxelClimateFor(crc: String, value: Int) { p.edit().putInt("voxel_climate_$crc", value).apply() }
+ 
++    // Missing opt-in always means the cartridge's previous Normal or 3D choice.
++    fun sculptedFor(crc: String): Boolean = crc.isNotEmpty() && p.getBoolean("sculpted_3d_$crc", false)
++    fun setSculptedFor(crc: String, enabled: Boolean) {
++        if (crc.isNotEmpty()) p.edit().putBoolean("sculpted_3d_$crc", enabled).apply()
++    }
++
+     fun voxelFieldFor(crc: String): Boolean = p.getBoolean("voxel_field_$crc", false)
+ 
+     fun setVoxelFieldFor(crc: String, enabled: Boolean) {
+@@ -698,6 +704,9 @@
+     /** Per-cartridge DS resolution, initialized from the existing app-wide default. */
+     fun dsResolutionFor(crc: String): Int =
+         if (crc.isEmpty()) dsResolution
++        // Only the 2x Johto field masks have known camera and HUD ownership.
++        // Keep the player's ordinary 3D scale intact while this override is active.
++        else if ((crc == "b64a5efb" || crc == "968cde08") && sculptedFor(crc)) 2
+         else p.getInt("ds_resolution_$crc", dsResolution).coerceIn(1, DS_RESOLUTION_MAX)
+ 
+     /** Restore this cartridge's previous enhanced scale after its native 2D option is turned off. */
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/companion/CompanionSettings.kt b/app/src/main/kotlin/com/pokedaisy/app/companion/CompanionSettings.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/CompanionSettings.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/CompanionSettings.kt
+@@ -452,6 +452,9 @@
+     val visualClimateSupported: Boolean get() = voxelFieldSupported
+     val voxelClimate: Int get() = 0
+     fun setVoxelClimate(value: Int) {}
++    val sculptedSupported: Boolean get() = false
++    val sculptedActive: Boolean get() = false
++    fun chooseGraphics(enhanced: Boolean, sculpted: Boolean) {}
+     val voxelFieldSupported: Boolean get() = false
+     val voxelField: Boolean get() = false
+     fun setVoxelField(on: Boolean) {}
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt b/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
+@@ -803,13 +803,32 @@
+                 )
+             }
+         },
+-        if (s.voxelFieldSupported) SettingRow(
++        if (s.sculptedSupported) {
++            val scale = s.dsResolution
++            val canEnhance = scale == null || (s.dsMelonDs && s.dsGpuStatus != 0 && s.dsGpuStatus != 2)
++            val current = when {
++                s.sculptedActive -> "Sculpted 3D"
++                s.voxelField || (scale ?: 1) > 1 -> "3D"
++                else -> "Normal 2D"
++            }
++            val choices = if (canEnhance) listOf("Normal 2D", "3D", "Sculpted 3D") else listOf("Normal 2D")
++            SettingRow(
++                "GRAPHICS", current, enabled = canEnhance || current != "Normal 2D",
++                subtitle = if (scale != null) "Sculpted 3D uses 2× with Expand off. Saved for this game."
++                    else "Original graphics, classic 3D or rounded models. Saved for this game.",
++            ) {
++                select(Selector("GRAPHICS", choices, current.takeIf { it in choices } ?: "Normal 2D") { label ->
++                    s.chooseGraphics(label != "Normal 2D", label == "Sculpted 3D")
++                    changed()
++                })
++            }
++        } else if (s.voxelFieldSupported) SettingRow(
+             "GRAPHICS", if (s.voxelField) "3D" else "2D",
+             subtitle = "Saved separately for this game",
+         ) { s.setVoxelField(!s.voxelField); changed() } else null,
+         // The DS uses its own software display at 1x and the enhanced GPU renderer at 2x or higher.
+         // Keep the 3D scale per cartridge so returning from 2D does not discard the player's choice.
+-        s.dsResolution?.let { scale ->
++        s.dsResolution?.takeUnless { s.sculptedSupported }?.let { scale ->
+             val canEnable3d = s.dsMelonDs && s.dsGpuStatus != 0 && s.dsGpuStatus != 2
+             SettingRow(
+                 "GRAPHICS", if (scale > 1) "3D" else "2D", enabled = scale > 1 || canEnable3d,
+@@ -869,7 +888,7 @@
+             }
+         },
+         // A DS game: its 3D at 2x to 8x the DS's own on the GPU, or ORIGINAL (the CPU's, pixel for pixel). melonDS only.
+-        s.dsResolution?.let { scale ->
++        s.dsResolution?.takeUnless { s.sculptedActive }?.let { scale ->
+             val status = s.dsGpuStatus
+             val can = status != 0 && status != 2 && s.dsMelonDs
+             SettingRow(
+diff --git a/third_party/patches/melonds-pokedaisy.patch b/third_party/patches/melonds-pokedaisy.patch
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -494,7 +494,7 @@
+  
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  
+-@@ -369,9 +561,502 @@
++@@ -369,9 +561,521 @@
+  }
+  
+  
+@@ -624,7 +624,7 @@
+ +               !native.Translucent && !native.IsShadow && !native.IsShadowMask;
+ +    }
+ +
+-+    bool Build(const GPU& gpu, const Polygon& native)
+++    bool Build(const GPU& gpu, const Polygon& native, bool sculpt)
+ +    {
+ +        if (!IsOwner(native) || native.NumVertices != 4)
+ +            return false;
+@@ -668,7 +668,10 @@
+ +                }
+ +                const float cross=(sourceU[x]-32.0f)/23.0f;
+ +                const float px=sourceU[x], py=sourceV[y];
+-+                const float lift=height(px,py);
+++                // Round the native tiers into broader shoulders. The taper
+++                // is exactly zero at the trunk and the outside of the grid.
+++                const float raw=height(px,py);
+++                const float lift=sculpt ? raw*(1.82f-0.46f*raw) : raw;
+ +                const float slopeX=height(px-1.0f,py)-height(px+1.0f,py);
+ +                const float slopeY=height(px,py-1.0f)-height(px,py+1.0f);
+ +                const float nx=5.0f*slopeX, ny=4.5f*slopeY;
+@@ -685,7 +688,9 @@
+ +                vert.TexCoords[0]=s16(sourceU[x]*16);
+ +                vert.TexCoords[1]=s16(sourceV[y]*16);
+ +                const float reliefStrength=std::min(1.0f,lift*3.2f);
+-+                const float light=1.0f+reliefStrength*std::clamp((facingLight-0.34f)*0.70f,-0.25f,0.38f);
+++                const float light=sculpt
+++                    ? 1.0f+reliefStrength*std::clamp(0.70f*(facingLight-0.26f)-0.16f*cross*cross,-0.37f,0.26f)
+++                    : 1.0f+reliefStrength*std::clamp((facingLight-0.34f)*0.70f,-0.25f,0.38f);
+ +                for (int channel=0;channel<3;++channel)
+ +                    vert.FinalColor[channel]=std::clamp(s32(std::lround(rgb[channel]*light)),0,511);
+ +            }
+@@ -784,7 +789,7 @@
+ +        return radial*(0.48f*top+0.87f*upper+1.04f*lower+0.40f*skirt);
+ +    }
+ +
+-+    bool Build(const Polygon& native)
+++    bool Build(const Polygon& native, bool sculpt)
+ +    {
+ +        if (native.NumVertices != 4) return false;
+ +        // Native cards are emitted bottom left, bottom right, top right, top left.
+@@ -830,14 +835,17 @@
+ +                const float u=std::clamp(float(columns[column]),left,right);
+ +                const float s=(u-left)/(right-left);
+ +                const float x=u/16.0f,y=v/16.0f;
+-+                const float lift=Height(x,y);
+++                const float raw=Height(x,y);
+++                const float lift=sculpt ? raw*(1.66f-0.42f*raw) : raw;
+ +                const float cross=(x-std::floor(x/32.0f)*32.0f-16.0f)/16.0f;
+ +                const float normalX=12.0f*(Height(x-1,y)-Height(x+1,y));
+ +                const float normalY=20.0f*(Height(x,y-1)-Height(x,y+1));
+ +                const float light=(-0.65f*normalX-0.68f*normalY+0.38f)/
+ +                                  std::sqrt(1+normalX*normalX+normalY*normalY);
+ +                const float mask=std::min(1.0f,4.0f*lift);
+-+                const float modulation=1+mask*std::clamp((light-0.32f)*1.15f,-0.43f,0.44f);
+++                const float modulation=sculpt
+++                    ? 1+mask*std::clamp(0.78f*(light-0.18f)-0.30f*cross*cross,-0.40f,0.36f)
+++                    : 1+mask*std::clamp((light-0.32f)*1.15f,-0.43f,0.44f);
+ +                const std::array<float,4> mix={(1-s)*(1-t),s*(1-t),(1-s)*t,s*t};
+ +                double w=0,z=0,px=0,py=0;
+ +                std::array<double,3> rgb {};
+@@ -940,7 +948,7 @@
+ +        return cap(x,y) + 0.47f*std::max(0.0f,1-u*u-v*v);
+ +    }
+ +
+-+    void Build(const Polygon& native)
+++    void Build(const Polygon& native, bool sculpt)
+ +    {
+ +        constexpr int X[N+1]={0,5,8,11,14,16,18,21,24,27,32};
+ +        constexpr int Y[N+1]={0,5,8,11,14,17,20,23,26,29,32};
+@@ -954,15 +962,26 @@
+ +            const float nx=3*(height(x-1,y)-height(x+1,y));
+ +            const float ny=3*(height(x,y-1)-height(x,y+1));
+ +            const float light=(-0.72f*nx-0.58f*ny+0.39f)/std::sqrt(1+nx*nx+ny*ny);
+-+            const float shade=1+std::min(1.0f,h*4)*std::clamp(0.34f*(light-0.23f),-0.24f,0.08f);
+++            // Dome and coat share a soft key light. Roll the rim down
+++            // under the brim without expanding the eyes or moving the feet.
+++            const float coat=std::max(0.0f,h-dome);
+++            const float shoulder=dome*(1.55f-0.55f*dome);
+++            const float key=std::max(0.0f,light);
+++            const float shade=sculpt
+++                ? 1+std::min(1.0f,h*5)*std::clamp(0.46f*(light-0.36f)+0.12f*key*key*key*key,-0.35f,0.15f)
+++                : 1+std::min(1.0f,h*4)*std::clamp(0.34f*(light-0.23f),-0.24f,0.08f);
+ +            // Outer corners are the original 2x renderer's one-pixel miter.
+ +            // Shared grid vertices avoid expanding adjacent triangles independently.
+-+            const int px=std::lround(222+x*67/32+0.21f*(x-16)*dome);
+-+            const int py=std::lround(135+y*68/32-1.4f*dome);
+++            const int px=sculpt
+++                ? std::lround(222+x*67/32+(x-16)*(0.40f*shoulder+0.51f*coat))
+++                : std::lround(222+x*67/32+0.21f*(x-16)*dome);
+++            const int py=sculpt
+++                ? std::lround(135+y*68/32-shoulder*(3.8f-0.21f*(y-9))-1.45f*coat)
+++                : std::lround(135+y*68/32-1.4f*dome);
+ +            v.HiresPosition[0]=px*8; v.HiresPosition[1]=py*8;
+ +            v.FinalPosition[0]=px/2; v.FinalPosition[1]=py/2;
+ +            v.TexCoords[0]=X[i]*16; v.TexCoords[1]=Y[j]*16;
+-+            z[index]=native.FinalZ[0]-s32(std::lround(h*4096));
+++            z[index]=native.FinalZ[0]-s32(std::lround(sculpt ? 6600*shoulder+5400*coat : h*4096));
+ +            for (int c=0;c<3;++c)
+ +                v.FinalColor[c]=std::clamp(s32(std::lround(native.Vertices[0]->FinalColor[c]*shade)),0,511);
+ +        }
+@@ -998,7 +1017,7 @@
+  
+      // render key: depending on what we're drawing
+      // opaque polygons:
+-@@ -427,10 +1112,10 @@
++@@ -427,10 +1131,10 @@
+      while (z > 0xFFFF) { z >>= 1; zshift++; }
+  
+      u32 x, y;
+@@ -1013,7 +1032,7 @@
+      }
+      else
+      {
+-@@ -459,6 +1144,15 @@
++@@ -459,6 +1163,15 @@
+          }
+      }*/
+  
+@@ -1029,7 +1048,7 @@
+      *vptr++ = x | (y << 16);
+      *vptr++ = z | (w << 16);
+  
+-@@ -476,6 +1170,45 @@
++@@ -476,6 +1189,45 @@
+      return vptr;
+  }
+  
+@@ -1075,7 +1094,7 @@
+  void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys)
+  {
+      u32* vptr = &VertexBuffer[0];
+-@@ -488,6 +1221,15 @@
++@@ -488,6 +1240,15 @@
+      {
+          RendererPolygon* rp = &polygons[i];
+          Polygon* poly = rp->PolyData;
+@@ -1091,7 +1110,7 @@
+  
+          rp->IndicesOffset = iidx;
+          rp->NumIndices = 0;
+-@@ -501,6 +1243,8 @@
++@@ -501,6 +1262,8 @@
+          u32 vtxattr = polyattr & 0x1F00C8F0;
+          if (poly->FacingView) vtxattr |= (1<<8);
+          if (poly->WBuffer)    vtxattr |= (1<<9);
+@@ -1100,7 +1119,7 @@
+  
+          // assemble vertices
+          if (poly->Type == 1) // line
+-@@ -625,8 +1369,8 @@
++@@ -625,8 +1388,8 @@
+                  cS *= cW;
+                  cT *= cW;
+  
+@@ -1111,7 +1130,7 @@
+  
+                  u32 w = (u32)cW;
+  
+-@@ -677,6 +1421,14 @@
++@@ -677,6 +1440,14 @@
+              }
+          }
+  
+@@ -1126,7 +1145,7 @@
+          rp->EdgeIndicesOffset = eidx;
+          rp->NumEdgeIndices = 0;
+  
+-@@ -752,9 +1504,9 @@
++@@ -752,9 +1523,9 @@
+  void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+  {
+      u32 flags = 0;
+@@ -1139,7 +1158,7 @@
+  
+      GLboolean fogenable = (gpu3d.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;
+  
+-@@ -1054,6 +1806,7 @@
++@@ -1054,6 +1825,7 @@
+  
+      if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
+      {
+@@ -1147,7 +1166,7 @@
+          glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+          glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+  
+-@@ -1115,14 +1868,41 @@
++@@ -1115,14 +1887,41 @@
+  
+  void GLRenderer::RenderFrame(GPU& gpu)
+  {
+@@ -1191,7 +1210,7 @@
+  
+      for (int i = 0; i < 32; i++)
+      {
+-@@ -1171,9 +1951,7 @@
++@@ -1171,9 +1970,7 @@
+      ShaderConfig.uFogShift = gpu.GPU3D.RenderFogShift;
+  
+      glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
+@@ -1202,7 +1221,7 @@
+  
+      // SUCKY!!!!!!!!!!!!!!!!!!
+      // TODO: detect when VRAM blocks are modified!
+-@@ -1204,14 +1982,28 @@
++@@ -1204,14 +2001,28 @@
+          else if (mask & (1<<5)) vram = gpu.VRAM_F;
+          else if (mask & (1<<6)) vram = gpu.VRAM_G;
+  
+@@ -1233,7 +1252,7 @@
+  
+      glDisable(GL_BLEND);
+      glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+-@@ -1252,20 +2044,104 @@
++@@ -1252,20 +2063,108 @@
+          glDrawArrays(GL_TRIANGLES, 0, 2*3);
+      }
+  
+@@ -1287,6 +1306,10 @@
+ +        const bool canAddBackdrop = canAddCrown &&
+ +            numPolygons * 11u + 3u * (NewBarkCrownRelief::Count +
+ +                NewBarkBackdropRelief::MaximumCards * NewBarkBackdropRelief::MaximumTriangles) < MaxVertices;
+++        // Only the verified, active 2x game field. Never export a new
+++        // material bit to the compositor, CPU, battle or native menus.
+++        const bool sculpt = !wide && CurScale == 2 && canAddCrown &&
+++                            FieldSculptHook && FieldSculptHook(FieldMaterialUser);
+ +        constexpr int playerBudget=NewBarkPlayerRelief::Count;
+ +        constexpr int maxExtra=playerBudget+NewBarkCrownRelief::Count+
+ +            NewBarkBackdropRelief::MaximumCards*NewBarkBackdropRelief::MaximumTriangles;
+@@ -1299,7 +1322,7 @@
+ +                FieldPlayerHook(gpu,*polygonRAM[i],FieldMaterialUser))
+ +            {
+ +                static thread_local NewBarkPlayerRelief player;
+-+                player.Build(*polygonRAM[i]);
+++                player.Build(*polygonRAM[i], sculpt);
+ +                for (auto& triangle:player.polygons)
+ +                {
+ +                    SetupPolygon(&PolygonList[npolys], &triangle);
+@@ -1309,7 +1332,7 @@
+ +                continue;
+ +            }
+ +
+-+            if (!drawnCrown && canAddCrown && crown.Build(gpu, *polygonRAM[i]))
+++            if (!drawnCrown && canAddCrown && crown.Build(gpu, *polygonRAM[i], sculpt))
+ +            {
+ +                drawnCrown = true;
+ +                // Accumulation follows the verified front mesh. Native cards
+@@ -1332,7 +1355,7 @@
+ +                {
+ +                    static thread_local std::array<NewBarkBackdropRelief,NewBarkBackdropRelief::MaximumCards> cards;
+ +                    auto& card=cards[backdropCount];
+-+                    if (card.Build(*polygonRAM[i]) && numPolygons + NewBarkCrownRelief::Count +
+++                    if (card.Build(*polygonRAM[i], sculpt) && numPolygons + NewBarkCrownRelief::Count +
+ +                        expandedBackdrop + card.count < MaxPolygons)
+ +                    {
+ +                        ++backdropCount;
+@@ -1348,7 +1371,7 @@
+                  firsttrans = npolys;
+  
+              npolys++;
+-@@ -1282,7 +2158,8 @@
++@@ -1282,7 +2181,8 @@
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
+  
+@@ -1358,7 +1381,7 @@
+      }
+  }
+  
+-@@ -1296,16 +2173,30 @@
++@@ -1296,16 +2196,30 @@
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+      glReadBuffer(GL_COLOR_ATTACHMENT0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+@@ -1391,7 +1414,7 @@
+      CurGLCompositor.RenderFrame(gpu, *this);
+  }
+  
+-@@ -1321,9 +2212,24 @@
++@@ -1321,9 +2235,24 @@
+      if (line == 0)
+      {
+          glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+@@ -1416,7 +1439,7 @@
+      }
+  
+      u64* ptr = (u64*)&Framebuffer[stride * line];
+-@@ -1340,7 +2246,7 @@
++@@ -1340,7 +2269,7 @@
+  
+  void GLRenderer::SetupAccelFrame()
+  {
+@@ -1431,7 +1454,7 @@
+ diff --git a/src/GPU3D_OpenGL.h b/src/GPU3D_OpenGL.h
+ --- a/src/GPU3D_OpenGL.h
+ +++ b/src/GPU3D_OpenGL.h
+-@@ -51,6 +51,32 @@
++@@ -51,6 +51,33 @@
+      void BindOutputTexture(int buffer) override;
+  
+      static std::unique_ptr<GLRenderer> New() noexcept;
+@@ -1456,6 +1479,7 @@
+ +    // Host material ownership is sampled on this render frame, never taken from last frame's telemetry.
+ +    u32 (*FieldMaterialHook)(const GPU& gpu, void* user) = nullptr;
+ +    void* FieldMaterialUser = nullptr;
+++    bool (*FieldSculptHook)(void*) = nullptr;
+ +    bool (*FieldPlayerHook)(const GPU&, const Polygon&, void*) = nullptr;
+ +    static constexpr int FieldDetailSize = 256;
+ +    bool PrepareFieldDetail() noexcept;
+@@ -1464,7 +1488,7 @@
+  private:
+      // Used by New()
+      GLRenderer(GLCompositor&& compositor) noexcept;
+-@@ -71,14 +97,23 @@
++@@ -71,14 +98,23 @@
+          u32 EdgeIndicesOffset;
+  
+          u32 RenderKey;
+@@ -1490,7 +1514,7 @@
+      u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, u32* vptr) const;
+      void BuildPolygons(RendererPolygon* polygons, int npolys);
+      int RenderSinglePolygon(int i) const;
+-@@ -108,7 +143,7 @@
++@@ -108,7 +144,7 @@
+      {
+          float uScreenSize[2];       // vec2       0 / 2
+          u32 uDispCnt;               // int        2 / 1
+@@ -1499,7 +1523,7 @@
+          float uToonColors[32][4];   // vec4[32]   4 / 128
+          float uEdgeColors[8][4];    // vec4[8]    132 / 32
+          float uFogColor[4];         // vec4       164 / 4
+-@@ -137,15 +172,15 @@
++@@ -137,15 +173,15 @@
+      // * bit9: W-buffering (?)
+  
+      GLuint VertexBufferID {};
+@@ -1518,7 +1542,7 @@
+  
+      GLuint TexMemID {};
+      GLuint TexPalMemID {};
+-@@ -153,12 +188,24 @@
++@@ -153,12 +189,24 @@
+      int ScaleFactor {};
+      bool BetterPolygons {};
+      int ScreenW {}, ScreenH {};

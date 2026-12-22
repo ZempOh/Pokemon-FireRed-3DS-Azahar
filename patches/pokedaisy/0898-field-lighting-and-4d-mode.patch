@@ -1,0 +1,154 @@
+diff --git a/app/src/main/cpp/pk_field_lighting.h b/app/src/main/cpp/pk_field_lighting.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_field_lighting.h
+@@ -0,0 +1,48 @@
++#pragma once
++#include "pk_sculpt_mode.h"
++
++// A depth key stores the world row in its high bits and sprite order below.
++// Ignore order, protected overlays and jumps too large for a contact shadow.
++static inline unsigned voxelContact(unsigned row, uint32_t neighbor) {
++    unsigned gap=(neighbor>>9)-row;
++    if (gap<3 || gap>24) return 0;
++    return gap<8 ? gap-2 : (26-gap)/3;
++}
++
++static void voxelFieldLighting(const struct VoxelView* view) {
++    if (voxelClimate.nativeWeather) return;
++    const int sculpt=pk_sculpt_enabled();
++    const int w=view->width, h=view->height;
++    const uint32_t* depth=view->depth;
++    const int focus=view->centreY-view->top+1;
++    // Cache distance weights per world row, including the wider angled view.
++    unsigned char mist[VOXEL_SOURCE_MAX];
++    if (voxelClimate.outdoor) {
++        int limit= sculpt ? 24 : 34;
++        int rate= sculpt ? 32 : 52;
++        for (int r=0;r<focus && r<VOXEL_SOURCE_MAX;++r) {
++            int weight=(focus-r-12)*rate/h;
++            mist[r]=(unsigned char)(weight<0 ? 0 : weight>limit ? limit : weight);
++        }
++    }
++    for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
++        const int i=y*w+x;
++        if (!depth[i] || depth[i]==UINT32_MAX) continue;
++        const unsigned row=depth[i]>>9;
++        uint32_t color=view->out[i];
++        // Sample towards the upper-left light, with a softer second ring.
++        // Read only depth so traversal order cannot smear the source art.
++        unsigned shade=0;
++        if (x) shade+=3*voxelContact(row,depth[i-1]);
++        if (y) shade+=3*voxelContact(row,depth[i-w]);
++        if (x+1<w) shade+=voxelContact(row,depth[i+1]);
++        if (x>=2 && y>=2) shade+=2*voxelContact(row,depth[i-2*w-2]);
++        // Existing sculpted surfaces already have baked directional shading.
++        if (sculpt) shade=(shade+1)/2;
++        if (shade) color=voxelShade(color,256-shade);
++        // Use each object's ground position so tall roofs stay one color.
++        if (voxelClimate.outdoor && (int)row<focus && row<VOXEL_SOURCE_MAX && mist[row])
++            color=climateMix(color,0x00efdbc4u,mist[row]);
++        view->out[i]=color;
++    }
++}
+diff --git a/app/src/main/cpp/pk_red_voxel_pilot.h b/app/src/main/cpp/pk_red_voxel_pilot.h
+--- a/app/src/main/cpp/pk_red_voxel_pilot.h
++++ b/app/src/main/cpp/pk_red_voxel_pilot.h
+@@ -4255,6 +4255,7 @@
+ #if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
+     if(lens)pk_mini_lens(0,0,0);
+ #endif
++    voxelFieldLighting(&view);
+     climateAtmosphere(view.out,view.depth,view.width,view.height);
+     return true;
+ }
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -49,6 +49,7 @@
+ #include "pk_wide_buildings.h"
+ #include "pk_gba_field_lens.h"
+ #include "pk_voxel_climate.h"
++#include "pk_field_lighting.h"
+ #include "pk_scenery_candidates.h"
+ #include "pk_scenery_ocean_routes.h"
+ #include "pk_scenery_ground_patterns.h"
+@@ -11792,6 +11793,7 @@
+     SCENERY_FRAME_MARK(cost7);
+     SCENERY_FRAME_ADD(6,cost6,cost7);
+     pkGbaLensTarget=NULL;
++    voxelFieldLighting(&voxel);
+     climateAtmosphere(out, voxel.depth, v.w, v.h);
+ #if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
+     pk_mini_finish(out,voxel.depth,v.w,v.h,solidRom);
+diff --git a/app/src/main/cpp/pk_wide_gb.c b/app/src/main/cpp/pk_wide_gb.c
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -47,6 +47,7 @@
+ #include "pk_wide_voxel.h"
+ #include "pk_scenery_sun.h"
+ #include "pk_voxel_climate.h"
++#include "pk_field_lighting.h"
+ #ifdef __ANDROID__
+ #include <android/log.h>
+ static unsigned gbSceneProbeFrames;
+@@ -2482,6 +2483,7 @@
+         }
+         johtoLensHomes(&target);
+         gbMiniFinish(&target);
++        voxelFieldLighting(&target);
+         climateAtmosphere(target.out,target.depth,target.width,target.height);
+ #ifdef PK_GB_MINIATURE_TRACE
+         fprintf(stderr,"JOHTO_LENS %d %d %d %d\n",snap->px,snap->py,target.centreX,target.centreY);
+@@ -2496,6 +2498,7 @@
+ #endif
+     redVoxelActors(snap,&view,ox,oy,alpha,false,false,false);
+     gbNObjs=beforeCoast;
++    voxelFieldLighting(&view);
+     climateAtmosphere(view.out,view.depth,view.width,view.height);
+     return true;
+ }
+@@ -3364,4 +3367,3 @@
+     gbPrev = cur;
+     return gbMix;
+ }
+-
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -2205,7 +2205,7 @@
+         }
+         override fun setDsResolution(scale: Int) {
+             val prefs = Prefs(this@PokeDaisyActivity)
+-            // An explicit resolution selection leaves Sculpted 3D.
++            // An explicit resolution selection leaves 4D Mode.
+             prefs.setSculptedFor(romKey, false)
+             if (::engine.isInitialized) engine.sculptProfile = 0
+             prefs.setDsResolutionFor(romKey, scale)
+diff --git a/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt b/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/ui/CompanionSettingsScreen.kt
+@@ -807,18 +807,18 @@
+             val scale = s.dsResolution
+             val canEnhance = scale == null || (s.dsMelonDs && s.dsGpuStatus != 0 && s.dsGpuStatus != 2)
+             val current = when {
+-                s.sculptedActive -> "Sculpted 3D"
++                s.sculptedActive -> "4D Mode"
+                 s.voxelField || (scale ?: 1) > 1 -> "3D"
+                 else -> "Normal 2D"
+             }
+-            val choices = if (canEnhance) listOf("Normal 2D", "3D", "Sculpted 3D") else listOf("Normal 2D")
++            val choices = if (canEnhance) listOf("Normal 2D", "3D", "4D Mode") else listOf("Normal 2D")
+             SettingRow(
+                 "GRAPHICS", current, enabled = canEnhance || current != "Normal 2D",
+-                subtitle = if (scale != null) "Sculpted 3D uses 2× with Expand off. Saved for this game."
+-                    else "Original graphics, classic 3D or rounded models. Saved for this game.",
++                subtitle = if (scale != null) "4D Mode uses 2× with Expand off. Saved for this game."
++                    else "3D adds depth and shadows. 4D Mode uses sculpted models and an angled camera.",
+             ) {
+                 select(Selector("GRAPHICS", choices, current.takeIf { it in choices } ?: "Normal 2D") { label ->
+-                    s.chooseGraphics(label != "Normal 2D", label == "Sculpted 3D")
++                    s.chooseGraphics(label != "Normal 2D", label == "4D Mode")
+                     changed()
+                 })
+             }

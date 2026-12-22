@@ -1,0 +1,617 @@
+diff --git a/app/src/main/cpp/pk_mini_live.h b/app/src/main/cpp/pk_mini_live.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/pk_mini_live.h
+@@ -0,0 +1,103 @@
++#pragma once
++/* Supplemental detail for live, opaque GBA field poses. Never consume an
++ * articulated model's slot. The native renderer owns every texel's depth,
++ * material, light, position, and animation frame. No previous frame cache. */
++typedef struct {
++    int x,y,w;
++    uint32_t key;
++    uint8_t ink[32][32];
++} MiniLive;
++static MiniLive miniLive[MAX_MODELS];
++static int liveCount;
++
++void pk_mini_live(int x,int y,int width,int flip,uint32_t key,const uint8_t* art) {
++    if(!art || (width!=16 && width!=32) || liveCount==MAX_MODELS || !pk_sculpt_enabled())return;
++    MiniLive* a=&miniLive[liveCount++];
++    a->x=x;a->y=y;a->w=width;a->key=key;
++    for(int j=0;j<32;j++)for(int i=0;i<width;i++){
++        int sx=flip?width-1-i:i;
++        unsigned tile=(j/8)*(width/8)+sx/8;
++        a->ink[j][i]=(art[tile*32+(j&7)*4+(sx&7)/2]>>((sx&1)*4))&15;
++    }
++}
++
++static inline int miniInk(const MiniLive* a,int x,int y){
++    return (unsigned)x<(unsigned)a->w && (unsigned)y<32 ? a->ink[y][x] : 0;
++}
++
++static uint32_t miniLiveShade(uint32_t color,int gain){
++    unsigned out=0xff000000u;
++    for(int i=0;i<24;i+=8){
++        unsigned value=(((color>>i)&255u)*gain+128u)>>8;
++        out|=(value>255u?255u:value)<<i;
++    }
++    return out;
++}
++
++// The two sides of a shared grid corner sample the same rounded height.
++// Ignore palette transitions here, so outlines and eyes stay independent.
++static void miniLiveLight(const MiniLive* a,int16_t light[33][33]){
++    uint8_t h[34][34]={{0}};
++    for(int pass=0;pass<2;pass++){
++        int step=pass?-1:1;
++        for(int y=pass?32:1;y>=1&&y<=32;y+=step)
++        for(int x=pass?a->w:1;x>=1&&x<=a->w;x+=step){
++            if(!a->ink[y-1][x-1])continue;
++            int d=pass?h[y][x]:21;
++            int s=h[y][x-step]+3;if(s<d)d=s;
++            s=h[y-step][x]+3;if(s<d)d=s;
++            s=h[y-step][x-1]+4;if(s<d)d=s;
++            s=h[y-step][x+1]+4;if(s<d)d=s;
++            h[y][x]=(uint8_t)d;
++        }
++    }
++    for(int y=0;y<=32;y++)for(int x=0;x<=a->w;x++){
++        int nw=h[y][x],ne=h[y][x+1],sw=h[y+1][x],se=h[y+1][x+1];
++        int dx=ne+se-nw-sw,dy=sw+se-nw-ne;
++        int key=3*dx+5*dy;
++        light[y][x]=(int16_t)(256+key*60/(48+abs(key)));
++    }
++}
++
++static bool miniLiveDraw(Tile* tile,const MiniLive* a,const uint32_t* frame,
++                         const uint32_t* levels,int w,int h){
++    int16_t light[33][33];
++    miniLiveLight(a,light);
++    tile->x=a->x;tile->y=a->y;
++    memset(tile->image,0,sizeof tile->image);
++    int visible=0;
++    for(int y=0;y<32;y++)for(int x=0;x<a->w;x++){
++        int sx=x+a->x,sy=y+a->y;
++        if((unsigned)sx>=(unsigned)w || (unsigned)sy>=(unsigned)h || !a->ink[y][x])continue;
++        int pos=sy*w+sx;
++        if(levels[pos]!=a->key)continue;
++        uint32_t c=frame[pos]|0xff000000u;
++        int lum=(c&255)+2*((c>>8)&255)+((c>>16)&255);
++        ++visible;
++        // Keep each centre sample exact for low-resolution fallback and
++        // the exporter's post-HUD check. Round only supported corners:
++        // never bridge a gap or draw past an occluding surface.
++        for(int j=0;j<5;j++)for(int i=0;i<5;i++){
++            int upper=(9-2*i)*light[y][x]+(1+2*i)*light[y][x+1];
++            int lower=(9-2*i)*light[y+1][x]+(1+2*i)*light[y+1][x+1];
++            int gain=((9-2*j)*upper+(1+2*j)*lower+50)/100;
++            uint32_t value=(lum<260 || (i==2 && j==2)) ? c : miniLiveShade(c,gain);
++            if(abs(i-2)+abs(j-2)>=3){
++                int dx=i<2?-1:1,dy=j<2?-1:1;
++                int n=miniInk(a,x+dx,y);
++                if(n!=a->ink[y][x] && n==miniInk(a,x,y+dy) && n==miniInk(a,x+dx,y+dy)
++                   && (unsigned)(sx+dx)<(unsigned)w && (unsigned)(sy+dy)<(unsigned)h){
++                    int side=pos+dx,above=pos+w*dy;
++                    bool clear=n ? levels[side]==a->key && levels[above]==a->key :
++                                   levels[side]<a->key && levels[above]<a->key;
++                    if(clear && (n || (miniInk(a,x-dx,y) && miniInk(a,x,y-dy)))){
++                        uint32_t z=frame[side]|0xff000000u;
++                        value=abs(i-2)+abs(j-2)==4 ? z : (value&z)+(((value^z)&0xfefefefeu)>>1);
++                    }
++                }
++            }
++            tile->image[y*GRID+j][x*GRID+i]=value;
++        }
++    }
++    return visible!=0;
++}
+diff --git a/app/src/main/cpp/pk_miniature.h b/app/src/main/cpp/pk_miniature.h
+--- a/app/src/main/cpp/pk_miniature.h
++++ b/app/src/main/cpp/pk_miniature.h
+@@ -11,3 +11,4 @@
+ void pk_mini_copy_target(const uint32_t* original,const uint32_t* copy,int w,int h);
+ 
+ bool pk_mini_world(int kind,int pose,int mirror,int dx,int dy,int rise,uint32_t level,const uint32_t palette[16]);
++void pk_mini_live(int x,int y,int width,int flip,uint32_t key,const uint8_t* art);
+diff --git a/app/src/main/cpp/pk_miniature.c b/app/src/main/cpp/pk_miniature.c
+--- a/app/src/main/cpp/pk_miniature.c
++++ b/app/src/main/cpp/pk_miniature.c
+@@ -510,6 +510,7 @@
+ // its pose data even when two residents share the same live palette.
+ static PoseCache cache[3];
+ static int cacheIndex(int kind){return kind<=2?kind-1:(kind<=4||kind==8||kind==10)?0:(kind==7||kind==9||kind==11)?2:1;}
++#include "pk_mini_live.h"
+ static Actor actors[MAX_MODELS];
+ static Tile tiles[MAX_MODELS];
+ static int requested,finished,frameW,frameH;
+@@ -522,6 +523,7 @@
+  lensH=lensW ? height : 0;
+ }
+ void pk_mini_begin(void){
++ liveCount=0;
+  requested=finished=0;currentFrame=NULL;
+  pk_mini_lens(0,0,0);
+ }
+@@ -619,12 +621,15 @@
+ }
+ void pk_mini_finish(uint32_t* image,const uint32_t* depth,int w,int h,uint32_t crc){
+  pk_mini_lens(0,0,0);
+- if(!requested||!image||!depth||w<1||h<1)return;
++ if((!requested && !liveCount)||!image||!depth||w<1||h<1)return;
++ int baseCount=0;
++ for(int j=0;j<liveCount && baseCount<MAX_MODELS-requested;j++)
++    if(miniLiveDraw(&tiles[baseCount],&miniLive[j],image,depth,w,h))baseCount++;
+  frameW=w;frameH=h;currentFrame=image;
+  for(int n=0;n<requested;n++){
+     const Actor* a=actors+n;
+     prepare(a);
+-    Tile* t=tiles+n;t->x=a->x;t->y=a->y;
++    Tile* t=tiles+baseCount+n;t->x=a->x;t->y=a->y;
+     const uint8_t (*tex)[WIDTH][4]=cache[cacheIndex(a->kind)].rgba[a->pose];
+     int sampleX[WIDTH],sampleY[HEIGHT];
+     if(a->zoom){
+@@ -638,9 +643,9 @@
+         uint32_t base=visible?(image[pos]|0xff000000u):0u;
+         bool allow=visible&&depth[pos]<=a->level;
+         int dx=0,dy=0,under=-1;
+-        for(int k=n-1;k>=0;k--){
++        for(int k=baseCount+n-1;k>=0;k--){
+             dx=sx-tiles[k].x;dy=sy-tiles[k].y;
+-            if((unsigned)dx<COLS&&(unsigned)dy<ROWS){under=k;break;}
++            if((unsigned)dx<COLS&&(unsigned)dy<ROWS && tiles[k].image[dy*GRID+2][dx*GRID+2]){under=k;break;}
+         }
+         for(int y=yy;y<yy+GRID;y++)for(int x=xx;x<xx+GRID;x++){
+             uint32_t c=under<0?base:tiles[under].image[dy*GRID+y-yy][dx*GRID+x-xx];
+@@ -660,7 +665,7 @@
+         if(allow)image[pos]=(image[pos]&0xff000000u)|(t->image[yy+2][xx+2]&0x00ffffffu);
+     }
+  }
+- finished=requested;
++ finished=requested+baseCount;
+ #ifdef __ANDROID__
+  if(seen!=crc){
+     seen=crc;
+diff --git a/app/src/main/cpp/pk_wide.c b/app/src/main/cpp/pk_wide.c
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -2527,6 +2527,43 @@
+ static int route17StairActorRise(const struct Snap* s,const struct VoxelView* view,
+                                 int cx,int cy,int center,int foot,int fallback);
+ 
++// Require a unique active world event, a matching ordinary OAM sprite, an
++// open window and the current live pose. A dynamic follower bank is pinned
++// separately by its native movement, image owner and palette slot.
++static bool fieldSurfaceOwner(const struct Snap* s,const struct Piece* p,
++                              const uint8_t* vram,const uint16_t* oam){
++    if(!p->miniSprite || p->copy || p->vflip || p->rot || p->h!=32 ||
++       (p->w!=16 && p->w!=32) || p->x<0 || p->y<0 ||
++       p->x+p->w>PK_WIDE_W || p->y+32>PK_WIDE_H || p->tile*32+p->w*16>0x8000 ||
++       !nativeFieldActorOam(p,oam) || !nativeFieldActorWindow(p))return false;
++    int id=p->miniSprite-1;
++    const uint8_t* owner=NULL;
++    if(id>=C[PK_WIDE_MAX_SPRITES] || C[PK_WIDE_SPRITE_ID_OFF]<0 ||
++       C[PK_WIDE_SPRITE_ID_OFF]>=C[PK_WIDE_OBJECT_SIZE])return false;
++    for(int i=0;i<16;i++){
++        const uint8_t* event=s->objects+i*C[PK_WIDE_OBJECT_SIZE];
++        if(!(le16(event)&1) || event[C[PK_WIDE_SPRITE_ID_OFF]]!=id)continue;
++        if(owner || (le16(event)&0x6000))return false;
++        owner=event;
++    }
++    if(!owner)return false;
++    uint32_t images=le32(s->sprites+0x44*id+12);
++    if(owner[8]==254 && owner[6]==81 && p->w==32 &&
++       ((solidRom==0x263a1187u && images==0x08808150u && owner[5]==3 && p->pal==5) ||
++        (solidRom==0x14465a33u && images==0x088dcfa8u && owner[5]==2 && p->pal==7)))return true;
++    if(images<0x08000000u || images>0x09ffffb8u)return false;
++    const unsigned bytes=p->w*16u;
++    for(int i=0;i<9;i++){
++        const uint8_t* entry=mem(images+8*i,8);
++        if(!entry || le16(entry+4)!=bytes)break;
++        uint32_t source=le32(entry);
++        if(source<0x08000000u || source>0x0a000000u-bytes)break;
++        const uint8_t* art=mem(source,bytes);
++        if(art && !memcmp(vram+0x10000+p->tile*32,art,bytes))return true;
++    }
++    return false;
++}
++
+ // The PPU's OBJ layer: per pixel the first opaque piece in OAM order wins among sprites,
+ // then shows if its priority is <= the front BG's.
+ static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, int x1, int y1, uint32_t* dst, int stride,
+@@ -2586,7 +2623,9 @@
+         // eligible for a generic shell. Never assign a guessed articulated rig.
+         const bool extraShell=mayRound && sw==16 && sh==32 && !p[i].rot && !p[i].vflip &&
+             !p[i].flyerDepth && !nativeWeatherOverlayPass && pk_sculpt_enabled();
+-        const bool roundActor=mayRound && (p[i].roundedFollower || nativePose>=0 || extraShell);
++        const bool ownedShell=mayRound && !p[i].flyerDepth && !nativeWeatherOverlayPass &&
++            pk_sculpt_enabled() && nativePose<0 && fieldSurfaceOwner(s,&p[i],vram,oam);
++        const bool roundActor=mayRound && (p[i].roundedFollower || nativePose>=0 || extraShell || ownedShell);
+         const bool shadeRestoredFace=p[i].flyerDepth && nativePose>=0 &&
+                                      nativeFieldActors[p[i].nativeActor-1].shadeRestoredFace;
+         const bool roofReveal=roundActor && voxel->actorCoverage && nativeRoofReadablePlayer(&p[i]);
+@@ -2692,6 +2731,15 @@
+                             voxelRiseAt(voxel,wx,foot),&px,&py);
+             vx=(int)floorf(px+.5f)-bw/2;vy=(int)floorf(py+.5f)-bh+1;
+         }
++#if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
++        if(roundActor && shell.molded && !miniature && !roofReveal && !p[i].vflip &&
++           !p[i].rot && !nativeWeatherOverlayPass && (nativePose>=0 || ownedShell) &&
++           p[i].x>=0 && p[i].y>=0 && p[i].x+sw<=PK_WIDE_W && p[i].y+sh<=PK_WIDE_H &&
++           (sw==16 || sw==32) && sh==32 && p[i].tile*32+sw*16<=0x8000){
++            pk_mini_live(vx,vy,sw,p[i].hflip,(uint32_t)(foot-voxel->top+1)*512u+511u-(unsigned)i,
++                         vram+0x10000+p[i].tile*32);
++        }
++#endif
+         const bool tunnelRock=voxel && p[i].solidKind==8 && p[i].pal==2 &&
+             modernRusturfNativeFog(s);
+         bool sourceHmDepth = false;
+diff --git a/app/src/main/cpp/nds/pk_nds_gl.cpp b/app/src/main/cpp/nds/pk_nds_gl.cpp
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -729,7 +729,9 @@
+ 
+ bool onSculptField(void* context)
+ {
+-    return pk_sculpt_enabled() && activeNewBarkAvatar(context);
++    // The field callback refreshes these two registered Route 29 owners
++    // before any mesh or shader selects its current-frame material.
++    return pk_sculpt_enabled() && (gl.battleMaterials == (3u << 28) || activeNewBarkAvatar(context));
+ }
+ 
+ bool onPlayerCard(const GPU& gpu, const Polygon& p, void* context)
+diff --git a/third_party/patches/melonds-pokedaisy.patch b/third_party/patches/melonds-pokedaisy.patch
+--- a/third_party/patches/melonds-pokedaisy.patch
++++ b/third_party/patches/melonds-pokedaisy.patch
+@@ -1166,7 +1166,7 @@
+          glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+          glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+  
+-@@ -1115,14 +1887,41 @@
++@@ -1115,14 +1887,46 @@
+  
+  void GLRenderer::RenderFrame(GPU& gpu)
+  {
+@@ -1207,10 +1207,15 @@
+ +    ShaderConfig.uScreenSize[1] = fullH * CurScale;
+      ShaderConfig.uDispCnt = gpu.GPU3D.RenderDispCnt;
+ +    ShaderConfig.uFieldMaterial = FieldMaterialHook ? FieldMaterialHook(gpu, FieldMaterialUser) : 0;
+++    // The two complete battle owners are disjoint from the field and
+++    // calendar. Use their exact word plus bit 6 only in the normal 2x view.
+++    if (!wide && CurScale == 2 && ShaderConfig.uFieldMaterial == 0x30000000u &&
+++        FieldSculptHook && FieldSculptHook(FieldMaterialUser))
+++        ShaderConfig.uFieldMaterial = 0x30000040u;
+  
+      for (int i = 0; i < 32; i++)
+      {
+-@@ -1171,9 +1970,7 @@
++@@ -1171,9 +1975,7 @@
+      ShaderConfig.uFogShift = gpu.GPU3D.RenderFogShift;
+  
+      glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
+@@ -1221,7 +1226,7 @@
+  
+      // SUCKY!!!!!!!!!!!!!!!!!!
+      // TODO: detect when VRAM blocks are modified!
+-@@ -1204,14 +2001,28 @@
++@@ -1204,14 +2006,28 @@
+          else if (mask & (1<<5)) vram = gpu.VRAM_F;
+          else if (mask & (1<<6)) vram = gpu.VRAM_G;
+  
+@@ -1252,7 +1257,7 @@
+  
+      glDisable(GL_BLEND);
+      glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+-@@ -1252,20 +2063,108 @@
++@@ -1252,20 +2068,108 @@
+          glDrawArrays(GL_TRIANGLES, 0, 2*3);
+      }
+  
+@@ -1371,7 +1376,7 @@
+                  firsttrans = npolys;
+  
+              npolys++;
+-@@ -1282,7 +2181,8 @@
++@@ -1282,7 +2186,8 @@
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
+          glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
+  
+@@ -1381,7 +1386,7 @@
+      }
+  }
+  
+-@@ -1296,16 +2196,30 @@
++@@ -1296,16 +2201,30 @@
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+      glReadBuffer(GL_COLOR_ATTACHMENT0);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+@@ -1414,7 +1419,7 @@
+      CurGLCompositor.RenderFrame(gpu, *this);
+  }
+  
+-@@ -1321,9 +2235,24 @@
++@@ -1321,9 +2240,24 @@
+      if (line == 0)
+      {
+          glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+@@ -1439,7 +1444,7 @@
+      }
+  
+      u64* ptr = (u64*)&Framebuffer[stride * line];
+-@@ -1340,7 +2269,7 @@
++@@ -1340,7 +2274,7 @@
+  
+  void GLRenderer::SetupAccelFrame()
+  {
+@@ -1787,7 +1792,7 @@
+  
+      return vec4(color.rgb, float(pixel.a)/31.0);
+  }
+-@@ -591,6 +607,278 @@
++@@ -591,6 +607,301 @@
+      return ret;
+  }
+  
+@@ -1805,6 +1810,29 @@
+ +    float pigment = (detail.x - 0.5) * (textureSize(PokeDaisyBattleDetail, 0).x > 80 && layer < 0.5 ? 0.32 : 0.19);
+ +    float light = (textureSize(PokeDaisyBattleDetail, 0).x > 80 && layer > 0.5 ? 0.84 : 0.91) +
+ +                  (textureSize(PokeDaisyBattleDetail, 0).x > 80 && layer > 0.5 ? 0.28 : 0.265) * detail.y + normalLight + pigment;
+++    if (uFieldMaterial == 0x30000040)
+++    {
+++        // Symmetric slopes of the native silhouette. Use the same footprint
+++        // in pose space for the standard and high-detail relief atlases.
+++        float lod = textureSize(PokeDaisyBattleDetail, 0).x > 80 ? 2.65 : 1.0;
+++        vec2 stepUV = vec2(3.5 / 80.0, 0.0);
+++        float west = textureLod(PokeDaisyBattleDetail, vec3(uv - stepUV, layer), lod).g;
+++        float east = textureLod(PokeDaisyBattleDetail, vec3(uv + stepUV, layer), lod).g;
+++        float north = textureLod(PokeDaisyBattleDetail, vec3(uv - stepUV.yx, layer), lod).g;
+++        float south = textureLod(PokeDaisyBattleDetail, vec3(uv + stepUV.yx, layer), lod).g;
+++        vec3 n = normalize(vec3(1.85 * vec2(west - east, north - south), 1.0));
+++        float shoulder = 0.25 * (west + east + north + south);
+++        float key = max(0.0, dot(n, vec3(-0.52, -0.64, 0.56)));
+++        float gleam = max(0.0, dot(n, vec3(-0.29, -0.36, 0.885)));
+++        gleam *= gleam;
+++        gleam *= gleam;
+++        gleam *= gleam;
+++        float rounded = 0.62 + 0.47 * key + 0.17 * shoulder + 0.08 * gleam + 0.08 * (detail.r - 0.5);
+++        // Preserve the finest native markings on pale feathers and
+++        // highlights. The existing ink guard and alpha are unchanged.
+++        float peak = max(base.r, max(base.g, base.b));
+++        light = mix(light, rounded, 0.83 - 0.33 * smoothstep(0.84, 0.98, peak));
+++    }
+ +    // Keep the native color ratios and exact geometry. Deep authored ink remains anchored.
+ +    return clamp(base * mix(1.0, light, smoothstep(0.04, 0.23, max(base.r, max(base.g, base.b)))),
+ +                 0.0, 1.0);
+@@ -2066,7 +2094,7 @@
+  vec4 FinalColor()
+  {
+      vec4 col;
+-@@ -602,7 +890,7 @@
++@@ -602,7 +913,7 @@
+          if ((uDispCnt & (1<<1)) == 0)
+          {
+              // toon
+@@ -2075,7 +2103,7 @@
+              vcol.rgb = tooncolor;
+          }
+          else
+-@@ -639,7 +927,7 @@
++@@ -639,7 +950,7 @@
+      {
+          if ((uDispCnt & (1<<1)) != 0)
+          {
+@@ -2084,7 +2112,7 @@
+              col.rgb = min(col.rgb + tooncolor, 1.0);
+          }
+      }
+-@@ -700,88 +988,88 @@
++@@ -700,88 +1011,88 @@
+  void main()
+  {
+      vec4 col = FinalColor();
+diff --git a/app/src/main/cpp/pk_sculpt_garden.h b/app/src/main/cpp/pk_sculpt_garden.h
+--- a/app/src/main/cpp/pk_sculpt_garden.h
++++ b/app/src/main/cpp/pk_sculpt_garden.h
+@@ -5,8 +5,28 @@
+ #include "pk_field_lens.h"
+ #include <math.h>
+ 
+-static void pkGardenOrb(const struct VoxelView* v,float x,float y,float z,
+-                        float rx,float ry,float rz,uint32_t paint,int front){
++// Cluster veins on the visible hemisphere. Sampling in object coordinates
++// locks each spray to its crown under camera motion and wind. Alternate
++// lit tips with a short dark underside, keeping the live seasonal pigment.
++static inline unsigned pkSprayShade(unsigned base,float nx,float ny,float nz,unsigned seed) {
++    static const signed char detail[8][8]={
++        {  0, 3, 6,  1,-4,  0, 0, 1},
++        {  1,14,20,  3, 0,  1,-1, 1},
++        {  0, 5, 9, 12, 0,  0, 2, 3},
++        { -4,-7,-4, -9,-6,  7, 1, 0},
++        { -3,-2, 2,  0, 0, 16,17, 4},
++        {  6, 2, 1,  0, 6,  3, 6, 1},
++        { -4,-5, 0,  0,-3,-13,-8,-1},
++        { -1, 1, 0, -1, 0,  0,-2, 1}};
++    const unsigned u=(unsigned)(32.f+nx*10.f+ny*2.f)+(seed>>3);
++    const unsigned v=(unsigned)(32.f+ny*5.f-nz*9.f)+(seed>>8);
++    const int amount=detail[v&7u][(u+((v&8u)>>1))&7u];
++    const int light=(int)base+(amount>0 && base>229 ? amount/2:amount)-3;
++    return (unsigned)(light>256?256:light);
++}
++
++static void pkGardenVolume(const struct VoxelView* v,float x,float y,float z,
++                        float rx,float ry,float rz,uint32_t paint,int front,unsigned spray){
+     const float s=PK_FIELD_SIN,c=PK_FIELD_COS,f=PK_FIELD_DIST*v->height;
+     const float eye=v->width*PK_FIELD_EYE,mag=PK_FIELD_MAG;
+     const float ox=.5f*v->width-eye,oy=PK_FIELD_AXIS*v->height;
+@@ -42,9 +62,14 @@
+             const float light=.8f*nz-.53f*nx+.25f*ny;
+             const unsigned shade=light>.85f?256:light>.62f?237:light>.31f?214:
+                                  light>.04f?187:light>-.27f?157:129;
+-            voxelPixel(v,i,j,wy,voxelShade(paint,shade));
++            voxelPixel(v,i,j,wy,voxelShade(paint,spray ? pkSprayShade(shade,nx,ny,nz,spray) : shade));
+         }
+     }
++}
++
++static void pkGardenOrb(const struct VoxelView* v,float x,float y,float z,
++                        float rx,float ry,float rz,uint32_t paint,int front){
++    pkGardenVolume(v,x,y,z,rx,ry,rz,paint,front,0u);
+ }
+ 
+ // A flared bole supports interlocking clusters. Stay within the authored
+@@ -57,18 +82,18 @@
+     const float side=.40f*radius;
+     pkGardenOrb(v,x,y,base+height*.20f,radius*.265f,radius*.24f,height*.205f,bark,limit);
+     pkGardenOrb(v,x,y,base+height*.06f,radius*.38f,radius*.31f,height*.071f,bark,limit);
+-    pkGardenOrb(v,x,y,base+height*.46f,radius*.97f,radius*.90f,height*.246f,voxelShade(dark,195),limit);
++    pkGardenVolume(v,x,y,base+height*.46f,radius*.97f,radius*.90f,height*.246f,voxelShade(dark,195),limit,seed|1u);
+     for(int q=-1;q<=1;q+=2){
+         const float lift=q==sign?.59f:.65f;
+-        pkGardenOrb(v,x+side*q+lean*.24f,y+q*radius*.08f,base+height*lift,
+-                    radius*.56f,radius*.71f,height*.226f,voxelShade(leaf,q==sign?213:231),limit);
++        pkGardenVolume(v,x+side*q+lean*.24f,y+q*radius*.08f,base+height*lift,
++                    radius*.56f,radius*.71f,height*.226f,voxelShade(leaf,q==sign?213:231),limit,seed|1u);
+     }
+-    pkGardenOrb(v,x-side*.28f*sign,y+radius*.47f,base+height*.526f,
+-                radius*.54f,radius*.50f,height*.197f,voxelShade(leaf,223),limit);
+-    pkGardenOrb(v,x+lean+sign*side*.23f,y-radius*.12f,base+height*.786f,
+-                radius*.662f,radius*.684f,height*.214f,light,limit);
+-    pkGardenOrb(v,x+lean*.6f-sign*side*.68f,y+radius*.37f,base+height*.722f,
+-                radius*.42f,radius*.42f,height*.147f,voxelShade(light,222),limit);
++    pkGardenVolume(v,x-side*.28f*sign,y+radius*.47f,base+height*.526f,
++                radius*.54f,radius*.50f,height*.197f,voxelShade(leaf,223),limit,seed|1u);
++    pkGardenVolume(v,x+lean+sign*side*.23f,y-radius*.12f,base+height*.786f,
++                radius*.662f,radius*.684f,height*.214f,light,limit,seed|1u);
++    pkGardenVolume(v,x+lean*.6f-sign*side*.68f,y+radius*.37f,base+height*.722f,
++                radius*.42f,radius*.42f,height*.147f,voxelShade(light,222),limit,seed|1u);
+ }
+ 
+ // Segmented barrel hood with rolled metal ribs on the reveal. The contact
+diff --git a/app/src/main/cpp/pk_wide_solid.h b/app/src/main/cpp/pk_wide_solid.h
+--- a/app/src/main/cpp/pk_wide_solid.h
++++ b/app/src/main/cpp/pk_wide_solid.h
+@@ -114,7 +114,9 @@
+     static const float tieredRadius[7]={7.6f,15.36f,11.1f,12.6f,8.1f,9.3f,0};
+     static const float roundHeight[5]={8.8f,14.4f,24,31.68f,33.92f};
+     static const float tieredHeight[7]={7,12.2f,18,19.3f,25,27,37};
+-    const float* radius=tiered? tieredRadius:roundRadius;
++    const int broad=pk_sculpt_enabled() && tiered;
++    static const float broadleaf[7]={7.6f,15.36f,13.5f,12.6f,10.1f,9.3f,0};
++    const float* radius=broad?broadleaf:tiered? tieredRadius:roundRadius;
+     const float* height=tiered? tieredHeight:roundHeight;
+     const int faces=tiered? 6:4;
+     float cx=t->x+16, cy=t->y+42;
+@@ -267,6 +269,13 @@
+                       t->art[10*32+15],seed);
+         return;
+     }
++    // Outside the perspective towns use the original native leaf textures.
++    // Give each tree three convex shoulders while retaining its root, outer
++    // footprint, wind animation, seasonal coat and occlusion ordering.
++    const int rounded=pk_sculpt_enabled();
++    static const float shoulder[]={3.9f,2.25f,7.3f,15.5f,12.8f,13.5f,10.2f,9.7f,0};
++    static const float podHeight[]={.16f,11,7.8f,13.6f,18.6f,21.f,25.4f,29.7f,33.9f};
++    static const int podLight[]={136,0,129,173,160,208,192,236};
+     // A flared trunk, three overlapping skirts and a single shared peak.
+     static const float radius[]={3.9f,2.25f,7.3f,15.5f,9.1f,13.5f,6.6f,9.7f,0};
+     static const float height[]={.16f,11,7.8f,12.6f,19.5f,20.4f,26.1f,27,33.9f};
+@@ -292,8 +301,8 @@
+             const float trim=k>2 && k<8 ? (float)lobes*.24f : 0;
+             const float scallop=(side&1) ? 1.f : -1.f;
+             const float flare=k==0 ? scallop*.9f : k>=3 && (k&1) ? scallop*.85f : 0;
+-            const float r=(radius[k]-trim+flare)*(k>=2 ? fullness+vigor*.09f+(k>=5?spread:0.f) : 1.f);
+-            const float z=height[k]*crownLift-((k>6 && form==2) ? (k==8?3:1) : 0)-(k&1 ? trim+flare : 0);
++            const float r=((rounded?shoulder[k]:radius[k])-trim+flare)*(k>=2 ? fullness+vigor*.09f+(k>=5?spread:0.f) : 1.f);
++            const float z=(rounded?podHeight[k]:height[k])*crownLift-((k>6 && form==2) ? (k==8?3:1) : 0)-(k&1 ? trim+flare : 0);
+             const float ux=dx[i]*scale[k]-dy[i]*twist[k];
+             const float uy=dy[i]*scale[k]+dx[i]*twist[k];
+             ring[i]=(struct SolidVertex){x+ux*r+(lean+skew)*bend[k]+(k>=2?offX:0),
+@@ -309,7 +318,7 @@
+             const int patch=(i+k+(int)(seed&1u))&1;
+             a.u=d.u=8+8*patch; b.u=c.u=16+8*patch;
+             a.v=b.v=k==8 ? 16 : 23; c.v=d.v=k==8 ? 8 : 16;
+-            int shade=light[k-1]+sun[i]+(k>=4 ? (int)(winter>>5) : 0);
++            int shade=(rounded ? podLight[k-1]+sun[i]*3/4 : light[k-1]+sun[i])+(k>=4 ? (int)(winter>>5) : 0);
+             if(k>2)shade+=(int)(seed&31u)-18;
+             if (shade>256) shade=256;
+             solidLeafFacet(view,t,a,b,c,shade,k==1);
+diff --git a/app/src/main/cpp/pk_voxel_botanical.h b/app/src/main/cpp/pk_voxel_botanical.h
+--- a/app/src/main/cpp/pk_voxel_botanical.h
++++ b/app/src/main/cpp/pk_voxel_botanical.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "pk_voxel_climate.h"
++#include "pk_sculpt_mode.h"
+ 
+ /* Closed props use native world depth and the caller's live material inks. */
+ static void propFace(const struct VoxelView* v,const struct SolidTree* t,
+@@ -12,14 +13,25 @@
+ static unsigned propMound(const struct VoxelView* v,const struct SolidTree* t,
+                       float x,float y,float z,float radius,float height,int rock,int inkX,int inkY,
+                       const uint8_t* relief) {
+-    static const float dx[8]={1,.707107f,0,-.707107f,-1,-.707107f,0,.707107f};
+-    static const float dy[8]={0,.707107f,1,.707107f,0,-.707107f,-1,-.707107f};
+-    const float rr[4]={.72f,1,.68f,0},hh[4]={0,.32f,.78f,1};
++    // Keep the original root, height and maximum width. The extra contour
++    // segments use the same packed native UV strip and relief atlas.
++    const int round = pk_sculpt_enabled() && radius >= 2.2f;
++    static const float sx[12]={1,.8660254f,.5f,0,-.5f,-.8660254f,-1,-.8660254f,-.5f,0,.5f,.8660254f};
++    static const float sy[12]={0,.5f,.8660254f,1,.8660254f,.5f,0,-.5f,-.8660254f,-1,-.8660254f,-.5f};
++    static const float small[12]={.93f,.96f,1,.94f,.92f,.98f,.95f,.91f,.94f,.98f,.97f,.94f};
++    const int sides=round?12:8;
++    static const float nx[8]={1,.707107f,0,-.707107f,-1,-.707107f,0,.707107f};
++    static const float ny[8]={0,.707107f,1,.707107f,0,-.707107f,-1,-.707107f};
++    const float *dx=round?sx:nx,*dy=round?sy:ny;
++    static const float plain[4]={.72f,1,.68f,0}, bulb[4]={.72f,1,.79f,0};
++    static const float hh[4]={0,.32f,.78f,1};
++    const float *rr=round?bulb:plain;
+     unsigned sampled=0;
+-    for(int band=0;band<3;band++)for(int e=0;e<8;e++) {
+-        int j=(e+1)&7;
++    for(int band=0;band<3;band++)for(int e=0;e<sides;e++) {
++        int j=e+1==sides?0:e+1;
+         float ra=radius*rr[band],rb=radius*rr[band+1];
+         float skew=rock?(e%3==0?.88f:1):1,skewj=rock?(j%3==0?.88f:1):1;
++        if(round && rock){skew=small[e];skewj=small[j];}
+         struct SolidVertex a={x+dx[e]*ra*skew,y+dy[e]*ra,z+hh[band]*height,8+dx[e]*6,16+dy[e]*6};
+         struct SolidVertex b={x+dx[j]*ra*skewj,y+dy[j]*ra,z+hh[band]*height,8+dx[j]*6,16+dy[j]*6};
+         struct SolidVertex c={x+dx[j]*rb*skewj,y+dy[j]*rb,z+hh[band+1]*height,8+dx[j]*4,12+dy[j]*4};
+@@ -36,6 +48,12 @@
+         }
+         if(inkX>=0){a.u=b.u=c.u=d.u=inkX+.5f;a.v=b.v=c.v=d.v=inkY+.5f;}
+         unsigned shade=170+band*22+(e<4?15:0);
++        if(round){
++            // A narrow top highlight and a cool side beneath it. Use the
++            // actual segment midpoint to keep the seam at zero degrees lit.
++            int face=(int)(-10.f*(dx[e]+dx[j])+6.f*(dy[e]+dy[j]));
++            shade=(unsigned)(174+27*band+face);
++        }
+         if (relief) {
+             sampled+=solidTriangleMaterial(v,t,a,b,c,shade,0,relief);
+             sampled+=solidTriangleMaterial(v,t,a,c,d,shade,0,relief);
+@@ -49,12 +67,23 @@
+ static void propBladeSized(const struct VoxelView* v,const struct SolidTree* t,
+                       float x,float y,float z,float h,float lean,float width,int colorX,int colorY) {
+     const float dx[4]={-1,0,1,0},dy[4]={0,-.65f,0,.65f};
++    const int bent=pk_sculpt_enabled() && h>=5.0f && width>=.85f;
+     struct SolidVertex tip={x+lean,y+.6f,z+h,colorX+.5f,colorY+.5f};
+     for(int i=0;i<4;i++) {
+         int j=(i+1)&3;
+         struct SolidVertex a={x+dx[i]*width,y+dy[i]*width,z,colorX+.5f,colorY+.5f};
+         struct SolidVertex b={x+dx[j]*width,y+dy[j]*width,z,colorX+.5f,colorY+.5f};
+-        solidTriangle(v,t,a,b,tip,180+i*20,0);
++        if(!bent) {
++            solidTriangle(v,t,a,b,tip,180+i*20,0);
++        } else {
++            // Bow away from the stem then taper toward the unchanged tip.
++            // A continuous four-sided shoulder gives narrow leaves a lit side.
++            struct SolidVertex c={x+lean*.27f+dx[j]*width*.87f,y+.15f+dy[j]*width*.70f,z+h*.52f,colorX+.5f,colorY+.5f};
++            struct SolidVertex d={x+lean*.27f+dx[i]*width*.87f,y+.15f+dy[i]*width*.70f,z+h*.52f,colorX+.5f,colorY+.5f};
++            const unsigned lit=161+i*22;
++            propFace(v,t,a,b,c,d,lit);
++            solidTriangle(v,t,d,c,tip,lit+27,0);
++        }
+     }
+ }
+ 

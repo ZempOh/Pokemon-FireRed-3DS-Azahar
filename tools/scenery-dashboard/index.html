@@ -201,8 +201,14 @@
         const count = data.profiles.length;
         const latest = data.pcChecks;
         const frames = Object.values(latest.frames).reduce((sum, n) => sum + n, 0);
+        const routes = latest.portable || {};
+        const ds = latest.dsSmoke || {};
+        const current = Object.keys(routes).length + Object.keys(ds).length;
+        const matched = Object.values(routes).reduce((sum, run) => sum + run.samples, 0);
         status.textContent = latest.date + " · ARM64 QA · " + latest.build + " · " +
           latest.recognized.length + "/" + count + " native selector checks · " +
+          current + "/" + count + " PC runs (" + Math.round(100 * current / count) + "% coverage), including " +
+          Object.keys(ds).length + " DS smoke tests · " + matched.toLocaleString() + " native checkpoints. " +
           tested + "/" + count + " profiles replayed on 0898 (" + Math.round(100*tested/count) +
           "%). " + frames.toLocaleString() + " PC frame comparisons including the earlier 5,480. " +
           "The selector check exercises the packaged native code without running a game. " +
@@ -234,7 +240,17 @@
           box.append(table);
           tables.append(heading, box);
         }
-        matrix("Graphics profiles · timing before → after", [
+        matrix("0901 PC results · output changes are not visual approvals", [
+          ["Game", "Profile CRC", "ARM64 lighting", "Native matches", "2D → 3D changes", "3D → 4D changes", "DS Expand", "Missing input"],
+          ...data.profiles.map(([crc, name]) => {
+            const run = routes[crc];
+            const pending = ds[crc] ? "➖" : "⚪";
+            return [name, crc, latest.lighting?.includes(crc) ? "🟢 Synthetic" : "⚪",
+                    run?.samples ?? pending, run?.changed3D ?? pending, run?.changed4D ?? pending,
+                    ds[crc] ? "🟡 Boot · " + ds[crc] + " frames per run" : "➖", latest.missingInputs?.[name] ?? "—"];
+          })
+        ]);
+        matrix("0898 gameplay and timings · current native selectors", [
           ["Profile","CRC","Selector","0898 frames","Normal 2D","3D","4D Mode","Still review","Route","3D ms","4D ms","Voxel","Wide","Field","Sprites"],
           ...data.profiles.map(([crc,name]) => {
             const t = data.timings[crc];

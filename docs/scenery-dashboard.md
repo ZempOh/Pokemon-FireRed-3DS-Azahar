@@ -141,3 +141,27 @@ Apply the numbered patches through 0900. For a disposable QA build only, apply t
 With JAVA_HOME and GRADLE_USER_HOME pointing to the build environment, run python tools/check_ds_scale.py <android-root>. The pre-0899 harness lost the 1 to 2 transition. The patched selector passed 16 cases. With Unicorn and pyelftools installed, run python tools/check_arm64_lighting.py <apk> <matching-unstripped-library>. Both builds matched the reference across 849,888 pixels. Output writes fell from 1,530,024 to 726,060 bytes. This measures synthetic buffer traffic only.
 
 The 0900 APK passed 25 selector checks. Keep 0898 replay evidence separate until new gameplay captures are available. Thor validation is pending both transfers.
+
+## QA 0901 · 2026-12-22
+
+Renderer aff7793 and PC runner 864b9a5. The 0901 diagonal lighting taps require an unbroken contact between samples. The signed ARM64 APK passed the 25 selector checks, 48 lighting cases and 300 synthetic profile transitions. The 48-case suite wrote 727,244 output bytes compared with 726,060 on 0900. These are synthetic memory writes. Hardware timings remain open.
+
+Build the isolated variant with the numbered series through 0901 followed by tools/qa898-isolated.patch and tools/qa900-import-only.patch. The second overlay now supplies the QA 0901 launcher label. Check the matching unstripped ELF with check_arm64_lighting.py, then repeat with --all-profiles. For comparison against 0900, use --legacy-0900.
+
+### Portable routes
+
+Use a separate host build of the same patched sources. The runner uses mGBA, disables save files and samples the native and expanded frame buffers every 15 frames. The fixed calendar and effects clock are for repeatability. Do not benchmark this target. Example for GCC or Clang with CMake and Ninja in a configured environment
+
+```sh
+cmake -S tools/pc-route -B build/pc-route -G Ninja -DCMAKE_BUILD_TYPE=Release -DANDROID_SOURCE=/absolute/path/to/patched/android
+cmake --build build/pc-route --target route route4
+python tools/run_pc_route.py build/pc-route/route build/pc-route/route4 /private/game.gba
+```
+
+Fakemon also takes --derived with its private two-line CheckDerived output. The runner rejects unregistered CRCs. A visual difference is evidence the render paths diverged, with no automatic judgment of artistic quality.
+
+The final run compared 21,160 native frame fingerprints across 14 games. All matched across modes. A previous run showed seven mismatches in the Fakemon intro. After pinning both clocks, two runs of Fakemon, FireRed and Unbound produced byte-identical trace files for each mode. The clock change is confined to tests. Captures from the exploratory routes were reviewed locally. Full visual, battle, multiplayer and save testing remains open.
+
+HeartGold and SoulSilver each ran 1,110 frames twice in the PC nds_dump interpreter, with Expand off and on. The first and last native screenshots matched within each pair. Both produced wide frames. These checks exclude Android GPU scaling and DS gameplay progression.
+
+The Android table marks missing inputs per game. A different hack revision cannot establish a result for a registered CRC. Preserve the older 0898 evidence separately from current checks. Keep game files, screenshots, save data and derived rows private.

@@ -3145,8 +3145,8 @@
     "fba55dd8"
   ],
   "pcChecks": {
-    "apk": "7b6c233572478dca9bcbed7fab56faa6584f7ac3abfc85eeb02311a3ffa36a43",
-    "library": "a2e931d7529327d2de3e8767894d03f3dfcad7c8168b72261ff6f07a9bcb6fde",
+    "apk": "bccac95c9794965d6c0b3a23e68f2458fd17b361fbeef31f5984ed8c81ed8a7d",
+    "library": "b1a34db53e8bc08e921d5409f317ca4f35c1d91f4cbb55aabf18b0d3cf387bb3",
     "recognized": [
       "14465a33",
       "25c3d89f",
@@ -3327,7 +3327,7 @@
       }
     },
     "date": "2026-12-22",
-    "build": "Isolated 0900 APK 7b6c23357247",
+    "build": "Isolated 0901 APK bccac95c9794",
     "frames": {
       "3358e30a": 920,
       "6bde3c3e": 680,
@@ -3344,7 +3344,7 @@
       "daffecec": 360,
       "fba55dd8": 360
     },
-    "notes": "0900 passed 48/48 ARM64 lighting cases and 16/16 Kotlin scale transitions. Synthetic lighting wrote 726,060 bytes vs 1,530,024 on 0898 with identical expected pixels. Device FPS unmeasured. Gameplay columns, review and timings are historical (0898). No 0900 gameplay replays yet. DS uses a separate renderer. RR did not trigger the angled camera.",
+    "notes": "0901 passed 48 lighting cases and 300 synthetic mode checks on packaged ARM64 code. PC routes use the same native sources. Counts show matching native frame hashes, with 3D and 4D output differences sampled every 15 frames. DS checks only cover boot and Expand. Historical 0898 replays, still reviews and timings are separate. Device FPS remains unmeasured.",
     "stillReview": [
       "7d527d62",
       "3358e30a",
@@ -3370,11 +3370,125 @@
       "daffecec": "RR",
       "fba55dd8": "RR"
     },
-    "devicePackage": "PokeDaisy QA 0900 · com.pokedaisy.app.qa898",
+    "devicePackage": "PokeDaisy QA 0901 · com.pokedaisy.app.qa898",
     "additional": {
       "5e704d77": "Fakemon · Isolated APK accepted the verified ROM-derived row for Wide and field lookup. Gameplay pending.",
       "b64a5efb": "HeartGold · New Bark, 1,110 frames on an older PC renderer. Disposable save unchanged.",
       "968cde08": "SoulSilver · New Bark, 1,110 frames on an older PC renderer. Disposable save unchanged."
+    },
+    "lighting": [
+      "14465a33",
+      "25c3d89f",
+      "263a1187",
+      "2be557a3",
+      "3358e30a",
+      "4b3d4957",
+      "558ae42f",
+      "5e704d77",
+      "63478921",
+      "6bde3c3e",
+      "6c5ee1b2",
+      "7d527d62",
+      "8ad48636",
+      "964763c0",
+      "968cde08",
+      "9f7fdd53",
+      "b64a5efb",
+      "b9465c5a",
+      "cec21496",
+      "d6da8a1a",
+      "daffecec",
+      "dd88761c",
+      "e4deb9be",
+      "f2d16ebd",
+      "fba55dd8"
+    ],
+    "portable": {
+      "14465a33": {
+        "samples": 2200,
+        "changed3D": 406,
+        "changed4D": 30
+      },
+      "3358e30a": {
+        "samples": 1320,
+        "changed3D": 81,
+        "changed4D": 81
+      },
+      "4b3d4957": {
+        "samples": 2200,
+        "changed3D": 1495,
+        "changed4D": 338
+      },
+      "558ae42f": {
+        "samples": 2200,
+        "changed3D": 1653,
+        "changed4D": 1651
+      },
+      "5e704d77": {
+        "samples": 2200,
+        "changed3D": 830,
+        "changed4D": 325
+      },
+      "6bde3c3e": {
+        "samples": 1320,
+        "changed3D": 82,
+        "changed4D": 82
+      },
+      "7d527d62": {
+        "samples": 800,
+        "changed3D": 439,
+        "changed4D": 426
+      },
+      "8ad48636": {
+        "samples": 1320,
+        "changed3D": 82,
+        "changed4D": 82
+      },
+      "9f7fdd53": {
+        "samples": 800,
+        "changed3D": 440,
+        "changed4D": 428
+      },
+      "d6da8a1a": {
+        "samples": 800,
+        "changed3D": 440,
+        "changed4D": 428
+      },
+      "daffecec": {
+        "samples": 800,
+        "changed3D": 419,
+        "changed4D": 323
+      },
+      "dd88761c": {
+        "samples": 800,
+        "changed3D": 411,
+        "changed4D": 323
+      },
+      "f2d16ebd": {
+        "samples": 2200,
+        "changed3D": 1838,
+        "changed4D": 1838
+      },
+      "fba55dd8": {
+        "samples": 2200,
+        "changed3D": 1610,
+        "changed4D": 6
+      }
+    },
+    "dsSmoke": {
+      "968cde08": "1110",
+      "b64a5efb": "1110"
+    },
+    "missingInputs": {
+      "letsgo": "Exact ROM or matching patch unavailable",
+      "modern-emerald": "Exact ROM or matching patch unavailable",
+      "better-emerald-2": "Local BPS targets 5b5e4ecb",
+      "ash-gray": "Local CRC 10ef71a7",
+      "odyssey": "Four alternate versions found",
+      "frlgplus": "Exact ROM or matching patch unavailable",
+      "gaia": "Exact ROM or matching patch unavailable",
+      "dragonsden": "Exact ROM or matching patch unavailable",
+      "classic": "Exact ROM or matching patch unavailable"
     }
   }
 }

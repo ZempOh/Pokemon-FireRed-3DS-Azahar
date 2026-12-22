@@ -2,6 +2,7 @@
 #include <mgba/core/core.h>
 #include "pk_api.h"
 #include "pk_wide.h"
+#include "pk_miniature.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,7 +12,20 @@ extern struct mCore *pkMainCore(void);
 uint64_t route_millis = 1000;
 static uint32_t output[384 * 216];
 
-static unsigned keys(int i, int johto, int extended) {
+// Exercise the same tile handoff used by the Android renderer.
+static uint32_t actors[4 * (2 + 160 * 180)];
+
+static unsigned keys(int i, int johto, int extended, int gba) {
+    // Exit the starting house and settle in Pallet Town on the stock routes.
+    if (i >= 12000 && !johto && !extended) {
+        if (gba) return i < 12036 ? 16 : i < 12300 ? 128 : 0;
+        if (i < 12035) return 32;
+        if (i < 12160) return 128;
+        if (i < 12181) return 16;
+        if (i < 12400) return 128;
+        if (i < 12455) return 32;
+        return i < 12750 ? 128 : 0;
+    }
     if (i < 500) return 0;
     int stop = johto ? 9500 : extended ? 26400 : 5700;
     if (i < stop) return i % 29 < 10 ? (i < 650 ? 8 : 1) : 0;
@@ -47,7 +61,8 @@ int main(int argc, char **argv) {
     unsigned crc = strtoul(argv[2], NULL, 16);
     int mode = atoi(argv[3]);
     int johto = !strcmp(argv[4], "johto"), extended = !strcmp(argv[4], "extended");
-    if (!johto && !extended && strcmp(argv[4], "short")) return 2;
+    int pallet = !strcmp(argv[4], "pallet");
+    if (!johto && !extended && !pallet && strcmp(argv[4], "short")) return 2;
     if (mode != 0 && mode != 3 && mode != 4) return 2;
     FILE *log = fopen("frames.csv", "wx");
     if (!log || !pk_api_init(argv[1], NULL)) return 3;
@@ -64,21 +79,32 @@ int main(int argc, char **argv) {
         fclose(file);
         if (!pk_wide_add_derived(crc, base, row, count)) return 4;
     }
+    // Match the Android field lookup. Map checks read this table separately
+    // from the one used to reconstruct the expanded scene.
+    int gba = pk_api_platform() == PK_API_PLATFORM_GBA;
+    pk_field_configure(gba ? crc : 0);
     pk_wide_configure(crc);
     pk_wide_voxel(mode != 0);
     int w = pk_api_video_width(), h = pk_api_video_height();
-    struct PkWideView view = {(w-384)/2, (h-216)/2, 384, 216};
-    int length = johto ? 19800 : extended ? 33000 : 12000;
+    int vw = gba ? 384 : 320, vh = gba ? 216 : 180;
+    struct PkWideView view = {(w-vw)/2, (h-vh)/2, vw, vh};
+    int length = johto ? 19800 : extended ? 33000 : pallet ? 13200 : 12000;
+    int actorFrames = 0, actorCount = 0;
     for (int i = 0; i < length; ++i) {
         route_millis = 1000 + (uint64_t)i * 1000 / 60;
-        pk_api_set_keys(keys(i, johto, extended));
+        pk_api_set_keys(keys(i, johto, extended, gba));
         pk_api_run_frame();
         if (i % 15) continue;
         const uint32_t *frame = pk_api_video();
         uint32_t native = fingerprint(frame, w*h);
         int scene = pk_wide_view(pkMainCore(), frame, output, view, NULL);
-        if (fprintf(log, "%d,%u,%d,%u\n", i, native, scene, fingerprint(output, 384*216)) < 0) return 5;
+        int n = pk_mini_export(actors, sizeof actors, output, view.w, view.h);
+        if (n < 0 || n > 4 || (mode == 0 && n)) return 6;
+        actorFrames += n > 0;
+        actorCount += n;
+        if (fprintf(log, "%d,%u,%d,%u\n", i, native, scene, fingerprint(output, vw*vh)) < 0) return 5;
     }
+    printf("TILES %d %d\n", actorFrames, actorCount);
     pk_api_deinit();
     return fclose(log) != 0;
 }

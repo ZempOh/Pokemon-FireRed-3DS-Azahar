@@ -12,6 +12,12 @@ add_library(standard_api STATIC ${PK_API_SOURCES})
 target_include_directories(standard_api PUBLIC "$<TARGET_PROPERTY:pk_api,INTERFACE_INCLUDE_DIRECTORIES>")
 target_compile_definitions(standard_api PUBLIC USE_PTHREADS M_CORE_GBA M_CORE_GB)
 target_link_libraries(standard_api PUBLIC mgba)
+# The Android frontend compiles the projected field and high-resolution actors.
+# Use its portable test path for both camera variants.
+foreach(api pk_api standard_api)
+    target_sources(${api} PRIVATE "${PK_API_DIR}/pk_miniature.c")
+    target_compile_definitions(${api} PRIVATE PK_MINIATURE_TEST PK_GB_MINIATURE_TRACE)
+endforeach()
 if(WIN32)
     foreach(api pk_api standard_api)
         target_compile_definitions(${api} PRIVATE PK_WIDE_NO_GUARD)

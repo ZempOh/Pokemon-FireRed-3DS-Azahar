@@ -1,15 +1,15 @@
-"""Compare 0901 portable-core traces without storing game data on the dashboard."""
+"""Compare portable-core traces without storing game data on the dashboard."""
 import csv
 import json
 from pathlib import Path
 import sys
 
 
-def compare(folder, expected):
+def compare(folder, expected, stride=15):
     def read(mode):
         with (folder / mode / "frames.csv").open(newline="") as stream:
             rows = [tuple(map(int, row)) for row in csv.reader(stream)]
-        if len(rows) != expected or any(len(row) != 4 or row[0] != i * 15
+        if len(rows) != expected or any(len(row) != 4 or row[0] != i * stride
                                         for i, row in enumerate(rows)):
             raise ValueError(f"{folder.name}/{mode}: incomplete or unordered trace")
         if len({row[1] for row in rows}) < 2:

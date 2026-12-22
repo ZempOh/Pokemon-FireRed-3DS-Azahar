@@ -20,6 +20,18 @@ class RouteComparison(unittest.TestCase):
     def test_changes_are_distinct_from_native_mismatches(self):
         self.assertEqual(compare(self.folder, 2), dict(samples=2, changed3D=1, changed4D=1))
 
+    def test_dense_route_checks_transient_frames(self):
+        for mode in "034":
+            self.trace(mode, "0,1,0,1\n1,9,0,3\n2,7,0,1\n")
+        self.assertEqual(compare(self.folder, 3, stride=1)["samples"], 3)
+        self.trace("4", "0,1,0,1\n1,5,0,3\n2,7,0,1\n")
+        with self.assertRaisesRegex(ValueError, "frame 1"):
+            compare(self.folder, 3, stride=1)
+
+    def test_dense_route_rejects_sampled_data(self):
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            compare(self.folder, 2, stride=1)
+
     def test_missing_last_frame(self):
         self.trace("3", "0,1,0,1\n")
         with self.assertRaisesRegex(ValueError, "incomplete"):
@@ -34,6 +46,46 @@ class RouteComparison(unittest.TestCase):
         self.trace("0", "0,1,0,1\n15,1,0,1\n")
         with self.assertRaisesRegex(ValueError, "static"):
             compare(self.folder, 2)
+
+
+class ExpandFrames(unittest.TestCase):
+    def setUp(self):
+        from PIL import Image
+        from check_ds_frames import compare_frames
+        self.compare = compare_frames
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for mode in ("0", "48"):
+            (self.root / mode).mkdir()
+            for i in range(3):
+                path = self.root / mode / f"frame_{i:05d}"
+                Image.new("RGB", (256, 384), i).save(str(path) + ".png")
+                if mode == "48":
+                    Image.new("RGB", (352, 192), i).save(str(path) + "_wide.png")
+
+    def test_each_frame(self):
+        self.assertEqual(self.compare(self.root, 3),
+                         dict(nativeMatches=3, expandedFrames=3, changedFrames=2, wideChanges=2))
+
+    def test_missing_wide(self):
+        (self.root / "48/frame_00001_wide.png").unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.compare(self.root, 3)
+
+    def test_transient_mismatch(self):
+        path = self.root / "48"
+        (path / "frame_00001.png").write_bytes((path / "frame_00000.png").read_bytes())
+        with self.assertRaisesRegex(ValueError, "native frame 1"):
+            self.compare(self.root, 3)
+
+    def test_static_wide(self):
+        path = self.root / "48"
+        for i in (1, 2):
+            (path / f"frame_{i:05d}_wide.png").write_bytes((path / "frame_00000_wide.png").read_bytes())
+        with self.assertRaisesRegex(ValueError, "Static"):
+            self.compare(self.root, 3)
+
 
 class CameraRoutes(unittest.TestCase):
     def test_telemetry(self):

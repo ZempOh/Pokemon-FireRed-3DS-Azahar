@@ -57,6 +57,8 @@ static uint32_t fingerprint(const uint32_t *pixels, int count) {
 }
 
 int main(int argc, char **argv) {
+    int everyFrame = argc > 1 && !strcmp(argv[argc-1], "--every-frame");
+    if (everyFrame) --argc;
     if (argc < 5 || argc > 6) return 2;
     unsigned crc = strtoul(argv[2], NULL, 16);
     int mode = atoi(argv[3]);
@@ -94,7 +96,7 @@ int main(int argc, char **argv) {
         route_millis = 1000 + (uint64_t)i * 1000 / 60;
         pk_api_set_keys(keys(i, johto, extended, gba));
         pk_api_run_frame();
-        if (i % 15) continue;
+        if (!everyFrame && i % 15) continue;
         const uint32_t *frame = pk_api_video();
         uint32_t native = fingerprint(frame, w*h);
         int scene = pk_wide_view(pkMainCore(), frame, output, view, NULL);

@@ -59,6 +59,7 @@ def main():
     parser.add_argument("sculpt", type=Path)
     parser.add_argument("rom", type=Path)
     parser.add_argument("--derived", type=Path)
+    parser.add_argument("--every-frame", action="store_true", help="Render all frames, including short transitions")
     args = parser.parse_args()
     data = json.loads(Path(__file__).with_name("scenery-dashboard").joinpath("android.json").read_bytes())
     try:
@@ -76,6 +77,8 @@ def main():
     if args.standard.samefile(args.sculpt):
         parser.error("Build separate standard and sculpt renderers")
     route, count = route_for(name)
+    if args.every_frame:
+        count *= 15
     counters = {}
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
@@ -88,11 +91,14 @@ def main():
             command = [binary.resolve(), rom, crc, mode, route]
             if args.derived:
                 command.append(args.derived.resolve())
-            completed = subprocess.run(command, cwd=work, check=True, timeout=300, capture_output=True)
+            if args.every_frame:
+                command.append("--every-frame")
+            completed = subprocess.run(command, cwd=work, check=True,
+                                       timeout=1800 if args.every_frame else 300, capture_output=True)
             report = render_evidence(mode, completed.stdout, completed.stderr, count)
             if report is not None:
                 counters[mode] = report
-        result = compare(root, count)
+        result = compare(root, count, stride=1 if args.every_frame else 15)
         if counters:
             if len(counters) != 3:
                 raise ValueError("Renderer binaries have inconsistent telemetry")

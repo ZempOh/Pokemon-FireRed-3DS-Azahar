@@ -1,0 +1,11 @@
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -10315,7 +10315,7 @@
+     struct PkWideView sourceView=v;
+     bool lens=false;
+ #if defined(__ANDROID__) || defined(PK_MINIATURE_TEST)
+-    lens=solidRom==0xdd88761cu && palletScenery(s) && solidGroundAligned(href,vref) &&
++    lens=palletScenery(s) && solidGroundAligned(href,vref) &&
+         !guest.active && v.w<=384 && v.h<=216 && v.w*10>=v.h*15;
+ #ifdef PK_MINIATURE_TEST
+     if(getenv("NO_LENS"))lens=false;

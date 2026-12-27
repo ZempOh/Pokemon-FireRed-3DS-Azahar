@@ -1,0 +1,67 @@
+--- a/app/src/main/cpp/scene3d/pk_scene3d_gl.h
++++ b/app/src/main/cpp/scene3d/pk_scene3d_gl.h
+@@ -6,6 +6,8 @@
+ #include <memory>
+
+ namespace pks3 {
++
++constexpr uint32_t GUEST_LOOK = 0x9e570001;
+
+ struct View {
+     unsigned target = 0;             // framebuffer drawn into, and where
+--- a/app/src/main/cpp/scene3d/pk_scene3d_host.cpp
++++ b/app/src/main/cpp/scene3d/pk_scene3d_host.cpp
+@@ -69,7 +69,6 @@
+ ReaderFrame seen;
+ uint32_t shownKey = 0;
+ SectionPtr shownNow;
+-constexpr uint32_t GUEST_LOOK = 0x9e570001;
+ bool guestKnown = false;   // the partner's look was handed out
+
+ /** Builds one waiting map. False when there was none. */
+--- a/app/src/main/cpp/scene3d/pk_scene3d_gl.cpp
++++ b/app/src/main/cpp/scene3d/pk_scene3d_gl.cpp
+@@ -1134,7 +1134,7 @@
+         glBindBuffer(GL_ARRAY_BUFFER, inst);
+         if (!stream.empty()) glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) (stream.size() * sizeof(Instance)), stream.data(), GL_STREAM_DRAW);
+
+-        struct Fig { const Mesh* m; GLuint tex; M4 bone[6]; V3 at; float yaw; int ride = 0; float ghost = 0; bool deep = false, me = false; };   // deep: in tall grass, which hides the feet
++        struct Fig { const Mesh* m; GLuint tex; M4 bone[6]; V3 at; float yaw; int ride = 0; float ghost = 0; bool deep = false, me = false, partner = false; };   // deep: in tall grass, which hides the feet
+         std::vector<Fig> figs;
+         float carried = 0; bool mount = false;   // what carries the player goes before him in the list: it is on the water, he as much higher as the game draws him
+         auto before = [&](const Figure& f, float tall, float broad) {   // before the player, and high enough to hide him: how far it goes
+@@ -1191,6 +1191,7 @@
+             }
+             if (fine) o.ghost = stage ? before(f, (float) k.art.h * cardPixel(k.art.w), .5f * (float) k.art.w * cardPixel(k.art.w)) : before(f, k.art.person ? 1.35f : (float) k.art.h * .053f, k.art.person ? .55f : (float) k.art.w * .022f + .15f);
+             o.me = f.player;
++            o.partner = f.look == GUEST_LOOK;
+             o.m = stage ? cardMesh(k, pose) : figureMesh(k, fine, pose); o.tex = stage ? k.card : k.tex;
+             figs.push_back(o);
+         }
+@@ -1343,7 +1344,25 @@
+         if (fine && !stage && !home.indoor) for (const Slot* s : live) for (const Building& b : s->scene->buildings) if (const V3 o{s->ox, s->oy, 0}; who.y - s->oy < b.y + .4f && doorway(b, who.x - s->ox, std::min(who.y - s->oy, b.y)) && inFront(b, who - o, eye - o)) {   // less and less until he is out: no jump
+             const V3 to = unit(eye - who); step1 = to * ((b.y + s->oy + .4f - who.y) / std::max(.2f, to.y));
+         }
+-        for (const Fig& f : figs) { if (!stage) glUniform4f(figure("uPull"), step1.x, step1.y, step1.z, f.me && mirror < .5f && step1.y > 0 ? 1.f : 0.f); if (stage && mirror < .5f) glUniform4f(figure("uPull"), pull.x, pull.y, pull.z, f.deep ? 0.f : 1.f); glBindTexture(GL_TEXTURE_2D_ARRAY, f.tex); glUniformMatrix4fv(figure("uBone[0]"), 6, GL_FALSE, f.bone[0].m); glUniform1f(figure("uCanFade"), f.ghost); single(*f.m, f.at.x, f.at.y, f.at.z, f.yaw); st.triangles += f.m->n / 3; }
++        for (const Fig& f : figs) { if (!stage) glUniform4f(figure("uPull"), step1.x, step1.y, step1.z, f.me && mirror < .5f && step1.y > 0 ? 1.f : 0.f); if (stage && mirror < .5f) glUniform4f(figure("uPull"), pull.x, pull.y, pull.z, f.deep ? 0.f : 1.f); glBindTexture(GL_TEXTURE_2D_ARRAY, f.tex); glUniformMatrix4fv(figure("uBone[0]"), 6, GL_FALSE, f.bone[0].m); glUniform1f(figure("uCanFade"), f.ghost);
++            // A flat partner card can disappear entirely behind a roof or sign.
++            // Keep the foreground intact and show only concealed pixels faintly.
++            // A sculpted mesh would also reveal back faces, so never use this in 4D.
++            if (f.partner && stage && mirror < .5f && !home.indoor && !home.cave &&
++                !f.deep && f.ghost == 0.f) {
++                glDepthMask(GL_FALSE);
++                glDepthFunc(GL_GREATER);
++                glEnable(GL_BLEND);
++                glBlendColor(0, 0, 0, .42f);
++                glBlendFuncSeparate(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA, GL_ZERO, GL_ONE);
++                single(*f.m, f.at.x, f.at.y, f.at.z, f.yaw);
++                st.triangles += f.m->n / 3;
++                glDisable(GL_BLEND);
++                glDepthFunc(GL_LEQUAL);
++                glDepthMask(GL_TRUE);
++            }
++            single(*f.m, f.at.x, f.at.y, f.at.z, f.yaw); st.triangles += f.m->n / 3;
++        }
+         };
+
+         // ---- 2. the mirrored picture ----

@@ -12,7 +12,8 @@
     "ds-camera-return.patch": "e7bbb780078f36579bb276abd91b3fa1b5d4502323549da030e884b5bffc6ae0",
     "field-light-contour.patch": "b8e1519b51f02c3f9a4064c9bc9619dedeaba56a7a704355789fbae40f1f2918",
     "qa-trials.patch": "04d657d482e9db5d6851c944371f56b3085c0f7d92eb7ae0fb8bc893cd57cd6f",
-    "adventure-launch.patch": "fe70116541a003a29c87485d7bb204603135c9965a63dfdc05449f8a8029edf5"
+    "adventure-launch.patch": "fe70116541a003a29c87485d7bb204603135c9965a63dfdc05449f8a8029edf5",
+    "partner-visibility.patch": "8893ba1c0239d0d78d48c6c8bba5805d7153b200a7bfce2e6fc9d3cf1e50dc6a"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -61,15 +62,15 @@
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_gl.cpp": [
       "f7920aba143eae08a08ee333cc6f35f0a226bf10b84de2a24eedab1707ef2d64",
-      "7c27d8deefd8f987cd1bfa64ecf407127a54e8160f9cca6cb8f261e5633739bd"
+      "05854a87d7147e4b9201dc4e867fc111362f9b04f20c6c49188bfb5de26612b0"
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_gl.h": [
       "d8e85e6411430484798f8855ec5ad4e256eeb81ef710acbd774c799a520496c0",
-      "46e1716cca20186e831c9d0c0d9d4ed642d2b31955813e7bbcffbc4bc32c5862"
+      "4fe6c01c450c2b058c3c8c6c43d68f86e05e5972d24fb08ea61f14964b6c779a"
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_host.cpp": [
       "8b0f9b47daf1a65080ebf69de6d8f7ea033ea0f6629c0536e0174097ca2bd3f5",
-      "e0dffe06ca7bb55851ad1a42fb14f835b01ea287d8fe30057677888efc830837"
+      "554655bb23329d1713b45ffcc6b651222b1eacc33e42aa62b7f1f86c65084cbb"
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_light.h": [
       null,

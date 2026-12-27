@@ -1,0 +1,58 @@
+mode 3
+keys 30 0
+shot init
+hash
+guest -1 0 0 0 0
+guest 24 4 8 7 1
+keys 40 0
+shot a0
+hash
+guest -1 0 0 0 0
+guest 24 4 10 10 1
+keys 40 0
+shot a1
+hash
+guest -1 0 0 0 0
+guest 24 4 10 11 1
+keys 40 0
+shot a2
+hash
+guest -1 0 0 0 0
+guest 24 4 9 10 1
+keys 40 0
+shot a3
+hash
+guest -1 0 0 0 0
+guest 24 4 8 8 1
+keys 40 0
+shot a4
+hash
+guest -1 0 0 0 0
+guest 24 4 14 8 1
+keys 40 0
+shot a5
+hash
+guest -1 0 0 0 0
+guest 24 4 13 8 1
+keys 40 0
+shot a6
+hash
+guest -1 0 0 0 0
+guest 24 4 10 9 1
+keys 40 0
+shot a7
+hash
+guest -1 0 0 0 0
+guest 24 4 12 10 1
+keys 40 0
+shot a8
+hash
+mode 4
+keys 30 0
+shot four
+hash
+mode 3
+guest -1 0 0 0 0
+keys 30 0
+shot back
+hash

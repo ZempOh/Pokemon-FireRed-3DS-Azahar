@@ -1358,6 +1358,46 @@
         },
         "observed": "The players moved independently in New Bark Town. Both trackers agreed on the two-tile offset along each axis. Both devices switched through all four views and showed the angled 4D camera. The guest received the disconnect notice. All 301 prior save and state files retained their hashes.",
         "issue": "Thor 2 opened the game without showing the join prompt. Opening Shared Map from Settings worked, as in Classic. The linked game reports shared story progress and the Co-op challenge as unavailable. Trade and battle support remains unknown."
+      },
+      "gaia": {
+        "link": "Shared Map",
+        "date": "2026-12-27",
+        "devices": {
+          "1": {
+            "samples": 143,
+            "meanFps": 59.69,
+            "minFps": 57.7,
+            "maxFps": 59.8,
+            "underruns": 0,
+            "pssKiB": 397425,
+            "fatalLogEntries": 0,
+            "intactFiles": 135,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead"
+          },
+          "2": {
+            "samples": 99,
+            "meanFps": 59.68,
+            "minFps": 57.6,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 335063,
+            "fatalLogEntries": 0,
+            "intactFiles": 172,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead"
+          }
+        },
+        "observed": "Thor 2 hosted. The trackers showed opposite two-tile offsets in Celanto Town. The visitor disappeared when one player entered a house. Both trackers showed Together during dialogue inside. The guest received the disconnect notice. All 307 prior save and state files retained their hashes. Session averages include launch time and cover different intervals.",
+        "issue": "Both cameras stayed overhead after selecting 4D in town. Expand showed black margins indoors. Thor 2 skipped the Wi-Fi Adventure prompt even after relaunching in 3D. Opening Shared Map from Settings worked. Shared story and Co-op challenges were unavailable. The library disabled trade and battle."
       }
     }
   }

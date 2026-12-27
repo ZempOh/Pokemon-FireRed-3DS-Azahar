@@ -8,6 +8,7 @@ from check_loopback import loopback_panel
 from check_trials import trials_panel
 from check_thor_link import link_panel
 from check_contact import panel as contact_panel
+from check_depth import panel as depth_panel
 from check_practice import battle_panel
 from check_cable_profiles import cable_panel
 import re
@@ -551,6 +552,7 @@ def section(data):
 {link_panel()}
 {contour_panel(data["lightContour"])}
 {trials_panel(data)}
+{depth_panel(data)}
 {contact_panel(data)}
 {camera_return}
 {loopback_panel(data)}

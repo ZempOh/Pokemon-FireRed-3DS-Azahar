@@ -16,7 +16,8 @@
     "partner-visibility.patch": "8893ba1c0239d0d78d48c6c8bba5805d7153b200a7bfce2e6fc9d3cf1e50dc6a",
     "trial-boot.patch": "226376d9a72fa5dbd6e2adf798e2be8ccb21c1d6896c8017a475c58dc3c6339f",
     "field-contact.patch": "92efff21030223294a605180306476b9b2a928686e737d8e95fdae195882c449",
-    "practice-eligibility.patch": "effb85383be0fa0865d15bb22a992b687934e86d5522a3a19e0c07203e93cfc3"
+    "practice-eligibility.patch": "effb85383be0fa0865d15bb22a992b687934e86d5522a3a19e0c07203e93cfc3",
+    "field-depth.patch": "03c1d66520b55dbc6311e08af4322172fc969b041a04589c85064ed36be83e02"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -65,7 +66,7 @@
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_gl.cpp": [
       "f7920aba143eae08a08ee333cc6f35f0a226bf10b84de2a24eedab1707ef2d64",
-      "ea1111621b19e28a2388bf316918302b9a2f5afc33eb29c5f66a37ca5b2cf1f6"
+      "0ca314f06e10d9b5257a56e97264190ccb4886a482c8c67f8841ed3506b4b238"
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_gl.h": [
       "d8e85e6411430484798f8855ec5ad4e256eeb81ef710acbd774c799a520496c0",

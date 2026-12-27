@@ -21,7 +21,7 @@ def measure(old, new):
     return len({i // 4 for i in indices})
 
 
-def compare(path, scene, guest=False):
+def replay(path, scene, guest, metric):
     script = BASE + (GUEST if guest else "")
     shots = re.findall(r"shot (\w+)", script)
     folders = [path / tag for tag in ("base", "proposed")]
@@ -48,12 +48,17 @@ def compare(path, scene, guest=False):
     for label in shots:
         pair = [(folder / (label + (".raw" if scene else ".240"))).read_bytes() for folder in folders]
         if scene:
-            result[label] = measure(*pair)
+            result[label] = metric(*pair)
         elif pair[0] != pair[1] or len(pair[0]) != 240 * 160 * 4:
             raise ValueError("Fallback frame changed")
+    return len(shots), result
+
+
+def compare(path, scene, guest=False):
+    count, result = replay(path, scene, guest, measure)
     if scene and not (result["solo4"] and (result["solo3"] or result["end3"])):
         raise ValueError("No shading change in one of the two modes")
-    return {"checkpoints": len(shots), "darkerPixels": result}
+    return {"checkpoints": count, "darkerPixels": result}
 
 
 def audit(root, data):

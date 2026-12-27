@@ -1,0 +1,18 @@
+--- a/app/src/main/cpp/scene3d/pk_scene3d_gl.cpp
++++ b/app/src/main/cpp/scene3d/pk_scene3d_gl.cpp
+@@ -983,6 +983,15 @@
+         for (int i = 0; i < 2; ++i) roofAt[i][1] = 0;   // outdoors no roof goes by itself
+         inside += ((under ? 1.02f : 0.f) - inside) * (snap ? 1 : 1 - std::exp(-dt * (under ? 30 : 10)));   // away at once, back slowly: a turning camera must not lose the player
+         Light L = light(now, home, fine);
++        // Start clear-air haze beyond the focal plane. Keep the weather
++        // curve intact as precipitation or map fog reaches full strength.
++        if (fine && !home.indoor && !home.cave) {
++            const float clear = now.weather == 0 ? 1.f : 1.f - std::clamp(now.falling, 0.f, 1.f);
++            // The fixed camera adds focus - 2 below and scales density by .4.
++            const float start = stage ? 2.f + 2.8f * away : focus + 3.f;
++            L.fogFrom += (start - L.fogFrom) * clear;
++            L.fogK += (stage ? .004f : .002f) * clear;
++        }
+         if (stage) {
+             if (home.indoor) { L.sun = L.sun * .42f; L.dir = unit({-.75f, .55f, .95f}); L.up = L.up * .95f; L.lampCol = L.lampCol * .40f; L.exposure = .84f; }
+             else if (!home.cave) { L.sun = {L.sun.x * 1.12f, L.sun.y, L.sun.z * .80f}; L.fogFrom += focus - 2; L.fogK *= .4f; L.exposure *= .92f; L.down = L.down * 1.3f; }

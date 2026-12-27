@@ -227,6 +227,53 @@ def device_retest(data):
         The APK retained {native["sameJniExports"]} JNI exports and {native["unchangedApkEntries"]} unchanged entries.</p>"""
 
 
+def return_panel(data):
+    run = data["dsReturn"]
+    if set(run["profiles"]) != set(data["dsReplay"]["profiles"]):
+        raise ValueError("Missing DS return profile")
+    results = []
+    matches = [0, 0]
+    remaining = []
+    for key, reports in run["profiles"].items():
+        if set(reports) != {"nocam3", "restore3", "restore4", "fixA3", "fixA4"}:
+            raise ValueError("Missing DS return control")
+        for r in reports.values():
+            if (len(r["bytes"]) != 3 or len(r["pixels"]) != 2 or
+                    not all(type(n) is int and n >= 0 for n in r["bytes"] + r["pixels"])):
+                raise ValueError("Invalid DS return metrics")
+        control = reports["nocam3"]
+        if any(control["bytes"] + control["pixels"]):
+            raise ValueError("DS camera-off control changed")
+        lines = []
+        for mode in ("3", "4"):
+            before, after = (reports[label + mode] for label in ("restore", "fixA"))
+            for i, case in enumerate((before, after)):
+                matches[i] += case["pixels"].count(0)
+            lines.append(f'{mode}D · {before["pixels"][-1]:,} → {after["pixels"][-1]:,} pixels, '
+                         f'{before["bytes"][-1]} → {after["bytes"][-1]} bytes')
+        name = escape(data["policy"][key]["name"])
+        if any(reports["fixA" + mode]["bytes"][-1] for mode in ("3", "4")):
+            remaining.append(name)
+        results.append(f'<p><strong>{name}</strong><br>{"<br>".join(lines)}</p>')
+    memory = ("Memory differences remain at frame 120 in " + " and ".join(remaining) +
+              ". Their effect on gameplay is unknown." if remaining else
+              "All four memory regions matched at frame 120.")
+    checks = 4 * len(results)
+    return f"""
+      <h3>DS camera return · {escape(run["date"])} · PC retest</h3>
+      <p>Returning from 3D or 4D left the view slightly displaced. The patch restores the
+        original camera offset. Both screens matched the software control in
+        <strong>{matches[1]}/{checks} captures</strong> after the patch, up from {matches[0]}/{checks}.
+        Checks ran 30 and 120 frames after switching back. The active 3D and 4D images also matched
+        the earlier build. Disabling the camera adjustment removed the discrepancy.</p>
+      <p>Differences from the software control at frame 120, before → after</p>
+      <div class="hardware">{"".join(results)}</div>
+      <p class="review">🟡 {memory} These stationary checks do not cover cutscenes or map changes.</p>
+      <p>Incremental ARM64 QA APK · {escape(run["sourceRevision"][:7])} · {run["apkBytes"]:,} bytes ·
+        signature and alignment verified · ⚪ Untested on devices</p>
+      <small>Camera return APK SHA-256 {escape(run["apkSha256"])}</small>"""
+
+
 def ds_panel(data):
     run = data["dsReplay"]
     games = run["profiles"]
@@ -400,6 +447,7 @@ def section(data):
     return f"""{START}
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
+{return_panel(data)}
 {device_retest(data)}
       <h3>GBA town cameras on PC · {escape(camera["date"])} · {escape(camera["source"])}</h3>
       <p>After warm-up, {active}/{len(towns)} profiles showed the overhead view, angled camera and return to overhead.

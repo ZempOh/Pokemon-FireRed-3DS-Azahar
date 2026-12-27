@@ -1888,5 +1888,185 @@
       }
     },
     "issue": "3D and 4D each reproduced the same image when started directly and after a switch. Main RAM and DTCM differed from Normal 2D in all three games. Shared RAM and ITCM matched. HeartGold also varied on native reload. The impact on gameplay is unknown. Player faces appeared darker in 4D. The PC setup times include graphics initialization."
+  },
+  "dsReturn": {
+    "date": "2026-12-27",
+    "sourceRevision": "cfb2230d163b9f2d98d74fce9c276d0c1734171c",
+    "runnerSha256": "313ed7d9f8a052cc6359de46e2a916a517682723d3a7bf58a8d13db6c0a76adf",
+    "apkSha256": "0afdd34f96c8876b59c13d51d13e65004cc7a2e5941abc62f21152ba337607d4",
+    "apkBytes": 42945480,
+    "profiles": {
+      "heartgold-en": {
+        "nocam3": {
+          "bytes": [
+            0,
+            0,
+            0
+          ],
+          "pixels": [
+            0,
+            0
+          ]
+        },
+        "restore3": {
+          "bytes": [
+            62,
+            32,
+            32
+          ],
+          "pixels": [
+            1321,
+            1378
+          ]
+        },
+        "restore4": {
+          "bytes": [
+            64,
+            32,
+            32
+          ],
+          "pixels": [
+            1321,
+            1378
+          ]
+        },
+        "fixA3": {
+          "bytes": [
+            58,
+            8,
+            8
+          ],
+          "pixels": [
+            0,
+            0
+          ]
+        },
+        "fixA4": {
+          "bytes": [
+            60,
+            8,
+            8
+          ],
+          "pixels": [
+            0,
+            0
+          ]
+        }
+      },
+      "soulsilver-en": {
+        "nocam3": {
+          "bytes": [
+            0,
+            0,
+            0
+          ],
+          "pixels": [
+            0,
+            0
+          ]
+        },
+        "restore3": {
+          "bytes": [
+            63,
+            32,
+            32
+          ],
+          "pixels": [
+            1354,
+            1352
+          ]
+        },
+        "restore4": {
+          "bytes": [
+            65,
+            32,
+            32
+          ],
+          "pixels": [
+            1354,
+            1352
+          ]
+        },
+        "fixA3": {
+          "bytes": [
+            59,
+            8,
+            8
+          ],
+          "pixels": [
+            0,
+            0
+          ]
+        },
+        "fixA4": {
+          "bytes": [
+            61,
+            8,
+            8
+          ],
+          "pixels": [
+            0,
+            0
+          ]
+        }
+      },
+      "platinum": {
+        "nocam3": {
+          "bytes": [
+            0,
+            0,
+            0
+          ],
+          "pixels": [
+            0,
+            0
+          ]
+        },
+        "restore3": {
+          "bytes": [
+            25,
+            25,
+            25
+          ],
+          "pixels": [
+            2855,
+            2857
+          ]
+        },
+        "restore4": {
+          "bytes": [
+            25,
+            25,
+            25
+          ],
+          "pixels": [
+            2855,
+            2857
+          ]
+        },
+        "fixA3": {
+          "bytes": [
+            0,
+            0,
+            0
+          ],
+          "pixels": [
+            0,
+            0
+          ]
+        },
+        "fixA4": {
+          "bytes": [
+            0,
+            0,
+            0
+          ],
+          "pixels": [
+            0,
+            0
+          ]
+        }
+      }
+    }
   }
 }

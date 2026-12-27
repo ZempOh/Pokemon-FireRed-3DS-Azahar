@@ -36,3 +36,14 @@ class ReturnTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "renderer"):
             validate_camera(log, "hg-mid", "direct3", return_to_cpu=True)
         validate_camera(log + "gpu: scale 1\n", "hg-mid", "direct3", return_to_cpu=True)
+
+    def test_dashboard_requires_controls_and_tracks_capture_mismatches(self):
+        import json
+        from update_dashboard import return_panel
+        data = json.loads(Path(__file__).with_name("results.json").read_bytes())
+        case = data["dsReturn"]["profiles"]["platinum"]
+        case["fixA3"]["pixels"][0] = 1
+        self.assertIn("11/12 captures", return_panel(data))
+        case["nocam3"]["bytes"][-1] = 1
+        with self.assertRaisesRegex(ValueError, "camera-off"):
+            return_panel(data)

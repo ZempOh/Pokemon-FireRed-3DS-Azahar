@@ -171,6 +171,19 @@
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
 
+      <h3>DS camera return · 2026-12-27 · PC retest</h3>
+      <p>Returning from 3D or 4D left the view slightly displaced. The patch restores the
+        original camera offset. Both screens matched the software control in
+        <strong>12/12 captures</strong> after the patch, up from 0/12.
+        Checks ran 30 and 120 frames after switching back. The active 3D and 4D images also matched
+        the earlier build. Disabling the camera adjustment removed the discrepancy.</p>
+      <p>Differences from the software control at frame 120, before → after</p>
+      <div class="hardware"><p><strong>HeartGold</strong><br>3D · 1,378 → 0 pixels, 32 → 8 bytes<br>4D · 1,378 → 0 pixels, 32 → 8 bytes</p><p><strong>SoulSilver</strong><br>3D · 1,352 → 0 pixels, 32 → 8 bytes<br>4D · 1,352 → 0 pixels, 32 → 8 bytes</p><p><strong>Platinum</strong><br>3D · 2,857 → 0 pixels, 25 → 0 bytes<br>4D · 2,857 → 0 pixels, 25 → 0 bytes</p></div>
+      <p class="review">🟡 Memory differences remain at frame 120 in HeartGold and SoulSilver. Their effect on gameplay is unknown. These stationary checks do not cover cutscenes or map changes.</p>
+      <p>Incremental ARM64 QA APK · cfb2230 · 42,945,480 bytes ·
+        signature and alignment verified · ⚪ Untested on devices</p>
+      <small>Camera return APK SHA-256 0afdd34f96c8876b59c13d51d13e65004cc7a2e5941abc62f21152ba337607d4</small>
+
       <p><strong>Live multiplayer tested · 11/26 profiles (42%)</strong><br>
         Distinct games played on both devices across builds. Menu checks and PC replays are excluded.</p>
       <h3>First-draw build · 2026-12-27 · f8ba819c35</h3>

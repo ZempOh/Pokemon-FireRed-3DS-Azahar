@@ -20,10 +20,12 @@ MENUS = {
 
 
 CSS = """    #fieldMultiplayer { margin:16px 0; padding:16px; border:1px solid var(--line); border-radius:12px }
+    #fieldMultiplayer h3 { margin:18px 0 6px }
     #fieldMultiplayer .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
     #fieldMultiplayer figure { margin:0 }
     #fieldMultiplayer figure img { width:100%; border-radius:6px; display:block; margin-top:5px }
     #fieldMultiplayer figcaption { font-size:.85rem; color:var(--muted) }
+    #fieldMultiplayer .failure { color:#ff9898 }
     #fieldMultiplayer .pass { color:var(--mint) }
     #fieldMultiplayer .review { color:var(--amber) }
     #fieldMultiplayer .pending { color:var(--muted) }
@@ -34,8 +36,139 @@ CSS = """    #fieldMultiplayer { margin:16px 0; padding:16px; border:1px solid v
     #fieldMultiplayer th, #fieldMultiplayer td { padding:8px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap }
     #fieldMultiplayer thead th { position:sticky; top:0; background:#1d2b22 }
     #fieldMultiplayer .matrix { overflow:auto; max-height:420px }
+    #fieldMultiplayer .hardware { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:12px }
+    #fieldMultiplayer .hardware p { padding:10px; border:1px solid var(--line); border-radius:8px }
+    #fieldMultiplayer .matrix td.device { white-space:normal; min-width:9rem }
+    @media (max-width:700px) {
+      #fieldMultiplayer .matrix { max-height:65vh }
+      #fieldMultiplayer table, #fieldMultiplayer tbody { display:block }
+      #fieldMultiplayer thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+      #fieldMultiplayer tr { display:block; margin-bottom:14px }
+      #fieldMultiplayer .matrix th:first-child { display:block; position:sticky; top:0; background:#1d2b22 }
+      #fieldMultiplayer .matrix td { display:grid; grid-template-columns:42% 1fr; gap:8px; white-space:normal; overflow-wrap:anywhere; padding:5px 8px }
+      #fieldMultiplayer .matrix td::before { content:attr(data-label); color:var(--muted) }
+    }
     #fieldMultiplayer small { color:var(--muted); overflow-wrap:anywhere }
 """
+
+
+GYMS = ("seaglass", "modern-emerald")
+STATES = {
+    "verified": ("pass", "🟢 Verified"),
+    "partial": ("review", "🟡 Partial"),
+    "failed": ("failure", "🔴 Failed"),
+    "development": ("pending", "🔵 In development"),
+    "untested": ("pending", "⚪ Untested"),
+    "na": ("pending", "➖ Not applicable"),
+}
+
+
+def status(value):
+    tone, text = STATES[value]
+    return f'<span class="{tone}">{text}</span>'
+
+
+def integrity(summary):
+    if summary is None:
+        return "Save check · " + status("untested")
+    total, intact, added = (summary[key] for key in ("before", "intact", "added"))
+    if not (0 <= intact <= total and added >= 0):
+        raise ValueError("Invalid file counts")
+    state = "untested" if not total else "verified" if intact == total else "failed"
+    return f'{status(state)} · {intact}/{total} prior save and state files unchanged · {added} new since baseline'
+
+
+def gym_panel(data):
+    physical = data["physical"]
+    follow = data["followUp"]
+    if set(follow["profiles"]) != set(GYMS):
+        raise ValueError("The follow-up only covers the two Dewford Gym profiles")
+    digest = follow["apkSha256"]
+    if digest and (not re.fullmatch("[0-9a-f]{64}", digest) or digest == data["apkSha256"]):
+        raise ValueError("The follow-up requires its own APK SHA-256")
+    hardware = follow["device"]
+    tested = any(v in ("verified", "partial", "failed")
+                 for run in follow["profiles"].values() for v in run.values())
+    if tested or follow["saveIntegrity"] is not None:
+        if not digest or not follow["date"] or hardware not in (1, 2):
+            raise ValueError("Record the follow-up APK, date and Thor number before reporting results")
+    pc = follow["pc"]
+    fixed = pc["fixedStep"]
+    timing = pc["detectorMedianUs"]
+    base = []
+    new = []
+    for key in GYMS:
+        name = escape(data["policy"][key]["name"])
+        gym = physical["profiles"][key]["gym"]
+        base.append(f'<p><strong>{name}</strong><br>Walking · {status(gym["walking"])}<br>'
+                    f'Dialogue · {status(gym["dialogue"])}<br>'
+                    f'{gym["meanFps"]:.2f} fps mean · {gym["samples"]} samples · {gym["underruns"]} audio underruns</p>')
+        checks = follow["profiles"][key]
+        results = [f'{mode} · Walk {status(checks["walking" + mode])}<br>'
+                   f'{mode} · Dialogue {status(checks["dialogue" + mode])}' for mode in ("3D", "4D")]
+        run = follow["performance"][key]
+        new.append(f'<p><strong>{name}</strong><br>{"<br>".join(results)}<br>'
+                   f'{run["meanFps"]:.2f} fps mean · {run["samples"]} samples · {run["minFps"]}–{run["maxFps"]} fps<br>'
+                   f'{run["pssKiB"]/1024:.1f} MiB PSS · {run["underruns"]} audio underruns · {run["fatalLogEntries"]} fatal log entries</p>')
+    title = " · ".join(filter(None, (escape(follow["date"] or ""), f"Thor {hardware}" if hardware else "")))
+    build = f'<small>Latest APK SHA-256 {digest}</small>' if digest else '<small>Follow-up APK pending</small>'
+    return f"""
+      <h3>Dewford Gym · Dialogue fix{" · " + title if title else ""}</h3>
+      <p>{escape(follow["build"])} Source {escape(follow["sourceRevision"])}.
+        {escape(follow["observation"])}</p>
+      <div class="hardware">{"".join(new)}</div>
+      <p>After the gym retest, before FireRed · {integrity(follow["saveIntegrity"])}</p>
+      <details>
+        <summary>Before the fix · Dewford Gym on Thor 1 · {data["apkSha256"][:10]}</summary>
+      <p>Both games ran in Normal 2D, 2D+, 3D and 4D Mode. In 3D and 4D the light followed the player while walking.
+        When dialogue opened, the circle shifted away from the player and clipped the character.</p>
+      <div class="hardware">{"".join(base)}</div>
+      <p>After both gym sessions · {integrity(physical["gymSaveIntegrity"])}</p>
+      </details>
+      {build}
+      <details>
+        <summary>Dialogue fix on PC · {pc["detectorChecks"]} detector checks passed</summary>
+        <p>Across {pc["dialoguePairs"]} dialogue comparisons at 512 × 288, the bottom {pc["dialogueRows"]} rows,
+          including the full text panel, matched pixel for pixel. All {pc["nativeAndStatePairs"]} native frame and emulator state pairs matched.</p>
+        <p>In the fixed-step replay, {fixed["matchingBottomRows"]}/{fixed["captures"]} captures retained the same bottom rows.
+          All {fixed["unchangedWithoutDialogue"]} captures without a message matched across the full frame, including after dialogue closed.
+          All {fixed["nativeAndStatePairs"]} native frame and state pairs matched.
+          Draw calls and texture and mesh usage matched in {fixed["matchingResourceCounts"]} captures. GL errors · {fixed["glErrors"]}.</p>
+        <p>Median detection time across {timing["shuffledBatches"]} shuffled batches was {timing["darkMask"]:.2f} µs for the dark mask
+          and {timing["syntheticDialogue"]:.2f} µs with synthetic dialogue, excluding drawing.
+          These checks are separate from the original PC suite totals. Untested areas include {escape(", ".join(pc["untested"]))}.</p>
+      </details>"""
+
+
+def device_retest(data):
+    run = data["followUp"]
+    fire = run["fireRed"]
+    profiles = data["policy"]
+    matches = run["menuMatches"]
+    if matches.keys() != profiles.keys() or not all(v in (1, 2) for v in matches.values()):
+        raise ValueError("Check device evidence against the full profile list")
+    counts = Counter(matches.values())
+    results = []
+    for number, stats in fire["devices"].items():
+        results.append(f'<p><strong>Thor {escape(number)} · {stats["meanFps"]:.2f} fps mean</strong><br>'
+                       f'{stats["samples"]} samples · {stats["minFps"]}–{stats["maxFps"]} fps · '
+                       f'{stats["pssKiB"] / 1024:.1f} MiB PSS<br>'
+                       f'{stats["underruns"]} audio underruns · {stats["fatalLogEntries"]} fatal log entries<br>'
+                       f'Cold library launch · {stats["coldLibraryMs"]} ms<br>'
+                       f'{integrity(stats["saveIntegrity"])}</p>')
+    native = run["nativeChecks"]
+    return f"""
+      <h3>Latest device checks · {escape(run["date"])} · {run["apkSha256"][:10]}</h3>
+      <p><strong class="pass">🟢 {len(matches)}/{len(profiles)} multiplayer menus matched</strong>
+        after the lighting fix. Thor 1 checked {counts[1]} profiles and Thor 2 checked {counts[2]}.
+        The comparison included the game title and the trade, battle, Co-op and Shared Map rows.</p>
+      <p><strong>FireRed · {escape(", ".join(fire["modes"]))}</strong><br>{escape(fire["network"])}</p>
+      <div class="hardware">{"".join(results)}</div>
+      <p class="review">🟡 {escape(fire["review"])}</p>
+      <p>Live connections were tested in FireRed only. Trading, linked battles and shared story progression remain untested.
+        Save counts exclude preferences. New files include QA test saves, resume states and automatic backups.</p>
+      <p>PC rerun · {native["visitorPaths"]} classic and {native["dsPaths"]:,} DS movement paths passed.
+        The APK retained {native["sameJniExports"]} JNI exports and {native["unchangedApkEntries"]} unchanged entries.</p>"""
 
 
 def section(data):
@@ -50,75 +183,119 @@ def section(data):
     suites = data["suites"]
     passed, failed, skipped = (sum(test[key] for test in suites.values())
                                for key in ("passed", "failed", "skipped"))
+    physical = data["physical"]
+    observed = physical["profiles"]
+    if set(observed) != set(profiles):
+        raise ValueError("Hardware menu coverage and registered profiles differ")
+    headers = ("Menu policy", "Thor menu", "PC · 2D", "PC · 2D+", "PC · 3D", "PC · 4D",
+               "Thor 1 · modes", "Thor 2 · modes", "Live link")
     rows = []
     for key, profile in profiles.items():
         scene = data["pcScenes"].get(key)
-        pending = '<td class="pending" aria-label="Untested">○</td>'
-        native = '<td class="pass">Hash matched</td>' if scene else pending
-        view = f'<td class="pass">{escape(scene)}</td>' if scene else pending
-        tone = "review" if profile["menu"] in ("CLOSED", "LIMITED", "UNKNOWN") else ""
-        menu = MENUS[profile["menu"]]
-        rows.append(f'          <tr><th scope="row">{escape(profile["name"])}</th>'
-                    f'<td class="{tone}">{menu}</td>{native}{pending}{view}{view}{pending}</tr>')
+        result = observed[key]
+        if result["observedMenu"] != profile["menu"] or not result["coopSharedMap"]:
+            raise ValueError(f"Observed menu differs for {key}")
+        device = str(result["menuDevice"])
+        if device not in physical["devices"]:
+            raise ValueError(f"Unrecognized device for {key}")
+        modes = result.get("modes", {})
+        cells = [MENUS[profile["menu"]], f"Thor {device} → Thor {data['followUp']['menuMatches'][key]} · both matched", "Hash matched" if scene else None,
+                 None, scene, scene, ", ".join(modes.get("1", [])), ", ".join(modes.get("2", [])), result.get("link")]
+        row = [f'<tr><th scope="row">{escape(profile["name"])}</th>']
+        for i, (label, value) in enumerate(zip(headers, cells, strict=True)):
+            tone = "pass" if value else "pending"
+            if i == 0:
+                tone = "review" if profile["menu"] in ("CLOSED", "LIMITED", "UNKNOWN") else ""
+            if i == 6 and "gym" in result:
+                tone = "review"
+                value += " · 3D and 4D retested above"
+            if i >= 6:
+                tone += " device"
+            row.append(f'<td data-label="{escape(label)}" class="{tone}">{escape(value or "⚪ Untested")}</td>')
+        rows.append("".join(row) + "</tr>")
+    heading = "".join(f'<th scope="col">{escape(label)}</th>' for label in headers)
+    hardware = []
+    for number, run in physical["devices"].items():
+        hardware.append(f'<p><strong>Thor {escape(number)} · {run["meanFps"]:.2f} fps mean</strong><br>'
+                        f'{run["samples"]} samples · {run["minFps"]}–{run["maxFps"]} fps<br>'
+                        f'{run["pssKiB"]/1024:.1f} MiB PSS · {run["underruns"]} audio underruns · {run["fatalLogEntries"]} fatal log entries<br>'
+                        f'{run["intactFiles"]} prior files unchanged · {run["newFiles"]} new</p>')
+    fire = observed["firered"]
     return f"""{START}
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
-      <p><strong><span class="pass">{passed} passed</span> · {failed} failed · {skipped} skipped</strong> in {len(suites)} PC test suites.
-        The ARM64 QA package passed signature and code checks. Installation and live play on two Thors remain untested.</p>
-      <p>In Seaglass and Modern Emerald the gym light now follows the player in 3D and 4D.
+{device_retest(data)}
+{gym_panel(data)}
+      <details>
+        <summary>Earlier build · {data["apkSha256"][:10]} · FireRed and PC results</summary>
+      <p><strong>Original build · <span class="pass">🟢 {passed} passed</span> · {failed} failed · {skipped} skipped</strong> in {len(suites)} PC test suites.
+        The signed ARM64 QA package ran on two Thors. Hardware observations are separate from the PC totals.</p>
+      <h3>FireRed on two Thors · {escape(physical["date"])}</h3>
+      <p>Both devices ran Normal 2D, 2D+, 3D and 4D Mode. Shared Map reached live play on both.
+        {escape(fire["field"])}</p>
+      <div class="hardware">{"".join(hardware)}</div>
+      <p>Memory figures are single snapshots. File counts cover the save and state files checked before and after the session.
+        Untested areas include {escape(", ".join(data["untested"]))}.</p>
+      <h3>PC checks and menu coverage · {data["apkSha256"][:10]}</h3>
+      <p>
         All {checks["matchingNativeAndStatePairs"]} native frame and state comparisons matched.
         The light detector took a median {data["detectorUs"]["median"]:.2f} µs per call on PC, excluding drawing.</p>
       <p>Partner movement passed {checks["visitorPaths"]} classic and {checks["dsPaths"]:,} DS path checks.
-        The menu matched all {len(profiles)} game policies, including {counts["LIMITED"]} limited, {counts["CLOSED"]} closed and {counts["UNKNOWN"]} unknown.
+        The observed menus matched all {len(profiles)} game policies across the two Thors, including {counts["LIMITED"]} limited, {counts["CLOSED"]} closed and {counts["UNKNOWN"]} unknown.
         A menu check does not verify a trade, battle or connection.</p>
+      </details>
       <details>
-        <summary>View {len(profiles)} profiles and visual checks</summary>
-        <p>Cells name the scene inspected on PC. ○ means untested on this candidate.
+        <summary>View {len(profiles)} profiles and visual checks · both builds</summary>
+        <p>The arrow shows the Thor used for the first menu check and then the retest.
+          PC columns identify replay checks. Device columns list graphics modes on the first build. FireRed repeated all four modes. Both gym games repeated 3D and 4D.
           The native hash check compares the original game frame during replay.
           Shared Map and Co-op remain selectable even where there is no trade room.</p>
         <div class="matrix" tabindex="0" role="region" aria-label="Per-game checks">
-          <table><thead><tr><th>Game</th><th>Trade and battle menu</th><th>Normal 2D</th><th>2D+</th>
-          <th>3D</th><th>4D Mode</th><th>Live link</th></tr></thead><tbody>
+          <table><thead><tr><th scope="col">Game</th>{heading}</tr></thead><tbody>
 {chr(10).join(rows)}
           </tbody></table>
         </div>
         <p>The QA package skips save discovery in the normal app’s folders.
           The Android build used cached QA 27 components after Gradle stopped.
           The local QA 28 base is required to apply the source changes.</p>
-        <small>APK SHA-256 {data["apkSha256"]}</small>
+        <small>Original APK SHA-256 {data["apkSha256"]}</small>
       </details>
       <details id="fieldShots" hidden>
-        <summary>Compare the gym lighting before and after</summary>
+        <summary>Compare gym lighting on PC and dialogue on Thor 1</summary>
       </details>
       <script>
         if (location.protocol === "file:") {{
           const photos = document.getElementById("fieldShots");
-          for (const game of ["Seaglass", "Modern Emerald"]) {{
-            for (const mode of ["3D", "4D"]) {{
-              const pair = document.createElement("div");
-              pair.className = "pair";
-              let ready = 0;
-              for (const step of ["Before", "After"]) {{
-                const img = new Image();
-                img.alt = game + " · " + mode + " · " + step;
-                const figure = document.createElement("figure");
-                const caption = document.createElement("figcaption");
-                caption.textContent = img.alt;
-                figure.append(img, caption);
-                pair.append(figure);
-                img.onload = () => {{
-                  if (++ready === 2) {{
-                    photos.append(pair);
-                    photos.hidden = false;
-                  }}
-                }};
-                img.src = "captures/field-multiplayer/" + game.replace(" ", "-") + "-" + mode + "-" + step + ".png";
+          for (const [prefix, label] of [["", "PC"], ["Thor-", "Thor 1 dialogue"]]) {{
+            for (const game of ["Seaglass", "Modern Emerald"]) {{
+              for (const mode of ["3D", "4D"]) {{
+                const pair = document.createElement("div");
+                pair.className = "pair";
+                pair.style.display = "none";
+                photos.append(pair);
+                let ready = 0;
+                for (const step of ["Before", "After"]) {{
+                  const img = new Image();
+                  img.alt = label + " · " + game + " · " + mode + " · " + step;
+                  const figure = document.createElement("figure");
+                  const caption = document.createElement("figcaption");
+                  caption.textContent = img.alt;
+                  figure.append(img, caption);
+                  pair.append(figure);
+                  img.onload = () => {{
+                    if (++ready === 2) {{
+                      pair.style.removeProperty("display");
+                      photos.hidden = false;
+                    }}
+                  }};
+                  img.src = "captures/field-multiplayer/" + prefix + game.replace(" ", "-") + "-" + mode + "-" + step + ".png";
+                }}
               }}
             }}
           }}
         }}
       </script>
-      <small>Verified {data["date"]} · Source {data["sourceRevision"][:10]} · QA only</small>
+      <small>QA only · Original {data["sourceRevision"][:10]} · Retest {data["followUp"]["sourceRevision"]}</small>
     </section>
     {END}"""
 

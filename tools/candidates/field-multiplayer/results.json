@@ -31,9 +31,9 @@
     "better-emerald-2": "Town and gym control"
   },
   "untested": [
-    "2D+ gameplay",
-    "Live multiplayer on two devices",
-    "Thor installation, frame rate, stability and saves"
+    "Live trades, battles and story progression",
+    "Live links outside FireRed",
+    "Long-session stability"
   ],
   "policy": {
     "ash-gray": {
@@ -600,5 +600,363 @@
   },
   "apkBuildDate": "2026-12-26",
   "skipReason": "UpdateFrom161Test.savesInThePlayersOwnFoldersAreFound is disabled for isolated dev packages",
-  "testScope": "PC and loopback. All 91 JVM suites run against the same combined application and shared class files used by D8. Movement paths and light-mask checks are native tests, counted separately."
+  "testScope": "PC and loopback. All 91 JVM suites run against the same combined application and shared class files used by D8. Movement paths and light-mask checks are native tests, counted separately.",
+  "followUp": {
+    "date": "2026-12-27",
+    "device": 1,
+    "apkSha256": "b1c17cf1e038aaa6e699ccd70bc9ba108972dbec8cc9836777525df460f9a99f",
+    "saveIntegrity": {
+      "before": 111,
+      "intact": 111,
+      "added": 11
+    },
+    "profiles": {
+      "seaglass": {
+        "walking3D": "verified",
+        "dialogue3D": "verified",
+        "walking4D": "verified",
+        "dialogue4D": "verified"
+      },
+      "modern-emerald": {
+        "walking3D": "verified",
+        "dialogue3D": "verified",
+        "walking4D": "verified",
+        "dialogue4D": "verified"
+      }
+    },
+    "sourceRevision": "a2a1932",
+    "build": "Incremental ARM64 QA build. Only the native library changed. Verified the package, existing certificate, v2 signature and alignment.",
+    "performance": {
+      "seaglass": {
+        "samples": 22,
+        "meanFps": 59.61,
+        "minFps": 57.8,
+        "maxFps": 59.7,
+        "pssKiB": 358413,
+        "underruns": 0,
+        "fatalLogEntries": 0
+      },
+      "modern-emerald": {
+        "samples": 42,
+        "meanFps": 59.6,
+        "minFps": 55.6,
+        "maxFps": 59.7,
+        "pssKiB": 439383,
+        "underruns": 0,
+        "fatalLogEntries": 0
+      }
+    },
+    "observation": "In both games, the light stayed on the player during dialogue and while walking after the box closed. The full player fit in the light in 3D. In 4D, the text panel still covers the lower body.",
+    "pc": {
+      "detectorChecks": 36,
+      "dialogueRows": 84,
+      "dialoguePairs": 4,
+      "nativeAndStatePairs": 6,
+      "fixedStep": {
+        "captures": 24,
+        "matchingBottomRows": 24,
+        "unchangedWithoutDialogue": 8,
+        "nativeAndStatePairs": 10,
+        "matchingResourceCounts": 24,
+        "glErrors": 0
+      },
+      "detectorMedianUs": {
+        "darkMask": 5.7,
+        "syntheticDialogue": 7.92,
+        "shuffledBatches": 21
+      },
+      "untested": [
+        "extra-wide or translucent dialogue boxes",
+        "live battle transitions",
+        "extended memory tests"
+      ]
+    },
+    "menuMatches": {
+      "ash-gray": 1,
+      "better-emerald-2": 2,
+      "blue-en": 1,
+      "crystal-en": 1,
+      "dragonsden": 1,
+      "seaglass": 2,
+      "fakemon": 2,
+      "firered": 2,
+      "frlgplus": 1,
+      "rocket": 1,
+      "gaia": 1,
+      "gold-en": 2,
+      "heartgold-en": 2,
+      "lazarus": 2,
+      "leafgreen-en": 2,
+      "letsgo": 1,
+      "modern-emerald": 2,
+      "odyssey": 1,
+      "platinum": 1,
+      "classic": 1,
+      "radical": 1,
+      "red-en": 2,
+      "silver-en": 2,
+      "soulsilver-en": 2,
+      "unbound": 1,
+      "yellow-en": 2
+    },
+    "fireRed": {
+      "devices": {
+        "1": {
+          "coldLibraryMs": 917,
+          "samples": 153,
+          "meanFps": 59.69,
+          "minFps": 57.7,
+          "maxFps": 60.0,
+          "underruns": 0,
+          "pssKiB": 371192,
+          "fatalLogEntries": 0,
+          "saveIntegrity": {
+            "before": 111,
+            "intact": 111,
+            "added": 12
+          }
+        },
+        "2": {
+          "coldLibraryMs": 845,
+          "samples": 153,
+          "meanFps": 59.69,
+          "minFps": 57.8,
+          "maxFps": 59.7,
+          "underruns": 0,
+          "pssKiB": 391231,
+          "fatalLogEntries": 0,
+          "saveIntegrity": {
+            "before": 156,
+            "intact": 156,
+            "added": 4
+          }
+        }
+      },
+      "modes": [
+        "Normal 2D",
+        "2D+",
+        "3D",
+        "4D Mode"
+      ],
+      "network": "Shared Map stayed connected while both players moved and switched views. Co-op reconnected with the other Thor hosting. The visitor disappeared when one player left the house and returned when both met outside. Both hosts disconnected cleanly and the guests received a notice.",
+      "review": "Thor 1 showed night with Day and Night enabled. Thor 2 showed daylight with the setting off by default. Lighting with identical settings remains untested."
+    },
+    "apkBytes": 42945480,
+    "nativeChecks": {
+      "visitorPaths": 384,
+      "dsPaths": 1025,
+      "sameJniExports": 236,
+      "unchangedApkEntries": 332
+    }
+  },
+  "physical": {
+    "date": "2026-12-27",
+    "devices": {
+      "1": {
+        "samples": 236,
+        "meanFps": 59.69,
+        "minFps": 57.8,
+        "maxFps": 59.8,
+        "underruns": 0,
+        "pssKiB": 365899,
+        "fatalLogEntries": 0,
+        "intactFiles": 111,
+        "newFiles": 3
+      },
+      "2": {
+        "samples": 236,
+        "meanFps": 59.69,
+        "minFps": 57.6,
+        "maxFps": 59.7,
+        "underruns": 0,
+        "pssKiB": 362713,
+        "fatalLogEntries": 0,
+        "intactFiles": 156,
+        "newFiles": 3
+      }
+    },
+    "profiles": {
+      "ash-gray": {
+        "menuDevice": 1,
+        "observedMenu": "CLOSED",
+        "coopSharedMap": true
+      },
+      "better-emerald-2": {
+        "menuDevice": 2,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "blue-en": {
+        "menuDevice": 1,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "crystal-en": {
+        "menuDevice": 1,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "dragonsden": {
+        "menuDevice": 1,
+        "observedMenu": "UNKNOWN",
+        "coopSharedMap": true
+      },
+      "seaglass": {
+        "menuDevice": 2,
+        "observedMenu": "LIMITED",
+        "coopSharedMap": true,
+        "modes": {
+          "1": [
+            "Normal 2D",
+            "2D+",
+            "3D",
+            "4D Mode"
+          ]
+        },
+        "gym": {
+          "walking": "verified",
+          "dialogue": "failed",
+          "samples": 64,
+          "meanFps": 59.67,
+          "underruns": 0
+        }
+      },
+      "fakemon": {
+        "menuDevice": 2,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "firered": {
+        "menuDevice": 2,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true,
+        "modes": {
+          "1": [
+            "Normal 2D",
+            "2D+",
+            "3D",
+            "4D Mode"
+          ],
+          "2": [
+            "Normal 2D",
+            "2D+",
+            "3D",
+            "4D Mode"
+          ]
+        },
+        "link": "Shared Map and Co-op",
+        "field": "Both players moved indoors and outdoors. Each tracker showed the other player’s position. Co-op reconnected with the host roles reversed. Both hosts disconnected normally. Graphics modes changed during a live session."
+      },
+      "frlgplus": {
+        "menuDevice": 1,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "rocket": {
+        "menuDevice": 1,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "gaia": {
+        "menuDevice": 1,
+        "observedMenu": "CLOSED",
+        "coopSharedMap": true
+      },
+      "gold-en": {
+        "menuDevice": 1,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "heartgold-en": {
+        "menuDevice": 2,
+        "observedMenu": "DS_WIRELESS",
+        "coopSharedMap": true
+      },
+      "lazarus": {
+        "menuDevice": 2,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "leafgreen-en": {
+        "menuDevice": 2,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "letsgo": {
+        "menuDevice": 1,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "modern-emerald": {
+        "menuDevice": 2,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true,
+        "modes": {
+          "1": [
+            "Normal 2D",
+            "2D+",
+            "3D",
+            "4D Mode"
+          ]
+        },
+        "gym": {
+          "walking": "verified",
+          "dialogue": "failed",
+          "samples": 98,
+          "meanFps": 59.68,
+          "underruns": 0
+        }
+      },
+      "odyssey": {
+        "menuDevice": 1,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "platinum": {
+        "menuDevice": 1,
+        "observedMenu": "DS_WIRELESS",
+        "coopSharedMap": true
+      },
+      "classic": {
+        "menuDevice": 1,
+        "observedMenu": "CLOSED",
+        "coopSharedMap": true
+      },
+      "radical": {
+        "menuDevice": 1,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "red-en": {
+        "menuDevice": 2,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "silver-en": {
+        "menuDevice": 2,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      },
+      "soulsilver-en": {
+        "menuDevice": 2,
+        "observedMenu": "DS_WIRELESS",
+        "coopSharedMap": true
+      },
+      "unbound": {
+        "menuDevice": 1,
+        "observedMenu": "LIMITED",
+        "coopSharedMap": true
+      },
+      "yellow-en": {
+        "menuDevice": 2,
+        "observedMenu": "CABLE",
+        "coopSharedMap": true
+      }
+    },
+    "gymSaveIntegrity": {
+      "before": 111,
+      "intact": 111,
+      "added": 9
+    }
+  }
 }

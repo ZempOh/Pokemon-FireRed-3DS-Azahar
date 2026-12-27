@@ -126,10 +126,12 @@
     #androidQA .scroll { overflow:auto; max-height:380px }
     /* Field checks */
     #fieldMultiplayer { margin:16px 0; padding:16px; border:1px solid var(--line); border-radius:12px }
+    #fieldMultiplayer h3 { margin:18px 0 6px }
     #fieldMultiplayer .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
     #fieldMultiplayer figure { margin:0 }
     #fieldMultiplayer figure img { width:100%; border-radius:6px; display:block; margin-top:5px }
     #fieldMultiplayer figcaption { font-size:.85rem; color:var(--muted) }
+    #fieldMultiplayer .failure { color:#ff9898 }
     #fieldMultiplayer .pass { color:var(--mint) }
     #fieldMultiplayer .review { color:var(--amber) }
     #fieldMultiplayer .pending { color:var(--muted) }
@@ -140,6 +142,18 @@
     #fieldMultiplayer th, #fieldMultiplayer td { padding:8px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap }
     #fieldMultiplayer thead th { position:sticky; top:0; background:#1d2b22 }
     #fieldMultiplayer .matrix { overflow:auto; max-height:420px }
+    #fieldMultiplayer .hardware { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:12px }
+    #fieldMultiplayer .hardware p { padding:10px; border:1px solid var(--line); border-radius:8px }
+    #fieldMultiplayer .matrix td.device { white-space:normal; min-width:9rem }
+    @media (max-width:700px) {
+      #fieldMultiplayer .matrix { max-height:65vh }
+      #fieldMultiplayer table, #fieldMultiplayer tbody { display:block }
+      #fieldMultiplayer thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+      #fieldMultiplayer tr { display:block; margin-bottom:14px }
+      #fieldMultiplayer .matrix th:first-child { display:block; position:sticky; top:0; background:#1d2b22 }
+      #fieldMultiplayer .matrix td { display:grid; grid-template-columns:42% 1fr; gap:8px; white-space:normal; overflow-wrap:anywhere; padding:5px 8px }
+      #fieldMultiplayer .matrix td::before { content:attr(data-label); color:var(--muted) }
+    }
     #fieldMultiplayer small { color:var(--muted); overflow-wrap:anywhere }
     /* End field checks */
   </style>
@@ -156,87 +170,139 @@
     <!-- field-multiplayer begin -->
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
-      <p><strong><span class="pass">845 passed</span> · 0 failed · 1 skipped</strong> in 91 PC test suites.
-        The ARM64 QA package passed signature and code checks. Installation and live play on two Thors remain untested.</p>
-      <p>In Seaglass and Modern Emerald the gym light now follows the player in 3D and 4D.
+
+      <h3>Latest device checks · 2026-12-27 · b1c17cf1e0</h3>
+      <p><strong class="pass">🟢 26/26 multiplayer menus matched</strong>
+        after the lighting fix. Thor 1 checked 13 profiles and Thor 2 checked 13.
+        The comparison included the game title and the trade, battle, Co-op and Shared Map rows.</p>
+      <p><strong>FireRed · Normal 2D, 2D+, 3D, 4D Mode</strong><br>Shared Map stayed connected while both players moved and switched views. Co-op reconnected with the other Thor hosting. The visitor disappeared when one player left the house and returned when both met outside. Both hosts disconnected cleanly and the guests received a notice.</p>
+      <div class="hardware"><p><strong>Thor 1 · 59.69 fps mean</strong><br>153 samples · 57.7–60.0 fps · 362.5 MiB PSS<br>0 audio underruns · 0 fatal log entries<br>Cold library launch · 917 ms<br><span class="pass">🟢 Verified</span> · 111/111 prior save and state files unchanged · 12 new since baseline</p><p><strong>Thor 2 · 59.69 fps mean</strong><br>153 samples · 57.8–59.7 fps · 382.1 MiB PSS<br>0 audio underruns · 0 fatal log entries<br>Cold library launch · 845 ms<br><span class="pass">🟢 Verified</span> · 156/156 prior save and state files unchanged · 4 new since baseline</p></div>
+      <p class="review">🟡 Thor 1 showed night with Day and Night enabled. Thor 2 showed daylight with the setting off by default. Lighting with identical settings remains untested.</p>
+      <p>Live connections were tested in FireRed only. Trading, linked battles and shared story progression remain untested.
+        Save counts exclude preferences. New files include QA test saves, resume states and automatic backups.</p>
+      <p>PC rerun · 384 classic and 1,025 DS movement paths passed.
+        The APK retained 236 JNI exports and 332 unchanged entries.</p>
+
+      <h3>Dewford Gym · Dialogue fix · 2026-12-27 · Thor 1</h3>
+      <p>Incremental ARM64 QA build. Only the native library changed. Verified the package, existing certificate, v2 signature and alignment. Source a2a1932.
+        In both games, the light stayed on the player during dialogue and while walking after the box closed. The full player fit in the light in 3D. In 4D, the text panel still covers the lower body.</p>
+      <div class="hardware"><p><strong>Emerald Seaglass</strong><br>3D · Walk <span class="pass">🟢 Verified</span><br>3D · Dialogue <span class="pass">🟢 Verified</span><br>4D · Walk <span class="pass">🟢 Verified</span><br>4D · Dialogue <span class="pass">🟢 Verified</span><br>59.61 fps mean · 22 samples · 57.8–59.7 fps<br>350.0 MiB PSS · 0 audio underruns · 0 fatal log entries</p><p><strong>Modern Emerald 3.6</strong><br>3D · Walk <span class="pass">🟢 Verified</span><br>3D · Dialogue <span class="pass">🟢 Verified</span><br>4D · Walk <span class="pass">🟢 Verified</span><br>4D · Dialogue <span class="pass">🟢 Verified</span><br>59.60 fps mean · 42 samples · 55.6–59.7 fps<br>429.1 MiB PSS · 0 audio underruns · 0 fatal log entries</p></div>
+      <p>After the gym retest, before FireRed · <span class="pass">🟢 Verified</span> · 111/111 prior save and state files unchanged · 11 new since baseline</p>
+      <details>
+        <summary>Before the fix · Dewford Gym on Thor 1 · 3b5ff20434</summary>
+      <p>Both games ran in Normal 2D, 2D+, 3D and 4D Mode. In 3D and 4D the light followed the player while walking.
+        When dialogue opened, the circle shifted away from the player and clipped the character.</p>
+      <div class="hardware"><p><strong>Emerald Seaglass</strong><br>Walking · <span class="pass">🟢 Verified</span><br>Dialogue · <span class="failure">🔴 Failed</span><br>59.67 fps mean · 64 samples · 0 audio underruns</p><p><strong>Modern Emerald 3.6</strong><br>Walking · <span class="pass">🟢 Verified</span><br>Dialogue · <span class="failure">🔴 Failed</span><br>59.68 fps mean · 98 samples · 0 audio underruns</p></div>
+      <p>After both gym sessions · <span class="pass">🟢 Verified</span> · 111/111 prior save and state files unchanged · 9 new since baseline</p>
+      </details>
+      <small>Latest APK SHA-256 b1c17cf1e038aaa6e699ccd70bc9ba108972dbec8cc9836777525df460f9a99f</small>
+      <details>
+        <summary>Dialogue fix on PC · 36 detector checks passed</summary>
+        <p>Across 4 dialogue comparisons at 512 × 288, the bottom 84 rows,
+          including the full text panel, matched pixel for pixel. All 6 native frame and emulator state pairs matched.</p>
+        <p>In the fixed-step replay, 24/24 captures retained the same bottom rows.
+          All 8 captures without a message matched across the full frame, including after dialogue closed.
+          All 10 native frame and state pairs matched.
+          Draw calls and texture and mesh usage matched in 24 captures. GL errors · 0.</p>
+        <p>Median detection time across 21 shuffled batches was 5.70 µs for the dark mask
+          and 7.92 µs with synthetic dialogue, excluding drawing.
+          These checks are separate from the original PC suite totals. Untested areas include extra-wide or translucent dialogue boxes, live battle transitions, extended memory tests.</p>
+      </details>
+      <details>
+        <summary>Earlier build · 3b5ff20434 · FireRed and PC results</summary>
+      <p><strong>Original build · <span class="pass">🟢 845 passed</span> · 0 failed · 1 skipped</strong> in 91 PC test suites.
+        The signed ARM64 QA package ran on two Thors. Hardware observations are separate from the PC totals.</p>
+      <h3>FireRed on two Thors · 2026-12-27</h3>
+      <p>Both devices ran Normal 2D, 2D+, 3D and 4D Mode. Shared Map reached live play on both.
+        Both players moved indoors and outdoors. Each tracker showed the other player’s position. Co-op reconnected with the host roles reversed. Both hosts disconnected normally. Graphics modes changed during a live session.</p>
+      <div class="hardware"><p><strong>Thor 1 · 59.69 fps mean</strong><br>236 samples · 57.8–59.8 fps<br>357.3 MiB PSS · 0 audio underruns · 0 fatal log entries<br>111 prior files unchanged · 3 new</p><p><strong>Thor 2 · 59.69 fps mean</strong><br>236 samples · 57.6–59.7 fps<br>354.2 MiB PSS · 0 audio underruns · 0 fatal log entries<br>156 prior files unchanged · 3 new</p></div>
+      <p>Memory figures are single snapshots. File counts cover the save and state files checked before and after the session.
+        Untested areas include Live trades, battles and story progression, Live links outside FireRed, Long-session stability.</p>
+      <h3>PC checks and menu coverage · 3b5ff20434</h3>
+      <p>
         All 12 native frame and state comparisons matched.
         The light detector took a median 5.47 µs per call on PC, excluding drawing.</p>
       <p>Partner movement passed 384 classic and 1,025 DS path checks.
-        The menu matched all 26 game policies, including 2 limited, 3 closed and 1 unknown.
+        The observed menus matched all 26 game policies across the two Thors, including 2 limited, 3 closed and 1 unknown.
         A menu check does not verify a trade, battle or connection.</p>
+      </details>
       <details>
-        <summary>View 26 profiles and visual checks</summary>
-        <p>Cells name the scene inspected on PC. ○ means untested on this candidate.
+        <summary>View 26 profiles and visual checks · both builds</summary>
+        <p>The arrow shows the Thor used for the first menu check and then the retest.
+          PC columns identify replay checks. Device columns list graphics modes on the first build. FireRed repeated all four modes. Both gym games repeated 3D and 4D.
           The native hash check compares the original game frame during replay.
           Shared Map and Co-op remain selectable even where there is no trade room.</p>
         <div class="matrix" tabindex="0" role="region" aria-label="Per-game checks">
-          <table><thead><tr><th>Game</th><th>Trade and battle menu</th><th>Normal 2D</th><th>2D+</th>
-          <th>3D</th><th>4D Mode</th><th>Live link</th></tr></thead><tbody>
-          <tr><th scope="row">Ash Gray</th><td class="review">No room</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Better Than Better Emerald 2</th><td class="">Cable</td><td class="pass">Hash matched</td><td class="pending" aria-label="Untested">○</td><td class="pass">Town and gym control</td><td class="pass">Town and gym control</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Blue</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Crystal</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Dragonsden 1.5</th><td class="review">Unknown</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Emerald Seaglass</th><td class="review">Limited</td><td class="pass">Hash matched</td><td class="pending" aria-label="Untested">○</td><td class="pass">Dewford Gym</td><td class="pass">Dewford Gym</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Fakemon FireRed</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">FireRed</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">FireRed &amp; LeafGreen+</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">FireRed Rocket Edition</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Gaia 3.2</th><td class="review">No room</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Gold</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">HeartGold</th><td class="">DS wireless</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Lazarus</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">LeafGreen</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Let&#x27;s Go Pikachu</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Modern Emerald 3.6</th><td class="">Cable</td><td class="pass">Hash matched</td><td class="pending" aria-label="Untested">○</td><td class="pass">Dewford Gym</td><td class="pass">Dewford Gym</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Odyssey 4.1.1</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Platinum</th><td class="">DS wireless</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Pokémon Classic</th><td class="review">No room</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Radical Red</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Red</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Silver</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">SoulSilver</th><td class="">DS wireless</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Unbound</th><td class="review">Limited</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
-          <tr><th scope="row">Yellow</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <table><thead><tr><th scope="col">Game</th><th scope="col">Menu policy</th><th scope="col">Thor menu</th><th scope="col">PC · 2D</th><th scope="col">PC · 2D+</th><th scope="col">PC · 3D</th><th scope="col">PC · 4D</th><th scope="col">Thor 1 · modes</th><th scope="col">Thor 2 · modes</th><th scope="col">Live link</th></tr></thead><tbody>
+<tr><th scope="row">Ash Gray</th><td data-label="Menu policy" class="review">No room</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Better Than Better Emerald 2</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pass">Hash matched</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pass">Town and gym control</td><td data-label="PC · 4D" class="pass">Town and gym control</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Blue</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Crystal</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Dragonsden 1.5</th><td data-label="Menu policy" class="review">Unknown</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Emerald Seaglass</th><td data-label="Menu policy" class="review">Limited</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pass">Hash matched</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pass">Dewford Gym</td><td data-label="PC · 4D" class="pass">Dewford Gym</td><td data-label="Thor 1 · modes" class="review device">Normal 2D, 2D+, 3D, 4D Mode · 3D and 4D retested above</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Fakemon FireRed</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">FireRed</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pass device">Normal 2D, 2D+, 3D, 4D Mode</td><td data-label="Thor 2 · modes" class="pass device">Normal 2D, 2D+, 3D, 4D Mode</td><td data-label="Live link" class="pass device">Shared Map and Co-op</td></tr>
+<tr><th scope="row">FireRed &amp; LeafGreen+</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">FireRed Rocket Edition</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Gaia 3.2</th><td data-label="Menu policy" class="review">No room</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Gold</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">HeartGold</th><td data-label="Menu policy" class="">DS wireless</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Lazarus</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">LeafGreen</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Let&#x27;s Go Pikachu</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Modern Emerald 3.6</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pass">Hash matched</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pass">Dewford Gym</td><td data-label="PC · 4D" class="pass">Dewford Gym</td><td data-label="Thor 1 · modes" class="review device">Normal 2D, 2D+, 3D, 4D Mode · 3D and 4D retested above</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Odyssey 4.1.1</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Platinum</th><td data-label="Menu policy" class="">DS wireless</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Pokémon Classic</th><td data-label="Menu policy" class="review">No room</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Radical Red</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Red</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Silver</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">SoulSilver</th><td data-label="Menu policy" class="">DS wireless</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Unbound</th><td data-label="Menu policy" class="review">Limited</td><td data-label="Thor menu" class="pass">Thor 1 → Thor 1 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
+<tr><th scope="row">Yellow</th><td data-label="Menu policy" class="">Cable</td><td data-label="Thor menu" class="pass">Thor 2 → Thor 2 · both matched</td><td data-label="PC · 2D" class="pending">⚪ Untested</td><td data-label="PC · 2D+" class="pending">⚪ Untested</td><td data-label="PC · 3D" class="pending">⚪ Untested</td><td data-label="PC · 4D" class="pending">⚪ Untested</td><td data-label="Thor 1 · modes" class="pending device">⚪ Untested</td><td data-label="Thor 2 · modes" class="pending device">⚪ Untested</td><td data-label="Live link" class="pending device">⚪ Untested</td></tr>
           </tbody></table>
         </div>
         <p>The QA package skips save discovery in the normal app’s folders.
           The Android build used cached QA 27 components after Gradle stopped.
           The local QA 28 base is required to apply the source changes.</p>
-        <small>APK SHA-256 3b5ff20434b173adb06ca13670968324eecb34bf57f02a817d05e5aa9530590c</small>
+        <small>Original APK SHA-256 3b5ff20434b173adb06ca13670968324eecb34bf57f02a817d05e5aa9530590c</small>
       </details>
       <details id="fieldShots" hidden>
-        <summary>Compare the gym lighting before and after</summary>
+        <summary>Compare gym lighting on PC and dialogue on Thor 1</summary>
       </details>
       <script>
         if (location.protocol === "file:") {
           const photos = document.getElementById("fieldShots");
-          for (const game of ["Seaglass", "Modern Emerald"]) {
-            for (const mode of ["3D", "4D"]) {
-              const pair = document.createElement("div");
-              pair.className = "pair";
-              let ready = 0;
-              for (const step of ["Before", "After"]) {
-                const img = new Image();
-                img.alt = game + " · " + mode + " · " + step;
-                const figure = document.createElement("figure");
-                const caption = document.createElement("figcaption");
-                caption.textContent = img.alt;
-                figure.append(img, caption);
-                pair.append(figure);
-                img.onload = () => {
-                  if (++ready === 2) {
-                    photos.append(pair);
-                    photos.hidden = false;
-                  }
-                };
-                img.src = "captures/field-multiplayer/" + game.replace(" ", "-") + "-" + mode + "-" + step + ".png";
+          for (const [prefix, label] of [["", "PC"], ["Thor-", "Thor 1 dialogue"]]) {
+            for (const game of ["Seaglass", "Modern Emerald"]) {
+              for (const mode of ["3D", "4D"]) {
+                const pair = document.createElement("div");
+                pair.className = "pair";
+                pair.style.display = "none";
+                photos.append(pair);
+                let ready = 0;
+                for (const step of ["Before", "After"]) {
+                  const img = new Image();
+                  img.alt = label + " · " + game + " · " + mode + " · " + step;
+                  const figure = document.createElement("figure");
+                  const caption = document.createElement("figcaption");
+                  caption.textContent = img.alt;
+                  figure.append(img, caption);
+                  pair.append(figure);
+                  img.onload = () => {
+                    if (++ready === 2) {
+                      pair.style.removeProperty("display");
+                      photos.hidden = false;
+                    }
+                  };
+                  img.src = "captures/field-multiplayer/" + prefix + game.replace(" ", "-") + "-" + mode + "-" + step + ".png";
+                }
               }
             }
           }
         }
       </script>
-      <small>Verified 2026-12-27 · Source c7c3c65b34 · QA only</small>
+      <small>QA only · Original c7c3c65b34 · Retest a2a1932</small>
     </section>
     <!-- field-multiplayer end -->
     <details id="androidQA" open>

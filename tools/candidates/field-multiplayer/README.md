@@ -8,8 +8,10 @@ line endings. Null denotes a new file.
 
 ## Changes
 
-- Anchor round darkness masks to the projected player in 3D and 4D. Keep dialogue,
-  battle wipes, clipped holes and other overlays in the original screen rectangle.
+- Anchor round darkness masks to the projected player in 3D and 4D. Keep a separate
+  opaque dialogue box in its native screen rectangle when a black gap separates
+  it from the light. Leave bent battle wipes, clipped apertures, translucent
+  messages and other unrecognized overlays in the original screen rectangle.
   This detector runs only on 240 by 160 overlays. Normal 2D and Painted Light
   have no new lighting code.
 - Keep a shared-map visitor on the same path when a new report changes facing
@@ -54,16 +56,33 @@ external DEX files, and unchanged compiled classes. The changed app and shared
 classes were compiled together with their callers. The native library was
 relinked with the Android NDK. D8 9.1.57 compiled the application and shared
 classes without the metadata warnings from the older bundled D8.
-The artifact uses the existing QA identifier and QA certificate. It would update
-that same QA package if installed. It was never deployed by this run.
+Both signed ARM64 builds ran on two AYN Thors under the existing QA package.
+Installing one updates that package. Neither build is a production release.
+The follow-up changed only the native library and retained all 236 JNI exports.
+The signature, QA identity, alignment and 332 other APK entries were checked.
 
-The native checks exercised 384 classic and 1,025 DS movement paths, with
-additional checks for turns, adjacent maps, invalidation, reconnection and
-teleports. The 22 lighting checks include dialogue, unusual aspect ratios and
-battle transition controls. PC comparisons used the software renderer at
-512 by 288. The graphics runner excluded tag battles. The control game used a
-fixed time step. These checks do not establish frame rate or battery impact
-on a handheld.
+### December 27, 2026 device testing
+
+- Both builds matched 26 multiplayer menu policies across the two devices.
+  The retest checked 13 on each. It compared each game's name and the four
+  multiplayer action rows with the first build's captures.
+- In FireRed, one device hosted Shared Map and the other hosted Co-op.
+  Both moved, switched views while connected, crossed a doorway and disconnected.
+  The retest averaged 59.69 fps on each device over 153 samples per device.
+  The different outdoor tints aligned with the two local Day and Night settings.
+- On Thor 1 in Emerald Seaglass and Modern Emerald, walking worked but speaking
+  to the Dewford Gym guide displaced the light in both 3D and 4D. On the new
+  build the guide conversation resumed with the light on the player. The
+  message still covers the lower body in 4D. Movement after closing it worked.
+- All 267 pre-existing QA save and state files retained their original hashes.
+  New QA-only saves, backups and suspend files are counted separately.
+  Device identifiers, saves, ROMs and screenshots stay outside version control.
+
+The movement rerun passed 384 classic and 1,025 DS paths. The detector suite
+grew from 22 to 36 cases. PC replays at 512 by 288 retained the bottom 84 rows
+of every dialogue comparison and the full frame of the eight no-message
+controls. Earlier JVM and replay totals remain attached to the first build.
+No battery-life or extended stability claims follow from these runs.
 
 The [results file](results.json) lists each JVM suite, menu expectation, native
 check counts, QA package digest and skipped case. Rerunning a suite does not
@@ -79,6 +98,9 @@ available under its ignored captures/field-multiplayer folder. The naming
 pattern is Seaglass-3D-Before.png. The supported labels are Seaglass and
 Modern-Emerald, 3D and 4D, and Before and After. No captures are required.
 
-Next, perform a clean integration build, test Shared Map and disconnects between
-two QA devices, and inspect mixed dialogue overlays in dark rooms. Keep the
-existing production app and player data separate.
+For local Thor dialogue pairs, prefix each image name with Thor-.
+For example, Thor-Seaglass-3D-Before.png pairs with Thor-Seaglass-3D-After.png.
+
+Next, run a clean integration build, use disposable pairs to test other games,
+and compare lighting with matched settings. Live trades, linked battles and
+shared story changes remain unverified.

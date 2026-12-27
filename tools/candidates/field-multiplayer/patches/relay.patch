@@ -1,0 +1,14 @@
+--- a/app/src/test/kotlin/com/pokedaisy/app/LanLinkWireTest.kt
++++ b/app/src/test/kotlin/com/pokedaisy/app/LanLinkWireTest.kt
+@@ -63,7 +63,10 @@
+                                 into.getOutputStream().write(buffer, 0, n)
+                             }
+                         }
+-                        runCatching { into.close() }
++                        // Forward the end of this direction only. Closing both halves while
++                        // the other relay still has bytes in flight can reset the connection
++                        // and discard a queued goodbye on Windows. Air.close owns both sockets.
++                        runCatching { into.shutdownOutput() }
+                     }
+                 }
+             }

@@ -1,0 +1,77 @@
+diff --git a/app/src/main/cpp/test/field_light_test.cpp b/app/src/main/cpp/test/field_light_test.cpp
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/test/field_light_test.cpp
+@@ -0,0 +1,60 @@
++// c++ -std=c++17 -O2 -I app/src/main/cpp/scene3d field_light_test.cpp -o field_light_test
++#include "pk_scene3d_light.h"
++#include <cstdlib>
++#include <cstdio>
++#include <vector>
++
++static int checks;
++static void expect(bool yes, const char* name) {
++    if (!yes) {
++        std::fprintf(stderr, "FAILED %s\n", name);
++        std::exit(1);
++    }
++    ++checks;
++}
++
++int main() {
++    const uint32_t black = 0xff000000u;
++    std::vector<uint32_t> p(240 * 160, black);
++    auto match = [&] { return pks3::fieldLightMask(p.data(), p.size(), 240, 160, false); };
++    auto circle = [&](int radius, int x = 120, int y = 80) {
++        for (int j = 0; j < 160; ++j) for (int i = 0; i < 240; ++i) {
++            const int dx = i - x, dy = j - y;
++            p[j * 240 + i] = dx * dx + dy * dy < radius * radius ? 0 : black;
++        }
++    };
++    expect(!match(), "black frame");
++    for (int radius : {9, 16, 24, 32, 48, 64, 76}) {
++        circle(radius);
++        expect(match(), "round player light");
++    }
++    circle(24);
++    expect(!pks3::fieldLightMask(nullptr, p.size(), 240, 160, false), "null");
++    expect(!pks3::fieldLightMask(p.data(), p.size() - 1, 240, 160, false), "short buffer");
++    expect(!pks3::fieldLightMask(p.data(), p.size(), 160, 144, false), "GB overlay");
++    expect(!pks3::fieldLightMask(p.data(), p.size(), 240, 160, true), "bent wipe");
++    p[123 * 240 + 7] = 0xffffffffu;
++    expect(!match(), "dialogue");
++    p[123 * 240 + 7] = 0;
++    expect(!match(), "second opening");
++    p[123 * 240 + 7] = black;
++    p[81 * 240 + 119] = black;
++    expect(!match(), "divider");
++    circle(24);
++    p[81 * 240 + 119] = 0xfe000000u;
++    expect(!match(), "translucent overlay");
++    circle(24, 129, 80);
++    expect(!match(), "horizontal offset");
++    circle(24, 120, 85);
++    expect(!match(), "vertical offset");
++    circle(4);
++    expect(!match(), "pin hole");
++    circle(88);
++    expect(!match(), "clipped");
++    for (int y = 0; y < 160; ++y) for (int x = 0; x < 240; ++x)
++        p[y * 240 + x] = std::abs(y - 80) < 24 && std::abs(x - 120) < 24 ? 0 : black;
++    expect(!match(), "square");
++    std::fill(p.begin(), p.end(), 0);
++    expect(!match(), "transparent frame");
++    std::printf("Field light checks passed %d\n", checks);
++}
+diff --git a/app/src/main/cpp/test/CMakeLists.txt b/app/src/main/cpp/test/CMakeLists.txt
+--- a/app/src/main/cpp/test/CMakeLists.txt
++++ b/app/src/main/cpp/test/CMakeLists.txt
+@@ -14,3 +14,8 @@
+ set_tests_properties(diagnostic-roms PROPERTIES FIXTURES_SETUP diagnostics)
+ add_test(NAME pk_api COMMAND pk_api_test "${CMAKE_CURRENT_BINARY_DIR}")
+ set_tests_properties(pk_api PROPERTIES FIXTURES_REQUIRED diagnostics TIMEOUT 60)
++
++add_executable(field_light_test field_light_test.cpp)
++target_compile_features(field_light_test PRIVATE cxx_std_17)
++target_include_directories(field_light_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../scene3d")
++add_test(NAME field_light COMMAND field_light_test)

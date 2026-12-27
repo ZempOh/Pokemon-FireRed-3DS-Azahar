@@ -1,0 +1,11 @@
+--- a/app/src/test/kotlin/com/pokedaisy/app/CableSavesTest.kt
++++ b/app/src/test/kotlin/com/pokedaisy/app/CableSavesTest.kt
+@@ -97,7 +97,7 @@
+         assertEquals(CableSession.Outcome.UNKNOWN, ends(3))
+         assertArrayEquals(old, saves(save).open())
+         assertEquals("opening it leaves the doubt", CableSession.Outcome.OPEN, ends(2))
+-        assertTrue(File(folder.root, "game.sav.cable.tmp").renameTo(save))           // ... right after the new one was in place
++        assertTrue(File(folder.root, "game.sav.cable.tmp").publishOver(save))           // ... right after the new one was in place
+         assertNull(saves(save).doubtful())
+         assertEquals(CableSession.Outcome.KEPT, ends(2))
+         saves(save).run { open(); name(name(4)); stage(old); vouch(); keep(); close() }

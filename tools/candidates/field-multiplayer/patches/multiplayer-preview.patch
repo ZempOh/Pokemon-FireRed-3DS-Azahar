@@ -1,0 +1,219 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt
+@@ -92,6 +92,17 @@
+     private val carts = HashMap<String, File>()
+     private val cartsRead = CountDownLatch(1)
+
++    // Only the selected game's preview is Compose state. Scanning the rest of a large
++    // library must not redraw the menu. Both the map and selection live on the UI thread.
++    private val previews = HashMap<File, MultiplayerAvailability>()
++    private var preview by mutableStateOf<MultiplayerAvailability?>(null)
++
++    private fun selectGame(rom: File, label: String) {
++        game = rom
++        gameLabel = label
++        preview = previews[rom]
++    }
++
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         prefs = Prefs(this)
+@@ -101,9 +112,24 @@
+         val mode = intent?.getStringExtra(EXTRA_MODE)?.let { name -> Mode.entries.firstOrNull { it.name == name } }
+         thread(name = "pokedaisy-cable-carts") {
+             try {
+-                for (cart in RomFolder.libraryRoms(this, prefs)) {
++                val library = RomFolder.libraryRoms(this, prefs)
++                // A deep link may refer to a game outside the library. Preview it first,
++                // but keep the set of games available to a cable peer unchanged.
++                val order = if (rom == null) library else listOf(rom) + library.filterNot { it == rom }
++                for (cart in order) {
+                     if (isDestroyed) break
+-                    if (!RomIdentity.isNds(cart)) RomIdentity.sha1(cart)?.lowercase()?.let { synchronized(carts) { carts.putIfAbsent(it, cart) } }
++                    val ds = RomIdentity.isNds(cart)
++                    val sha = if (ds) null else RomIdentity.sha1(cart)?.lowercase()
++                    if (sha != null && (cart != rom || cart in library)) {
++                        synchronized(carts) { carts.putIfAbsent(sha, cart) }
++                    }
++                    val info = MultiplayerAvailability.forCart(ds, sha)
++                    runOnUiThread {
++                        if (!isDestroyed) {
++                            previews[cart] = info
++                            if (cart == game) preview = info
++                        }
++                    }
+                 }
+             } finally {
+                 cartsRead.countDown()
+@@ -112,8 +138,7 @@
+         if (rom != null) thread {
+             val label = label(rom)
+             runOnUiThread {
+-                game = rom
+-                gameLabel = label
++                selectGame(rom, label)
+                 if (mode != null && savedInstanceState == null) open(mode)
+             }
+         }
+@@ -175,8 +200,7 @@
+     }
+
+     private fun picked(rom: File) {
+-        game = rom
+-        gameLabel = label(rom)
++        selectGame(rom, label(rom))
+         wanted?.let { wanted = null; open(it) }
+     }
+
+@@ -539,7 +563,10 @@
+                     Column {
+                         val rows = buildList {
+                             add(Triple(tk("GAME"), (if (game == null) tr("Pick a game") else gameLabel) as String?) { pick() })
+-                            Mode.entries.forEach { mode -> add(Triple(tk(mode.label), tr(mode.about) as String?) { open(mode) }) }
++                            Mode.entries.forEach { mode ->
++                                val detail = preview?.detail(mode.cable) ?: tr(mode.about)
++                                add(Triple(tk(mode.label), detail as String?) { open(mode) })
++                            }
+                             add(Triple(tk("ON THIS DEVICE"), tr("Link two to four GBA games here") as String?) {
+                                 startActivity(Intent(this@MultiplayerActivity, LinkActivity::class.java).apply {
+                                     game?.takeIf { !RomIdentity.isGameBoy(it) && !RomIdentity.isNds(it) }
+@@ -547,9 +574,13 @@
+                                 })
+                             })
+                         }
+-                        OptionRows(rows, m, Modifier.weight(1f, fill = false), labelWeight = 0.34f)
++                        OptionRows(rows, m, Modifier.weight(1f, fill = false), labelWeight = 0.34f,
++                            enabled = { row -> preview?.allows(Mode.entries.getOrNull(row - 1)?.cable == true) != false })
+                         GbaText(
+-                            tr("Two players on the same Wi-Fi, or on one device's hotspot. One hosts, the other joins."),
++                            if (preview == MultiplayerAvailability.CLOSED)
++                                tr("We found no room for trades or battles in {0}.", gameLabel) + " " +
++                                    tr("CO-OP and SHARED MAP don't need one. Pick one of those instead.")
++                            else tr("Two players on the same Wi-Fi, or on one device's hotspot. One hosts, the other joins."),
+                             OptionColors.label, OptionColors.labelShadow, rememberGbaTextMetrics(0.8f), maxLines = Int.MAX_VALUE,
+                             modifier = Modifier.padding(m.u * 4),
+                         )
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/MultiplayerAvailability.kt
+@@ -0,0 +1,33 @@
++package com.pokedaisy.app
++
++import com.pokedaisy.app.companion.i18n.tr
++
++/** Display the room policy before connecting. Launch still rechecks the cartridge and
++ * applies the existing closed-room, mixed-game and save checks. DS uses its own radio. */
++internal enum class MultiplayerAvailability {
++    CABLE, DS_WIRELESS, LIMITED, UNKNOWN, CLOSED;
++
++    fun allows(cable: Boolean): Boolean = !cable || this != CLOSED
++
++    /** A null description keeps the action's original help, including for shared maps. */
++    fun detail(cable: Boolean): String? = if (!cable) null else when (this) {
++        CABLE -> null
++        DS_WIRELESS -> tr("DS WIRELESS")
++        LIMITED -> tr("PARTIALLY SUPPORTED")
++        UNKNOWN -> tr("Unknown")
++        CLOSED -> tr("NOT AVAILABLE")
++    }
++
++    companion object {
++        fun forCart(ds: Boolean, sha: String?): MultiplayerAvailability {
++            if (ds) return DS_WIRELESS
++            if (sha == null) return UNKNOWN
++            return when (LinkRooms.of(sha.lowercase())) {
++                LinkRooms.Room.OPEN -> CABLE
++                LinkRooms.Room.LIMITED -> LIMITED
++                LinkRooms.Room.UNKNOWN -> UNKNOWN
++                LinkRooms.Room.NONE -> CLOSED
++            }
++        }
++    }
++}
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/MultiplayerAvailabilityTest.kt
+@@ -0,0 +1,85 @@
++package com.pokedaisy.app
++
++import org.junit.Assert.*
++import org.junit.Test
++import org.junit.Rule
++import org.junit.rules.TemporaryFolder
++
++class MultiplayerAvailabilityTest {
++    @get:Rule val folder = TemporaryFolder()
++    private val profiles = mapOf(
++        "92ed82145c013069472153391c7aab1cfbf37b75" to MultiplayerAvailability.CLOSED, // ash-gray
++        "22dbdb2c1d99d2bed5a9d9529038338fd627aab6" to MultiplayerAvailability.CABLE, // better-emerald-2
++        "d7037c83e1ae5b39bde3c30787637ba1d4c48ce2" to MultiplayerAvailability.CABLE, // blue-en
++        "7e27a7878d6aeb3b798757f98e60d1064d762dbb" to MultiplayerAvailability.CLOSED, // classic
++        "f2f52230b536214ef7c9924f483392993e226cfb" to MultiplayerAvailability.CABLE, // crystal-en
++        "40780347d0b4df6bf491eaf12603e5422caee677" to MultiplayerAvailability.UNKNOWN, // dragonsden
++        "5ff7d12dd135b6ee6d288f32655cc4ce016077d5" to MultiplayerAvailability.CABLE, // fakemon
++        "41cb23d8dccc8ebd7c649cd8fbb58eeace6e2fdc" to MultiplayerAvailability.CABLE, // firered
++        "c34a4401f2fe86c515fc6d9a6d231224a98f55d5" to MultiplayerAvailability.CABLE, // frlgplus
++        "d5b1e77975fcda831e0e9a7b527906bf3f40ecd0" to MultiplayerAvailability.CLOSED, // gaia
++        "d8b8a3600a465308c9953dfa04f0081c05bdcb94" to MultiplayerAvailability.CABLE, // gold-en
++        "eb47ab4ba0326ae842135f62c7ec68cf85c9785f" to MultiplayerAvailability.DS_WIRELESS, // heartgold-en
++        "7dcdc7e280bc4631487e13dd37e6e0cea04adea6" to MultiplayerAvailability.CABLE, // lazarus
++        "7862c67bdecbe21d1d69ce082ce34327e1c6ed5e" to MultiplayerAvailability.CABLE, // leafgreen-en
++        "62bb900925118796fb963b7df92d02cb548c404e" to MultiplayerAvailability.CABLE, // letsgo
++        "ab3bc012598d73dce965450df79893aeff97c834" to MultiplayerAvailability.CABLE, // modern-emerald
++        "8745ddbdbfadf6abaf66de4e9055923b62eb4668" to MultiplayerAvailability.CABLE, // odyssey
++        "0862ec35b24de5c7e2dcb88c9eea0873110d755c" to MultiplayerAvailability.DS_WIRELESS, // platinum
++        "964f951a0fdaf209e4ea1344883ef0d557bb3a80" to MultiplayerAvailability.CABLE, // radical
++        "ea9bcae617fdf159b045185467ae58b2e4a48b9a" to MultiplayerAvailability.CABLE, // red-en
++        "033d05374ae34eb84fae62c693ca8f3da23dd1bd" to MultiplayerAvailability.CABLE, // rocket
++        "b9f4d332d30fc88c379f9e037f9eae3b2755ead4" to MultiplayerAvailability.LIMITED, // seaglass
++        "49b163f7e57702bc939d642a18f591de55d92dae" to MultiplayerAvailability.CABLE, // silver-en
++        "27a25c23aa1c0ecabe48a30a004b96c9dbc97730" to MultiplayerAvailability.DS_WIRELESS, // soulsilver-en
++        "b4776b82a4c7915d0fadeaa27e013523f99dfd94" to MultiplayerAvailability.LIMITED, // unbound
++        "cc7d03262ebfaf2f06772c1a480c7d9d5f4a38e1" to MultiplayerAvailability.CABLE, // yellow-en
++    )
++
++    @Test fun menuPolicyAcrossEveryRegisteredProfile() {
++        assertEquals(26, profiles.size)
++        for ((sha, expected) in profiles) {
++            val ds = expected == MultiplayerAvailability.DS_WIRELESS
++            val result = MultiplayerAvailability.forCart(ds, sha)
++            assertEquals(sha, expected, result)
++            assertEquals(sha, ds || LinkRooms.closed(sha) == null, result.allows(cable = true))
++            assertTrue(sha, result.allows(cable = false))
++            assertNull(sha, result.detail(cable = false))
++            assertEquals(sha, expected != MultiplayerAvailability.CABLE, !result.detail(cable = true).isNullOrBlank())
++        }
++    }
++
++    @Test fun missingAndUnrecognizedHashesLeaveTheExistingLaunchCheckInCharge() {
++        for (sha in listOf(null, "", "0".repeat(40))) {
++            val result = MultiplayerAvailability.forCart(ds = false, sha)
++            assertEquals(MultiplayerAvailability.UNKNOWN, result)
++            assertTrue(result.allows(cable = true))
++        }
++    }
++
++    @Test fun dsHeadersSelectWirelessWithoutReadingAnEntireGame() {
++        // Synthetic headers only. Platinum revisions 0 and 1, HeartGold and SoulSilver.
++        for ((code, revision) in listOf("CPUE" to 0, "CPUE" to 1, "IPKE" to 10, "IPGE" to 10)) {
++            val cart = folder.newFile("$code-$revision.nds")
++            val header = ByteArray(0x200)
++            code.toByteArray(Charsets.US_ASCII).copyInto(header, 0x0C)
++            header[0x1E] = revision.toByte()
++            header[0x15C] = 0x56
++            header[0x15D] = 0xCF.toByte()
++            cart.writeBytes(header)
++            assertEquals(code, RomIdentity.ndsGameCode(cart))
++            assertEquals(revision, RomIdentity.ndsRevision(cart))
++            val info = MultiplayerAvailability.forCart(RomIdentity.isNds(cart), null)
++            assertEquals(code, MultiplayerAvailability.DS_WIRELESS, info)
++        }
++    }
++
++    @Test fun wirelessDoesNotNeedACableDigest() {
++        assertEquals(MultiplayerAvailability.DS_WIRELESS, MultiplayerAvailability.forCart(ds = true, null))
++    }
++
++    @Test fun mixedCaseDigestsKeepRestrictions() {
++        val closed = profiles.entries.first { it.value == MultiplayerAvailability.CLOSED }.key
++        assertEquals(MultiplayerAvailability.CLOSED, MultiplayerAvailability.forCart(false, closed.uppercase()))
++    }
++}

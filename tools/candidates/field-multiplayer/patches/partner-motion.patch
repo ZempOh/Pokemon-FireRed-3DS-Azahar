@@ -1,0 +1,299 @@
+--- /dev/null
++++ b/app/src/main/cpp/nds/pk_guest_motion.h
+@@ -0,0 +1,62 @@
++#pragma once
++
++#include <algorithm>
++#include <cmath>
++
++// Render state only. One unit is 1/16 of a tile. The map owns collision and camera.
++struct PkGuestMotion {
++    static constexpr double tile = 16.0, pi = 3.14159265358979323846;
++    double x = 0, z = 0, heading = 0, stride = 0;
++    double targetX = 0, targetZ = 0;
++    int facing = 0;
++    bool horizontalLast = false;
++
++    static double angle(int direction) {
++        return direction == 2 ? pi : direction == 3 ? -pi / 2 : direction == 4 ? pi / 2 : 0;
++    }
++
++    // A turn on the same tile changes the final pose, never the route mid-step.
++    void report(int col, int row, int direction, bool continuing) {
++        const double nextX = (col + .5) * tile, nextZ = (row + .5) * tile;
++        facing = direction >= 1 && direction <= 4 ? direction : 0;
++        if (continuing && targetX == nextX && targetZ == nextZ) return;
++        targetX = nextX;
++        targetZ = nextZ;
++        const double dx = std::fabs(targetX - x), dz = std::fabs(targetZ - z);
++        horizontalLast = facing ? facing > 2 : dx < dz;
++        // A warp or reconnect has no intermediate poses on this map.
++        if (!continuing || dx + dz > 4 * tile) {
++            x = targetX;
++            z = targetZ;
++            stride = 0;
++            heading = angle(facing);
++        }
++    }
++
++    double advance() {
++        const double dx = targetX - x, dz = targetZ - z;
++        const double remaining = std::fabs(dx) + std::fabs(dz);
++        int direction = facing;
++        // Short reports can skip the corner. Finish one grid axis before the next.
++        if (remaining > 0) {
++            const bool alongX = dx != 0 && (dz == 0 || !horizontalLast);
++            const double delta = alongX ? dx : dz;
++            const double step = std::min(std::fabs(delta), std::clamp(remaining / 8, 1.0, 6.0));
++            double& pos = alongX ? x : z;
++            pos += std::copysign(step, delta);
++            direction = alongX ? (dx < 0 ? 3 : 4) : (dz < 0 ? 2 : 1);
++            stride += step;
++            if (stride >= 2 * tile) stride -= 2 * tile;
++        }
++        if (direction) {
++            // Turn along the short arc, including the west/north wrap.
++            double turn = angle(direction) - heading;
++            if (turn > pi) turn -= 2 * pi;
++            if (turn < -pi) turn += 2 * pi;
++            heading += std::clamp(turn, -pi / 4, pi / 4);
++            if (heading > pi) heading -= 2 * pi;
++            if (heading < -pi) heading += 2 * pi;
++        }
++        return remaining > 0 ? 2 * std::sin(stride * pi / tile) : 0;
++    }
++};
+--- a/app/src/main/cpp/nds/pk_nds.cpp
++++ b/app/src/main/cpp/nds/pk_nds.cpp
+@@ -425,9 +425,9 @@
+     watchSave();
+ }
+
+-void pk_ndsm_guest(int map, int x, int y, int meX, int meY)
+-{
+-    if (ds) pk_nds_wide_guest(ds->nds, ds->field, map, x, y, meX, meY);
++void pk_ndsm_guest_pose(int map, int x, int y, int meX, int meY, int facing)
++{
++    if (ds) pk_nds_wide_guest(ds->nds, ds->field, map, x, y, meX, meY, facing);
+ }
+
+ uint32_t* pk_ndsm_top(void) { return ds ? ds->top : nullptr; }
+--- a/app/src/main/cpp/nds/pk_nds.h
++++ b/app/src/main/cpp/nds/pk_nds.h
+@@ -40,6 +40,8 @@
+ /** SHARED MAP: the partner's figure in the field, on tile (x, y) of map header [map], the player on (meX, meY); [map] -1:
+  * none. Gen 4 games, melonDS only (DSperate shows none). Each frame while there is one, before pk_nds_run_frame. */
+ void pk_nds_guest(int map, int x, int y, int meX, int meY);
++/** Direction from the shared map: south, north, west, east (1..4), or 0 when unknown. */
++void pk_nds_guest_pose(int map, int x, int y, int meX, int meY, int facing);
+ // Optional debug edge trace in melonDS. It does not change the input state.
+ void pk_nds_set_input_trace(bool enabled);
+ void pk_nds_run_frame(void);
+--- a/app/src/main/cpp/nds/pk_nds_core.cpp
++++ b/app/src/main/cpp/nds/pk_nds_core.cpp
+@@ -55,4 +55,6 @@
+ PK_NDS_CORE_CALLS(PK_NDS_DISPATCH)
+ #undef PK_NDS_DISPATCH
+
++void pk_nds_guest(int map, int x, int y, int meX, int meY) { pk_nds_guest_pose(map, x, y, meX, meY, 0); }
++
+ } // extern "C"
+--- a/app/src/main/cpp/nds/pk_nds_cores.h
++++ b/app/src/main/cpp/nds/pk_nds_cores.h
+@@ -37,7 +37,7 @@
+     X(void, music_fade_out, (int frames), (frames)) \
+     X(void, music_stop, (void), ()) \
+     X(void, wide_enable, (bool on), (on)) \
+-    X(void, guest, (int map, int x, int y, int meX, int meY), (map, x, y, meX, meY)) \
++    X(void, guest_pose, (int map, int x, int y, int meX, int meY, int facing), (map, x, y, meX, meY, facing)) \
+     X(void, set_draw, (bool draw, bool drawNext), (draw, drawNext)) \
+     X(bool, frame_drawn, (void), ()) \
+     X(bool, wide_draw, (uint32_t* out, int x, int y, int w, int h), (out, x, y, w, h)) \
+--- a/app/src/main/cpp/nds/pk_nds_dsp.cpp
++++ b/app/src/main/cpp/nds/pk_nds_dsp.cpp
+@@ -370,7 +370,7 @@
+     touch.store((down ? 0x80000000u : 0u) | (cx << 8) | cy);
+ }
+
+-void pk_ndsd_guest(int, int, int, int, int) {}
++void pk_ndsd_guest_pose(int, int, int, int, int, int) {}
+
+ void pk_ndsd_run_frame(void)
+ {
+--- a/app/src/main/cpp/nds/pk_nds_guest.h
++++ b/app/src/main/cpp/nds/pk_nds_guest.h
+@@ -7,15 +7,13 @@
+     NDS* nds = nullptr;
+     const PkNdsFieldGame* game = nullptr;
+     bool active = false, drawn = false;
+-    int map = 0, x = 0, y = 0;      // the partner's tile
+-    int meX = 0, meY = 0;           // the player's, as the app reads it
+-    double atX = 0, atZ = 0;        // where it stands now, in the field's units
+-    double heading = 0;             // 0 facing the camera (south)
+-    double stride = 0;
++    int map = 0;
++    int meX = 0, meY = 0;
++    PkGuestMotion motion;
+ };
+ Guest guest;
+
+-constexpr double TILE = 16;
++constexpr double TILE = PkGuestMotion::tile;
+
+ // pret/pokeheartgold's and pokeplatinum's FieldSystem.camera, and their Camera: { sin, cos, aspect, near, far }, then
+ // the eye, what it looks at (the player's own position) and which way is up.
+@@ -100,7 +98,7 @@
+ // A box of the figure: [x] across, [y] up, [z] towards where it faces, from its feet; the sides the camera sees.
+ void guestBox(GPU3D& g, const Lens& c, const double feet[3], double x, double y, double z, double w, double h, double d, u32 colour)
+ {
+-    const double cs = std::cos(guest.heading), sn = std::sin(guest.heading);
++    const double cs = std::cos(guest.motion.heading), sn = std::sin(guest.motion.heading);
+     // Leaning back from the camera, as the game's own people do (they face it outright): from this high up an upright
+     // figure is all hat.
+     static const double LEAN = 32 * M_PI / 180, lc = std::cos(LEAN), ls = std::sin(LEAN);
+@@ -146,26 +144,14 @@
+     if (!guestLens(g, lens, me)) return;
+     guest.drawn = true;
+
+-    // The partner's tile comes a few times a second: the figure walks to it, as fast as it has to.
+-    const double toX = (guest.x + 0.5) * TILE, toZ = (guest.y + 0.5) * TILE;
+-    double dx = toX - guest.atX, dz = toZ - guest.atZ;
+-    const double far = std::hypot(dx, dz);
+-    if (far > 4 * TILE) {
+-        guest.atX = toX; guest.atZ = toZ;
+-    } else if (far > 0.01) {
+-        const double step = std::min(far, std::clamp(far / 8, 1.0, 6.0));
+-        guest.atX += dx / far * step; guest.atZ += dz / far * step;
+-        guest.stride += step;
+-        guest.heading = std::fabs(dx) > std::fabs(dz) ? (dx > 0 ? M_PI / 2 : -M_PI / 2) : (dz > 0 ? 0 : M_PI);
+-    }
+-    dx = guest.atX - me[0]; dz = guest.atZ - me[2];
+-    if (std::hypot(dx, dz) < 0.75 * TILE || std::hypot(dx, dz) > 24 * TILE) return;   // on the player, or far out of sight
++    const double swing = guest.motion.advance();
++    const double distance = std::hypot(guest.motion.x - me[0], guest.motion.z - me[2]);
++    if (distance < 0.75 * TILE || distance > 24 * TILE) return;
+
+     const u32 attr = g.CurPolygonAttr, texture = g.TexParam, palette = g.TexPalette;
+     g.CurPolygonAttr = 0xC0 | (1 << 15) | (31 << 16) | (61u << 24);   // both sides, in the fog, solid, an outline of its own
+     g.TexParam = g.TexPalette = 0;
+-    const double feet[3] = {guest.atX, me[1], guest.atZ};
+-    const double swing = far > 0.01 ? std::sin(guest.stride * M_PI / TILE) * 2 : 0;
++    const double feet[3] = {guest.motion.x, me[1], guest.motion.z};
+     constexpr u32 NAVY = 0x3A4C8C, BOOT = 0x655250, TEAL = 0x16ADB2, GOLD = 0xFFD951, SKIN = 0xFFD49F, HAIR = 0x3A2A24, CLOUD = 0xEEFFEA;
+     for (int s = -1; s <= 1; s += 2) {
+         guestBox(g, lens, feet, s < 0 ? -4 : 0.5, 0, -2 + s * swing, 3.5, 2, 4.5, BOOT);
+--- a/app/src/main/cpp/nds/pk_nds_wide.cpp
++++ b/app/src/main/cpp/nds/pk_nds_wide.cpp
+@@ -3,6 +3,7 @@
+
+ #include "pk_nds_battle.h"
+ #include "pk_nds_wide.h"
++#include "pk_guest_motion.h"
+
+ #include <NDS.h>
+ #include <GPU.h>
+@@ -1160,21 +1161,17 @@
+     applyNeed();
+ }
+
+-void pk_nds_wide_guest(NDS* nds, const PkNdsFieldGame* game, int map, int x, int y, int meX, int meY)
++void pk_nds_wide_guest(NDS* nds, const PkNdsFieldGame* game, int map, int x, int y, int meX, int meY, int facing)
+ {
+     const bool active = nds && game && !game->gen && map >= 0;
+-    const bool same = guest.active && active && guest.nds == nds && guest.map == map;
++    const bool same = guest.active && active && guest.nds == nds && guest.game == game && guest.map == map;
+     guest.nds = nds;
+     guest.game = game;
+     guest.active = active;
+     guest.map = map;
+-    guest.x = x; guest.y = y;
+     guest.meX = meX; guest.meY = meY;
+-    if (active && !same) {
+-        guest.atX = (x + 0.5) * TILE;
+-        guest.atZ = (y + 0.5) * TILE;
+-        guest.heading = 0;
+-    }
++    if (!same) guest.drawn = false;
++    if (active) guest.motion.report(x, y, facing, same);
+     if (!nds) return;
+     auto& hook = nds->GPU.GPU3D.WideSubmitHook;
+     if (active && !hook) hook = onSubmitGuest;
+--- a/app/src/main/cpp/nds/pk_nds_wide.h
++++ b/app/src/main/cpp/nds/pk_nds_wide.h
+@@ -24,7 +24,7 @@
+
+ /** SHARED MAP: the partner's figure in a Gen 4 field at tile ([x], [y]) of map header [map], the player at ([meX], [meY]);
+  * [map] -1: none (pk_nds_guest.h). Between frames, each frame while there is one. */
+-void pk_nds_wide_guest(melonDS::NDS* nds, const PkNdsFieldGame* game, int map, int x, int y, int meX, int meY);
++void pk_nds_wide_guest(melonDS::NDS* nds, const PkNdsFieldGame* game, int map, int x, int y, int meX, int meY, int facing = 0);
+
+ /** Hooks [nds]'s 3D engine ([on] false: the hooks removed). Between frames. */
+ void pk_nds_wide_set(melonDS::NDS* nds, bool on);
+--- a/app/src/main/cpp/pk_adventure_visitor.h
++++ b/app/src/main/cpp/pk_adventure_visitor.h
+@@ -8,6 +8,7 @@
+     int facing;     // 1 south, 2 north, 3 west, 4 east, the games' own numbers
+     uint64_t at;                // when it came
+     bool active;
++    bool horizontalLast;         // a turn in place changes the final pose only
+     unsigned pace;              // ms the figure takes to get there
+ };
+ static struct AdventureVisitor guest;
+@@ -31,8 +32,8 @@
+     struct GuestSpot s={toX,toY,guest.facing,false,false};
+     if (!all || !guest.pace || gone>=guest.pace) return s;
+     // Round a corner, not across it: the way it looks now is the way it walked last.
+-    const int done=(int)(gone*(unsigned)all/guest.pace), first=guest.facing>2 ? abs(dy) : abs(dx);
+-    const bool onFirst=done<first, alongX=(guest.facing>2)!=onFirst;
++    const int done=(int)(gone*(unsigned)all/guest.pace), first=guest.horizontalLast ? abs(dy) : abs(dx);
++    const bool onFirst=done<first, alongX=guest.horizontalLast!=onFirst;
+     const int step=onFirst ? done : done-first;
+     s.x=alongX ? guest.oldX+(dx<0?-step:step) : onFirst ? guest.oldX : toX;
+     s.y=alongX ? (onFirst ? guest.oldY : toY) : guest.oldY+(dy<0?-step:step);
+@@ -75,7 +76,7 @@
+         pace=guest.pace-(guest.pace-GUEST_PACE)/4;
+         if (gap+30>pace) pace=gap+30>GUEST_PACE_MAX ? GUEST_PACE_MAX : (unsigned)gap+30;
+     }
+-    guest=(struct AdventureVisitor){group,map,x,y,walked?was.x:x*16,walked?was.y:y*16,facing,ms,true,pace};
++    guest=(struct AdventureVisitor){group,map,x,y,walked?was.x:x*16,walked?was.y:y*16,facing,ms,true,facing>2,pace};
+ }
+
+ /** A fade or the weather over the game's own sprites (guestShade): the figure's colours take it too, 0..31 each, red lowest. */
+--- a/app/src/main/cpp/pokedaisy_jni.c
++++ b/app/src/main/cpp/pokedaisy_jni.c
+@@ -447,9 +447,9 @@
+ }
+
+ JNIEXPORT void JNICALL
+-Java_com_pokedaisy_app_MgbaCore_pkNdsGuest(JNIEnv* env, jobject thiz, jint map, jint x, jint y, jint meX, jint meY) {
++Java_com_pokedaisy_app_MgbaCore_pkNdsGuest(JNIEnv* env, jobject thiz, jint map, jint x, jint y, jint meX, jint meY, jint facing) {
+     (void)env; (void)thiz;
+-    if (!pk_tag_on) pk_nds_guest(map, x, y, meX, meY);
++    if (!pk_tag_on) pk_nds_guest_pose(map, x, y, meX, meY, facing);
+ }
+
+ // Co-op presence: the player's map, fine position, facing, mode and step count this frame (pk_partner_self's
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -1991,8 +1991,8 @@
+             } else {
+                 onMap = onField.value
+                 val pair = if (onField.value) dsVisitor?.invoke() else null
+-                if (pair != null) MgbaCore.pkNdsGuest(pair.first.map, pair.first.x, pair.first.y, pair.second.x, pair.second.y)
+-                else if (visitorLast != null) MgbaCore.pkNdsGuest(-1, 0, 0, 0, 0)
++                if (pair != null) MgbaCore.pkNdsGuest(pair.first.map, pair.first.x, pair.first.y, pair.second.x, pair.second.y, pair.first.facing)
++                else if (visitorLast != null) MgbaCore.pkNdsGuest(-1, 0, 0, 0, 0, 0)
+                 visitorLast = pair?.first
+             }
+             if (gba) stepBattleMenuHide()
+--- a/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt
+@@ -204,7 +204,7 @@
+     external fun pkPartnerSelf(): IntArray?
+     external fun pkAdventureVisitor(group: Int, map: Int, x: Int, y: Int, facing: Int)
+     /** The same in a DS game's field: the partner's tile and the player's own; [map] -1 = none. */
+-    external fun pkNdsGuest(map: Int, x: Int, y: Int, meX: Int, meY: Int)
++    external fun pkNdsGuest(map: Int, x: Int, y: Int, meX: Int, meY: Int, facing: Int)
+
+     /** Co-op presence: the partner's art, `PartnerArt.ART_BYTES` (21536: 42 32x32 4bpp frames + the palette); null or any
+      * other length = none. Emu thread. */

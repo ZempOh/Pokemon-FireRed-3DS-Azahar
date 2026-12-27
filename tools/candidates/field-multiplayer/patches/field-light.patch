@@ -1,0 +1,121 @@
+diff --git a/app/src/main/cpp/scene3d/pk_scene3d_gl.cpp b/app/src/main/cpp/scene3d/pk_scene3d_gl.cpp
+--- a/app/src/main/cpp/scene3d/pk_scene3d_gl.cpp
++++ b/app/src/main/cpp/scene3d/pk_scene3d_gl.cpp
+@@ -122,6 +122,7 @@
+     float time = 0, yaw = 0, tilt = 0, idle = 0, open = 0, rockOpen = 0, climb = 0, lift = 0, boom = 4.3f, side = 0; float inside = 0;
+     float leafCut = 7;                // single leaves up to here, in cells
+     int leafNow = 0, lastRest = 100000;   // triangles: what the single leaves add, and all the rest of the last picture
++    V3 playerView{};              // normalized viewport x, y and tile size
+     V3 at{}, wake{};                 // wake follows the player's feet a little later
+     bool snap = true, ready = false;
+     int SHADOW = 0;   // the map's side now
+@@ -1274,6 +1275,7 @@
+         const V3 body{who.x, who.y, who.z + .75f};
+         const float* m = vp.m; const float cw = m[3] * body.x + m[7] * body.y + m[11] * body.z + m[15];
+         const float sx = (m[0] * body.x + m[4] * body.y + m[8] * body.z + m[12]) / cw * .5f + .5f, sy = (m[1] * body.x + m[5] * body.y + m[9] * body.z + m[13]) / cw * .5f + .5f;
++        playerView = {sx, sy, fine && now.valid && cw > 0 ? proj.m[5] * .5f / cw : 0.f};
+         const float sides[8] = {west, Y0, east, south};
+         auto common = [&](Prog& p, const M4& mvp, int pw, int ph, float mirror, float level, float refl) {
+             glUseProgram(p.id); bend(p);
+@@ -1440,6 +1442,12 @@
+     for (int i = 0; i < 2; ++i) if (d->lowAt[i][3] != 0) { d->lowIn[i][0] += x; d->lowIn[i][1] += y; d->lowIn[i][2] += x; d->lowIn[i][3] += y; }   // the sunk houses too
+     for (auto* q : {d->roof, d->houses}) for (int i = 0; i < 2; ++i) { q[i][0] += x; q[i][1] += y; q[i][2] += x; q[i][3] += y; }
+ }
++bool Renderer::playerAt(float* x, float* y, float* tile) const {
++    const V3& p = d->playerView;
++    if (!(p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 && p.z > 0 && std::isfinite(p.z))) return false;
++    *x = p.x; *y = p.y; *tile = p.z;
++    return true;
++}
+ float Renderer::cameraYaw() const { return d->yaw; }
+ const Stats& Renderer::stats() const { return d->st; }
+ const char* Renderer::error() const { return d->err.c_str(); }
+diff --git a/app/src/main/cpp/scene3d/pk_scene3d_gl.h b/app/src/main/cpp/scene3d/pk_scene3d_gl.h
+--- a/app/src/main/cpp/scene3d/pk_scene3d_gl.h
++++ b/app/src/main/cpp/scene3d/pk_scene3d_gl.h
+@@ -54,6 +54,8 @@
+     bool draw(const std::vector<MapDraw>& maps, const Moment& now, const View& view, bool all = false);
+     void snapCamera();               // no easing on the next frame (a warp)
+     void moveCamera(float x, float y);   // over a map's edge: the cells are counted from another corner now
++    // Player's torso in the last drawn viewport, from bottom left, and one tile as a fraction of its height.
++    bool playerAt(float* x, float* y, float* tile) const;
+     float cameraYaw() const;         // 4D: radians, 0 = looking north
+     const Stats& stats() const;
+     const char* error() const;
+diff --git a/app/src/main/cpp/scene3d/pk_scene3d_host.cpp b/app/src/main/cpp/scene3d/pk_scene3d_host.cpp
+--- a/app/src/main/cpp/scene3d/pk_scene3d_host.cpp
++++ b/app/src/main/cpp/scene3d/pk_scene3d_host.cpp
+@@ -16,6 +16,7 @@
+ #include <thread>
+
+ #include "pk_scene3d_gl.h"
++#include "pk_scene3d_light.h"
+ #include "pk_scene3d_reader.h"
+ extern "C" {
+ #include "pk_wide.h"
+@@ -158,7 +159,11 @@
+ }
+ /** The windows in the middle of the view, so that every pixel is even. */
+ void quadDraw(const PkS3View& v, const std::vector<uint32_t>& px, int sw, int sh, bool bent) {
+-    const float k = quadScale(v, sw, sh);
++    // A cave or gym light belongs to the player, even when the camera stops at a wall.
++    float midX = .5f, midY = .5f, tile = 0;
++    const float even = quadScale(v, sw, sh);
++    const bool lamp = fieldLightMask(px.data(), px.size(), sw, sh, bent) && gl->playerAt(&midX, &midY, &tile);
++    const float k = lamp ? std::clamp(tile * (float) v.h / 16, even * .75f, even * 3) : even;
+     const float w = (float) sw * k, h = (float) sh * k;
+     quadSize(sw, sh);
+     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+@@ -166,7 +171,7 @@
+     glBindFramebuffer(GL_FRAMEBUFFER, v.framebuffer); glViewport(v.x, v.y, v.w, v.h);
+     glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+     glUseProgram(quadProg); glUniform1i(glGetUniformLocation(quadProg, "t"), 0); glUniform1f(glGetUniformLocation(quadProg, "s"), k); glUniform1f(glGetUniformLocation(quadProg, "b"), bent ? 1.f : 0.f); glUniform2f(glGetUniformLocation(quadProg, "z"), (float) sw, (float) sh);
+-    glUniform4f(glGetUniformLocation(quadProg, "r"), std::floor((float) v.x + ((float) v.w - w) / 2), std::floor((float) v.y + ((float) v.h - h) / 2), w, h);
++    glUniform4f(glGetUniformLocation(quadProg, "r"), std::floor((float) v.x + (float) v.w * midX - w / 2), std::floor((float) v.y + (float) v.h * midY - h / 2), w, h);
+     glBindVertexArray(quadVao); glDrawArrays(GL_TRIANGLES, 0, 3);
+     glDisable(GL_BLEND); glBindTexture(GL_TEXTURE_2D, 0); glBindVertexArray(0); glUseProgram(0);
+ }
+diff --git a/app/src/main/cpp/scene3d/pk_scene3d_light.h b/app/src/main/cpp/scene3d/pk_scene3d_light.h
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/cpp/scene3d/pk_scene3d_light.h
+@@ -0,0 +1,39 @@
++#pragma once
++
++#include <algorithm>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++
++namespace pks3 {
++
++// Only a single, centered, round opening in opaque darkness may move with the
++// field camera. Keep text, coloured overlays, bent battle wipes and other
++// screen sizes in the native screen rectangle.
++inline bool fieldLightMask(const uint32_t* px, size_t n, int w, int h, bool bent) {
++    if (bent || w != 240 || h != 160 || !px || n != 240 * 160) return false;
++    const auto dark = [](uint32_t p) { return (p & 0xfff8f8f8u) == 0xff000000u; };
++    if (!dark(px[0]) || !dark(px[n - 1]) || px[80 * 240 + 120]) return false;
++    int radius = 0;
++    while (radius < 120 && !px[80 * 240 + 120 + radius]) ++radius;
++    if (radius < 8 || radius > 76) return false;  // avoid holes clipped at the texture edge
++    const int inner = (radius - 3) * (radius - 3), outer = (radius + 3) * (radius + 3);
++    for (int y = 0; y < h; ++y) {
++        const uint32_t* row = px + y * w;
++        int lo = 0, hi = w;
++        while (lo < w && dark(row[lo])) ++lo;
++        const int dy = std::abs(2 * y + 1 - h) / 2;
++        if (lo == w) {
++            if (dy < radius - 3) return false;
++            continue;
++        }
++        while (hi > lo && dark(row[hi - 1])) --hi;
++        if (y == 0 || y == h - 1 || std::abs(lo + hi - w) > 2) return false;
++        const int half = (hi - lo) / 2, d2 = half * half + dy * dy;
++        if (d2 < inner || d2 > outer) return false;
++        for (int x = lo; x < hi; ++x) if (row[x]) return false;
++    }
++    return true;
++}
++
++}  // namespace pks3

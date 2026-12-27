@@ -1,0 +1,108 @@
+{
+  "patches": {
+    "field-light.patch": "8f2b76a424c230a8fffa8447c0ee0cd7b6ee56f13f7c0390b931e18fccdb9b90",
+    "field-light-test.patch": "eac9b845830980e440787cd7c38dadcb8079a4f35dd77433c6e2691a71765f2b",
+    "partner-motion.patch": "ce4f0df081a691d56b5588457cf2ca35c746b7420dca74fc09a6785855062416",
+    "multiplayer-preview.patch": "d813663cc2c2846749859b7c663116dad71ff68e2d8ddbf5a40077ca123260c2",
+    "relay.patch": "bbc6b278a8debbfb71754a51b6fb85d96ce7834fbbac7c700d88097bca5ea7ab",
+    "save-fixture.patch": "7cd0d9a85a79c4f9b8eea935d7c71d505863af83e8a612ab09793d742310f3a9"
+  },
+  "files": {
+    "app/src/main/cpp/nds/pk_guest_motion.h": [
+      null,
+      "a3716a139fb0eff2fefb603f8328b5475d6c6a641c6fceb5815567762ed2a8dd"
+    ],
+    "app/src/main/cpp/nds/pk_nds.cpp": [
+      "71867e6dfcba719fe09d5372649cdfc49ca7ec9ddd50d280f5ef9d2b80ff704a",
+      "aeccdfa4809e5eb5191365585b3b17af22c332659b43676e8597537e6e06619d"
+    ],
+    "app/src/main/cpp/nds/pk_nds.h": [
+      "4364a0f8eaf69e76d0f2a311916b004ccada06932cb27da413d9cc903f4362ff",
+      "f93a9a7cd963a18b5685df47f04bd68be6ecec923e19631a29ae82228fad13ef"
+    ],
+    "app/src/main/cpp/nds/pk_nds_core.cpp": [
+      "761dddaf9480d2bf5edf8b1088a7b5de5337b5854ff1883344159818be63e759",
+      "24aff29aa8230e6c7505e914138224281f36b7e978c00492a645f903378ba3a0"
+    ],
+    "app/src/main/cpp/nds/pk_nds_cores.h": [
+      "c6711c3c683dbefc4cd90316af240034cd636e2dbf4ec176acd57efa2659e104",
+      "e4fa23f2763f6744b9474eecb441d117d3f5f7c3135d21324c9d4f6d4fa3699c"
+    ],
+    "app/src/main/cpp/nds/pk_nds_dsp.cpp": [
+      "4bd4ffa70e14f75529fd6d41f762eacd3a69a0a91ad6c00f8b723c65fb0100f6",
+      "f849c5683fc1569838567d2c8c404d4f948bd2f046fdf83d8608a9367ff4bb13"
+    ],
+    "app/src/main/cpp/nds/pk_nds_guest.h": [
+      "a53ccae574a5fe06402047996a16b5e3d9676a0e7cc7798b6e0968543861a60a",
+      "bfb2cef5b6e355943b5082901e1ea17d40c63d7092eed8e59d3d69b134fc96a5"
+    ],
+    "app/src/main/cpp/nds/pk_nds_wide.cpp": [
+      "6444eacb51b02237cbab1c2f2f632180ca9d0103d984fa75ccf30c7827119600",
+      "4b7a0aaac746225bbb78f2a6a0d764c3a0e0361bd25adb6db292728a64d6b110"
+    ],
+    "app/src/main/cpp/nds/pk_nds_wide.h": [
+      "db2bbfe84a3cc746b22437a2aa383f9cb8cc4c0ce24b14f515c15294c0c276bc",
+      "c8f956d55698fa7c68aa9abfa2ceac1a430c7ff9bcedc202b70aacbb1c9f2f6d"
+    ],
+    "app/src/main/cpp/pk_adventure_visitor.h": [
+      "a898886003d6f6f0182006a379b850faa223e7005eacf082a3efeefdfb74f20e",
+      "a6a581a95f9bbd247c7516b14b29e67ca018e4b54dafb9abf08ec921bdab4f5c"
+    ],
+    "app/src/main/cpp/pokedaisy_jni.c": [
+      "9eaf084397c9dc55164a3039e492706b8018527d53e289abcfb1d9345ec0ae72",
+      "b3ff4b063768ad00e29925cf3b0b95cb5f3cd80f1acab5866854a3a6bfc733a7"
+    ],
+    "app/src/main/cpp/scene3d/pk_scene3d_gl.cpp": [
+      "f7920aba143eae08a08ee333cc6f35f0a226bf10b84de2a24eedab1707ef2d64",
+      "7c27d8deefd8f987cd1bfa64ecf407127a54e8160f9cca6cb8f261e5633739bd"
+    ],
+    "app/src/main/cpp/scene3d/pk_scene3d_gl.h": [
+      "d8e85e6411430484798f8855ec5ad4e256eeb81ef710acbd774c799a520496c0",
+      "46e1716cca20186e831c9d0c0d9d4ed642d2b31955813e7bbcffbc4bc32c5862"
+    ],
+    "app/src/main/cpp/scene3d/pk_scene3d_host.cpp": [
+      "8b0f9b47daf1a65080ebf69de6d8f7ea033ea0f6629c0536e0174097ca2bd3f5",
+      "2c73d7a1e8b4b6394adf7e6e9a0b05fe7be5dba3f4d70a3e91fd8ed2525bd9a8"
+    ],
+    "app/src/main/cpp/scene3d/pk_scene3d_light.h": [
+      null,
+      "ecaa9fb654aa8e0a6a8ebd495de6a218fed3bba5999bf7d34cb2e792a557c9fd"
+    ],
+    "app/src/main/cpp/test/CMakeLists.txt": [
+      "125a5232644f1700eec99f93bc3be135db1df62cee11d9777b50e42ceee80524",
+      "cad9b7efb01e92fae67576632a60bcbcb94b6bc1652abf08cacb4146d7942daf"
+    ],
+    "app/src/main/cpp/test/field_light_test.cpp": [
+      null,
+      "05dc4e27fcbae53204d6d0efba8bcd2b1058a02271dddd171aee5bde23231d73"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt": [
+      "599f511a437c509dbde73c40c3ba154b6226f8d4c3cc2963932ca130ecbb2a9c",
+      "1bc12e074f0e4cd5843420e05074f441e7ba2ec525149733a24b4dd28f9c8c05"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/MgbaCore.kt": [
+      "a1c15b6d4a994891079d859af7cfaf6646e3449e68ccdbca2f46d28e6ada6ea6",
+      "48f9380edbd8e012e6a5a2d711152fd8cd8e324c282395090b1ee4568e8f6535"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt": [
+      "7eaf60f74f3e353979170aaa5ad25f0367ec3b4192e908086a5587af8620e73d",
+      "9fc8d4af254c640de2c3bbf40937a5d49861e3527e16f37fa91f225de8b1b99a"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/MultiplayerAvailability.kt": [
+      null,
+      "c9750060ac81e7ec4ee829039da6ba10ed505db8eea17981c738d6408af23910"
+    ],
+    "app/src/test/kotlin/com/pokedaisy/app/CableSavesTest.kt": [
+      "55039ac5334fcaed4de450e558a1df1ba36c5e79c1103408a68ad5a8b4b6a5b1",
+      "9c8b027bd88f913b86a535104853d9079f24bfad7229b0825cf7c7cc3eae5791"
+    ],
+    "app/src/test/kotlin/com/pokedaisy/app/LanLinkWireTest.kt": [
+      "3f5c939ace68e36e92b69532fe9bcd5ff981340b55366eeee2149f49a764243c",
+      "cac07fadfd82c6c4bc44ebf3d941107e8d7a4dd148b208c37cbd43aa256fc4e9"
+    ],
+    "app/src/test/kotlin/com/pokedaisy/app/MultiplayerAvailabilityTest.kt": [
+      null,
+      "6c92a5be238a549b28fad95d145f7d1136d72b0b0453fd0ff184046f1696ea74"
+    ]
+  }
+}

@@ -324,3 +324,24 @@ The comparison checks active images against the original direct starts,
 counts memory differences at 1, 30 and 120 frames after returning to software
 and compares both screens at frames 30 and 120. Matching images do not
 establish memory equivalence. Repeat on hardware before promoting the APK.
+
+## DS camera return after movement
+
+Use the same three DS fixtures with the patched PC runner. Run a fresh
+process for each mode in walk2-FIXTURE, walk3-FIXTURE and walk4-FIXTURE.
+Use check_ds_walk.movement(FIXTURE, MODE) to generate the commands, with
+MODE set to the string "2", "3" or "4". Store the same blank save and state
+copies as for the stationary checks, plus the command script and output log.
+The clean1 and fixA captures from those checks serve as reference frames.
+
+~~~sh
+python check_ds_walk.py PRIVATE_ROOT
+python -m unittest test_ds_walk
+~~~
+
+In town the player walks left. In Platinum's bedroom the player moves down.
+The runner holds the direction for 24 frames, releases for one and waits
+another 23 before capturing the active view. After switching back, compare
+both screens with the moving software control at 30 and 120 frames. Compare
+memory separately after 1, 30 and 120 frames. Review the images to confirm
+movement because animation alone can also change a screenshot.

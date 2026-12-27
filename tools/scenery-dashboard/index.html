@@ -203,6 +203,16 @@
       <div class="hardware"><p><strong>Lazarus</strong><br>Both pairing prompts appeared without opening Settings. The two trackers agreed on a two-tile displacement in each axis.<br>Thor 1 · auto · 59.53 FPS<br>Thor 2 · auto · 59.23 FPS</p><p><strong>Ash Gray</strong><br>Both prompts opened automatically. At rest the trackers agreed on three tiles east/west and two north/south. Weather differed across devices.<br>Thor 1 · auto · 59.49 FPS<br>Thor 2 · auto · 59.50 FPS</p><p><strong>Better Than Better Emerald 2</strong><br>Both prompts opened automatically. After two seconds at rest the trackers agreed on three tiles east/west and two north/south.<br>Thor 1 · auto · 59.53 FPS<br>Thor 2 · auto · 59.54 FPS</p><p><strong>Fakemon FireRed</strong><br>Both prompts opened automatically. Both trackers agreed on three tiles east/west and two north/south after two seconds at rest.<br>Thor 1 · auto · 59.44 FPS<br>Thor 2 · auto · 59.45 FPS</p></div>
       <small>Isolated APK SHA-256 3e4e5afb9d40a4a775794c9e9d60d0d4e4fb45e984befa9d6c23049912b10881<br>Pairing APK SHA-256 8efd332d535412167fbd41df8a76ccc2020e00a467a48079033f7f1fd5fae72a</small>
 
+      <h3>Player and partner contact shadows · PC · 2026-12-27</h3>
+      <p>72 paired checkpoints across 23 profiles matched game state, clock and position.
+        The 13 rendered profiles also matched draw counts. 41/42 GPU images
+        showed darker pixels under characters. In Better Than Better Emerald 2 the first view hid the ground
+        behind a roof. Walking brought the shadow into view.</p>
+      <p>The other 30 captures used the unchanged native fallback.
+        DS uses a separate renderer and is outside this comparison.</p>
+      <details><summary>Pixels darkened by more than one RGB level per 512 × 288 image</summary>
+      <div class="hardware"><p><strong>Ash Gray</strong><br>Three native fallback images unchanged</p><p><strong>Better Than Better Emerald 2</strong><br>3D 0 · 4D 334 · 3D after walking 286</p><p><strong>Pokémon Classic</strong><br>3D 395 · 4D 298 · 3D after walking 444</p><p><strong>Dragonsden 1.5</strong><br>3D 269 · 4D 238 · 3D after walking 342</p><p><strong>Fakemon FireRed</strong><br>Three native fallback images unchanged</p><p><strong>FireRed</strong><br>3D 448 · 4D 329 · 3D after walking 493</p><p><strong>FireRed &amp; LeafGreen+</strong><br>Three native fallback images unchanged</p><p><strong>Gaia 3.2</strong><br>Three native fallback images unchanged</p><p><strong>Lazarus</strong><br>3D 353 · 4D 309 · 3D after walking 473</p><p><strong>LeafGreen</strong><br>Three native fallback images unchanged</p><p><strong>Let&#x27;s Go Pikachu</strong><br>Three native fallback images unchanged</p><p><strong>Modern Emerald 3.6</strong><br>3D 270 · 4D 263 · 3D after walking 174</p><p><strong>Odyssey 4.1.1</strong><br>Three native fallback images unchanged</p><p><strong>Radical Red</strong><br>Three native fallback images unchanged</p><p><strong>FireRed Rocket Edition</strong><br>Three native fallback images unchanged</p><p><strong>Emerald Seaglass</strong><br>3D 362 · 4D 340 · 3D after walking 431</p><p><strong>Unbound</strong><br>Three native fallback images unchanged</p><p><strong>Blue</strong><br>3D 334 · 4D 290 · 3D after walking 427</p><p><strong>Crystal</strong><br>3D 275 · 4D 261 · 3D after walking 261<br>Partner present · 3D 328 · 4D 784</p><p><strong>Gold</strong><br>3D 275 · 4D 261 · 3D after walking 261</p><p><strong>Red</strong><br>3D 330 · 4D 282 · 3D after walking 428</p><p><strong>Silver</strong><br>3D 275 · 4D 261 · 3D after walking 261</p><p><strong>Yellow</strong><br>3D 323 · 4D 279 · 3D after walking 427</p></div></details>
+
       <h3>DS camera return · 2026-12-27 · PC retest</h3>
       <p>Returning from 3D or 4D left the view slightly displaced. The patch restores the
         original camera offset. Both screens matched the software control in
@@ -239,6 +249,28 @@
         HeartGold and SoulSilver, and FireRed and LeafGreen. Platinum revisions use separate worlds.</p>
       <small>JVM input 0a8c0419519f · Synthetic telemetry only.
         This check does not establish gameplay, trade, battle or Thor coverage.</small>
+
+      <h3>Trade save handling on PC · 2026-12-27</h3>
+      <p>All 26 profile routes matched. For 20 cable profiles, two local clients
+        committed a synthetic marker exchange and rejected a deliberate game-state mismatch.
+        All 40 network runs passed. Each client kept its own battery and backed up
+        the previous file on successful exchange.</p>
+      <p>These runs use simulated game data. They cannot confirm an in-game trade or
+        open an unavailable link room. Closed rooms and DS wireless received routing checks only.</p>
+      <small>JVM archive SHA-256 3db10d02b0bb34713e09fd5b9ca5c73b93b76d2caf0a5951294f3d5ce030f785</small>
+
+      <h3>Practice battles on PC · 2026-12-27</h3>
+      <p><strong>54 completed matches · 376 turns</strong><br>
+        Two local clients used the Shared Map protocol for 26 profiles, including both US
+        Platinum revisions. Each pair finished a match and a rematch. Both sides agreed
+        on the result. Empty, fainted and unusable parties were refused. Duplicate and
+        outdated move choices were rejected.</p>
+      <p>These checks use synthetic parties and the indicated game tables. They do not
+        exercise ROM party decoding, wireless hardware, cable battles or trades.</p>
+      <p>Practice APK d48f36e6c9 · 18/18 JVM checks passed, including specific local explanations for empty, fainted or unusable teams. The earlier visibility and boot/contact inputs each completed 27 sessions separately. The total counts the practice build only.</p>
+      <details><summary>Game tables and turn counts across both matches</summary>
+      <ul><li>Ash Gray · FIRERED · 14 turns</li><li>Better Than Better Emerald 2 · EMERALD · 14 turns</li><li>Blue · BLUE · 14 turns</li><li>Pokémon Classic · EMERALD · 14 turns</li><li>Crystal · CRYSTAL · 14 turns</li><li>Dragonsden 1.5 · TEAM_ROCKET · 14 turns</li><li>Fakemon FireRed · FIRERED · 14 turns</li><li>FireRed · FIRERED · 14 turns</li><li>FireRed &amp; LeafGreen+ · FIRERED · 14 turns</li><li>Gaia 3.2 · GAIA · 14 turns</li><li>Gold · GOLD · 14 turns</li><li>HeartGold · HEARTGOLD · 14 turns</li><li>Lazarus · LAZARUS · 14 turns</li><li>LeafGreen · FIRERED · 14 turns</li><li>Let&#x27;s Go Pikachu · FIRERED · 14 turns</li><li>Modern Emerald 3.6 · EMERALD · 14 turns</li><li>Odyssey 4.1.1 · ODYSSEY · 12 turns</li><li>Platinum rev 1 · PLATINUM · 14 turns</li><li>Platinum rev 0 · PLATINUM · 14 turns</li><li>Radical Red · RADICAL_RED · 14 turns</li><li>Red · RED · 14 turns</li><li>FireRed Rocket Edition · FIRERED · 14 turns</li><li>Emerald Seaglass · EMERALD_SEAGLASS · 14 turns</li><li>Silver · SILVER · 14 turns</li><li>SoulSilver · SOULSILVER · 14 turns</li><li>Unbound · UNBOUND · 14 turns</li><li>Yellow · YELLOW · 14 turns</li></ul>
+      <small>JVM input SHA-256 3db10d02b0bb34713e09fd5b9ca5c73b93b76d2caf0a5951294f3d5ce030f785</small></details>
 
       <p><strong>Live multiplayer tested · 26/26 profiles (100%)</strong><br>
         Distinct games played on both devices across builds. Menu checks and PC replays are excluded.</p>

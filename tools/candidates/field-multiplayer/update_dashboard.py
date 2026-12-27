@@ -553,6 +553,23 @@ def section(data):
 {link_panel()}
 {contour_panel(data["lightContour"])}
 {trials_panel(data)}
+      <h3>Let’s Go Pikachu · native link retest · 2026-12-27</h3>
+      <p class="failure"><strong>Trade failed on both Thors.</strong> Preserving the starter and trading the second slot
+        still left both games at the receive message. After leaving, each save retained its three original party members
+        and the pre-exchange save counter of 2. Avoid using a valued save for this trade.</p>
+      <p>On PC the same stall occurred without Wi-Fi. Each game ran 11,104 frames.
+        Fourteen consecutive samples taken 320 frames apart showed the same receive screen.
+        FRLG+ completed the exchange under the same test conditions.</p>
+      <p><strong>Native single battle passed.</strong> Both games agreed on the winner after knockouts,
+        replacements and poison. Both returned to the Colosseum and kept their parties.
+        The trade retest used 9e33a3018e32 and the battle used 5ea401a1c8ff.</p>
+      <p>QA 1.6.1 (22) · 24d704da66cc · Both Thors showed the affected version’s warning on the Trade row
+        and before pairing. Battle remained available without the warning. All 764 prior files matched their backups.
+        The warning does not repair the exchange.</p>
+      <h3>3D and 4D contact shadows · PC replay</h3>
+      <p>A tighter shadow under each player blends into a wider soft edge. All 72 paired checks across
+        23 profiles matched game state and draw counts. The effect was visible in 41 of 42 enhanced frames.
+        One overhead roof hid the ground. All 30 fallback frames were identical. DS rendering was unchanged.</p>
 {depth_panel(data)}
 {contact_panel(data)}
 {camera_return}

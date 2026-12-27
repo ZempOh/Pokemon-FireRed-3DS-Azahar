@@ -17,7 +17,9 @@
     "trial-boot.patch": "226376d9a72fa5dbd6e2adf798e2be8ccb21c1d6896c8017a475c58dc3c6339f",
     "field-contact.patch": "92efff21030223294a605180306476b9b2a928686e737d8e95fdae195882c449",
     "practice-eligibility.patch": "effb85383be0fa0865d15bb22a992b687934e86d5522a3a19e0c07203e93cfc3",
-    "field-depth.patch": "03c1d66520b55dbc6311e08af4322172fc969b041a04589c85064ed36be83e02"
+    "field-depth.patch": "03c1d66520b55dbc6311e08af4322172fc969b041a04589c85064ed36be83e02",
+    "field-penumbra.patch": "06daa15c5d45d350c7934d29454d767929e7136909bb274595380b9e13685a89",
+    "trade-warning.patch": "29956ca5c166e002c27ee646bef59c8b74582597fb4f892d662f6ee088d0e4f8"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -98,7 +100,7 @@
     ],
     "app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt": [
       "7eaf60f74f3e353979170aaa5ad25f0367ec3b4192e908086a5587af8620e73d",
-      "f45dc8ab9ab627c121fb6bf1ea51c6d9288acb21346b2bccd621cb28a9fa5c1c"
+      "4a54706182aaf4bfec8b7a0bcd954a6ecb927786fc113780e4415bfe0a17b5e1"
     ],
     "app/src/main/kotlin/com/pokedaisy/app/MultiplayerAvailability.kt": [
       null,
@@ -150,7 +152,7 @@
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_glsl.h": [
       "17eb2d5095119557cbed1a9a0b8bb97202bedfc6b9493a14bb71b759e6407505",
-      "806bf9dd736c48b09a3d99de2f385e9ca76c64579de297af78e9e0c49de685a5"
+      "53aeb920dee5a5412259841f98a2fe5e48414130dcde46141169e0dfedc16de4"
     ],
     "app/src/main/kotlin/com/pokedaisy/app/duel/PeerDuel.kt": [
       "bf58d9fc0bef1d0ccde37d21136e29393ce5dcacae29ccb88102b67e1998d105",
@@ -159,6 +161,10 @@
     "app/src/test/kotlin/com/pokedaisy/app/duel/PracticeEligibilityTest.kt": [
       null,
       "6690cca6e94b394e476451595a57fe4ce76157e7ae4cbd58baf11fe459a95b80"
+    ],
+    "app/src/test/kotlin/com/pokedaisy/app/TradeWarningTest.kt": [
+      null,
+      "74617a48666c48efce93049fa5f56c1623c000bd750cb77ee5adf927635c6fef"
     ]
   }
 }

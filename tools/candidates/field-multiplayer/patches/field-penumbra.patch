@@ -1,0 +1,15 @@
+--- a/app/src/main/cpp/scene3d/pk_scene3d_glsl.h
++++ b/app/src/main/cpp/scene3d/pk_scene3d_glsl.h
+@@ -273,7 +273,11 @@
+       for(int i=0;i<2;i++){
+         vec3 d=(vW-uFoot[i].xyz)*vec3(1.85,2.65,6.);
+         float a=max(0.,1.-dot(d,d));
+-        contact=max(contact,uFoot[i].w*a*a);
++        // Blend a tight core with a wider penumbra. Keep the same peak,
++        // floor normal test and height cutoff on elevated surfaces.
++        float core=max(0.,2.*a-1.);
++        float edge=max(0.,1.-dot(d,d)+.34*dot(d.xy,d.xy));
++        contact=max(contact,uFoot[i].w*(.56*core*core+.44*edge*edge));
+       }
+       c*=1.-contact*(.68+.32*sh);
+     }

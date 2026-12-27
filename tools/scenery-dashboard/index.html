@@ -217,6 +217,23 @@
       <p>Repeat sessions are excluded from the distinct game count and the FPS samples above.</p>
       <div class="hardware"><p><strong>Lazarus</strong><br>Both pairing prompts appeared without opening Settings. The two trackers agreed on a two-tile displacement in each axis.<br>Thor 1 · auto · 59.53 FPS<br>Thor 2 · auto · 59.23 FPS</p><p><strong>Ash Gray</strong><br>Both prompts opened automatically. At rest the trackers agreed on three tiles east/west and two north/south. Weather differed across devices.<br>Thor 1 · auto · 59.49 FPS<br>Thor 2 · auto · 59.50 FPS</p><p><strong>Better Than Better Emerald 2</strong><br>Both prompts opened automatically. After two seconds at rest the trackers agreed on three tiles east/west and two north/south.<br>Thor 1 · auto · 59.53 FPS<br>Thor 2 · auto · 59.54 FPS</p><p><strong>Fakemon FireRed</strong><br>Both prompts opened automatically. Both trackers agreed on three tiles east/west and two north/south after two seconds at rest.<br>Thor 1 · auto · 59.44 FPS<br>Thor 2 · auto · 59.45 FPS</p></div>
       <small>Isolated APK SHA-256 3e4e5afb9d40a4a775794c9e9d60d0d4e4fb45e984befa9d6c23049912b10881<br>Pairing APK SHA-256 8efd332d535412167fbd41df8a76ccc2020e00a467a48079033f7f1fd5fae72a</small>
+      <h3>Let’s Go Pikachu · native link retest · 2026-12-27</h3>
+      <p class="failure"><strong>Trade failed on both Thors.</strong> Preserving the starter and trading the second slot
+        still left both games at the receive message. After leaving, each save retained its three original party members
+        and the pre-exchange save counter of 2. Avoid using a valued save for this trade.</p>
+      <p>On PC the same stall occurred without Wi-Fi. Each game ran 11,104 frames.
+        Fourteen consecutive samples taken 320 frames apart showed the same receive screen.
+        FRLG+ completed the exchange under the same test conditions.</p>
+      <p><strong>Native single battle passed.</strong> Both games agreed on the winner after knockouts,
+        replacements and poison. Both returned to the Colosseum and kept their parties.
+        The trade retest used 9e33a3018e32 and the battle used 5ea401a1c8ff.</p>
+      <p>QA 1.6.1 (22) · 24d704da66cc · Both Thors showed the affected version’s warning on the Trade row
+        and before pairing. Battle remained available without the warning. All 764 prior files matched their backups.
+        The warning does not repair the exchange.</p>
+      <h3>3D and 4D contact shadows · PC replay</h3>
+      <p>A tighter shadow under each player blends into a wider soft edge. All 72 paired checks across
+        23 profiles matched game state and draw counts. The effect was visible in 41 of 42 enhanced frames.
+        One overhead roof hid the ground. All 30 fallback frames were identical. DS rendering was unchanged.</p>
 
       <h3>Outdoor depth in 3D and 4D &#183; PC only &#183; 2026-12-27</h3>
       <p>Clear-air haze starts beyond the camera focus and follows zoom.

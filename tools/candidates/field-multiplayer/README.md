@@ -6,6 +6,22 @@ multiplayer recovery changes. The main Android patch series in this branch ends 
 builds. The manifest identifies each input and result by its SHA-256 with LF
 line endings. Null denotes a new file.
 
+## GBA light contour checks
+
+The 3D and 4D renderer now requires a continuous opening that tapers toward
+both ends. Detached transparent slits and pinched masks keep the original
+screen placement. This prevents the camera from moving unrelated openings
+in a dark overlay. Normal 2D and 2D+ do not use this detector.
+
+Run the field light test below against the prepared overlay. It covers all
+69 integer radii from 8 through 76 pixels, split masks and dialogue separation.
+For the private control, take the captured Seaglass gym mask in 240 by 160
+RGBA format. Check the clean mask, then reset it before each of nine edits.
+At each zero-based row 53, 54 and 106, clear the pixels from 120 minus r
+through 119 plus r for r of 1, 2 and 3. Both versions recognized the clean
+mask. The earlier detector accepted all nine detached slits. The patch
+rejected all nine. This is an offline classification check.
+
 ## Changes
 
 - Anchor round darkness masks to the projected player in 3D and 4D. Keep a separate

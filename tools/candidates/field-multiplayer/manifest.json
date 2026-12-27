@@ -9,7 +9,8 @@
     "field-dialogue-host.patch": "6c783ec6ec1f71b374beaee6e4a52766a2273c13afe0d8f433459227aeced8b6",
     "field-dialogue-test.patch": "b354bc44a0c7ab0b0ad5008d06e3f970a6ef86e48494961faa6cfc348ceff896",
     "first-draw.patch": "9c40210177f11f24558f54e03dd0971d11509a041079150a88a968b1a6bc935f",
-    "ds-camera-return.patch": "e7bbb780078f36579bb276abd91b3fa1b5d4502323549da030e884b5bffc6ae0"
+    "ds-camera-return.patch": "e7bbb780078f36579bb276abd91b3fa1b5d4502323549da030e884b5bffc6ae0",
+    "field-light-contour.patch": "b8e1519b51f02c3f9a4064c9bc9619dedeaba56a7a704355789fbae40f1f2918"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -70,7 +71,7 @@
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_light.h": [
       null,
-      "8411deb97b675b71e4cbc44f0989cde47d87c9f3ba5a83fef84b96e2a3eff5a1"
+      "37e835792a8aac0d3d7a61a002a3d410121df71b4d01a0b44492e53f8ef1619c"
     ],
     "app/src/main/cpp/test/CMakeLists.txt": [
       "125a5232644f1700eec99f93bc3be135db1df62cee11d9777b50e42ceee80524",
@@ -78,7 +79,7 @@
     ],
     "app/src/main/cpp/test/field_light_test.cpp": [
       null,
-      "c310ecc34fe5bb6716b92b2ee97170f5c21d42fbff73495c93e6f2ffbbe4a0f7"
+      "93336fd9977c0d6238ad904380213b60e5240ea008e37d1b5c79e6ac38dad634"
     ],
     "app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt": [
       "599f511a437c509dbde73c40c3ba154b6226f8d4c3cc2963932ca130ecbb2a9c",

@@ -364,6 +364,26 @@ def ds_panel(data):
       <small>Separate Windows runner · {escape(run["runnerSha256"][:12])} · No Android or wireless result</small>"""
 
 
+def contour_panel(run):
+    for key in ("hostPassed", "hostTotal", "mutations", "acceptedBefore", "acceptedAfter"):
+        if type(run[key]) is not int or run[key] < 0:
+            raise ValueError("Invalid light contour counts")
+    total, trials = run["hostTotal"], run["mutations"]
+    if (not total or not trials or run["hostPassed"] > total or
+            max(run["acceptedBefore"], run["acceptedAfter"]) > trials or
+            type(run["cleanAccepted"]) is not bool):
+        raise ValueError("Incomplete light contour evidence")
+    clean = "recognized" if run["cleanAccepted"] else "rejected"
+    ok = run["cleanAccepted"] and run["hostPassed"] == total and not run["acceptedAfter"]
+    return f"""
+      <h3>GBA light contours · 3D and 4D · {escape(run["date"])}</h3>
+      <p class="{'pass' if ok else 'review'}">PC lighting checks · {run["hostPassed"]}/{total}.
+        The detector {clean} the original Seaglass gym opening.
+        False positives on synthetic slits · before {run["acceptedBefore"]}/{trials}
+        · after {run["acceptedAfter"]}/{trials}.</p>
+      <small>Offline mask checks · ARM64 library {escape(run["arm64LibrarySha256"][:12])}</small>"""
+
+
 def section(data):
     profiles = data["policy"]
     patch = (HERE / "patches/multiplayer-preview.patch").read_text(encoding="utf8")
@@ -514,6 +534,7 @@ def section(data):
     return f"""{START}
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
+{contour_panel(data["lightContour"])}
 {camera_return}
 {device_retest(data)}
       <h3>GBA town cameras on PC · {escape(camera["date"])} · {escape(camera["source"])}</h3>

@@ -1,0 +1,67 @@
+--- a/app/src/main/cpp/scene3d/pk_scene3d_light.h
++++ b/app/src/main/cpp/scene3d/pk_scene3d_light.h
+@@ -23,6 +23,7 @@
+     // and at least three solid black rows between the aperture and the box.
+     const bool box = dialogue && radius <= 27 && !dark(px[136 * w + 5]) && !dark(px[136 * w + 234]);
+     int white = 0;
++    int lastY = -1, lastLo = 0, lastHi = 0;
+     for (int y = 0; y < h; ++y) {
+         const uint32_t* row = px + y * w;
+         int lo = 0, hi = w;
+@@ -42,6 +43,18 @@
+             continue;
+         }
+         if (y == 0 || y == h - 1 || std::abs(lo + hi - w) > 2) return false;
++        // Radial tolerance alone accepts thin disconnected slits near the
++        // poles. Moving those slits with the camera exposes unrelated scenery.
++        // Require one continuous opening, tapering away from the middle.
++        // Allow one pixel of edge rounding on either side.
++        if (lastY >= 0) {
++            if (y != lastY + 1) return false;
++            if (y < h / 2 && (lo > lastLo + 1 || hi < lastHi - 1)) return false;
++            if (y > h / 2 && (lo < lastLo - 1 || hi > lastHi + 1)) return false;
++        }
++        lastY = y;
++        lastLo = lo;
++        lastHi = hi;
+         const int half = (hi - lo) / 2, d2 = half * half + dy * dy;
+         if (d2 < inner || d2 > outer) return false;
+         for (int x = lo; x < hi; ++x) if (row[x]) return false;
+--- a/app/src/main/cpp/test/field_light_test.cpp
++++ b/app/src/main/cpp/test/field_light_test.cpp
+@@ -54,6 +54,25 @@
+     for (int y = 0; y < 160; ++y) for (int x = 0; x < 240; ++x)
+         p[y * 240 + x] = std::abs(y - 80) < 24 && std::abs(x - 120) < 24 ? 0 : black;
+     expect(!match(), "square");
++    for (int r = 8; r <= 76; ++r) {
++        circle(r);
++        expect(match(), "round opening across zoom steps");
++        p[(80 - r - 1) * 240 + 120] = 0;
++        expect(!match(), "detached upper light pixel");
++        circle(r);
++        p[(80 + r + 1) * 240 + 120] = 0;
++        expect(!match(), "detached lower light pixel");
++    }
++    circle(24);
++    std::fill_n(p.begin() + 58 * 240, 240, black);
++    expect(!match(), "black strip separating upper edge");
++    circle(24);
++    std::fill_n(p.begin() + 102 * 240, 240, black);
++    expect(!match(), "black strip separating lower edge");
++    circle(24);
++    std::fill_n(p.begin() + 102 * 240, 240, black);
++    p[102 * 240 + 120] = 0;
++    expect(!match(), "light pinched before widening at lower edge");
+     bool dialogue = false;
+     auto classify = [&](bool bent = false) {
+         return pks3::fieldLightMask(p.data(), p.size(), 240, 160, bent, &dialogue);
+@@ -98,6 +117,9 @@
+     message(24);
+     std::replace(p.begin(), p.end(), 0xffffffffu, 0xff987654u);
+     expect(!classify(), "unrecognized coloured panel");
++    message(24);
++    p[106 * 240 + 120] = 0;
++    expect(!classify() && !dialogue, "detached slit above dialogue");
+     message(34);
+     expect(!classify(), "light too close to dialogue");
+     message(24);

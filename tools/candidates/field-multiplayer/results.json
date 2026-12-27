@@ -1889,6 +1889,16 @@
     },
     "issue": "3D and 4D each reproduced the same image when started directly and after a switch. Main RAM and DTCM differed from Normal 2D in all three games. Shared RAM and ITCM matched. HeartGold also varied on native reload. The impact on gameplay is unknown. Player faces appeared darker in 4D. The PC setup times include graphics initialization."
   },
+  "lightContour": {
+    "date": "2026-12-27",
+    "hostPassed": 247,
+    "hostTotal": 247,
+    "mutations": 9,
+    "acceptedBefore": 9,
+    "acceptedAfter": 0,
+    "cleanAccepted": true,
+    "arm64LibrarySha256": "854c933dbcd7486da143aa2c5c1c27681cc8ee55e72c87ffad40147986757a3b"
+  },
   "dsReturn": {
     "date": "2026-12-27",
     "sourceRevision": "cfb2230d163b9f2d98d74fce9c276d0c1734171c",

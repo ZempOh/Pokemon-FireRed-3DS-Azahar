@@ -231,3 +231,36 @@ Eight checkpoints compare the native game output and position during
 movement. For profiles with a fallback, the three native captures are
 also compared byte for byte. This test does not measure Android performance
 or exercise the Android 2D+ filters.
+
+## Game Boy replay checks
+
+Use a private GB-capable PC runner. The GBA shot writer assumes 240 × 160
+and must not be used for Game Boy buffers. The December 27 run used the
+first-draw PC sources with a local s3run adapter. The adapter checks state
+load success, records 160 × 144 native frames and uses the 256 × 144
+viewport at x = −48 and y = 0. Each input starts with a fresh process and
+no battery save. Use the same ROM, fixed clock and starting state across
+all three configurations. Disable the GBA GL renderer throughout.
+
+| Folder | PC environment in addition to S3_OFF=1 |
+| --- | --- |
+| native | Leave S3_WIDE and S3_FLAT unset |
+| flat | S3_WIDE=1 and S3_FLAT=1 |
+| voxel | S3_WIDE=1 with S3_FLAT unset |
+
+The checker reads ROOT/PROFILE for towns and ROOT/indoor/PROFILE for rooms.
+Each contains the three folders above with script.txt from check_gb.SCRIPT,
+out.log and view0 through view7 captures. Use .gbraw for native pixels and
+.expanded for the two wide outputs, four bytes per pixel in RGBX order.
+Log each shot with its native dimensions, wide dimensions and scene number
+before the standard hash line. Check process exit codes separately.
+
+~~~sh
+python check_gb.py PRIVATE_ROOT
+python -m unittest test_gb
+~~~
+
+Keep the local runner, inputs and captures private. A nonuniform output
+that differs from flat Expand only shows that rendering changed. Inspect
+the images separately for appearance. The GB host does not supply reliable
+partner coordinates, so the checker makes no position or network claim.

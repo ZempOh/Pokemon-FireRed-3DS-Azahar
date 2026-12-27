@@ -257,6 +257,11 @@ def section(data):
     if after.keys() != towns.keys() or any(after[k]["path"] != v["path"] for k, v in towns.items()):
         raise ValueError("Camera paths changed between baseline and retest")
 
+    gb = data["gbReplay"]
+    if set(gb) != {"blue-en", "crystal-en", "gold-en", "red-en", "silver-en", "yellow-en"} or any(
+            result != {"town": 8, "indoor": 8} for result in gb.values()):
+        raise ValueError("Incomplete Game Boy replay results")
+    gb_checks = sum(sum(result.values()) for result in gb.values())
     movement = startup["movement"]
     if movement.keys() != after.keys():
         raise ValueError("Missing or unexpected movement profiles")
@@ -288,6 +293,8 @@ def section(data):
         modes = result.get("modes", {})
         cells = [MENUS[profile["menu"]], f"Thor {device} → Thor {data['followUp']['menuMatches'][key]} · both matched", "Hash matched" if scene else None,
                  None, scene, scene, ", ".join(modes.get("1", [])), ", ".join(modes.get("2", [])), result.get("link")]
+        if key in gb:
+            cells[2] = "Town and room · native and Expand center matched"
         latest_session = startup.get("liveSessions", {}).get(key)
         session = latest_session or data["followUp"].get("additionalSessions", {}).get(key)
         concerns = set()
@@ -363,6 +370,11 @@ def section(data):
         3D → 4D → 3D selected. All {samples} paired checkpoints matched on emulator clock,
         native frame hash, game state hash and map position. All {pixels} fallback captures
         matched the native pixels byte for byte. Camera availability is reported separately.</p>
+      <p><strong>PC only · {len(gb)} Game Boy and Game Boy Color profiles</strong><br>
+        A separate PC runner replayed a town and a room in each game. All {gb_checks} checkpoints
+        matched across native, flat Expand and voxel runs on frame hash, state hash and native RGB.
+        Flat Expand preserved the center 160 × 144 pixels. Voxel output differed from flat Expand
+        at every checkpoint. This comparison does not verify the Android camera or multiplayer.</p>
       <small>First-draw APK SHA-256 {escape(startup["apkSha256"])}</small>
 {gym_panel(data)}
       <details>

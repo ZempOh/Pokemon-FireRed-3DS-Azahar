@@ -1526,6 +1526,48 @@
         },
         "observed": "Thor 1 hosted. Thor 2 received the prompt after walking. The trackers agreed on a four-tile horizontal and one-tile vertical separation in Pallet Town. Both showed Together inside the house. The visitor disappeared when the guest went outside. The host received the disconnect notice. All 326 prior save and state files retained their hashes.",
         "issue": "Both cameras remained overhead after selecting 4D. The house had black margins in Expand. Practice Battle rejected an empty party. Trainer Trail declined Compare bosses and requested a map and a guide with bosses. Neither activity ran. Shared story and Co-op challenges were unavailable."
+      },
+      "letsgo": {
+        "link": "Shared Map",
+        "date": "2026-12-27",
+        "devices": {
+          "1": {
+            "samples": 118,
+            "meanFps": 59.68,
+            "minFps": 57.5,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 428915,
+            "fatalLogEntries": 0,
+            "intactFiles": 147,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead",
+            "launch": "automatic prompt"
+          },
+          "2": {
+            "samples": 118,
+            "meanFps": 59.68,
+            "minFps": 57.4,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 491953,
+            "fatalLogEntries": 0,
+            "intactFiles": 185,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead",
+            "launch": "prompt after walking"
+          }
+        },
+        "observed": "Thor 1 hosted. Both trackers agreed on three horizontal and four vertical tiles of separation. The visitor disappeared when the host entered the house and returned after the host stepped outside. The guest received the disconnect notice. All 332 prior save and state files retained their hashes. Both devices switched from Expand to Original, then Stretch and back to Expand. Stretch widened the scene. Expand kept the center scale and showed more on each side. On a 0–255 scale, mean absolute RGB error against the Stretch reference was 2.18 on Thor 1 and 2.78 on Thor 2. Against the Expand reference it was 3.33 and 2.89, respectively.",
+        "issue": "Selecting 4D left both cameras overhead. The indoor scene had black margins in Expand. Both party panels were empty despite the visible overworld companion. Practice Battle and Trainer Trail were not tested."
       }
     }
   }

@@ -185,3 +185,22 @@ manifest contains two objects, `private` and `external`, mapping paths to
 hashes. The checker compares each reported file count with its own baseline,
 excluding mutable `shared_prefs/` settings. It does not read device files
 or compare their hashes. Keep both manifests local.
+
+## Thor aspect checks
+
+Use Pillow 9.1 or later and three private, uncropped 1920 × 1080 top-screen
+captures. Keep the player stationary in a textured, well-lit GBA field with
+the same graphics mode, zoom and camera. Run the following from this folder.
+
+~~~sh
+python check_aspect.py original.png stretch.png expand.png
+python -m unittest test_aspect
+~~~
+
+The checker compares the center of each wide frame with both the Original
+frame and its horizontally resized field. It checks that both side bars
+fill in. Mean absolute errors are measured per RGB channel on a 0–255 scale.
+An expected match must score at most 12 and beat the alternative by at least
+5. These thresholds are screening heuristics. Moving scenery, dark interiors
+and broad flat areas can give inconclusive results. Inspect the edges for
+clipping or incorrect tiles separately. Keep captures out of Git.

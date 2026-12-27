@@ -1398,6 +1398,46 @@
         },
         "observed": "Thor 2 hosted. The trackers showed opposite two-tile offsets in Celanto Town. The visitor disappeared when one player entered a house. Both trackers showed Together during dialogue inside. The guest received the disconnect notice. All 307 prior save and state files retained their hashes. Session averages include launch time and cover different intervals.",
         "issue": "Both cameras stayed overhead after selecting 4D in town. Expand showed black margins indoors. Thor 2 skipped the Wi-Fi Adventure prompt even after relaunching in 3D. Opening Shared Map from Settings worked. Shared story and Co-op challenges were unavailable. The library disabled trade and battle."
+      },
+      "odyssey": {
+        "link": "Shared Map",
+        "date": "2026-12-27",
+        "devices": {
+          "1": {
+            "samples": 115,
+            "meanFps": 59.69,
+            "minFps": 57.8,
+            "maxFps": 59.9,
+            "underruns": 0,
+            "pssKiB": 394734,
+            "fatalLogEntries": 0,
+            "intactFiles": 138,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead"
+          },
+          "2": {
+            "samples": 115,
+            "meanFps": 59.67,
+            "minFps": 56.8,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 376893,
+            "fatalLogEntries": 0,
+            "intactFiles": 176,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead"
+          }
+        },
+        "observed": "Thor 1 hosted. After both players walked south, the trackers agreed on a four-tile east/west separation in Fibernia. The visitor disappeared during the map change and returned inside the Pokémon Center. The trackers showed two shared maps and a three-tile north/south separation. The host received the disconnect notice. All 314 prior save and state files retained their hashes.",
+        "issue": "Thor 2 required Settings to start Shared Map. Both devices kept the overhead view after selecting 4D. The outdoor scene appeared darker on Thor 1. Shared story and Co-op challenges were unavailable. Practice Battle and Trainer Trial were visible but untested."
       }
     }
   }

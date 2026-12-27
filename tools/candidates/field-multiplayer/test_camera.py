@@ -51,6 +51,7 @@ class CameraChecks(unittest.TestCase):
     def test_live_coverage_requires_both_peers(self):
         data = json.loads(Path(__file__).with_name("results.json").read_bytes())
         run = data["followUp"]
+        data["startupRetest"]["liveSessions"] = {}
         sample = run.pop("additionalSessions")["frlgplus"]
         self.assertIn("Live multiplayer tested · 1/26", section(data))
         run["additionalSessions"] = {"frlgplus": sample}
@@ -70,5 +71,19 @@ class CameraChecks(unittest.TestCase):
         profiles["firered"]["direct4D"]["recovered"] = 0
         self.assertIn(f"In {total - 1}/{total} scenes", section(data))
         del profiles["firered"]
+        with self.assertRaises(ValueError):
+            section(data)
+
+    def test_distinct_live_profiles_across_builds(self):
+        data = json.loads(Path(__file__).with_name("results.json").read_bytes())
+        current = data["startupRetest"]
+        prior = data["followUp"]["additionalSessions"]
+        classic = current["liveSessions"]["classic"]
+        data["followUp"]["additionalSessions"] = {"leafgreen-en": prior["leafgreen-en"]}
+        current["liveSessions"] = {"classic": classic, "leafgreen-en": deepcopy(prior["leafgreen-en"])}
+        html = section(data)
+        self.assertIn("Live multiplayer tested · 3/26", html)
+        self.assertIn("Shared Map · " + current["apkSha256"][:10], html)
+        del current["liveSessions"]["leafgreen-en"]["devices"]["2"]
         with self.assertRaises(ValueError):
             section(data)

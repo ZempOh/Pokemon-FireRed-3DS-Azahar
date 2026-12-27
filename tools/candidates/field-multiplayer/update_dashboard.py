@@ -157,13 +157,18 @@ def device_retest(data):
                        f'Cold library launch · {stats["coldLibraryMs"]} ms<br>'
                        f'{integrity(stats["saveIntegrity"])}</p>')
     sessions = []
+    latest = []
+    startup = data["startupRetest"]
+    current = startup.get("liveSessions", {})
     linked = {"firered": fire, **run.get("additionalSessions", {})}
     if "firered" in run.get("additionalSessions", {}):
         raise ValueError("FireRed already has a session")
-    for key, case in linked.items():
+    entries = [(sessions, key, case) for key, case in linked.items()]
+    entries.extend((latest, key, case) for key, case in current.items())
+    for group, key, case in entries:
         if key not in profiles or set(case["devices"]) != {"1", "2"}:
             raise ValueError("Live coverage requires a registered profile and both peers")
-        if key == "firered":
+        if group is sessions and key == "firered":
             if not case["network"].strip():
                 raise ValueError("Missing FireRed session observations")
             continue
@@ -173,17 +178,20 @@ def device_retest(data):
         rates = " · ".join(f'Thor {n} · {r["meanFps"]:.2f} fps mean over {r["samples"]} samples'
                            for n, r in case["devices"].items())
         warning = f'<p class="review">🟡 {escape(case["issue"])}</p>' if case.get("issue") else ""
-        sessions.append(f'<h3>{names} · {escape(case["link"])} · {escape(case["date"])}</h3>'
+        group.append(f'<h3>{names} · {escape(case["link"])} · {escape(case["date"])}</h3>'
                         f'<p>{escape(case["observed"])}<br>{rates}</p>'
                         f'{warning}')
+    coverage = set(linked) | set(current)
     native = run["nativeChecks"]
     return f"""
-      <h3>Latest device checks · {escape(run["date"])} · {run["apkSha256"][:10]}</h3>
-      <p><strong class="pass">🟢 {len(matches)}/{len(profiles)} multiplayer menus matched</strong>
-        after the lighting fix. Thor 1 checked {counts[1]} profiles and Thor 2 checked {counts[2]}.
-        The comparison included the game title and the trade, battle, Co-op and Shared Map rows.</p>
-      <p><strong>Live multiplayer tested · {len(linked)}/{len(profiles)} profiles ({len(linked) / len(profiles):.0%})</strong><br>
-        This counts distinct games with two connected devices. Menu checks and PC replays are excluded.</p>
+      <p><strong>Live multiplayer tested · {len(coverage)}/{len(profiles)} profiles ({len(coverage) / len(profiles):.0%})</strong><br>
+        Distinct games played on both devices across builds. Menu checks and PC replays are excluded.</p>
+      <h3>First-draw build · {escape(startup["date"])} · {escape(startup["apkSha256"][:10])}</h3>
+      <p>{escape(startup["deviceStatus"])}</p>
+      {"".join(latest)}
+      <h3>Earlier lighting build · {escape(run["date"])} · {escape(run["apkSha256"][:10])}</h3>
+      <p><strong class="pass">🟢 {len(matches)}/{len(profiles)} multiplayer menus matched</strong>.
+        Thor 1 checked {counts[1]} profiles and Thor 2 checked {counts[2]}. The comparison included the game title and the trade, battle, Co-op and Shared Map rows.</p>
       <p><strong>FireRed · {escape(", ".join(fire["modes"]))}</strong><br>{escape(fire["network"])}</p>
       <div class="hardware">{"".join(results)}</div>
       <p class="review">🟡 {escape(fire["review"])}</p>
@@ -244,7 +252,8 @@ def section(data):
         modes = result.get("modes", {})
         cells = [MENUS[profile["menu"]], f"Thor {device} → Thor {data['followUp']['menuMatches'][key]} · both matched", "Hash matched" if scene else None,
                  None, scene, scene, ", ".join(modes.get("1", [])), ", ".join(modes.get("2", [])), result.get("link")]
-        session = data["followUp"].get("additionalSessions", {}).get(key)
+        latest_session = startup.get("liveSessions", {}).get(key)
+        session = latest_session or data["followUp"].get("additionalSessions", {}).get(key)
         concerns = set()
         if key in towns:
             label = "Town · fallback"
@@ -266,7 +275,8 @@ def section(data):
                     concerns.add(column)
                     modes_seen.append(test["limitation"])
                 cells[column] = ", ".join(modes_seen)
-            cells[8] = session["link"]
+            build = startup if latest_session else data["followUp"]
+            cells[8] = session["link"] + " · " + build["apkSha256"][:10]
         row = [f'<tr><th scope="row">{escape(profile["name"])}</th>']
         for i, (label, value) in enumerate(zip(headers, cells, strict=True)):
             tone = "pass" if value else "pending"
@@ -303,7 +313,6 @@ def section(data):
       <p>All {startup["nativeStatePairs"]} pairs of game frame and state hashes matched the baseline.
         The {startup["fallbackFrames"]} fallback frames also matched byte for byte.
         These checks used the PC runner and one town per profile.</p>
-      <p class="review">🟡 ARM64 QA · {escape(startup["deviceStatus"])}</p>
       <small>First-draw APK SHA-256 {escape(startup["apkSha256"])}</small>
 {gym_panel(data)}
       <details>

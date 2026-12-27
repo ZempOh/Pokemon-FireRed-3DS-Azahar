@@ -1273,6 +1273,48 @@
     },
     "nativeStatePairs": 51,
     "fallbackFrames": 30,
-    "deviceStatus": "Awaiting Android testing"
+    "deviceStatus": "Installed and verified on both Thors. The player and visitor were visible during play. The very first Android frame was not measured.",
+    "liveSessions": {
+      "classic": {
+        "link": "Shared Map",
+        "date": "2026-12-27",
+        "devices": {
+          "1": {
+            "samples": 142,
+            "meanFps": 59.68,
+            "minFps": 55.9,
+            "maxFps": 59.8,
+            "pssKiB": 420458,
+            "underruns": 0,
+            "fatalLogEntries": 0,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D",
+              "4D Mode"
+            ],
+            "intactFiles": 129
+          },
+          "2": {
+            "samples": 142,
+            "meanFps": 59.67,
+            "minFps": 57.8,
+            "maxFps": 59.7,
+            "pssKiB": 444988,
+            "underruns": 0,
+            "fatalLogEntries": 0,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D",
+              "4D Mode"
+            ],
+            "intactFiles": 166
+          }
+        },
+        "observed": "Both players moved independently and switched through all four views. In 4D the camera moved behind the player. The visitor disappeared when one player entered the house and returned when both met inside. Both trackers agreed indoors. The guest received a notice when the host disconnected. All 295 prior save and state files kept their hashes.",
+        "issue": "Thor 2 required opening Shared Map again from Settings. The library disabled trades and battles for Classic, while the in-game menu still listed them. Neither action was attempted."
+      }
+    }
   }
 }

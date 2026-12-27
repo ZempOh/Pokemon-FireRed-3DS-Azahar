@@ -1568,6 +1568,48 @@
         },
         "observed": "Thor 1 hosted. Both trackers agreed on three horizontal and four vertical tiles of separation. The visitor disappeared when the host entered the house and returned after the host stepped outside. The guest received the disconnect notice. All 332 prior save and state files retained their hashes. Both devices switched from Expand to Original, then Stretch and back to Expand. Stretch widened the scene. Expand kept the center scale and showed more on each side. On a 0–255 scale, mean absolute RGB error against the Stretch reference was 2.18 on Thor 1 and 2.78 on Thor 2. Against the Expand reference it was 3.33 and 2.89, respectively.",
         "issue": "Selecting 4D left both cameras overhead. The indoor scene had black margins in Expand. Both party panels were empty despite the visible overworld companion. Practice Battle and Trainer Trail were not tested."
+      },
+      "unbound": {
+        "link": "Shared Map",
+        "date": "2026-12-27",
+        "devices": {
+          "1": {
+            "samples": 154,
+            "meanFps": 59.69,
+            "minFps": 57.8,
+            "maxFps": 59.9,
+            "underruns": 0,
+            "pssKiB": 426824,
+            "fatalLogEntries": 0,
+            "intactFiles": 150,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead",
+            "launch": "automatic prompt"
+          },
+          "2": {
+            "samples": 154,
+            "meanFps": 59.69,
+            "minFps": 57.5,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 393963,
+            "fatalLogEntries": 0,
+            "intactFiles": 188,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead",
+            "launch": "prompt after walking"
+          }
+        },
+        "observed": "Thor 1 hosted. Both trackers showed the players 15 tiles apart at the Polder Town docks. Thor 2 spoke to the sailor and sailed to Seaport City. Each tracker showed the other town, and the guest received the disconnect notice. All 338 prior save and state files retained their hashes. Both devices passed Original, Stretch and Expand checks in 3D by the water. Mean absolute RGB errors on a 0–255 scale were 2.33 and 2.97 for Stretch, and 3.09 and 3.46 for Expand.",
+        "issue": "The 4D camera stayed overhead on both devices. The library listed partial support for trades and battles. Neither was attempted. Shared story and Co-op challenges were unavailable. The return ferry required a ticket."
       }
     }
   }

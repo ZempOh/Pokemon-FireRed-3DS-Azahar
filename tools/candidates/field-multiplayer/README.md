@@ -199,7 +199,8 @@ python -m unittest test_aspect
 
 The checker compares the center of each wide frame with both the Original
 frame and its horizontally resized field. It checks that both side bars
-fill in. Mean absolute errors are measured per RGB channel on a 0–255 scale.
+fill in. Each wide side band must also show horizontal variation to rule
+out flat or repeated edge columns. Mean absolute errors are measured per RGB channel on a 0–255 scale.
 An expected match must score at most 12 and beat the alternative by at least
 5. These thresholds are screening heuristics. Moving scenery, dark interiors
 and broad flat areas can give inconclusive results. Inspect the edges for

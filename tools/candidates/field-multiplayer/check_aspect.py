@@ -21,6 +21,15 @@ def measure(original, stretch, expand):
     if min(bands(stretch) + bands(expand)) < 10:
         raise ValueError("Side bars or dark scene in a wide capture")
 
+    # A bright band can still be a single column smeared across the edge.
+    # Exclude the system gesture indicator near the screen boundary.
+    for frame in (stretch, expand):
+        for x in (24, 1770):
+            left = frame.crop((x, 220, x + 110, 800))
+            right = frame.crop((x + 16, 220, x + 126, 800))
+            if mean(ImageStat.Stat(ImageChops.difference(left, right)).mean) < 1:
+                raise ValueError("Flat or clamped screen edge, use a textured field")
+
     def error(im, reference):
         delta = ImageChops.difference(im, reference).crop((200, 210, 1720, 862))
         return mean(ImageStat.Stat(delta).mean)

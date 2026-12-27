@@ -35,3 +35,13 @@ class AspectTests(unittest.TestCase):
                      (self.original, self.stretch, self.expand.resize((960, 540)))]:
             with self.subTest(args=args), self.assertRaises(ValueError):
                 measure(*args)
+
+    def test_reject_clamped_edge_on_either_side(self):
+        for x in (0, 1770):
+            edge = Image.new("RGB", (150, 1080), "silver")
+            ImageDraw.Draw(edge).rectangle((0, 400, 149, 700), fill="navy")
+            for index in (1, 2):
+                frames = [self.original, self.stretch.copy(), self.expand.copy()]
+                frames[index].paste(edge, (x, 0))
+                with self.subTest(x=x, index=index), self.assertRaisesRegex(ValueError, "edge"):
+                    measure(*frames)

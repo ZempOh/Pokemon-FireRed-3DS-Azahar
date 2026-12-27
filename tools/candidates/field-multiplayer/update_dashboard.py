@@ -161,9 +161,10 @@ def device_retest(data):
         names = escape(profiles[key]["name"])
         rates = " · ".join(f'Thor {n} · {r["meanFps"]:.2f} fps mean over {r["samples"]} samples'
                            for n, r in case["devices"].items())
+        warning = f'<p class="review">🟡 {escape(case["issue"])}</p>' if case.get("issue") else ""
         sessions.append(f'<h3>{names} · {escape(case["link"])} · {escape(case["date"])}</h3>'
                         f'<p>{escape(case["observed"])}<br>{rates}</p>'
-                        f'<p class="review">🟡 {escape(case["issue"])}</p>')
+                        f'{warning}')
     native = run["nativeChecks"]
     return f"""
       <h3>Latest device checks · {escape(run["date"])} · {run["apkSha256"][:10]}</h3>
@@ -198,6 +199,14 @@ def section(data):
         raise ValueError("Hardware menu coverage and registered profiles differ")
     headers = ("Menu policy", "Thor menu", "PC · 2D", "PC · 2D+", "PC · 3D", "PC · 4D",
                "Thor 1 · modes", "Thor 2 · modes", "Live link")
+    camera = data["townCamera"]
+    towns = camera["profiles"]
+    if not towns.keys() <= profiles.keys() or any(
+        entry["path"] not in ("scene", "fallback") for entry in towns.values()
+    ):
+        raise ValueError("Check town camera evidence")
+    active = sum(entry["path"] == "scene" for entry in towns.values())
+    cold = sum(entry["path"] == "scene" and entry["figures"]["warm"] == 0 for entry in towns.values())
     rows = []
     for key, profile in profiles.items():
         scene = data["pcScenes"].get(key)
@@ -211,9 +220,23 @@ def section(data):
         cells = [MENUS[profile["menu"]], f"Thor {device} → Thor {data['followUp']['menuMatches'][key]} · both matched", "Hash matched" if scene else None,
                  None, scene, scene, ", ".join(modes.get("1", [])), ", ".join(modes.get("2", [])), result.get("link")]
         session = data["followUp"].get("additionalSessions", {}).get(key)
+        concerns = set()
+        if key in towns:
+            label = "Town after warm-up" if towns[key]["path"] == "scene" else "Town · fallback"
+            if towns[key]["path"] == "fallback":
+                concerns.update((4, 5))
+            for column in (4, 5):
+                cells[column] = " · ".join(filter(None, (cells[column], label)))
         if session:
-            for number in session["devices"]:
-                cells[5 + int(number)] = ", ".join(session["modes"]) + " · 4D overhead"
+            for number, test in session["devices"].items():
+                if number not in ("1", "2"):
+                    raise ValueError("Unknown device in live session")
+                column = 5 + int(number)
+                modes_seen = list(test.get("modes", []))
+                if test.get("limitation"):
+                    concerns.add(column)
+                    modes_seen.append(test["limitation"])
+                cells[column] = ", ".join(modes_seen)
             cells[8] = session["link"]
         row = [f'<tr><th scope="row">{escape(profile["name"])}</th>']
         for i, (label, value) in enumerate(zip(headers, cells, strict=True)):
@@ -223,7 +246,7 @@ def section(data):
             if i == 6 and "gym" in result:
                 tone = "review"
                 value += " · 3D and 4D retested above"
-            if session and i in (6, 7) and session["issue"]:
+            if i in concerns:
                 tone = "review"
             if i >= 6:
                 tone += " device"
@@ -241,6 +264,11 @@ def section(data):
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
 {device_retest(data)}
+      <h3>GBA town cameras on PC · {escape(camera["date"])} · {escape(camera["source"])}</h3>
+      <p>After warm-up, {active}/{len(towns)} profiles showed the overhead view, angled camera and return to overhead.
+        The other {len(towns) - active} used the fallback path. This check only covers the scene renderer in one town per game.</p>
+      <p class="review">🟡 The first PC draw lacked figures in {cold} scenes. They appeared after 15 more emulated frames.
+        Cold starts on Android need separate verification.</p>
 {gym_panel(data)}
       <details>
         <summary>Earlier build · {data["apkSha256"][:10]} · FireRed and PC results</summary>

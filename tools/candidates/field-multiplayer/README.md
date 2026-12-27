@@ -104,3 +104,36 @@ For example, Thor-Seaglass-3D-Before.png pairs with Thor-Seaglass-3D-After.png.
 Next, run a clean integration build, use disposable pairs to test other games,
 and compare lighting with matched settings. Live trades, linked battles and
 shared story changes remain unverified.
+
+## GBA camera regression checks
+
+Run the local scene runner with its application checks enabled on an existing
+town fixture. Use a 512 by 288 viewport and the appropriate game configuration.
+The checked-in results used the PC WARP renderer. Use the following script.
+
+~~~text
+mode 3
+keys 35 0
+shot warm
+keys 15 0
+shot top
+hash
+mode 4
+keys 35 0
+shot angled
+hash
+mode 3
+keys 30 0
+shot back
+hash
+~~~
+
+Keep each log as out.log in a private folder named for the profile. Run
+`python check_camera.py FOLDER ...` to classify the captures. A fallback
+records that the scene renderer did not draw. It says nothing about how
+the older renderer looks on Android. Check camera angles and player visibility
+in the images before updating townCamera. Run
+`python -m unittest test_camera` and regenerate the dashboard.
+
+Additional live sessions store modes and any limitation on each device.
+Leave modes empty for an untested device. Keep link and camera results separate.

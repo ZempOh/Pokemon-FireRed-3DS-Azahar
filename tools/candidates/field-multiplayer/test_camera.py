@@ -1,0 +1,45 @@
+"""Small offline controls for the town and device coverage matrix."""
+from copy import deepcopy
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from check_camera import classify
+from update_dashboard import section
+
+
+class CameraChecks(unittest.TestCase):
+    def test_logs(self):
+        lines = ["shot warm: figures 0 gl 0"]
+        for i, name in enumerate(("top", "angled", "back"), start=1):
+            lines.extend([f"shot {name}: figures 3 gl 0", f"3D frames {i}"])
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            log = folder / "out.log"
+            text = "\n".join(lines)
+            log.write_text(text)
+            self.assertEqual(classify(folder)["figures"]["warm"], 0)
+            for bad in (text.replace("gl 0", "gl 1"), text.replace("3D frames 3", "3D frames 2"),
+                        text.replace("figures 3", "figures 0"), "\n".join(lines[:-2])):
+                log.write_text(bad)
+                with self.assertRaises(ValueError):
+                    classify(folder)
+            log.write_text(text.replace("figures 3 gl 0", "2D").replace("figures 0 gl 0", "2D")
+                           .replace("frames 1", "frames 0").replace("frames 2", "frames 0")
+                           .replace("frames 3", "frames 0"))
+            self.assertEqual(classify(folder), {"path": "fallback"})
+
+    def test_device_limit_stays_local(self):
+        data = json.loads(Path(__file__).with_name("results.json").read_bytes())
+        sessions = data["followUp"]["additionalSessions"]
+        case = deepcopy(sessions["leafgreen-en"])
+        case.pop("issue", None)
+        case["devices"]["1"].update(modes=["4D Mode"], limitation="")
+        case["devices"]["2"].update(modes=[], limitation="camera pending")
+        data["followUp"]["additionalSessions"] = {"leafgreen-en": case}
+        html = section(data)
+        row = next(line for line in html.splitlines() if "camera pending" in line)
+        self.assertIn('class="pass device">4D Mode</td>', row)
+        self.assertIn('class="review device">camera pending</td>', row)
+        self.assertNotIn("4D overhead", row)

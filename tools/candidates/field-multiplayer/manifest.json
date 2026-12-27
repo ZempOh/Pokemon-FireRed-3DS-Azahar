@@ -8,7 +8,8 @@
     "save-fixture.patch": "7cd0d9a85a79c4f9b8eea935d7c71d505863af83e8a612ab09793d742310f3a9",
     "field-dialogue-host.patch": "6c783ec6ec1f71b374beaee6e4a52766a2273c13afe0d8f433459227aeced8b6",
     "field-dialogue-test.patch": "b354bc44a0c7ab0b0ad5008d06e3f970a6ef86e48494961faa6cfc348ceff896",
-    "first-draw.patch": "9c40210177f11f24558f54e03dd0971d11509a041079150a88a968b1a6bc935f"
+    "first-draw.patch": "9c40210177f11f24558f54e03dd0971d11509a041079150a88a968b1a6bc935f",
+    "ds-camera-return.patch": "e7bbb780078f36579bb276abd91b3fa1b5d4502323549da030e884b5bffc6ae0"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -106,6 +107,10 @@
     "app/src/test/kotlin/com/pokedaisy/app/MultiplayerAvailabilityTest.kt": [
       null,
       "6c92a5be238a549b28fad95d145f7d1136d72b0b0453fd0ff184046f1696ea74"
+    ],
+    "app/src/main/cpp/nds/pk_nds_gl.cpp": [
+      "7eb421426deacc922cab076061b37fc312b4fb1ef0bb92b6e300c36d2e97ea37",
+      "f7b92c2d1168bbe3ba0b023eefc3c2d85966a7c2f34b1c29f4d724fe58712491"
     ]
   }
 }

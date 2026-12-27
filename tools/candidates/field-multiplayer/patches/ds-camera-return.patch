@@ -1,0 +1,49 @@
+--- a/app/src/main/cpp/nds/pk_nds_gl.cpp
++++ b/app/src/main/cpp/nds/pk_nds_gl.cpp
+@@ -275,4 +275,7 @@
+     float turnMost[2] {1.6f, 1.6f}; // how far 4D's camera may turn in a room, to the left and to the right
+     float slide[2] {};              // the lens's shift that keeps a room in the picture (keepRoom): right, up
++    // Retain the original fixed-point offset while the field camera follows
++    // its target. Recomputing it with host trigonometry can shift a pixel.
++    struct { u32 camera, angles, distance, delta[3]; } nativeView {};
+     s32 placed[3] = {};               // camera less target as fieldCamera last wrote it
+     u32 shown = 0;                    // the camera they are of
+@@ -690,4 +693,5 @@
+     gl.roomCartCrc = crc;
+     gl.cameraSlot = gl.slotWait = gl.slotGap = 0;
++    gl.nativeView = {};
+     gl.aside = {};
+     gl.roomField = pk_nds_field_game_rom(bytes, size);
+@@ -1296,4 +1300,5 @@
+         gl.caveFrames = 0;
+         gl.lookX = gl.lookY = gl.lift = gl.liftSpeed = 0;
++        gl.nativeView = {};
+         gl.aside = {};
+         gl.caveLight = 0;
+@@ -1357,4 +1362,26 @@
+     else aside.t = strays ? std::min(aside.t + 1 / 40.0f, 1.0f) : std::max(aside.t - 1 / 75.0f, 0.0f);
+     const float share = aside.share = aside.t * aside.t * (3 - 2 * aside.t);
++    auto& saved = gl.nativeView;
++    const u32 rawDistance = roomRead(nds, camera + kCamDistance);
++    if (camera != own || strays || saved.camera != camera ||
++        saved.angles != angles || saved.distance != rawDistance)
++        saved = {};
++    if (on && !ours && !strays && camera == own && near(distance)) {
++        saved.camera = camera;
++        saved.angles = angles;
++        saved.distance = rawDistance;
++        for (u32 i = 0; i < 3; ++i)
++            saved.delta[i] = roomRead(nds, camera + kCamPos + i * 4) -
++                             roomRead(nds, camera + kCamTarget + i * 4);
++    }
++    if (!on && placed && saved.camera == camera && gl.shown == camera) {
++        for (u32 i = 0; i < 3; ++i) {
++            nds.ARM9Write32(camera + kCamPos + i * 4,
++                           roomRead(nds, camera + kCamTarget + i * 4) + saved.delta[i]);
++            gl.placed[i] = 0;
++        }
++        saved = {};
++        return;
++    }
+     if (!on && !ours) return;
+     if (on && share >= 1 && turns && level.elevation > 0) gl.turns = 30;

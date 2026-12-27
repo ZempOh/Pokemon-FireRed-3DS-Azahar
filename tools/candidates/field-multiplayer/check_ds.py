@@ -56,7 +56,7 @@ def commands(tag):
     return "\n".join(lines) + "\n"
 
 
-def validate_camera(log, fixture, tag):
+def validate_camera(log, fixture, tag, *, return_to_cpu=False):
     expected = {"hg-mid": ("b64a5efb", "60"), "ss-mid": ("968cde08", "60"),
                 "pt-p10": ("9253921d", "415")}[fixture]
     scenes = re.findall(r"DS scene crc=([0-9a-f]+) map=(\d+) ", log)
@@ -64,7 +64,10 @@ def validate_camera(log, fixture, tag):
     if scenes != [expected] * count:
         raise ValueError("Unexpected DS scene or cartridge")
     scales = re.findall(r"^gpu: scale (\d+)$", log, re.M)
-    if scales != re.findall(r"^gpu (\d+)$", commands(tag), re.M):
+    expected_scales = re.findall(r"^gpu (\d+)$", commands(tag), re.M)
+    if return_to_cpu:
+        expected_scales.append("1")
+    if scales != expected_scales:
         raise ValueError("Requested renderer did not activate")
 
 

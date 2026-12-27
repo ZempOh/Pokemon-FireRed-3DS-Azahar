@@ -296,3 +296,31 @@ ITCM. Differences are observations requiring investigation. They do not
 establish save corruption or a gameplay change. GPU activation times
 come from the hw log and include PC initialization costs. They do not
 measure Android frame rate or handheld startup latency.
+
+## Return from DS 3D and 4D to Normal 2D
+
+The DS camera patch retains the native fixed-point offset from the target
+when the field camera takes over. It restores that offset only when the
+camera still has the last position the renderer placed, relative to its
+target. A different camera, a scripted detour or a change in angles or
+distance invalidates the cached value. If no valid offset remains, the
+existing camera reconstruction still applies.
+
+Use the same PC fixture folders, tooling and save isolation described above.
+Each additional process uses check_ds_return.sequence(TAG). Run cpu3 with
+software only. Run nocam3 with the original PC build and DS_NO_CAMERA=1,
+recording that setting in control.txt. Use restore3 and restore4 on the
+original build, then fixA3 and fixA4 on the patched runner. Keep the
+camera enabled for these four runs. Store the patched executable locally
+at PRIVATE_ROOT/fix1/nds_dump.exe. Run the following after all jobs exit
+successfully.
+
+~~~sh
+python check_ds_return.py PRIVATE_ROOT
+python -m unittest test_ds test_ds_return
+~~~
+
+The comparison checks active images against the original direct starts,
+counts memory differences at 1, 30 and 120 frames after returning to software
+and compares both screens at frames 30 and 120. Matching images do not
+establish memory equivalence. Repeat on hardware before promoting the APK.

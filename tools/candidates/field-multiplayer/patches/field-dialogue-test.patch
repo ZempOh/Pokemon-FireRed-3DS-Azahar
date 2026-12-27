@@ -1,0 +1,59 @@
+diff --git a/app/src/main/cpp/test/field_light_test.cpp b/app/src/main/cpp/test/field_light_test.cpp
+--- a/app/src/main/cpp/test/field_light_test.cpp
++++ b/app/src/main/cpp/test/field_light_test.cpp
+@@ -54,6 +54,55 @@
+     for (int y = 0; y < 160; ++y) for (int x = 0; x < 240; ++x)
+         p[y * 240 + x] = std::abs(y - 80) < 24 && std::abs(x - 120) < 24 ? 0 : black;
+     expect(!match(), "square");
++    bool dialogue = false;
++    auto classify = [&](bool bent = false) {
++        return pks3::fieldLightMask(p.data(), p.size(), 240, 160, bent, &dialogue);
++    };
++    auto message = [&](int radius, bool rounded = false) {
++        circle(radius);
++        for (int y = rounded ? 115 : 114; y <= (rounded ? 156 : 157); ++y) {
++            const int inset = rounded ? std::max(1, 6 - std::min(y - 115, 156 - y)) : 2;
++            for (int x = inset; x < 240 - inset; ++x) {
++                const bool edge = x < 8 || x >= 232 || y < 117 || y >= 155;
++                p[y * 240 + x] = edge ? 0xff00cfc0u : 0xffffffffu;
++            }
++        }
++        p[129 * 240 + 45] = 0xff636363u;
++    };
++    message(24);
++    expect(classify() && dialogue, "square-corner dialogue");
++    expect(!match(), "caller unable to separate dialogue");
++    expect(!classify(true) && !dialogue, "dialogue during bent wipe");
++    message(24, true);
++    expect(classify() && dialogue, "round-corner dialogue");
++    circle(24);
++    expect(classify() && !dialogue, "dialogue flag clears on next frame");
++    message(24);
++    p[138 * 240 + 135] = 0x80ffffffu;
++    expect(!classify() && !dialogue, "mixed alpha");
++    message(24);
++    p[136 * 240 + 138] = 0;
++    expect(!classify(), "hole in dialogue");
++    message(24);
++    p[132 * 240 + 1] = 0xffffffffu;
++    expect(!classify(), "asymmetric dialogue");
++    message(24);
++    std::fill_n(p.begin() + 131 * 240, 240, black);
++    expect(!classify(), "gap in dialogue");
++    message(24);
++    p[113 * 240 + 115] = 0xff666666u;
++    expect(!classify(), "extra overlay between light and dialogue");
++    message(24);
++    p[2 * 240 + 117] = 0xffffffffu;
++    expect(!classify(), "additional top overlay");
++    message(24);
++    std::replace(p.begin(), p.end(), 0xffffffffu, 0xff987654u);
++    expect(!classify(), "unrecognized coloured panel");
++    message(34);
++    expect(!classify(), "light too close to dialogue");
++    message(24);
++    std::fill_n(p.begin(), 114 * 240, black);
++    expect(!classify(), "message without light");
+     std::fill(p.begin(), p.end(), 0);
+     expect(!match(), "transparent frame");
+     std::printf("Field light checks passed %d\n", checks);

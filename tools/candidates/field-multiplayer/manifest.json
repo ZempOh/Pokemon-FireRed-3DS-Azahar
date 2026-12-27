@@ -5,7 +5,9 @@
     "partner-motion.patch": "ce4f0df081a691d56b5588457cf2ca35c746b7420dca74fc09a6785855062416",
     "multiplayer-preview.patch": "d813663cc2c2846749859b7c663116dad71ff68e2d8ddbf5a40077ca123260c2",
     "relay.patch": "b25cced32b41d680b524d6fdf542bbcb0e34eeb9fd25636bcdedabd314039ff7",
-    "save-fixture.patch": "7cd0d9a85a79c4f9b8eea935d7c71d505863af83e8a612ab09793d742310f3a9"
+    "save-fixture.patch": "7cd0d9a85a79c4f9b8eea935d7c71d505863af83e8a612ab09793d742310f3a9",
+    "field-dialogue-host.patch": "6c783ec6ec1f71b374beaee6e4a52766a2273c13afe0d8f433459227aeced8b6",
+    "field-dialogue-test.patch": "b354bc44a0c7ab0b0ad5008d06e3f970a6ef86e48494961faa6cfc348ceff896"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -62,11 +64,11 @@
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_host.cpp": [
       "8b0f9b47daf1a65080ebf69de6d8f7ea033ea0f6629c0536e0174097ca2bd3f5",
-      "2c73d7a1e8b4b6394adf7e6e9a0b05fe7be5dba3f4d70a3e91fd8ed2525bd9a8"
+      "28ec05c37157878719ea0e6a9be5ebbbf77614cb9f59c7888b425bb46f0fa955"
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_light.h": [
       null,
-      "ecaa9fb654aa8e0a6a8ebd495de6a218fed3bba5999bf7d34cb2e792a557c9fd"
+      "8411deb97b675b71e4cbc44f0989cde47d87c9f3ba5a83fef84b96e2a3eff5a1"
     ],
     "app/src/main/cpp/test/CMakeLists.txt": [
       "125a5232644f1700eec99f93bc3be135db1df62cee11d9777b50e42ceee80524",
@@ -74,7 +76,7 @@
     ],
     "app/src/main/cpp/test/field_light_test.cpp": [
       null,
-      "05dc4e27fcbae53204d6d0efba8bcd2b1058a02271dddd171aee5bde23231d73"
+      "c310ecc34fe5bb6716b92b2ee97170f5c21d42fbff73495c93e6f2ffbbe4a0f7"
     ],
     "app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt": [
       "599f511a437c509dbde73c40c3ba154b6226f8d4c3cc2963932ca130ecbb2a9c",

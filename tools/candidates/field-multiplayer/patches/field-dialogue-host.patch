@@ -1,0 +1,97 @@
+diff --git a/app/src/main/cpp/scene3d/pk_scene3d_host.cpp b/app/src/main/cpp/scene3d/pk_scene3d_host.cpp
+--- a/app/src/main/cpp/scene3d/pk_scene3d_host.cpp
++++ b/app/src/main/cpp/scene3d/pk_scene3d_host.cpp
+@@ -128,8 +128,12 @@
+ bool quadInit() {
+     static const char* vs = "#version 300 es\nout vec2 u;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));u=p;gl_Position=vec4(p*2.-1.,0.,1.);}";
+     // Outside the game's screen only a dark that reaches its edge goes on (a cave without Flash, a wipe).
+-    static const char* fs = "#version 300 es\nprecision highp float;in vec2 u;out vec4 o;uniform sampler2D t;uniform vec4 r;uniform float s,b;uniform vec2 z;"   // b: the lines are bent, and their pattern goes on above and below (View::lines)
+-        "void main(){vec2 p=vec2(gl_FragCoord.x-r.x,r.w-(gl_FragCoord.y-r.y))/r.zw*z;"
++    static const char* fs = "#version 300 es\nprecision highp float;in vec2 u;out vec4 o;uniform sampler2D t;uniform vec4 r,sc;uniform float b;uniform vec2 z;"   // b: the lines are bent, and their pattern goes on above and below (View::lines)
++        "void main(){vec2 p=vec2(gl_FragCoord.x-r.x,r.w-(gl_FragCoord.y-r.y))/r.zw*z;float s=sc.x;"
++        // For a separate message use its original screen rectangle and filtering.
++        // Everywhere else sample the light, extending its black gap over the box.
++        "if(sc.y>0.){vec2 size=z*sc.y;vec2 a=vec2(gl_FragCoord.x-sc.z,size.y-(gl_FragCoord.y-sc.w))/size*z;"
++        "if(a.y>=113.){p=a;s=sc.y;}else p.y=min(p.y,112.);}"
+         "vec2 e=floor(p+.5);vec2 q=(e+clamp((p-e)*s,-.5,.5))/z;if(b>.5)q.y=fract(q.y);vec4 c=texture(t,clamp(q,vec2(.5)/z,1.-vec2(.5)/z));"
+         "bool past=p.x<0.||p.y<0.||p.x>z.x||p.y>z.y;if(past&&(c.a<.99||max(c.r,max(c.g,c.b))>.03))discard;o=c;}";
+     auto make = [](GLenum k, const char* src) { const GLuint s = glCreateShader(k); glShaderSource(s, 1, &src, nullptr); glCompileShader(s); return s; };
+@@ -162,7 +166,8 @@
+     // A cave or gym light belongs to the player, even when the camera stops at a wall.
+     float midX = .5f, midY = .5f, tile = 0;
+     const float even = quadScale(v, sw, sh);
+-    const bool lamp = fieldLightMask(px.data(), px.size(), sw, sh, bent) && gl->playerAt(&midX, &midY, &tile);
++    bool dialogue = false;
++    const bool lamp = fieldLightMask(px.data(), px.size(), sw, sh, bent, &dialogue) && gl->playerAt(&midX, &midY, &tile);
+     const float k = lamp ? std::clamp(tile * (float) v.h / 16, even * .75f, even * 3) : even;
+     const float w = (float) sw * k, h = (float) sh * k;
+     quadSize(sw, sh);
+@@ -170,7 +175,10 @@
+     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+     glBindFramebuffer(GL_FRAMEBUFFER, v.framebuffer); glViewport(v.x, v.y, v.w, v.h);
+     glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+-    glUseProgram(quadProg); glUniform1i(glGetUniformLocation(quadProg, "t"), 0); glUniform1f(glGetUniformLocation(quadProg, "s"), k); glUniform1f(glGetUniformLocation(quadProg, "b"), bent ? 1.f : 0.f); glUniform2f(glGetUniformLocation(quadProg, "z"), (float) sw, (float) sh);
++    glUseProgram(quadProg); glUniform1i(glGetUniformLocation(quadProg, "t"), 0); glUniform1f(glGetUniformLocation(quadProg, "b"), bent ? 1.f : 0.f); glUniform2f(glGetUniformLocation(quadProg, "z"), (float) sw, (float) sh);
++    const GLint scales = glGetUniformLocation(quadProg, "sc");
++    if (lamp && dialogue) glUniform4f(scales, k, even, std::floor((float) v.x + ((float) v.w - (float) sw * even) / 2), std::floor((float) v.y + ((float) v.h - (float) sh * even) / 2));
++    else glUniform4f(scales, k, 0, 0, 0);
+     glUniform4f(glGetUniformLocation(quadProg, "r"), std::floor((float) v.x + (float) v.w * midX - w / 2), std::floor((float) v.y + (float) v.h * midY - h / 2), w, h);
+     glBindVertexArray(quadVao); glDrawArrays(GL_TRIANGLES, 0, 3);
+     glDisable(GL_BLEND); glBindTexture(GL_TEXTURE_2D, 0); glBindVertexArray(0); glUseProgram(0);
+diff --git a/app/src/main/cpp/scene3d/pk_scene3d_light.h b/app/src/main/cpp/scene3d/pk_scene3d_light.h
+--- a/app/src/main/cpp/scene3d/pk_scene3d_light.h
++++ b/app/src/main/cpp/scene3d/pk_scene3d_light.h
+@@ -8,9 +8,10 @@
+ namespace pks3 {
+
+ // Only a single, centered, round opening in opaque darkness may move with the
+-// field camera. Keep text, coloured overlays, bent battle wipes and other
+-// screen sizes in the native screen rectangle.
+-inline bool fieldLightMask(const uint32_t* px, size_t n, int w, int h, bool bent) {
++// field camera. A caller that can keep a dialogue box fixed may also accept
++// a separate opaque GBA message below the light. Reject other mixed overlays.
++inline bool fieldLightMask(const uint32_t* px, size_t n, int w, int h, bool bent, bool* dialogue = nullptr) {
++    if (dialogue) *dialogue = false;
+     if (bent || w != 240 || h != 160 || !px || n != 240 * 160) return false;
+     const auto dark = [](uint32_t p) { return (p & 0xfff8f8f8u) == 0xff000000u; };
+     if (!dark(px[0]) || !dark(px[n - 1]) || px[80 * 240 + 120]) return false;
+@@ -18,22 +19,38 @@
+     while (radius < 120 && !px[80 * 240 + 120 + radius]) ++radius;
+     if (radius < 8 || radius > 76) return false;  // avoid holes clipped at the texture edge
+     const int inner = (radius - 3) * (radius - 3), outer = (radius + 3) * (radius + 3);
++    // The two Emerald frames have square or rounded corners, a white interior,
++    // and at least three solid black rows between the aperture and the box.
++    const bool box = dialogue && radius <= 27 && !dark(px[136 * w + 5]) && !dark(px[136 * w + 234]);
++    int white = 0;
+     for (int y = 0; y < h; ++y) {
+         const uint32_t* row = px + y * w;
+         int lo = 0, hi = w;
+         while (lo < w && dark(row[lo])) ++lo;
+         const int dy = std::abs(2 * y + 1 - h) / 2;
+         if (lo == w) {
+-            if (dy < radius - 3) return false;
++            if (dy < radius - 3 || (box && y >= 115 && y <= 156)) return false;
+             continue;
+         }
+         while (hi > lo && dark(row[hi - 1])) --hi;
++        if (box && y >= 114 && y <= 157) {
++            if (lo < 1 || lo > 8 || lo + hi != w) return false;
++            for (int x = lo; x < hi; ++x) {
++                if ((row[x] >> 24) != 255 || dark(row[x])) return false;
++                white += row[x] == 0xffffffffu;
++            }
++            continue;
++        }
+         if (y == 0 || y == h - 1 || std::abs(lo + hi - w) > 2) return false;
+         const int half = (hi - lo) / 2, d2 = half * half + dy * dy;
+         if (d2 < inner || d2 > outer) return false;
+         for (int x = lo; x < hi; ++x) if (row[x]) return false;
+     }
++    if (box) {
++        if (white < 5200) return false;
++        *dialogue = true;
++    }
+     return true;
+ }
+
+ }  // namespace pks3

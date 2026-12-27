@@ -157,7 +157,18 @@ def device_retest(data):
                        f'Cold library launch · {stats["coldLibraryMs"]} ms<br>'
                        f'{integrity(stats["saveIntegrity"])}</p>')
     sessions = []
-    for key, case in run.get("additionalSessions", {}).items():
+    linked = {"firered": fire, **run.get("additionalSessions", {})}
+    if "firered" in run.get("additionalSessions", {}):
+        raise ValueError("FireRed already has a session")
+    for key, case in linked.items():
+        if key not in profiles or set(case["devices"]) != {"1", "2"}:
+            raise ValueError("Live coverage requires a registered profile and both peers")
+        if key == "firered":
+            if not case["network"].strip():
+                raise ValueError("Missing FireRed session observations")
+            continue
+        if not case["link"].strip() or not case["observed"].strip():
+            raise ValueError("Live coverage requires session observations")
         names = escape(profiles[key]["name"])
         rates = " · ".join(f'Thor {n} · {r["meanFps"]:.2f} fps mean over {r["samples"]} samples'
                            for n, r in case["devices"].items())
@@ -171,6 +182,8 @@ def device_retest(data):
       <p><strong class="pass">🟢 {len(matches)}/{len(profiles)} multiplayer menus matched</strong>
         after the lighting fix. Thor 1 checked {counts[1]} profiles and Thor 2 checked {counts[2]}.
         The comparison included the game title and the trade, battle, Co-op and Shared Map rows.</p>
+      <p><strong>Live multiplayer tested · {len(linked)}/{len(profiles)} profiles ({len(linked) / len(profiles):.0%})</strong><br>
+        This counts distinct games with two connected devices. Menu checks and PC replays are excluded.</p>
       <p><strong>FireRed · {escape(", ".join(fire["modes"]))}</strong><br>{escape(fire["network"])}</p>
       <div class="hardware">{"".join(results)}</div>
       <p class="review">🟡 {escape(fire["review"])}</p>

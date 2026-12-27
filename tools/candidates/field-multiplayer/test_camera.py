@@ -43,3 +43,17 @@ class CameraChecks(unittest.TestCase):
         self.assertIn('class="pass device">4D Mode</td>', row)
         self.assertIn('class="review device">camera pending</td>', row)
         self.assertNotIn("4D overhead", row)
+
+    def test_live_coverage_requires_both_peers(self):
+        data = json.loads(Path(__file__).with_name("results.json").read_bytes())
+        run = data["followUp"]
+        sample = run.pop("additionalSessions")["frlgplus"]
+        self.assertIn("Live multiplayer tested · 1/26", section(data))
+        run["additionalSessions"] = {"frlgplus": sample}
+        self.assertIn("Live multiplayer tested · 2/26", section(data))
+        for key, item in (("frlgplus", {**sample, "devices": {"1": sample["devices"]["1"]}}),
+                          ("frlgplus", {**sample, "observed": " "}),
+                          ("firered", sample)):
+            run["additionalSessions"] = {key: item}
+            with self.assertRaises(ValueError):
+                section(data)

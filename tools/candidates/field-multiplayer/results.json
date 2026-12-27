@@ -784,6 +784,46 @@
             "limitation": "4D overhead"
           }
         }
+      },
+      "frlgplus": {
+        "date": "2026-12-27",
+        "link": "Shared Map",
+        "observed": "Both players moved independently in Pallet Town. The visitor disappeared when the host entered the house and returned when the guest followed. Both trackers agreed indoors. The guest disconnected and the host received a notice. All 289 prior save and state files retained their hashes.",
+        "issue": "Both devices stayed overhead after selecting 4D Mode. In Expand on Thor 1, black space surrounded the small room near its entrance.",
+        "devices": {
+          "1": {
+            "samples": 65,
+            "meanFps": 59.64,
+            "minFps": 55.6,
+            "maxFps": 59.8,
+            "pssKiB": 319166,
+            "underruns": 0,
+            "fatalLogEntries": 0,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead",
+            "intactFiles": 126
+          },
+          "2": {
+            "samples": 65,
+            "meanFps": 59.67,
+            "minFps": 57.6,
+            "maxFps": 59.7,
+            "pssKiB": 365468,
+            "underruns": 0,
+            "fatalLogEntries": 0,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead",
+            "intactFiles": 163
+          }
+        }
       }
     }
   },

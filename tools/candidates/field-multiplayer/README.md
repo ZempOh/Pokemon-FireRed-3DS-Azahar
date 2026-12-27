@@ -390,3 +390,28 @@ with Python and a JDK using the command below.
 ~~~sh
 python check_trial_storage.py app.jar kotlin-stdlib.jar --jdk-bin /path/to/jdk/bin
 ~~~
+
+## December 27 field checks
+
+The Shared Map launch request now waits for a fresh recognized sample and
+opens once, even if the player stands still on resume. AdventureLaunchTest
+covers deferred, cancelled and restored requests. The device comparison uses
+independent disposable progress for each build and profile. Only completed
+two-device sessions count toward the live profile total. Compare positions
+after movement settles, since reports can arrive between the two captures.
+
+The standard 3D outdoor renderer adds a translucent pass for hidden partner
+pixels before drawing the visible guest. It skips indoor, cave, reflection,
+tall grass and sculpted views. For the PC regression use guest_visibility.txt
+with the same Crystal town fixture and identical runner settings on both
+builds. Store raw readbacks, input script and logs outside the repository.
+
+~~~sh
+python check_guest_visibility.py /private/control /private/proposed
+python -m unittest discover
+python update_dashboard.py --check
+~~~
+
+The manifest also requires the matching LanLinkAdventure.kt and renderer
+inputs. Trial builds share the QA ID. Avoid downgrading to a build without
+trial isolation while disposable game copies are present.

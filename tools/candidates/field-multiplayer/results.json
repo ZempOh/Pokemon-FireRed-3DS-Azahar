@@ -2247,7 +2247,8 @@
             "intactFiles": 191
           }
         },
-        "observed": "Pallet Town. Trackers showed three tiles west and east. Thor 2 needed Settings to join. Snow appeared only on Thor 1."
+        "observed": "Pallet Town. Trackers showed three tiles west and east. Thor 2 needed Settings to join. Snow appeared only on Thor 1.",
+        "build": "isolated"
       },
       "seaglass": {
         "devices": {
@@ -2272,7 +2273,8 @@
             "intactFiles": 191
           }
         },
-        "observed": "Littleroot Town. The two trackers agreed on two tiles east/west and two north/south. Both visitors appeared in angled views."
+        "observed": "Littleroot Town. The two trackers agreed on two tiles east/west and two north/south. Both visitors appeared in angled views.",
+        "build": "isolated"
       },
       "better-emerald-2": {
         "devices": {
@@ -2297,7 +2299,8 @@
             "intactFiles": 191
           }
         },
-        "observed": "Rougeport City. Both trackers updated. The captures showed six tiles west versus four east during movement. Thor 1 joined through Settings."
+        "observed": "Rougeport City. Both trackers updated. The captures showed six tiles west versus four east during movement. Thor 1 joined through Settings.",
+        "build": "isolated"
       },
       "fakemon": {
         "devices": {
@@ -2322,7 +2325,8 @@
             "intactFiles": 191
           }
         },
-        "observed": "Pallet Town. Both linked. One tracker showed six tiles west, the other five east during movement. Thor 1 used Settings."
+        "observed": "Pallet Town. Both linked. One tracker showed six tiles west, the other five east during movement. Thor 1 used Settings.",
+        "build": "isolated"
       },
       "lazarus": {
         "devices": {
@@ -2347,7 +2351,8 @@
             "intactFiles": 191
           }
         },
-        "observed": "Both trackers showed two tiles east/west and one north/south. Both players opened Shared Map through Settings."
+        "observed": "Both trackers showed two tiles east/west and one north/south. Both players opened Shared Map through Settings.",
+        "build": "isolated"
       },
       "modern-emerald": {
         "devices": {
@@ -2372,7 +2377,8 @@
             "intactFiles": 191
           }
         },
-        "observed": "Littleroot Town. Both automatic prompts opened. The two trackers agreed on a two-tile offset in both axes. The guest appeared in angled and overhead views."
+        "observed": "Littleroot Town. Both automatic prompts opened. The two trackers agreed on a two-tile offset in both axes. The guest appeared in angled and overhead views.",
+        "build": "isolated"
       },
       "red-en": {
         "devices": {
@@ -2397,7 +2403,393 @@
             "intactFiles": 191
           }
         },
-        "observed": "Pallet Town. The trackers agreed at three tiles. The visible guest moved between the flat and dimensional views."
+        "observed": "Pallet Town. The trackers agreed at three tiles. The visible guest moved between the flat and dimensional views.",
+        "build": "isolated"
+      },
+      "blue-en": {
+        "devices": {
+          "1": {
+            "samples": 10,
+            "meanFps": 59.49,
+            "minFps": 57.6,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 318247,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 10,
+            "meanFps": 59.49,
+            "minFps": 57.6,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 419204,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Pallet Town. Opposite three-tile offsets with the partner visible on both screens.",
+        "build": "isolated"
+      },
+      "yellow-en": {
+        "devices": {
+          "1": {
+            "samples": 10,
+            "meanFps": 59.3,
+            "minFps": 55.7,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 454897,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 10,
+            "meanFps": 59.49,
+            "minFps": 57.6,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 420932,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Pallet Town. Both peers automatically offered a link. The partner and three-tile offset were visible in both views.",
+        "build": "isolated"
+      },
+      "gold-en": {
+        "devices": {
+          "1": {
+            "samples": 11,
+            "meanFps": 59.28,
+            "minFps": 55.1,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 502639,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 11,
+            "meanFps": 59.52,
+            "minFps": 57.7,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 435925,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "New Bark Town. Both trackers agreed on two tiles. The sign overlapped the visitor in the overhead view. Check visibility at this camera position.",
+        "build": "isolated"
+      },
+      "silver-en": {
+        "devices": {
+          "1": {
+            "samples": 11,
+            "meanFps": 59.51,
+            "minFps": 57.5,
+            "maxFps": 59.8,
+            "underruns": 0,
+            "pssKiB": 421311,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 10,
+            "meanFps": 59.31,
+            "minFps": 55.8,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 432358,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "New Bark Town. The flat and angled views agreed on two tiles. The sign partially covered the guest on Thor 2.",
+        "build": "isolated"
+      },
+      "crystal-en": {
+        "devices": {
+          "1": {
+            "samples": 11,
+            "meanFps": 59.53,
+            "minFps": 57.8,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 505190,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 11,
+            "meanFps": 59.52,
+            "minFps": 57.7,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 439298,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "New Bark Town. Both trackers showed two tiles. A roof obscured most of a character on Thor 1 and a sign overlapped the guest on Thor 2.",
+        "build": "isolated"
+      },
+      "heartgold-en": {
+        "devices": {
+          "1": {
+            "samples": 13,
+            "meanFps": 59.83,
+            "minFps": 59.8,
+            "maxFps": 60.2,
+            "underruns": 0,
+            "pssKiB": 647810,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 13,
+            "meanFps": 59.84,
+            "minFps": 59.7,
+            "maxFps": 60.1,
+            "underruns": 0,
+            "pssKiB": 639857,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "New Bark Town. Both DS fixtures resumed and paired. After movement the trackers agreed on three tiles east/west and one north/south.",
+        "build": "pairing"
+      },
+      "soulsilver-en": {
+        "devices": {
+          "1": {
+            "samples": 13,
+            "meanFps": 59.85,
+            "minFps": 59.7,
+            "maxFps": 60.2,
+            "underruns": 0,
+            "pssKiB": 684407,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 13,
+            "meanFps": 59.84,
+            "minFps": 59.7,
+            "maxFps": 60.1,
+            "underruns": 0,
+            "pssKiB": 734315,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "New Bark Town. Both peers paired and the trackers agreed on three tiles east/west and one north/south in contrasting views.",
+        "build": "pairing"
+      },
+      "platinum": {
+        "devices": {
+          "1": {
+            "samples": 13,
+            "meanFps": 59.84,
+            "minFps": 59.8,
+            "maxFps": 60.1,
+            "underruns": 0,
+            "pssKiB": 749437,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 13,
+            "meanFps": 59.85,
+            "minFps": 59.7,
+            "maxFps": 60.2,
+            "underruns": 0,
+            "pssKiB": 742366,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Twinleaf Town bedroom, US revision 0. Partners moved indoors. Both trackers agreed on two tiles east/west and one north/south.",
+        "build": "pairing"
+      }
+    },
+    "pairingSha256": "8efd332d535412167fbd41df8a76ccc2020e00a467a48079033f7f1fd5fae72a",
+    "pairingSource": "73c2854",
+    "retests": {
+      "lazarus": {
+        "devices": {
+          "1": {
+            "samples": 12,
+            "meanFps": 59.53,
+            "minFps": 57.6,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 573185,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 12,
+            "meanFps": 59.23,
+            "minFps": 54.0,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 596324,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Both pairing prompts appeared without opening Settings. The two trackers agreed on a two-tile displacement in each axis.",
+        "launch": [
+          "auto",
+          "auto"
+        ]
+      },
+      "ash-gray": {
+        "devices": {
+          "1": {
+            "samples": 11,
+            "meanFps": 59.49,
+            "minFps": 57.4,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 357589,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 11,
+            "meanFps": 59.5,
+            "minFps": 57.5,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 346738,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Both prompts opened automatically. At rest the trackers agreed on three tiles east/west and two north/south. Weather differed across devices.",
+        "launch": [
+          "auto",
+          "auto"
+        ]
+      },
+      "better-emerald-2": {
+        "devices": {
+          "1": {
+            "samples": 12,
+            "meanFps": 59.53,
+            "minFps": 57.7,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 361650,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 12,
+            "meanFps": 59.54,
+            "minFps": 57.8,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 392663,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Both prompts opened automatically. After two seconds at rest the trackers agreed on three tiles east/west and two north/south.",
+        "launch": [
+          "auto",
+          "auto"
+        ]
+      },
+      "fakemon": {
+        "devices": {
+          "1": {
+            "samples": 11,
+            "meanFps": 59.44,
+            "minFps": 56.8,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 352881,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 11,
+            "meanFps": 59.45,
+            "minFps": 56.9,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 323583,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Both prompts opened automatically. Both trackers agreed on three tiles east/west and two north/south after two seconds at rest.",
+        "launch": [
+          "auto",
+          "auto"
+        ]
+      }
+    },
+    "visibility": {
+      "source": "b2cf1c0",
+      "apkSha256": "2547453122622f8279dc4ca4d62f7b2bd24acc4af6c3f9da3dba33da59b5f2e7",
+      "apkBytes": 42949576,
+      "sessions": {
+        "crystal-en": {
+          "devices": {
+            "1": {
+              "samples": 12,
+              "meanFps": 59.37,
+              "minFps": 55.7,
+              "maxFps": 59.7,
+              "underruns": 0,
+              "pssKiB": 424058,
+              "fatalLogEntries": 0,
+              "intactFiles": 153
+            },
+            "2": {
+              "samples": 12,
+              "meanFps": 59.52,
+              "minFps": 57.5,
+              "maxFps": 59.7,
+              "underruns": 0,
+              "pssKiB": 432600,
+              "fatalLogEntries": 0,
+              "intactFiles": 191
+            }
+          },
+          "observed": "New Bark Town. Partner silhouettes now show through the roof on Thor 1 and the sign on Thor 2. Both trackers reported a two-tile separation."
+        },
+        "modern-emerald": {
+          "devices": {
+            "1": {
+              "samples": 12,
+              "meanFps": 59.53,
+              "minFps": 57.7,
+              "maxFps": 59.7,
+              "underruns": 0,
+              "pssKiB": 399289,
+              "fatalLogEntries": 0,
+              "intactFiles": 153
+            },
+            "2": {
+              "samples": 12,
+              "meanFps": 59.53,
+              "minFps": 57.7,
+              "maxFps": 59.7,
+              "underruns": 0,
+              "pssKiB": 391633,
+              "fatalLogEntries": 0,
+              "intactFiles": 191
+            }
+          },
+          "observed": "Littleroot Town. The sculpted and overhead views both showed the partner, with matching two-tile offsets in each axis."
+        }
       }
     },
     "protected": {

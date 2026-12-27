@@ -383,6 +383,8 @@ def contour_panel(run):
         The detector {clean} the original Seaglass gym opening.
         False positives on synthetic slits · before {run["acceptedBefore"]}/{trials}
         · after {run["acceptedAfter"]}/{trials}.</p>
+      <p>PC gym replay · Seaglass and Modern Emerald matched 24/24 baseline images and
+        10/10 state checkpoints during walking, dialogue and 3D/4D switches inside Dewford Gym.</p>
       <small>Offline mask checks · ARM64 library {escape(run["arm64LibrarySha256"][:12])}</small>"""
 
 
@@ -513,7 +515,8 @@ def section(data):
                 cells[8] += f" · Thor {number} via {method}"
         trial = data["thorTrials"]
         if key in trial["sessions"]:
-            cells[8] = "Shared Map · " + trial["apkSha256"][:10]
+            build_key = "pairingSha256" if trial["sessions"][key]["build"] == "pairing" else "apkSha256"
+            cells[8] = "Shared Map · " + trial[build_key][:10]
             for number in ("1", "2"):
                 cells[5 + int(number)] = "Trial gameplay · " + str(trial["sessions"][key]["devices"][number]["meanFps"]) + " FPS"
         row = [f'<tr><th scope="row">{escape(profile["name"])}</th>']

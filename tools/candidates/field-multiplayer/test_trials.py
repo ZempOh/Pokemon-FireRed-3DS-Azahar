@@ -13,7 +13,9 @@ class TrialChecks(unittest.TestCase):
         self.run = self.data["thorTrials"]
 
     def test_menu_is_not_live(self):
+        self.run["visibility"]["sessions"].clear()
         self.run["sessions"].clear()
+        self.run["retests"].clear()
         self.assertIn("Live multiplayer tested · 11/26", section(self.data))
         self.run["menuPeers"]["ash-gray"] = 1
         with self.assertRaisesRegex(ValueError, "menu evidence"):
@@ -30,4 +32,16 @@ class TrialChecks(unittest.TestCase):
             trials_panel(self.data)
         self.run["menuApk"] = self.run["apkSha256"]
         with self.assertRaisesRegex(ValueError, "identity"):
+            trials_panel(self.data)
+
+    def test_retests_are_not_counted_twice(self):
+        from copy import deepcopy
+        first = self.run["sessions"]["ash-gray"]
+        again = deepcopy(first)
+        again["launch"] = ["auto", "auto"]
+        self.run["retests"]["ash-gray"] = again
+        count = len(self.run["sessions"]) + 11
+        self.assertIn(f"Live multiplayer tested · {count}/26", section(self.data))
+        again["launch"].pop()
+        with self.assertRaisesRegex(ValueError, "Incomplete pairing"):
             trials_panel(self.data)

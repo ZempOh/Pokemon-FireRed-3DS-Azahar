@@ -227,6 +227,47 @@ def device_retest(data):
         The APK retained {native["sameJniExports"]} JNI exports and {native["unchangedApkEntries"]} unchanged entries.</p>"""
 
 
+def ds_panel(data):
+    run = data["dsReplay"]
+    games = run["profiles"]
+    if set(games) != {"platinum", "heartgold-en", "soulsilver-en"}:
+        raise ValueError("Incomplete DS profile set")
+    panels = []
+    for key, case in games.items():
+        if set(case["samePixels"]) != {"3", "4"} or not all(
+                isinstance(v, bool) for v in case["samePixels"].values()):
+            raise ValueError("Missing DS screenshot comparison")
+        if len(case["switchMs"]) != 2 or not all(
+                type(v) is int and v >= 0 for v in case["switchMs"]):
+            raise ValueError("Invalid DS timings")
+        def counts(label):
+            values = []
+            for mode in ("3", "4"):
+                counts = case[label][mode]
+                if set(counts) != {"mainram", "swram", "itcm", "dtcm"} or not all(
+                        type(n) is int and n >= 0 for n in counts.values()):
+                    raise ValueError("Invalid DS memory comparison")
+                values.append(str(sum(counts.values())))
+            return " / ".join(values)
+        times = " / ".join(f"{v/1000:.1f}" for v in case["switchMs"])
+        title = escape(data["policy"][key]["name"])
+        panels.append(f'<p><strong>{title}</strong><br>GPU setup in seconds · {times}<br>'
+                      f'Identical direct and switched images · {sum(case["samePixels"].values())}/2<br>'
+                      f'Changed bytes vs native · {counts("camera")}<br>'
+                      f'Fresh process · {counts("direct")}<br>'
+                      f'Native reload control · {counts("reload")}</p>')
+    return f"""
+      <h3>DS camera replay · PC build DS30 · {escape(run["date"])}</h3>
+      <p>HeartGold and SoulSilver used a town scene. Platinum used a bedroom.
+        Each test sampled 24 frames after loading. Two independent Normal 2D runs per game
+        matched on both screens and in all four memory regions.</p>
+      <p>Pairs show 3D first and 4D second. The same process switched from software to GPU twice.
+        Separate runs enabled the GPU before loading. The native control reloaded twice without GPU rendering.</p>
+      <div class="hardware">{"".join(panels)}</div>
+      <p class="review">🟡 {escape(run["issue"])}</p>
+      <small>Separate Windows runner · {escape(run["runnerSha256"][:12])} · No Android or wireless result</small>"""
+
+
 def section(data):
     profiles = data["policy"]
     patch = (HERE / "patches/multiplayer-preview.patch").read_text(encoding="utf8")
@@ -293,6 +334,11 @@ def section(data):
         modes = result.get("modes", {})
         cells = [MENUS[profile["menu"]], f"Thor {device} → Thor {data['followUp']['menuMatches'][key]} · both matched", "Hash matched" if scene else None,
                  None, scene, scene, ", ".join(modes.get("1", [])), ", ".join(modes.get("2", [])), result.get("link")]
+        if key in data["dsReplay"]["profiles"]:
+            cells[2] = "DS30 · native repeat matched"
+            for column in (4, 5):
+                cells[column] = "DS30 · image captured, check memory"
+                concerns.add(column)
         if key in gb:
             cells[2] = "Town and room · native and Expand center matched"
         latest_session = startup.get("liveSessions", {}).get(key)
@@ -376,6 +422,7 @@ def section(data):
         Flat Expand preserved the center 160 × 144 pixels. Voxel output differed from flat Expand
         at every checkpoint. This comparison does not verify the Android camera or multiplayer.</p>
       <small>First-draw APK SHA-256 {escape(startup["apkSha256"])}</small>
+{ds_panel(data)}
 {gym_panel(data)}
       <details>
         <summary>Earlier build · {data["apkSha256"][:10]} · FireRed and PC results</summary>

@@ -264,3 +264,35 @@ Keep the local runner, inputs and captures private. A nonuniform output
 that differs from flat Expand only shows that rendering changed. Inspect
 the images separately for appearance. The GB host does not supply reliable
 partner coordinates, so the checker makes no position or network claim.
+
+## DS camera checks on Windows
+
+These are separate DS30 desktop checks. They use the PC nds_dump runner
+with JIT and hardware ANGLE. Do not use an existing save. The runner writes
+to the supplied save path, so each process needs its own disposable blank
+copy and its own working directory. Keep all screen captures, memory dumps,
+logs, local game material and executables private.
+
+For each fixture in check_ds.PROFILES, create TAG-FIXTURE folders beneath
+PRIVATE_ROOT. The tags are clean1, clean2, ctrl, hw, direct3 and direct4.
+Supply the same starting fixture as start.st. Write check_ds.commands(TAG)
+to script.txt and create the numbered dump directories referenced by that
+script. Feed the script to the runner on stdin and capture both streams
+to out.log. Check every exit code before running the verifier.
+
+~~~sh
+python check_ds.py PRIVATE_ROOT
+python -m unittest test_ds
+~~~
+
+The two clean runs compare independent native starts. The ctrl run
+repeats the native load twice within a single process. The hw run
+switches to the GPU after loading for each camera. The direct runs start
+a separate process for each camera and activate the GPU before loading.
+All comparisons use 24 frames per sample and scene strength 2.
+
+The verifier counts differing bytes in main RAM, shared RAM, DTCM and
+ITCM. Differences are observations requiring investigation. They do not
+establish save corruption or a gameplay change. GPU activation times
+come from the hw log and include PC initialization costs. They do not
+measure Android frame rate or handheld startup latency.

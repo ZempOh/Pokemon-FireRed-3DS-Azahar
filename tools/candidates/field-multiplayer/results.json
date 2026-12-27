@@ -1725,5 +1725,168 @@
       "town": 8,
       "indoor": 8
     }
+  },
+  "dsReplay": {
+    "date": "2026-12-27",
+    "runnerSha256": "18fbdfed455efbb97ee85e9abdfb4b5530efd392203ceadba20686a8cbfbbea8",
+    "profiles": {
+      "heartgold-en": {
+        "reload": {
+          "3": {
+            "mainram": 4,
+            "swram": 0,
+            "dtcm": 2,
+            "itcm": 0
+          },
+          "4": {
+            "mainram": 6,
+            "swram": 0,
+            "dtcm": 4,
+            "itcm": 0
+          }
+        },
+        "camera": {
+          "3": {
+            "mainram": 51,
+            "swram": 0,
+            "dtcm": 17,
+            "itcm": 0
+          },
+          "4": {
+            "mainram": 55,
+            "swram": 0,
+            "dtcm": 19,
+            "itcm": 0
+          }
+        },
+        "switchMs": [
+          67018,
+          43050
+        ],
+        "direct": {
+          "3": {
+            "mainram": 47,
+            "swram": 0,
+            "dtcm": 15,
+            "itcm": 0
+          },
+          "4": {
+            "mainram": 49,
+            "swram": 0,
+            "dtcm": 15,
+            "itcm": 0
+          }
+        },
+        "samePixels": {
+          "3": true,
+          "4": true
+        }
+      },
+      "soulsilver-en": {
+        "reload": {
+          "3": {
+            "mainram": 0,
+            "swram": 0,
+            "dtcm": 0,
+            "itcm": 0
+          },
+          "4": {
+            "mainram": 0,
+            "swram": 0,
+            "dtcm": 0,
+            "itcm": 0
+          }
+        },
+        "camera": {
+          "3": {
+            "mainram": 47,
+            "swram": 0,
+            "dtcm": 15,
+            "itcm": 0
+          },
+          "4": {
+            "mainram": 49,
+            "swram": 0,
+            "dtcm": 15,
+            "itcm": 0
+          }
+        },
+        "switchMs": [
+          74663,
+          45655
+        ],
+        "direct": {
+          "3": {
+            "mainram": 47,
+            "swram": 0,
+            "dtcm": 15,
+            "itcm": 0
+          },
+          "4": {
+            "mainram": 49,
+            "swram": 0,
+            "dtcm": 15,
+            "itcm": 0
+          }
+        },
+        "samePixels": {
+          "3": true,
+          "4": true
+        }
+      },
+      "platinum": {
+        "reload": {
+          "3": {
+            "mainram": 0,
+            "swram": 0,
+            "dtcm": 0,
+            "itcm": 0
+          },
+          "4": {
+            "mainram": 0,
+            "swram": 0,
+            "dtcm": 0,
+            "itcm": 0
+          }
+        },
+        "camera": {
+          "3": {
+            "mainram": 36,
+            "swram": 0,
+            "dtcm": 16,
+            "itcm": 0
+          },
+          "4": {
+            "mainram": 36,
+            "swram": 0,
+            "dtcm": 16,
+            "itcm": 0
+          }
+        },
+        "switchMs": [
+          72830,
+          45335
+        ],
+        "direct": {
+          "3": {
+            "mainram": 36,
+            "swram": 0,
+            "dtcm": 16,
+            "itcm": 0
+          },
+          "4": {
+            "mainram": 36,
+            "swram": 0,
+            "dtcm": 16,
+            "itcm": 0
+          }
+        },
+        "samePixels": {
+          "3": true,
+          "4": true
+        }
+      }
+    },
+    "issue": "3D and 4D each reproduced the same image when started directly and after a switch. Main RAM and DTCM differed from Normal 2D in all three games. Shared RAM and ITCM matched. HeartGold also varied on native reload. The impact on gameplay is unknown. Player faces appeared darker in 4D. The PC setup times include graphics initialization."
   }
 }

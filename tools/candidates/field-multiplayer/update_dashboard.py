@@ -188,6 +188,23 @@ def device_retest(data):
         group.append(f'<h3>{names} · {escape(case["link"])} · {escape(case["date"])}</h3>'
                         f'<p>{escape(case["observed"])}</p><div class="hardware">{"".join(rates)}</div>'
                         f'{warning}')
+    camera_summary = ""
+    if current:
+        angled = overhead = 0
+        for case in current.values():
+            views = set()
+            for device in case["devices"].values():
+                tilt = "4D Mode" in device.get("modes", [])
+                flat = device.get("limitation") == "4D overhead"
+                if tilt and flat:
+                    raise ValueError("Conflicting 4D results for the same device")
+                views.add("angled" if tilt else "overhead" if flat else "unknown")
+            angled += views == {"angled"}
+            overhead += views == {"overhead"}
+        pending = len(current) - angled - overhead
+        camera_summary = f"""
+      <p><strong>Paired sessions on this build · {len(current)}/{len(profiles)}</strong><br>
+        {angled} with angled 4D on both Thors · {overhead} overhead on both · {pending} mixed or unverified</p>"""
     coverage = set(linked) | set(current)
     native = run["nativeChecks"]
     return f"""
@@ -195,6 +212,7 @@ def device_retest(data):
         Distinct games played on both devices across builds. Menu checks and PC replays are excluded.</p>
       <h3>First-draw build · {escape(startup["date"])} · {escape(startup["apkSha256"][:10])}</h3>
       <p>{escape(startup["deviceStatus"])}</p>
+{camera_summary}
       {"".join(latest)}
       <h3>Earlier lighting build · {escape(run["date"])} · {escape(run["apkSha256"][:10])}</h3>
       <p><strong class="pass">🟢 {len(matches)}/{len(profiles)} multiplayer menus matched</strong>.

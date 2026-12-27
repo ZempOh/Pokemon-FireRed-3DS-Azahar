@@ -102,3 +102,23 @@ class CameraChecks(unittest.TestCase):
         devices["2"]["launch"] = "unknown"
         with self.assertRaisesRegex(ValueError, "launch"):
             section(data)
+
+    def test_latest_camera_counts_require_both_devices(self):
+        data = json.loads(Path(__file__).with_name("results.json").read_bytes())
+        latest = data["startupRetest"]["liveSessions"]
+        latest.clear()
+        self.assertNotIn("Paired sessions on this build", section(data))
+        case = deepcopy(data["followUp"]["additionalSessions"]["leafgreen-en"])
+        latest["leafgreen-en"] = case
+        def counts():
+            self.assertIn("Paired sessions on this build · 1/26", section(data))
+            return next(line.strip() for line in section(data).splitlines()
+                        if "with angled 4D on both Thors" in line)
+        self.assertIn("0 with angled 4D on both Thors · 1 overhead on both · 0 mixed or unverified", counts())
+        case["devices"]["1"].update(modes=["4D Mode"], limitation="")
+        self.assertIn("1 mixed or unverified", counts())
+        case["devices"]["2"].update(modes=["4D Mode"], limitation="")
+        self.assertIn("1 with angled 4D on both Thors", counts())
+        case["devices"]["1"]["limitation"] = "4D overhead"
+        with self.assertRaisesRegex(ValueError, "Conflicting 4D"):
+            section(data)

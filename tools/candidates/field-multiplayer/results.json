@@ -1441,7 +1441,7 @@
           }
         },
         "observed": "Thor 1 hosted. After both players walked south, the trackers agreed on a four-tile east/west separation in Fibernia. The visitor disappeared during the map change and returned inside the Pokémon Center. The trackers showed two shared maps and a three-tile north/south separation. The host received the disconnect notice. All 314 prior save and state files retained their hashes.",
-        "issue": "Thor 2 started Shared Map from Settings before moving. Both devices kept the overhead view after selecting 4D. The outdoor scene appeared darker on Thor 1. Shared story and Co-op challenges were unavailable. Practice Battle and Trainer Trial were visible but untested."
+        "issue": "Thor 2 started Shared Map from Settings before moving. Both devices kept the overhead view after selecting 4D. The outdoor scene appeared darker on Thor 1. Shared story and Co-op challenges were unavailable. Practice Battle and Trainer Trail were visible but untested."
       },
       "radical": {
         "link": "Shared Map",
@@ -1483,7 +1483,49 @@
           }
         },
         "observed": "Thor 1 hosted. The Wi-Fi Adventure prompt appeared on Thor 2 after walking east and south in Pallet Town, without reopening Settings. The trackers agreed on opposite five-tile horizontal and one-tile vertical offsets. Visitors disappeared when the players separated and both trackers showed Together during dialogue inside the house. The guest received the disconnect notice. Practice Battle rejected an empty party. All 320 prior save and state files retained their hashes.",
-        "issue": "Selecting 4D kept the overhead view on both devices. Day/night was enabled on Thor 1 and off by default on Thor 2. Thor 1 showed a darker outdoor scene. A full practice battle and Trainer Trial remain untested."
+        "issue": "Selecting 4D kept the overhead view on both devices. Day/night was enabled on Thor 1 and off by default on Thor 2. Thor 1 showed a darker outdoor scene. A full practice battle and Trainer Trail remain untested."
+      },
+      "rocket": {
+        "link": "Shared Map",
+        "date": "2026-12-27",
+        "devices": {
+          "1": {
+            "samples": 103,
+            "meanFps": 59.68,
+            "minFps": 57.5,
+            "maxFps": 59.8,
+            "underruns": 0,
+            "pssKiB": 307964,
+            "fatalLogEntries": 0,
+            "intactFiles": 144,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead",
+            "launch": "automatic prompt"
+          },
+          "2": {
+            "samples": 103,
+            "meanFps": 59.66,
+            "minFps": 55.6,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 425454,
+            "fatalLogEntries": 0,
+            "intactFiles": 182,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead",
+            "launch": "prompt after walking"
+          }
+        },
+        "observed": "Thor 1 hosted. Thor 2 received the prompt after walking. The trackers agreed on a four-tile horizontal and one-tile vertical separation in Pallet Town. Both showed Together inside the house. The visitor disappeared when the guest went outside. The host received the disconnect notice. All 326 prior save and state files retained their hashes.",
+        "issue": "Both cameras remained overhead after selecting 4D. The house had black margins in Expand. Practice Battle rejected an empty party. Trainer Trail declined Compare bosses and requested a map and a guide with bosses. Neither activity ran. Shared story and Co-op challenges were unavailable."
       }
     }
   }

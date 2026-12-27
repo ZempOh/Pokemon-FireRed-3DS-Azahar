@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file:; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Pokédaisy Graphics Progress</title>
   <style>
     :root {
@@ -124,6 +124,24 @@
     #androidQA th, #androidQA td { padding:8px; text-align:left; white-space:nowrap; border-bottom:1px solid var(--line) }
     #androidQA th { position:sticky; top:0; background:#1d2b22 }
     #androidQA .scroll { overflow:auto; max-height:380px }
+    /* Field checks */
+    #fieldMultiplayer { margin:16px 0; padding:16px; border:1px solid var(--line); border-radius:12px }
+    #fieldMultiplayer .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+    #fieldMultiplayer figure { margin:0 }
+    #fieldMultiplayer figure img { width:100%; border-radius:6px; display:block; margin-top:5px }
+    #fieldMultiplayer figcaption { font-size:.85rem; color:var(--muted) }
+    #fieldMultiplayer .pass { color:var(--mint) }
+    #fieldMultiplayer .review { color:var(--amber) }
+    #fieldMultiplayer .pending { color:var(--muted) }
+    #fieldMultiplayer .matrix th:first-child { white-space:normal; min-width:9rem }
+    #fieldMultiplayer p { line-height:1.5; margin:8px 0; font-size:0.925rem }
+    #fieldMultiplayer summary { padding:10px 0; font-weight:650; cursor:pointer; color:var(--mint) }
+    #fieldMultiplayer table { border-collapse:collapse; width:100%; font-size:0.875rem }
+    #fieldMultiplayer th, #fieldMultiplayer td { padding:8px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap }
+    #fieldMultiplayer thead th { position:sticky; top:0; background:#1d2b22 }
+    #fieldMultiplayer .matrix { overflow:auto; max-height:420px }
+    #fieldMultiplayer small { color:var(--muted); overflow-wrap:anywhere }
+    /* End field checks */
   </style>
 </head>
 <body>
@@ -135,6 +153,92 @@
   </header>
   <main>
     <h1>Graphics upgrade progress</h1>
+    <!-- field-multiplayer begin -->
+    <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
+      <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
+      <p><strong><span class="pass">845 passed</span> · 0 failed · 1 skipped</strong> in 91 PC test suites.
+        The ARM64 QA package passed signature and code checks. Installation and live play on two Thors remain untested.</p>
+      <p>In Seaglass and Modern Emerald the gym light now follows the player in 3D and 4D.
+        All 12 native frame and state comparisons matched.
+        The light detector took a median 5.47 µs per call on PC, excluding drawing.</p>
+      <p>Partner movement passed 384 classic and 1,025 DS path checks.
+        The menu matched all 26 game policies, including 2 limited, 3 closed and 1 unknown.
+        A menu check does not verify a trade, battle or connection.</p>
+      <details>
+        <summary>View 26 profiles and visual checks</summary>
+        <p>Cells name the scene inspected on PC. ○ means untested on this candidate.
+          The native hash check compares the original game frame during replay.
+          Shared Map and Co-op remain selectable even where there is no trade room.</p>
+        <div class="matrix" tabindex="0" role="region" aria-label="Per-game checks">
+          <table><thead><tr><th>Game</th><th>Trade and battle menu</th><th>Normal 2D</th><th>2D+</th>
+          <th>3D</th><th>4D Mode</th><th>Live link</th></tr></thead><tbody>
+          <tr><th scope="row">Ash Gray</th><td class="review">No room</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Better Than Better Emerald 2</th><td class="">Cable</td><td class="pass">Hash matched</td><td class="pending" aria-label="Untested">○</td><td class="pass">Town and gym control</td><td class="pass">Town and gym control</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Blue</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Crystal</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Dragonsden 1.5</th><td class="review">Unknown</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Emerald Seaglass</th><td class="review">Limited</td><td class="pass">Hash matched</td><td class="pending" aria-label="Untested">○</td><td class="pass">Dewford Gym</td><td class="pass">Dewford Gym</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Fakemon FireRed</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">FireRed</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">FireRed &amp; LeafGreen+</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">FireRed Rocket Edition</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Gaia 3.2</th><td class="review">No room</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Gold</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">HeartGold</th><td class="">DS wireless</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Lazarus</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">LeafGreen</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Let&#x27;s Go Pikachu</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Modern Emerald 3.6</th><td class="">Cable</td><td class="pass">Hash matched</td><td class="pending" aria-label="Untested">○</td><td class="pass">Dewford Gym</td><td class="pass">Dewford Gym</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Odyssey 4.1.1</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Platinum</th><td class="">DS wireless</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Pokémon Classic</th><td class="review">No room</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Radical Red</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Red</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Silver</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">SoulSilver</th><td class="">DS wireless</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Unbound</th><td class="review">Limited</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          <tr><th scope="row">Yellow</th><td class="">Cable</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td><td class="pending" aria-label="Untested">○</td></tr>
+          </tbody></table>
+        </div>
+        <p>The QA package skips save discovery in the normal app’s folders.
+          The Android build used cached QA 27 components after Gradle stopped.
+          The local QA 28 base is required to apply the source changes.</p>
+        <small>APK SHA-256 3b5ff20434b173adb06ca13670968324eecb34bf57f02a817d05e5aa9530590c</small>
+      </details>
+      <details id="fieldShots" hidden>
+        <summary>Compare the gym lighting before and after</summary>
+      </details>
+      <script>
+        if (location.protocol === "file:") {
+          const photos = document.getElementById("fieldShots");
+          for (const game of ["Seaglass", "Modern Emerald"]) {
+            for (const mode of ["3D", "4D"]) {
+              const pair = document.createElement("div");
+              pair.className = "pair";
+              let ready = 0;
+              for (const step of ["Before", "After"]) {
+                const img = new Image();
+                img.alt = game + " · " + mode + " · " + step;
+                const figure = document.createElement("figure");
+                const caption = document.createElement("figcaption");
+                caption.textContent = img.alt;
+                figure.append(img, caption);
+                pair.append(figure);
+                img.onload = () => {
+                  if (++ready === 2) {
+                    photos.append(pair);
+                    photos.hidden = false;
+                  }
+                };
+                img.src = "captures/field-multiplayer/" + game.replace(" ", "-") + "-" + mode + "-" + step + ".png";
+              }
+            }
+          }
+        }
+      </script>
+      <small>Verified 2026-12-27 · Source c7c3c65b34 · QA only</small>
+    </section>
+    <!-- field-multiplayer end -->
     <details id="androidQA" open>
       <summary>Android compatibility and replay checks</summary>
       <p id="androidStatus">Loading Android evidence…</p>
@@ -315,7 +419,8 @@
         status.textContent = "Android evidence unavailable.";
       }
     }
-    loadAndroidMatrix();
+    const localFile = location.protocol === "file:";
+    if (!localFile) loadAndroidMatrix();
     async function refreshDevice() {
       try {
         const response = await fetch("/api/android-matrix", {cache:"no-store"});
@@ -641,10 +746,15 @@
     }
     elements.search.addEventListener("input", updateFilters);
     elements.filter.addEventListener("change", updateFilters);
-    if (document.body.hasAttribute("data-android-only")) {
+    if (localFile) {
+      elements.sync.textContent = "Saved PC verification";
+      for (const child of document.querySelector("main").children) {
+        if (child.id !== "fieldMultiplayer" && child.tagName !== "H1") child.hidden = true;
+      }
+    } else if (document.body.hasAttribute("data-android-only")) {
       elements.sync.textContent = "Android results · private Thor ledger offline";
       for (const child of document.querySelector("main").children) {
-        if (child.id !== "androidQA" && child.tagName !== "H1") child.hidden = true;
+        if (child.id !== "fieldMultiplayer" && child.id !== "androidQA" && child.tagName !== "H1") child.hidden = true;
       }
     } else {
       refresh();

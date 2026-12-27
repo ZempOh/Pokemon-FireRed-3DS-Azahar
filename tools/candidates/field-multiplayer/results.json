@@ -1,0 +1,604 @@
+{
+  "date": "2026-12-27",
+  "sourceRevision": "c7c3c65b340a0c24c7fafeaf7ff1018b250c4d91",
+  "package": "com.pokedaisy.app.qa898",
+  "apkSha256": "3b5ff20434b173adb06ca13670968324eecb34bf57f02a817d05e5aa9530590c",
+  "apkBytes": 42945480,
+  "jvmInputSha256": "0a8c0419519fc1703ebbb213ffa367d20caac4a17637d788d5363e12322ec352",
+  "build": "QA 28 with field and multiplayer changes. Incremental ARM64 using QA 27 dependency DEX, resources, manifest and unchanged classes. 88 main Kotlin sources compiled, D8 9.1.57, relinked native library. Android signature v2 and alignment verified.",
+  "staticChecks": {
+    "activeJniExports": 236,
+    "duplicateClasses": 0,
+    "unresolvedReferences": 0,
+    "projectReferences": 275397,
+    "externalReferences": 657104
+  },
+  "nativeChecks": {
+    "visitorPaths": 384,
+    "dsPaths": 1025,
+    "maskChecks": 22,
+    "matchingNativeAndStatePairs": 12,
+    "matchingFixedStepControls": 8
+  },
+  "detectorUs": {
+    "median": 5.466,
+    "p95BatchMean": 6.308,
+    "platform": "PC Core Ultra 9 275HX, 21 warmed batches of 1,000 calls, 240 x 160 gym overlay, no drawing or GPU time"
+  },
+  "pcScenes": {
+    "seaglass": "Dewford Gym",
+    "modern-emerald": "Dewford Gym",
+    "better-emerald-2": "Town and gym control"
+  },
+  "untested": [
+    "2D+ gameplay",
+    "Live multiplayer on two devices",
+    "Thor installation, frame rate, stability and saves"
+  ],
+  "policy": {
+    "ash-gray": {
+      "name": "Ash Gray",
+      "menu": "CLOSED"
+    },
+    "better-emerald-2": {
+      "name": "Better Than Better Emerald 2",
+      "menu": "CABLE"
+    },
+    "blue-en": {
+      "name": "Blue",
+      "menu": "CABLE"
+    },
+    "crystal-en": {
+      "name": "Crystal",
+      "menu": "CABLE"
+    },
+    "dragonsden": {
+      "name": "Dragonsden 1.5",
+      "menu": "UNKNOWN"
+    },
+    "seaglass": {
+      "name": "Emerald Seaglass",
+      "menu": "LIMITED"
+    },
+    "fakemon": {
+      "name": "Fakemon FireRed",
+      "menu": "CABLE"
+    },
+    "firered": {
+      "name": "FireRed",
+      "menu": "CABLE"
+    },
+    "frlgplus": {
+      "name": "FireRed & LeafGreen+",
+      "menu": "CABLE"
+    },
+    "rocket": {
+      "name": "FireRed Rocket Edition",
+      "menu": "CABLE"
+    },
+    "gaia": {
+      "name": "Gaia 3.2",
+      "menu": "CLOSED"
+    },
+    "gold-en": {
+      "name": "Gold",
+      "menu": "CABLE"
+    },
+    "heartgold-en": {
+      "name": "HeartGold",
+      "menu": "DS_WIRELESS"
+    },
+    "lazarus": {
+      "name": "Lazarus",
+      "menu": "CABLE"
+    },
+    "leafgreen-en": {
+      "name": "LeafGreen",
+      "menu": "CABLE"
+    },
+    "letsgo": {
+      "name": "Let's Go Pikachu",
+      "menu": "CABLE"
+    },
+    "modern-emerald": {
+      "name": "Modern Emerald 3.6",
+      "menu": "CABLE"
+    },
+    "odyssey": {
+      "name": "Odyssey 4.1.1",
+      "menu": "CABLE"
+    },
+    "platinum": {
+      "name": "Platinum",
+      "menu": "DS_WIRELESS"
+    },
+    "classic": {
+      "name": "Pokémon Classic",
+      "menu": "CLOSED"
+    },
+    "radical": {
+      "name": "Radical Red",
+      "menu": "CABLE"
+    },
+    "red-en": {
+      "name": "Red",
+      "menu": "CABLE"
+    },
+    "silver-en": {
+      "name": "Silver",
+      "menu": "CABLE"
+    },
+    "soulsilver-en": {
+      "name": "SoulSilver",
+      "menu": "DS_WIRELESS"
+    },
+    "unbound": {
+      "name": "Unbound",
+      "menu": "LIMITED"
+    },
+    "yellow-en": {
+      "name": "Yellow",
+      "menu": "CABLE"
+    }
+  },
+  "suites": {
+    "AdventureWorldTest": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "BattleFiguresTest": {
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    "BattleResumeTest": {
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    "CableSavesTest": {
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0
+    },
+    "CableSessionTest": {
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0
+    },
+    "CoopBattlesTest": {
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    "CoopGuardsEngineTest": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "CoopGuardsTest": {
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    "CoopLockTest": {
+      "passed": 25,
+      "failed": 0,
+      "skipped": 0
+    },
+    "CoopPresenceTest": {
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    "DsAirTest": {
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    "DsFrameSkipTest": {
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    "DsLinkLifeTest": {
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    "DsScalesTest": {
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    "DsSceneCartsTest": {
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "DsTransitionHoldTest": {
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    "LanLinkAssistTest": {
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "LanLinkControlsTest": {
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    "LanLinkCoopTest": {
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    "LanLinkPadTest": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "LanLinkRoomTest": {
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    "LanLinkTagTest": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "LanLinkTest": {
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    "LanLinkWireTest": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "LinkRoomsTest": {
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    "MultiplayerAvailabilityTest": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "NdsBattleTapsTest": {
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    "PublishFileTest": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "SaveStatesTest": {
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "SecondChanceTest": {
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    "SmoothingShadersTest": {
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "UpdateFrom161Test": {
+      "passed": 7,
+      "failed": 0,
+      "skipped": 1
+    },
+    "VoxelFrameClockTest": {
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    "WideCameraTest": {
+      "passed": 21,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.AdventureEndTest": {
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.AdventureJournalTest": {
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.AdventureMilestonesTest": {
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.AdventureProfileTest": {
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.AdventureSessionTest": {
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.BattleHelpTest": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.BoulderPageTest": {
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.CoopChallengeGen1Test": {
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.CoopChallengeGen2Test": {
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.CoopChallengeGen4Test": {
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.CoopChallengeHacksTest": {
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.CoopChallengeTest": {
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.CoopNoticesTest": {
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.LastTimeTest": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.RememberChoiceTest": {
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.SharedGoalsTest": {
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.StoryFireRed10Test": {
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.StoryOffersTest": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.StoryStepsFrlgPlusTest": {
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.StoryStepsGbTest": {
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.StoryStepsModernEmeraldTest": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.StoryStepsNdsTest": {
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.StoryStepsPokeClassicTest": {
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.StoryStepsTest": {
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.StoryTitlesTest": {
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagBattleTest": {
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagChallengeTest": {
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagCoreDsTest": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagGen1Test": {
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagGen2LookTest": {
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagGen2Test": {
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagGen3HoennTest": {
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagGen3Test": {
+      "passed": 18,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagGen4Test": {
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagSessionTest": {
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagWildGen3Test": {
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagWildTest": {
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TagWordsTest": {
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TrainerAssistTest": {
+      "passed": 21,
+      "failed": 0,
+      "skipped": 0
+    },
+    "adventure.TrainerTrailTest": {
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.BattleCameraTest": {
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.GraphicsModeTest": {
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.GraphicsOptionTest": {
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.PictureShapeTest": {
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.coop.lock.CoopLockRulesTest": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.coop.lock.CoopLockStoreTest": {
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.coop.lock.CoopLockWireTest": {
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.coop.lock.CoopStoryHoldTest": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.data.coop.CoopBattleTest": {
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.data.coop.CoopBattleWireTest": {
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.data.coop.CoopJoinTest": {
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.data.coop.CoopLinkBattleTest": {
+      "passed": 38,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.data.coop.CoopLinkFlowTest": {
+      "passed": 84,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.data.coop.CoopOpQueueTest": {
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.data.coop.CoopStorySpotsTest": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.data.coop.CoopStoryTest": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "companion.ui.CoopLockUiTest": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "apkBuildDate": "2026-12-26",
+  "skipReason": "UpdateFrom161Test.savesInThePlayersOwnFoldersAreFound is disabled for isolated dev packages",
+  "testScope": "PC and loopback. All 91 JVM suites run against the same combined application and shared class files used by D8. Movement paths and light-mask checks are native tests, counted separately."
+}

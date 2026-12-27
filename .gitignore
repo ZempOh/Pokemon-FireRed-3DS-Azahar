@@ -13,3 +13,5 @@ __pycache__/
 3ds_port/assets/artwork/logo.png
 # release outputs (tools/build_release.py)
 /dist/
+# Local QA screenshots and game recordings
+/tools/scenery-dashboard/captures/

@@ -1,5 +1,7 @@
 # PokéDaisy companion profiles
 
+The [QA 28 field and multiplayer candidate](../tools/candidates/field-multiplayer/README.md) adds a 26-game menu matrix and new PC checks. It requires the local QA 28 source tree. The automated build below still uses the numbered patch series through 0904.
+
 This branch builds **PokéDaisy Dev** from PokéDaisy 1.6.1 with profiles for two
 specific GBA ROMs. Each profile identifies its ROM by SHA-1. Use your own
 patched ROMs. The APK and GitHub Actions artifacts contain the app and profile

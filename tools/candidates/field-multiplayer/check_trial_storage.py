@@ -11,11 +11,16 @@ import tempfile
 
 
 SOURCES = {
+'com/pokedaisy/app/RomArchive.java':'''package com.pokedaisy.app;import java.io.*;
+public class RomArchive {
+ public static final RomArchive INSTANCE=new RomArchive();
+ public InputStream open(File f) throws IOException {return new FileInputStream(f);}
+}''',
 'android/content/pm/ApplicationInfo.java':'''package android.content.pm;public class ApplicationInfo {public int flags=2;}''',
 'android/content/Context.java':'''package android.content; import java.io.File; import android.content.pm.ApplicationInfo;public class Context {
  public String pkg="com.pokedaisy.app.qa898";public ApplicationInfo info=new ApplicationInfo();
  public String getPackageName(){return pkg;}public ApplicationInfo getApplicationInfo(){return info;}
- public File getFilesDir(){return new File("fixtures/private");}}''',
+ public File getExternalFilesDir(String type){return new File("fixtures/external");} public File getFilesDir(){return new File("fixtures/private");}}''',
 'com/pokedaisy/app/Prefs.java':'''package com.pokedaisy.app; public class Prefs {}''',
 'com/pokedaisy/app/adventure/TagNow.java':'''package com.pokedaisy.app.adventure;import java.io.File;public class TagNow {
  public static final TagNow INSTANCE=new TagNow();public File saveFor(File rom){return null;}}''',
@@ -30,8 +35,19 @@ public class Check {
  batt.getParentFile().mkdirs();Files.writeString(batt.toPath(),"untouched");
  for(String suffix:new String[]{"gba","gb","gbc","nds"}){
  File f=new File("QA-trialashgray01."+suffix);
+ Files.writeString(f.toPath(), "same ROM");
+ File marker=s.freshBootFor$PokeDaisy_app_dev(c, f);
+ File regular=new File("QA-normal."+suffix);
+ Files.writeString(regular.toPath(), "same ROM");
+ File ordinaryBoot=s.freshBootFor$PokeDaisy_app_dev(c, regular);
+ assert marker.getParentFile().getName().equals(ordinaryBoot.getParentFile().getName());
+ assert !ordinaryBoot.exists() && !marker.equals(ordinaryBoot);
+ assert marker.getName().equals("boot_fresh");
+ assert marker.createNewFile() && !ordinaryBoot.exists();
+ assert marker.delete();
  File r=s.trialRoot$PokeDaisy_app_dev(c,f,ext);
  assert r.equals(new File(ext,"qa-trials/trialashgray01"));
+ assert marker.getParentFile().getParentFile().equals(new File(r,"states"));
  File resume=new SaveStates(r,"1234abcd").getResumeFile();
  assert resume.equals(new File(ext,"qa-trials/trialashgray01/states/1234abcd/resume"));
  File battery=s.saveFor(c,p,f);
@@ -47,7 +63,7 @@ public class Check {
  for(String name:new String[]{"QA-trialbad.gba","QA-trialashgray01.zip","QA-trialashgray01.GBA"}){
  try{s.trialRoot$PokeDaisy_app_dev(c,new File(name),ext);throw new AssertionError(name);}catch(IllegalArgumentException expected){}
  }
- System.out.println("PASS four extensions, paths, live sentinels, package/debug guards and malformed names");
+ System.out.println("PASS four extensions, trial and original restart markers, paths, live sentinels, package/debug guards and malformed names");
  }
 }'''}
 

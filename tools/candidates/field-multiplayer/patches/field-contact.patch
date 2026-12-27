@@ -1,0 +1,72 @@
+--- a/app/src/main/cpp/scene3d/pk_scene3d_glsl.h
++++ b/app/src/main/cpp/scene3d/pk_scene3d_glsl.h
+@@ -72,6 +72,7 @@
+ static const char* const FS_WORLD = R"(
+ in vec3 vW; in vec3 vN; in vec2 vUV; in vec4 vC; flat in uvec2 vLM; flat in float vPart; flat in vec2 vAt; out vec4 oC;
+ uniform sampler2DArray uTex; uniform sampler2DShadow uShadow; uniform sampler2D uContact, uRefl;
++uniform vec4 uFoot[2];
+ uniform mat4 uSVP; uniform vec4 uMirror, uContactAt, uPlayer, uScreen, uFade, uCoc; uniform float uTime, uSoft, uCanFade, uUnlit, uLit; uniform vec4 uSeason;
+ uniform vec4 uShadowSize, uHouse[2], uRoof[2]; uniform vec2 uRoofAt[2]; uniform float uCave, uCut, uAbove, uLone, uRock, uBack; uniform mat4 uVP; uniform vec4 uLowIn[2], uLow[2], uHouseOwn[2]; uniform vec2 uHouseMark;   // uHouseOwn: an open house with its eaves, for the parts that carry its mark (0: it has none)
+ float bayer(vec2 p){ ivec2 i=ivec2(p)&3; int k=i.x+i.y*4; const float m[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.); return (m[k]+.5)/16.; }
+@@ -264,6 +265,19 @@
+     }
+   } else {
+     c=alb*(amb+uSun*ndl*sh);
++#ifndef FIGURE
++    // Compact, soft contact on the floor only. Use the stronger of two
++    // overlapping footprints and ease off inside an existing cast shadow.
++    if(uMirror.x<.5 && N.z>.83 && !leaf && uUnlit<.5){
++      float contact=0.;
++      for(int i=0;i<2;i++){
++        vec3 d=(vW-uFoot[i].xyz)*vec3(1.85,2.65,6.);
++        float a=max(0.,1.-dot(d,d));
++        contact=max(contact,uFoot[i].w*a*a);
++      }
++      c*=1.-contact*(.68+.32*sh);
++    }
++#endif
+     if(leaf) c+=alb*uSun*sh*.16*pow(max(dot(-V,uSunDir),0.),2.);
+     if(gloss>0.){ vec3 H=normalize(uSunDir+V); float e=8.+gloss*200.; float fr=.04+.96*pow(1.-max(dot(N,V),0.),5.); c+=uSun*sh*pow(max(dot(N,H),0.),e)*gloss*gloss*.8;
+       if(uPost.x>.5 && gloss>.75 && (mat&4096u)==0u){ vec3 R=reflect(-V,N); c=mix(c,R.z>0.?sky(R):uAmbDown,clamp(fr+.22,0.,.8)*(uScreen.z>1.5?.25:1.)); } }
+--- a/app/src/main/cpp/scene3d/pk_scene3d_gl.cpp
++++ b/app/src/main/cpp/scene3d/pk_scene3d_gl.cpp
+@@ -1143,6 +1143,15 @@
+             const float away = std::fabs((f.x - eye.x) * to.y - (f.y - eye.y) * to.x) / std::sqrt(dd);
+             return eye.z + to.z * t < f.z + tall ? std::clamp((broad + .25f - away) / .25f, 0.f, 1.f) * .92f : 0.f;
+         };
++        // Ground contact follows the visible feet, including between network updates.
++        // Clear both weights each frame so a map change or disconnect leaves no mark.
++        float feet[2][4] = {};
++        auto foot = [&](const Figure& f) {
++            if ((!f.player && f.look != GUEST_LOOK) || f.ride) return;
++            float* q = feet[f.player ? 0 : 1];
++            q[0] = f.x; q[1] = f.y; q[2] = f.z;
++            q[3] = stage ? .36f : .40f;
++        };
+         for (const Figure& f : now.figures) {
+             auto shot = stage && f.frame ? shots.find(f.frame) : shots.end();
+             auto it = looks.find(f.look);
+@@ -1158,6 +1167,7 @@
+                 for (M4& b : o.bone) { b = ident(); if (f.mirror) b.m[0] = -1; }
+                 if (f.look) o.ghost = before(f, (float) k.look.art.h * cardPixel(k.look.art.w), .5f * (float) k.look.art.w * cardPixel(k.look.art.w));
+                 o.yaw = fine ? -yaw : 0; o.m = shotMesh(k); o.tex = k.look.card;
++                foot(f);
+                 figs.push_back(o);
+                 continue;
+             }
+@@ -1192,6 +1202,7 @@
+             if (fine) o.ghost = stage ? before(f, (float) k.art.h * cardPixel(k.art.w), .5f * (float) k.art.w * cardPixel(k.art.w)) : before(f, k.art.person ? 1.35f : (float) k.art.h * .053f, k.art.person ? .55f : (float) k.art.w * .022f + .15f);
+             o.me = f.player;
+             o.partner = f.look == GUEST_LOOK;
++            if (!o.ride) foot(f);
+             o.m = stage ? cardMesh(k, pose) : figureMesh(k, fine, pose); o.tex = stage ? k.card : k.tex;
+             figs.push_back(o);
+         }
+@@ -1290,6 +1301,7 @@
+             glUniform4f(p("uMirror"), mirror, level, 0, 0); glUniform1f(p("uTime"), time); glUniform1f(p("uSoft"), fine ? 1.9f : 1.1f); glUniform1f(p("uCanFade"), 0); glUniform1f(p("uUnlit"), 0);
+             glUniform4f(p("uSeason"), home.indoor || home.cave ? 0 : now.seasons[0], home.indoor || home.cave ? 0 : now.seasons[1], home.indoor || home.cave ? 0 : now.seasons[2], home.indoor || home.cave ? 0 : now.snow);
+             glUniform1f(p("uLit"), 0);
++            if (&p == &world) glUniform4fv(p("uFoot[0]"), 2, feet[0]);
+             glUniform4f(p("uShadowSize"), 1.f / (float) SHADOW, view.soft ? 1.f : 0.f, texel * 2.2f, .0004f);
+             glUniform4f(p("uPlayer"), body.x, body.y, body.z, fine && !stage && mirror < .5f ? 1.f + inside : 0.f); glUniform1f(p("uCut"), stage && home.indoor ? mirror > .5f ? -1.f : 1.62f : 0.f); glUniform1f(p("uAbove"), stage ? who.z + climb + .12f : 1e6f);
+             const V3 pull = unit(eye - at) * .95f; glUniform4f(p("uPull"), pull.x, pull.y, pull.z, stage && mirror < .5f ? 1.f : 0.f);

@@ -1,0 +1,58 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/SavesLocation.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/SavesLocation.kt
+@@ -22,6 +22,13 @@
+         return dir
+     }
+
++
++    /** Restart only the game whose battery changed. A trial can share its ROM checksum
++     * with a real player's resume, so the CRC alone does not identify the directory. */
++    internal fun freshBootFor(context: Context, rom: File): File {
++        val root = context.getExternalFilesDir(null) ?: context.filesDir
++        return SaveStates(trialRoot(context, rom, root) ?: root, SaveStates.crc32(rom)).freshBootFile
++    }
+
+     /** The effective saves folder: [Prefs.savesDirOverride] if the user picked
+      * one (see Settings > Folders), else this app's own private files/saves/. */
+--- a/app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt
+@@ -234,7 +234,7 @@
+             var fresh: File? = null
+             if (problem == null) {
+                 synchronized(carts) { carts[checkNotNull(sha)] = rom }
+-                fresh = runCatching { SaveStates(getExternalFilesDir(null) ?: filesDir, SaveStates.crc32(rom)).freshBootFile }.getOrNull()
++                fresh = runCatching { SavesLocation.freshBootFor(this, rom) }.getOrNull()
+                 cartsRead.await()
+             }
+             val link = Any()
+--- a/app/src/main/kotlin/com/pokedaisy/app/GameSaves.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/GameSaves.kt
+@@ -63,7 +63,7 @@
+         if (result !is Result.Loaded) return result
+         CableSaves.forget(current)
+         runCatching {
+-            SaveStates(context.getExternalFilesDir(null) ?: context.filesDir, SaveStates.crc32(rom)).freshBootFile.createNewFile()
++            SavesLocation.freshBootFor(context, rom).createNewFile()
+         }
+         return result
+     }
+--- a/app/src/main/kotlin/com/pokedaisy/app/SaveFileEdits.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/SaveFileEdits.kt
+@@ -68,7 +68,7 @@
+         val save = SavesLocation.saveFor(context, prefs, rom)
+         val result = write(save, expected, edited) { SaveBackups.snapshot(it, force = true) }
+         if (result is Result.Written) runCatching {
+-            SaveStates(context.getExternalFilesDir(null) ?: context.filesDir, SaveStates.crc32(rom)).freshBootFile.createNewFile()
++            SavesLocation.freshBootFor(context, rom).createNewFile()
+         }
+         return result
+     }
+@@ -82,7 +82,7 @@
+         val saveB = SavesLocation.saveFor(context, prefs, b.rom)
+         val result = writeBoth(saveA, a, saveB, b) { SaveBackups.snapshot(it, force = true) }
+         if (result is Result.Written) for (rom in listOf(a.rom, b.rom)) runCatching {
+-            SaveStates(context.getExternalFilesDir(null) ?: context.filesDir, SaveStates.crc32(rom)).freshBootFile.createNewFile()
++            SavesLocation.freshBootFor(context, rom).createNewFile()
+         }
+         return result
+     }

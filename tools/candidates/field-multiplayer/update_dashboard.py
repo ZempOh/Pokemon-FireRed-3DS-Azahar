@@ -7,6 +7,7 @@ from pathlib import Path
 from check_loopback import loopback_panel
 from check_trials import trials_panel
 from check_thor_link import link_panel
+from check_device_round import panel as device_round
 from check_contact import panel as contact_panel
 from check_depth import panel as depth_panel
 from check_practice import battle_panel
@@ -652,6 +653,7 @@ def section(data):
         }}
       </script>
       <small>QA only · Original {data["sourceRevision"][:10]} · Retest {data["followUp"]["sourceRevision"]}</small>
+{device_round(data)}
     </section>
     {END}"""
 

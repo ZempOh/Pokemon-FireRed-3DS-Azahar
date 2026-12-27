@@ -1,0 +1,88 @@
+{
+  "builds": {
+    "depth": "9e33a3018e3286df143eadd5d34895f5bbc840c4e2ef7def433f4472a897a8fc",
+    "previous": "d48f36e6c919298e9bfd1978ec3dd80a9514e01027209c2b0f6a5ecd95e32d6d"
+  },
+  "protected": [
+    232,
+    270
+  ],
+  "practice": {
+    "modern-emerald": {
+      "turns": 7,
+      "peers": 2,
+      "hp": [
+        0,
+        0
+      ],
+      "fps": [
+        59.65,
+        59.59
+      ]
+    },
+    "blue-en": {
+      "turns": 7,
+      "peers": 2,
+      "hp": [
+        0,
+        0
+      ],
+      "fps": [
+        59.53,
+        59.53
+      ]
+    },
+    "yellow-en": {
+      "turns": 7,
+      "peers": 2,
+      "hp": [
+        0,
+        0
+      ],
+      "fps": [
+        59.61,
+        59.6
+      ]
+    }
+  },
+  "trades": [
+    {
+      "games": [
+        "frlgplus",
+        "frlgplus"
+      ],
+      "verifiedParties": [
+        3,
+        3
+      ],
+      "retained": [
+        2,
+        2
+      ],
+      "markers": [
+        true,
+        true
+      ],
+      "build": "previous"
+    },
+    {
+      "games": [
+        "red-en",
+        "blue-en"
+      ],
+      "verifiedParties": [
+        3,
+        3
+      ],
+      "retained": [
+        2,
+        2
+      ],
+      "markers": [
+        true,
+        true
+      ],
+      "build": "depth"
+    }
+  ]
+}

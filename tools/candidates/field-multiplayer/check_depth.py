@@ -74,4 +74,4 @@ def panel(data):
         {min(counts):,} to {max(counts):,} pixels at 512 &times; 288.
         No RGB channel in the bottom quarter shifted by more than one level.</p>
       <p>All {total - len(counts)} native fallback images matched byte for byte.
-        DS uses a different renderer. Device verification of this change is pending.</p>"""
+        DS uses a different renderer. Modern Emerald was also inspected on both Thors. The pixel comparisons above are PC only.</p>"""

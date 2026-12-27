@@ -225,7 +225,7 @@
         11,480 to 28,222 pixels at 512 &times; 288.
         No RGB channel in the bottom quarter shifted by more than one level.</p>
       <p>All 30 native fallback images matched byte for byte.
-        DS uses a different renderer. Device verification of this change is pending.</p>
+        DS uses a different renderer. Modern Emerald was also inspected on both Thors. The pixel comparisons above are PC only.</p>
 
       <h3>Player and partner contact shadows · PC · 2026-12-27</h3>
       <p>72 paired checkpoints across 23 profiles matched game state, clock and position.
@@ -467,6 +467,44 @@
         }
       </script>
       <small>QA only · Original c7c3c65b34 · Retest a2a1932</small>
+
+      <h3>Live results on two Thors · 2026-12-27 · QA 1.6.1 (22)</h3>
+      <p><strong>3 practice matches on the depth build · 2 native trades across two builds</strong><br>
+        Both saves in each trade contained the partner’s lead and retained the other two members.
+        Fresh-start markers were present in both trial folders. The 502 protected files remained unchanged.</p>
+      <p>Modern Emerald ran in 4D on Thor 1 and 3D on Thor 2. Both showed the other player outdoors.
+        Across 37 samples per device there were no audio underruns. Session means include menus and battles.</p>
+      <details><summary>View all 26 profiles for this round</summary>
+      <p>Practice uses disposable parties. Native battles and earlier tests are listed separately.
+        HP and mean FPS follow Thor 1 / Thor 2 order. Untested refers to this round only.</p>
+      <div class="matrix" tabindex="0" role="region" aria-label="Live multiplayer results"><table><thead><tr><th>Profile</th><th>Practice · 9e33a301</th>
+      <th>Native trade · partner and build</th></tr></thead><tbody><tr><th scope='row'>Ash Gray</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Room closed</td></tr>
+<tr><th scope='row'>Better Than Better Emerald 2</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>Blue</th><td data-label='Practice'>7 turns · 0–0 HP · 59.53 / 59.53 FPS</td><td data-label='Trade'>Verified with Red · 9e33a301</td></tr>
+<tr><th scope='row'>Crystal</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>Dragonsden 1.5</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Unknown</td></tr>
+<tr><th scope='row'>Emerald Seaglass</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Limited</td></tr>
+<tr><th scope='row'>Fakemon FireRed</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>FireRed</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>FireRed &amp; LeafGreen+</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Verified with FireRed &amp; LeafGreen+ · d48f36e6</td></tr>
+<tr><th scope='row'>FireRed Rocket Edition</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>Gaia 3.2</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Room closed</td></tr>
+<tr><th scope='row'>Gold</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>HeartGold</th><td data-label='Practice'>Untested</td><td data-label='Trade'>DS wireless untested</td></tr>
+<tr><th scope='row'>Lazarus</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>LeafGreen</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>Let&#x27;s Go Pikachu</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>Modern Emerald 3.6</th><td data-label='Practice'>7 turns · 0–0 HP · 59.65 / 59.59 FPS</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>Odyssey 4.1.1</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>Platinum</th><td data-label='Practice'>Untested</td><td data-label='Trade'>DS wireless untested</td></tr>
+<tr><th scope='row'>Pokémon Classic</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Room closed</td></tr>
+<tr><th scope='row'>Radical Red</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>Red</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Verified with Blue · 9e33a301</td></tr>
+<tr><th scope='row'>Silver</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Untested</td></tr>
+<tr><th scope='row'>SoulSilver</th><td data-label='Practice'>Untested</td><td data-label='Trade'>DS wireless untested</td></tr>
+<tr><th scope='row'>Unbound</th><td data-label='Practice'>Untested</td><td data-label='Trade'>Limited</td></tr>
+<tr><th scope='row'>Yellow</th><td data-label='Practice'>7 turns · 0–0 HP · 59.61 / 59.60 FPS</td><td data-label='Trade'>Untested</td></tr></tbody></table></div>
+      <small>Depth APK 9e33a3018e3286df143eadd5d34895f5bbc840c4e2ef7def433f4472a897a8fc<br>Earlier APK d48f36e6c919298e9bfd1978ec3dd80a9514e01027209c2b0f6a5ecd95e32d6d</small></details>
     </section>
     <!-- field-multiplayer end -->
     <details id="androidQA" open>

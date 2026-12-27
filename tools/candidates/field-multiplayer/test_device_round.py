@@ -22,3 +22,16 @@ class DeviceRoundChecks(unittest.TestCase):
     def test_policy(self):
         self.run['trades'][0]['games'][0] = 'gaia'
         self.assertRaises(ValueError, panel, self.data, self.run)
+
+    def test_failed_exchange_not_counted(self):
+        self.assertIn('Failed', panel(self.data, self.run))
+        self.run['failedTrades']['blue-en'] = self.run['failedTrades']['letsgo']
+        self.assertRaises(ValueError, panel, self.data, self.run)
+
+    def test_conflicting_winners(self):
+        self.run['nativeBattle']['verdict'] = ['win', 'win']
+        self.assertRaises(ValueError, panel, self.data, self.run)
+
+    def test_retest_needs_both_devices(self):
+        self.run['retest']['fps'].pop()
+        self.assertRaises(ValueError, panel, self.data, self.run)

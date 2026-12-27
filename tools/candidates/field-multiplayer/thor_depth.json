@@ -307,6 +307,18 @@
         59.82,
         59.82
       ]
+    },
+    "red-en": {
+      "turns": 7,
+      "peers": 2,
+      "hp": [
+        0,
+        0
+      ],
+      "fps": [
+        59.61,
+        59.61
+      ]
     }
   },
   "trades": [
@@ -366,6 +378,103 @@
         true
       ],
       "build": "depth"
+    },
+    {
+      "games": [
+        "crystal-en",
+        "silver-en"
+      ],
+      "verifiedParties": [
+        3,
+        3
+      ],
+      "retained": [
+        2,
+        2
+      ],
+      "markers": [
+        true,
+        true
+      ],
+      "build": "depth"
+    },
+    {
+      "games": [
+        "red-en",
+        "yellow-en"
+      ],
+      "verifiedParties": [
+        3,
+        3
+      ],
+      "retained": [
+        2,
+        2
+      ],
+      "markers": [
+        true,
+        true
+      ],
+      "build": "depth"
+    },
+    {
+      "games": [
+        "radical",
+        "radical"
+      ],
+      "verifiedParties": [
+        3,
+        3
+      ],
+      "retained": [
+        2,
+        2
+      ],
+      "markers": [
+        true,
+        true
+      ],
+      "build": "depth"
     }
-  ]
+  ],
+  "failedTrades": {
+    "letsgo": {
+      "unchanged": [
+        3,
+        3
+      ],
+      "note": "Stopped at the receive message. Both trial saves retained the original parties."
+    }
+  },
+  "nativeBattle": {
+    "games": [
+      "red-en",
+      "blue-en"
+    ],
+    "verdict": [
+      "loss",
+      "win"
+    ],
+    "winnerHP": [
+      11,
+      19
+    ],
+    "retained": [
+      3,
+      3
+    ]
+  },
+  "retest": {
+    "game": "radical",
+    "hp": [
+      0,
+      0
+    ],
+    "turns": 7,
+    "peers": 2,
+    "fps": [
+      59.59,
+      59.6
+    ]
+  }
 }

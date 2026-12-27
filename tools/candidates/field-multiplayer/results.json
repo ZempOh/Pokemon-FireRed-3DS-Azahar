@@ -747,6 +747,37 @@
       "dsPaths": 1025,
       "sameJniExports": 236,
       "unchangedApkEntries": 332
+    },
+    "additionalSessions": {
+      "leafgreen-en": {
+        "date": "2026-12-27",
+        "link": "Shared Map",
+        "modes": [
+          "Normal 2D",
+          "2D+",
+          "3D"
+        ],
+        "issue": "Both devices showed an overhead camera after selecting 4D. The standard GBA scene reader only marks FireRed US 1.0 as checked. Leave the restriction in place pending a LeafGreen scene review.",
+        "observed": "The players moved independently in Pallet Town. The trackers showed opposite directions and the guest received the disconnect notice. All 283 files present before this session kept their hashes.",
+        "devices": {
+          "1": {
+            "samples": 61,
+            "meanFps": 59.67,
+            "minFps": 57.7,
+            "pssKiB": 373811,
+            "underruns": 0,
+            "fatalLogEntries": 0
+          },
+          "2": {
+            "samples": 61,
+            "meanFps": 59.66,
+            "minFps": 57.5,
+            "pssKiB": 395943,
+            "underruns": 0,
+            "fatalLogEntries": 0
+          }
+        }
+      }
     }
   },
   "physical": {

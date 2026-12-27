@@ -156,6 +156,14 @@ def device_retest(data):
                        f'{stats["underruns"]} audio underruns · {stats["fatalLogEntries"]} fatal log entries<br>'
                        f'Cold library launch · {stats["coldLibraryMs"]} ms<br>'
                        f'{integrity(stats["saveIntegrity"])}</p>')
+    sessions = []
+    for key, case in run.get("additionalSessions", {}).items():
+        names = escape(profiles[key]["name"])
+        rates = " · ".join(f'Thor {n} · {r["meanFps"]:.2f} fps mean over {r["samples"]} samples'
+                           for n, r in case["devices"].items())
+        sessions.append(f'<h3>{names} · {escape(case["link"])} · {escape(case["date"])}</h3>'
+                        f'<p>{escape(case["observed"])}<br>{rates}</p>'
+                        f'<p class="review">🟡 {escape(case["issue"])}</p>')
     native = run["nativeChecks"]
     return f"""
       <h3>Latest device checks · {escape(run["date"])} · {run["apkSha256"][:10]}</h3>
@@ -165,7 +173,8 @@ def device_retest(data):
       <p><strong>FireRed · {escape(", ".join(fire["modes"]))}</strong><br>{escape(fire["network"])}</p>
       <div class="hardware">{"".join(results)}</div>
       <p class="review">🟡 {escape(fire["review"])}</p>
-      <p>Live connections were tested in FireRed only. Trading, linked battles and shared story progression remain untested.
+      {"".join(sessions)}
+      <p>Trading, linked battles and shared story progression remain untested.
         Save counts exclude preferences. New files include QA test saves, resume states and automatic backups.</p>
       <p>PC rerun · {native["visitorPaths"]} classic and {native["dsPaths"]:,} DS movement paths passed.
         The APK retained {native["sameJniExports"]} JNI exports and {native["unchangedApkEntries"]} unchanged entries.</p>"""
@@ -201,6 +210,11 @@ def section(data):
         modes = result.get("modes", {})
         cells = [MENUS[profile["menu"]], f"Thor {device} → Thor {data['followUp']['menuMatches'][key]} · both matched", "Hash matched" if scene else None,
                  None, scene, scene, ", ".join(modes.get("1", [])), ", ".join(modes.get("2", [])), result.get("link")]
+        session = data["followUp"].get("additionalSessions", {}).get(key)
+        if session:
+            for number in session["devices"]:
+                cells[5 + int(number)] = ", ".join(session["modes"]) + " · 4D overhead"
+            cells[8] = session["link"]
         row = [f'<tr><th scope="row">{escape(profile["name"])}</th>']
         for i, (label, value) in enumerate(zip(headers, cells, strict=True)):
             tone = "pass" if value else "pending"
@@ -209,6 +223,8 @@ def section(data):
             if i == 6 and "gym" in result:
                 tone = "review"
                 value += " · 3D and 4D retested above"
+            if session and i in (6, 7) and session["issue"]:
+                tone = "review"
             if i >= 6:
                 tone += " device"
             row.append(f'<td data-label="{escape(label)}" class="{tone}">{escape(value or "⚪ Untested")}</td>')
@@ -247,7 +263,7 @@ def section(data):
       <details>
         <summary>View {len(profiles)} profiles and visual checks · both builds</summary>
         <p>The arrow shows the Thor used for the first menu check and then the retest.
-          PC columns identify replay checks. Device columns list graphics modes on the first build. FireRed repeated all four modes. Both gym games repeated 3D and 4D.
+          PC columns identify replay checks. Device columns include later sessions where indicated. FireRed repeated all four modes. Both gym games repeated 3D and 4D.
           The native hash check compares the original game frame during replay.
           Shared Map and Co-op remain selectable even where there is no trade room.</p>
         <div class="matrix" tabindex="0" role="region" aria-label="Per-game checks">

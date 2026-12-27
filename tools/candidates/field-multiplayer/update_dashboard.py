@@ -111,7 +111,7 @@ def gym_panel(data):
                    f'{run["meanFps"]:.2f} fps mean · {run["samples"]} samples · {run["minFps"]}–{run["maxFps"]} fps<br>'
                    f'{run["pssKiB"]/1024:.1f} MiB PSS · {run["underruns"]} audio underruns · {run["fatalLogEntries"]} fatal log entries</p>')
     title = " · ".join(filter(None, (escape(follow["date"] or ""), f"Thor {hardware}" if hardware else "")))
-    build = f'<small>Latest APK SHA-256 {digest}</small>' if digest else '<small>Follow-up APK pending</small>'
+    build = f'<small>Gym retest APK SHA-256 {digest}</small>' if digest else '<small>Follow-up APK pending</small>'
     return f"""
       <h3>Dewford Gym · Dialogue fix{" · " + title if title else ""}</h3>
       <p>{escape(follow["build"])} Source {escape(follow["sourceRevision"])}.
@@ -219,7 +219,19 @@ def section(data):
     ):
         raise ValueError("Check town camera evidence")
     active = sum(entry["path"] == "scene" for entry in towns.values())
-    cold = sum(entry["path"] == "scene" and entry["figures"]["warm"] == 0 for entry in towns.values())
+    startup = data["startupRetest"]
+    after = startup["profiles"]
+    if after.keys() != towns.keys() or any(after[k]["path"] != v["path"] for k, v in towns.items()):
+        raise ValueError("Camera paths changed between baseline and retest")
+
+    def first_ok(entry):
+        return entry["figures"]["warm"] > 0 and all(
+            entry["direct4D"][stage] > 0 for stage in ("initial", "recovered", "overhead")
+        )
+
+    scenes = [key for key, value in towns.items() if value["path"] == "scene"]
+    cold = sum(towns[k]["figures"]["warm"] == 0 for k in scenes)
+    recovered = sum(first_ok(after[k]) for k in scenes)
     rows = []
     for key, profile in profiles.items():
         scene = data["pcScenes"].get(key)
@@ -235,7 +247,11 @@ def section(data):
         session = data["followUp"].get("additionalSessions", {}).get(key)
         concerns = set()
         if key in towns:
-            label = "Town after warm-up" if towns[key]["path"] == "scene" else "Town · fallback"
+            label = "Town · fallback"
+            if towns[key]["path"] == "scene":
+                label = "Town · figures on first draw" if first_ok(after[key]) else "Town · check figures"
+                if not first_ok(after[key]):
+                    concerns.update((4, 5))
             if towns[key]["path"] == "fallback":
                 concerns.update((4, 5))
             for column in (4, 5):
@@ -280,8 +296,15 @@ def section(data):
       <h3>GBA town cameras on PC · {escape(camera["date"])} · {escape(camera["source"])}</h3>
       <p>After warm-up, {active}/{len(towns)} profiles showed the overhead view, angled camera and return to overhead.
         The other {len(towns) - active} used the fallback path. This check only covers the scene renderer in one town per game.</p>
-      <p class="review">🟡 The first PC draw lacked figures in {cold} scenes. They appeared after 15 more emulated frames.
-        Cold starts on Android need separate verification.</p>
+      <h3>First draw on PC · {escape(startup["date"])} · {escape(startup["source"])}</h3>
+      <p>On the earlier build, {cold} scenes lacked characters on the first draw. The renderer now keeps
+        character art queued before graphics initialization. In {recovered}/{active} scenes, characters appeared
+        on the first 3D and 4D draws and after a graphics context reset.</p>
+      <p>All {startup["nativeStatePairs"]} pairs of game frame and state hashes matched the baseline.
+        The {startup["fallbackFrames"]} fallback frames also matched byte for byte.
+        These checks used the PC runner and one town per profile.</p>
+      <p class="review">🟡 ARM64 QA · {escape(startup["deviceStatus"])}</p>
+      <small>First-draw APK SHA-256 {escape(startup["apkSha256"])}</small>
 {gym_panel(data)}
       <details>
         <summary>Earlier build · {data["apkSha256"][:10]} · FireRed and PC results</summary>

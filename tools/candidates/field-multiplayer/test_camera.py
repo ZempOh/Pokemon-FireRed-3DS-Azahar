@@ -61,3 +61,14 @@ class CameraChecks(unittest.TestCase):
             run["additionalSessions"] = {key: item}
             with self.assertRaises(ValueError):
                 section(data)
+
+    def test_camera_count_tracks_first_draw_and_context_reset(self):
+        data = json.loads(Path(__file__).with_name("results.json").read_bytes())
+        profiles = data["startupRetest"]["profiles"]
+        total = sum(entry["path"] == "scene" for entry in profiles.values())
+        self.assertIn(f"In {total}/{total} scenes", section(data))
+        profiles["firered"]["direct4D"]["recovered"] = 0
+        self.assertIn(f"In {total - 1}/{total} scenes", section(data))
+        del profiles["firered"]
+        with self.assertRaises(ValueError):
+            section(data)

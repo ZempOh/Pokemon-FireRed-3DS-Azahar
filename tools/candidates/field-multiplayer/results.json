@@ -1135,5 +1135,144 @@
         "path": "fallback"
       }
     }
+  },
+  "startupRetest": {
+    "source": "adc001b",
+    "date": "2026-12-27",
+    "apkSha256": "f8ba819c35a4302f103d6cf939573c2acbc730f23cb716195383b4157928f790",
+    "apkBytes": 42945480,
+    "profiles": {
+      "ash-gray": {
+        "path": "fallback"
+      },
+      "better-emerald-2": {
+        "path": "scene",
+        "figures": {
+          "warm": 5,
+          "top": 5,
+          "angled": 5,
+          "back": 5
+        },
+        "direct4D": {
+          "initial": 5,
+          "recovered": 5,
+          "overhead": 5
+        }
+      },
+      "classic": {
+        "path": "scene",
+        "figures": {
+          "warm": 2,
+          "top": 2,
+          "angled": 2,
+          "back": 2
+        },
+        "direct4D": {
+          "initial": 2,
+          "recovered": 2,
+          "overhead": 2
+        }
+      },
+      "dragonsden": {
+        "path": "scene",
+        "figures": {
+          "warm": 5,
+          "top": 5,
+          "angled": 5,
+          "back": 5
+        },
+        "direct4D": {
+          "initial": 5,
+          "recovered": 5,
+          "overhead": 5
+        }
+      },
+      "fakemon": {
+        "path": "fallback"
+      },
+      "firered": {
+        "path": "scene",
+        "figures": {
+          "warm": 3,
+          "top": 3,
+          "angled": 3,
+          "back": 3
+        },
+        "direct4D": {
+          "initial": 3,
+          "recovered": 3,
+          "overhead": 3
+        }
+      },
+      "frlgplus": {
+        "path": "fallback"
+      },
+      "gaia": {
+        "path": "fallback"
+      },
+      "lazarus": {
+        "path": "scene",
+        "figures": {
+          "warm": 14,
+          "top": 14,
+          "angled": 14,
+          "back": 14
+        },
+        "direct4D": {
+          "initial": 14,
+          "recovered": 14,
+          "overhead": 14
+        }
+      },
+      "leafgreen-en": {
+        "path": "fallback"
+      },
+      "letsgo": {
+        "path": "fallback"
+      },
+      "modern-emerald": {
+        "path": "scene",
+        "figures": {
+          "warm": 5,
+          "top": 5,
+          "angled": 6,
+          "back": 5
+        },
+        "direct4D": {
+          "initial": 6,
+          "recovered": 6,
+          "overhead": 5
+        }
+      },
+      "odyssey": {
+        "path": "fallback"
+      },
+      "radical": {
+        "path": "fallback"
+      },
+      "rocket": {
+        "path": "fallback"
+      },
+      "seaglass": {
+        "path": "scene",
+        "figures": {
+          "warm": 6,
+          "top": 6,
+          "angled": 7,
+          "back": 6
+        },
+        "direct4D": {
+          "initial": 7,
+          "recovered": 7,
+          "overhead": 6
+        }
+      },
+      "unbound": {
+        "path": "fallback"
+      }
+    },
+    "nativeStatePairs": 51,
+    "fallbackFrames": 30,
+    "deviceStatus": "Awaiting Android testing"
   }
 }

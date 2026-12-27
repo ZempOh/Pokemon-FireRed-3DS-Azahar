@@ -137,3 +137,28 @@ in the images before updating townCamera. Run
 
 Additional live sessions store modes and any limitation on each device.
 Leave modes empty for an untested device. Keep link and camera results separate.
+
+The first draw is named warm in the script. A town scene with zero figures
+on that draw now fails. Use --allow-empty-first only to read historical logs.
+The first-draw candidate also ran the sequence below in a fresh process.
+Check that all three shots include the player, that the empty draw reports
+zero bound objects and that the scene returns after GL reinitialization.
+
+~~~text
+mode 4
+keys 35 0
+shot initial
+hash
+glinit
+keys 15 0
+shot recovered
+hash
+mode 3
+keys 35 0
+shot overhead
+hash
+~~~
+
+The new APK has a separate digest under startupRetest. The earlier device
+sessions still refer to their original builds. Native hashes refer to game
+output and emulator state. Rendered PC images can vary with frame timing.

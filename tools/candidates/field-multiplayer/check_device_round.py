@@ -45,11 +45,20 @@ def panel(data, run=None):
             native = 'Verified with ' + ', '.join(trades[n])
         rows.append(f"<tr><th scope='row'>{escape(policy['name'])}</th>"
                     f"<td data-label='Practice'>{practice}</td><td data-label='Trade'>{native}</td></tr>")
+    fps = [f for m in matches.values() for f in m['fps']]
+    if not fps:
+        raise ValueError('No live sessions')
     return f"""
       <h3>Live results on two Thors · 2026-12-27 · QA 1.6.1 (22)</h3>
-      <p><strong>{len(matches)} practice matches on the depth build · {len(run['trades'])} native trades across two builds</strong><br>
+      <p><strong>{len(matches)} practice matches · {sum(m["turns"] for m in matches.values())} turns on the depth build · {len(run['trades'])} native trades across two builds</strong><br>
         Both saves in each trade contained the partner’s lead and retained the other two members.
         Fresh-start markers were present in both trial folders. The 502 protected files remained unchanged.</p>
+      <p>Mean FPS per session ranged from {min(fps):.2f} to {max(fps):.2f}.
+        The Lazarus guard reduced damage from 16 to 4. Odyssey switched before the incoming attack.
+        Both Johto remakes completed 15 turns, including simultaneous knockouts and replacements.</p>
+      <p>These practice matches use disposable parties. Platinum used one HeartGold test party member in memory.
+        Radical Red and Unbound showed Magnemite in the live game despite a different prediction from
+        the test reader. Scores reflect the actual games. DS wireless trades remain untested.</p>
       <p>Modern Emerald ran in 4D on Thor 1 and 3D on Thor 2. Both showed the other player outdoors.
         Across 37 samples per device there were no audio underruns. Session means include menus and battles.</p>
       <details><summary>View all {len(rows)} profiles for this round</summary>

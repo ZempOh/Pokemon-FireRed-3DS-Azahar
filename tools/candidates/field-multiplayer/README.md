@@ -205,3 +205,29 @@ An expected match must score at most 12 and beat the alternative by at least
 5. These thresholds are screening heuristics. Moving scenery, dark interiors
 and broad flat areas can give inconclusive results. Inspect the edges for
 clipping or incorrect tiles separately. Keep captures out of Git.
+
+## PC movement controls
+
+Run the first-draw s3run build twice per GBA town fixture, with identical
+game, CRC, state and input commands. Use separate working folders under
+a private root, named PROFILE/native and PROFILE/scene. Save the output
+of the first command below as UTF-8 script.txt in each folder. Write both
+output streams to out.log and retain the captures in the same folder.
+
+~~~sh
+python check_movement.py
+python check_movement.py PRIVATE_ROOT
+python -m unittest test_movement
+~~~
+
+Start with S3 and PKS3 overrides unset. Both runs use S3_W=512, S3_DEVICE=warp,
+S3_SHADOW=0 and S3_AA=0. Set S3_OFF=1 only for native and S3_APP=1 only
+for scene. Supply S3_DERIVED for Better Emerald 2 and Fakemon in both runs.
+Check that every process exits successfully. Keep fixtures and raw outputs
+private. The second command prints only per-profile counts.
+
+Each run advances 240 frames including one frame for each mode command.
+Eight checkpoints compare the native game output and position during
+movement. For profiles with a fallback, the three native captures are
+also compared byte for byte. This test does not measure Android performance
+or exercise the Android 2D+ filters.

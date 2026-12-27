@@ -257,6 +257,17 @@ def section(data):
     if after.keys() != towns.keys() or any(after[k]["path"] != v["path"] for k, v in towns.items()):
         raise ValueError("Camera paths changed between baseline and retest")
 
+    movement = startup["movement"]
+    if movement.keys() != after.keys():
+        raise ValueError("Missing or unexpected movement profiles")
+    for key, result in movement.items():
+        expected = 3 if after[key]["path"] == "fallback" else 0
+        if (result["checkpoints"] != 8 or not 2 <= result["positions"] <= 8
+                or result["fallbackFrames"] != expected):
+            raise ValueError(f"Incomplete movement check for {key}")
+    samples = sum(r["checkpoints"] for r in movement.values())
+    pixels = sum(r["fallbackFrames"] for r in movement.values())
+
     def first_ok(entry):
         return entry["figures"]["warm"] > 0 and all(
             entry["direct4D"][stage] > 0 for stage in ("initial", "recovered", "overhead")
@@ -347,6 +358,11 @@ def section(data):
       <p>All {startup["nativeStatePairs"]} pairs of game frame and state hashes matched the baseline.
         The {startup["fallbackFrames"]} fallback frames also matched byte for byte.
         These checks used the PC runner and one town per profile.</p>
+      <p><strong>PC movement · {len(movement)} GBA profiles</strong><br>
+        Each town replay ran for 240 frames with the scene renderer disabled and again with
+        3D → 4D → 3D selected. All {samples} paired checkpoints matched on emulator clock,
+        native frame hash, game state hash and map position. All {pixels} fallback captures
+        matched the native pixels byte for byte. Camera availability is reported separately.</p>
       <small>First-draw APK SHA-256 {escape(startup["apkSha256"])}</small>
 {gym_panel(data)}
       <details>

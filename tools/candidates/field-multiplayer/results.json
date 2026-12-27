@@ -1611,6 +1611,93 @@
         "observed": "Thor 1 hosted. Both trackers showed the players 15 tiles apart at the Polder Town docks. Thor 2 spoke to the sailor and sailed to Seaport City. Each tracker showed the other town, and the guest received the disconnect notice. All 338 prior save and state files retained their hashes. Both devices passed Original, Stretch and Expand checks in 3D by the water. Mean absolute RGB errors on a 0–255 scale were 2.33 and 2.97 for Stretch, and 3.09 and 3.46 for Expand.",
         "issue": "The 4D camera stayed overhead on both devices. The library listed partial support for trades and battles. Neither was attempted. Shared story and Co-op challenges were unavailable. The return ferry required a ticket."
       }
+    },
+    "movement": {
+      "ash-gray": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 3
+      },
+      "better-emerald-2": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 0
+      },
+      "classic": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 0
+      },
+      "dragonsden": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 0
+      },
+      "fakemon": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 3
+      },
+      "firered": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 0
+      },
+      "frlgplus": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 3
+      },
+      "gaia": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 3
+      },
+      "lazarus": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 0
+      },
+      "leafgreen-en": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 3
+      },
+      "letsgo": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 3
+      },
+      "modern-emerald": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 0
+      },
+      "odyssey": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 3
+      },
+      "radical": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 3
+      },
+      "rocket": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 3
+      },
+      "seaglass": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 0
+      },
+      "unbound": {
+        "checkpoints": 8,
+        "positions": 4,
+        "fallbackFrames": 3
+      }
     }
   }
 }

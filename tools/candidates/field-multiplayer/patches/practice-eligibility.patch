@@ -1,0 +1,104 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/duel/PeerDuel.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/duel/PeerDuel.kt
+@@ -42,20 +42,33 @@
+     private var sentRequest = false
+     private var previous: ByteArray? = null
+
+-    @Synchronized fun offer(view: SnapshotView): Boolean {
+-        if (local != null || !view.connected || view.game != activeGame || view.inBattle ||
+-            view.error != null || view.unsupported || view.cachedTabs != null || view.bestEffort != null ||
+-            view.blocked != null || view.gamePicker != null) return false
+-        val team = view.party.take(6).mapNotNull { mon ->
+-            if (mon.isEgg || mon.hp !in 1..mon.maxHp || mon.species !in 1..65535 ||
+-                mon.species !in activeSpeciesTypeData) return@mapNotNull null
++    fun offer(view: SnapshotView): Boolean = offerOrExplain(view) == null
++
++    /** Null only after accepting a non-empty local roster. The reason stays on this device. */
++    @Synchronized fun offerOrExplain(view: SnapshotView?): String? {
++        if (local != null) return tr("You already offered a practice battle.")
++        if (view == null || !view.connected || view.game != activeGame || view.error != null ||
++            view.unsupported || view.cachedTabs != null || view.bestEffort != null || view.blocked != null ||
++            view.gamePicker != null) return tr("Wait for the game to recognize your party and try again.")
++        if (view.inBattle) return tr("Finish your in-game battle first.")
++        if (view.party.isEmpty()) return tr("Add a Pokémon to your party first.")
++
++        val healthy = view.party.take(6).filter { !it.isEgg && it.hp in 1..it.maxHp }
++        if (healthy.isEmpty()) return tr("Bring a healthy Pokémon that isn't an Egg.")
++        val recognized = healthy.filter { it.species in 1..65535 && it.species in activeSpeciesTypeData }
++        if (recognized.isEmpty()) return tr("No healthy Pokémon in your party is recognized in this game.")
++        val team = recognized.mapNotNull { mon ->
+             val ids = mon.moves.filter { it.pp > 0 && it.id in 1..65535 && it.id in activeMoveData }
+                 .map { it.id }.distinct().take(4)
+             if (ids.isEmpty()) null else Fighter(mon.species, ids)
+         }
+-        if (team.isEmpty()) return false
++        if (team.isEmpty()) {
++            if (recognized.any { m -> m.moves.any { it.id in 1..65535 && it.id in activeMoveData } })
++                return tr("Restore PP for one of your Pokémon's moves first.")
++            return tr("Your party needs a Pokémon with a move this game recognizes.")
++        }
+         local = SparTeam(random.nextLong(), team)
+-        return true
++        return null
+     }
+
+     private fun stamp() = battle?.let { (it.match.toLong() shl 32) + it.turn } ?: 0L
+--- a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+@@ -1021,10 +1021,7 @@
+                             line(tr("A simple battle outside the game, without items or rewards. Your save isn’t changed. When you both accept, you see each other’s healthy Pokémon and their moves."))
+                             line(tr("Every Pokémon starts with 100 HP, and switching comes before attacks. You win when the other team is knocked out, or if your team has more HP when the turns run out."))
+                             button(if (status.invited) tr("Accept") else tr("Invite to a practice battle")) {
+-                                val sample = current()?.view
+-                                if (sample == null || !duel.offer(sample)) {
+-                                    explain(tr("Not during a battle in the game, and you need a healthy Pokémon with a move it can use."))
+-                                }
++                                duel.offerOrExplain(current()?.view)?.let { reason -> explain(reason) }
+                             }
+                         }
+                         status.finished -> {
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/duel/PracticeEligibilityTest.kt
+@@ -0,0 +1,42 @@
++package com.pokedaisy.app.duel
++
++import com.pokedaisy.app.companion.data.*
++import org.junit.Assert.*
++import org.junit.After
++import org.junit.Before
++import org.junit.Test
++
++class PracticeEligibilityTest {
++    private val savedGame = activeGame
++    @Before fun useGame() { activeGame = GameKind.FIRERED }
++    @After fun reset() { activeGame = savedGame }
++
++    private val duel = PeerDuel(true)
++    private val move = MoveView("Local", "", 4, 35, id = 10)
++    private val lead = MonView(4, "Local", 5, 20, 20, "", emptyList(), null, moves = listOf(move))
++    private val view = SnapshotView(connected = true, game = GameKind.FIRERED, party = listOf(lead))
++
++    @Test fun reasonsRemainLocal() {
++        val reasons = listOf(null, view.copy(inBattle = true), view.copy(party = emptyList()),
++            view.copy(party = listOf(lead.copy(hp = 0))),
++            view.copy(party = listOf(lead.copy(species = 0))),
++            view.copy(party = listOf(lead.copy(moves = emptyList()))),
++            view.copy(party = listOf(lead.copy(moves = listOf(move.copy(pp = 0)))))
++        ).map { checkNotNull(duel.offerOrExplain(it)) }
++        assertEquals(7, reasons.toSet().size)
++        assertFalse(duel.status().offered)
++        assertEquals(0, duel.outgoing().size)
++    }
++
++    @Test fun healthySecondMemberWorksOnce() {
++        assertNull(duel.offerOrExplain(view.copy(party = listOf(lead.copy(isEgg = true), lead))))
++        assertNotNull(duel.offerOrExplain(view))
++        assertFalse(duel.offer(view))
++    }
++
++    @Test fun disconnectedAndOverLimitAreStillRefused() {
++        assertFalse(duel.offer(view.copy(connected = false)))
++        assertFalse(duel.offer(view.copy(party = List(6) { lead.copy(hp = 0) } + lead)))
++        assertTrue(duel.offer(view))
++    }
++}

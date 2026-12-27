@@ -248,6 +248,19 @@ def return_panel(data):
     if set(run["profiles"]) != set(data["dsReplay"]["profiles"]):
         raise ValueError("Missing DS return profile")
     walking, total_walks = walk_summary(run)
+    extended = run["extendedWalk"]
+    if set(extended) != {"heartgold-en", "soulsilver-en"}:
+        raise ValueError("Incomplete extended walk")
+    images = snapshots = 0
+    for key, modes in extended.items():
+        if set(modes) != {"3", "4"}:
+            raise ValueError("Missing extended walk mode")
+        for case in modes.values():
+            if (len(case["pixels"]) != 4 or type(case["bytes"]) is not int or case["bytes"] < 0
+                    or any(type(n) is not int or n < 0 for n in case["pixels"])):
+                raise ValueError("Invalid extended walk")
+            images += case["pixels"].count(0)
+            snapshots += case["bytes"] == 0
     results = []
     matches = [0, 0]
     remaining = []
@@ -290,6 +303,11 @@ def return_panel(data):
       <p><strong>After walking · {walking}/{total_walks} captures matched</strong><br>
         HeartGold and SoulSilver moved left in town. Platinum moved down in a bedroom.
         Each camera run used the same 24-frame direction input as the software control.</p>
+      <p><strong>Longer town walk · {images}/16 images matched</strong><br>
+        HeartGold and SoulSilver continued in Normal 2D after each camera test.
+        We compared both screens every 120 frames while moving right, down, left and up.
+        At frame 600, all four memory regions matched in {snapshots}/4 runs.
+        This check covers one path in town.</p>
       <p>Differences from the software control at frame 120. Stationary results show before → after. Walking results use the patched build.</p>
       <div class="hardware">{"".join(results)}</div>
       <p class="review">🟡 {memory} These short replays do not cover cutscenes or map changes.</p>
@@ -393,6 +411,7 @@ def section(data):
     scenes = [key for key, value in towns.items() if value["path"] == "scene"]
     cold = sum(towns[k]["figures"]["warm"] == 0 for k in scenes)
     recovered = sum(first_ok(after[k]) for k in scenes)
+    camera_return = return_panel(data)
     rows = []
     for key, profile in profiles.items():
         scene = data["pcScenes"].get(key)
@@ -417,6 +436,12 @@ def section(data):
                 cells[column] = f"PC walk · {matched}/2 return images matched · {ram} at frame 120"
                 if residual or matched != 2:
                     concerns.add(column)
+                if key in data["dsReturn"]["extendedWalk"]:
+                    later = data["dsReturn"]["extendedWalk"][key][mode]
+                    cells[column] += (f' · longer walk {later["pixels"].count(0)}/4 images matched'
+                                      f' · {later["bytes"]} bytes differ at frame 600')
+                    if later["bytes"] or any(later["pixels"]):
+                        concerns.add(column)
         if key in gb:
             cells[2] = "Town and room · native and Expand center matched"
         latest_session = startup.get("liveSessions", {}).get(key)
@@ -477,7 +502,7 @@ def section(data):
     return f"""{START}
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
-{return_panel(data)}
+{camera_return}
 {device_retest(data)}
       <h3>GBA town cameras on PC · {escape(camera["date"])} · {escape(camera["source"])}</h3>
       <p>After warm-up, {active}/{len(towns)} profiles showed the overhead view, angled camera and return to overhead.

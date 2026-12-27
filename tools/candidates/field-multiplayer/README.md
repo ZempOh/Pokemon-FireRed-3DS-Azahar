@@ -345,3 +345,12 @@ another 23 before capturing the active view. After switching back, compare
 both screens with the moving software control at 30 and 120 frames. Compare
 memory separately after 1, 30 and 120 frames. Review the images to confirm
 movement because animation alone can also change a screenshot.
+
+For the longer HeartGold and SoulSilver town check, repeat in fresh
+trail2-FIXTURE, trail3-FIXTURE and trail4-FIXTURE directories with
+check_ds_walk.TRAIL appended to the movement commands. Call
+check_walk(root, fixture, extended=True) with a pathlib.Path root.
+Compare the initial measurements with the short run before recording
+the additional four image comparisons and final memory difference.
+Each leg lasts 120 frames including 96 frames of directional input.
+A match at frame 600 does not rule out earlier discrepancies.

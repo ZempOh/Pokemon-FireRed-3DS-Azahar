@@ -21,8 +21,15 @@ def movement(fixture, mode):
     return "\n".join(lines) + "\n" + RETURN
 
 
-def check_walk(root, fixture):
-    cpu = root / ("walk2-" + fixture)
+STEPS = (("RIGHT", "east"), ("DOWN", "south"), ("LEFT", "west"), ("UP", "step600"))
+TRAIL = "".join(f"hold {direction} 96\nwait 23\n" +
+                ("dump 600\n" if shot == "step600" else "") + f"shot {shot}\n"
+                for direction, shot in STEPS)
+
+
+def check_walk(root, fixture, *, extended=False):
+    prefix = "trail" if extended else "walk"
+    cpu = root / (prefix + "2-" + fixture)
     clean = root / ("clean1-" + fixture)
     start = (clean / "start.st").read_bytes()
     if not start:
@@ -30,10 +37,10 @@ def check_walk(root, fixture):
     captures = {}
     results = {}
     for mode in ("2", "3", "4"):
-        path = root / ("walk" + mode + "-" + fixture)
+        path = root / (prefix + mode + "-" + fixture)
         if (path / "start.st").read_bytes() != start:
             raise ValueError("Different DS fixture")
-        if (path / "script.txt").read_text() != movement(fixture, mode):
+        if (path / "script.txt").read_text() != movement(fixture, mode) + (TRAIL if extended else ""):
             raise ValueError("Different input or timing")
         log = (path / "out.log").read_text(encoding="utf8", errors="replace")
         if "booted " not in log or any(word in log.lower() for word in
@@ -60,6 +67,15 @@ def check_walk(root, fixture):
                 "bytes": [sum(memory_diff(cpu / t, path / t).values()) for t in ("1", "30", "120")],
                 "pixels": [changed_pixels(cpu / t, path / t) for t in ("step30", "step120")],
             }
+            if extended:
+                report = results[mode]
+                report["bytes"].append(sum(memory_diff(cpu / "600", path / "600").values()))
+                previous = "step120"
+                for _, name in STEPS:
+                    if not changed_pixels(cpu / previous, cpu / name):
+                        raise ValueError("Frozen software control")
+                    report["pixels"].append(changed_pixels(cpu / name, path / name))
+                    previous = name
     if captures["3"] == captures["4"]:
         raise ValueError("Identical camera images after movement")
     return results

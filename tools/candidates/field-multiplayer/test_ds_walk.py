@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from check_ds_walk import check_walk, movement
+from check_ds_walk import check_walk, movement, STEPS, TRAIL
 
 
 class WalkChecks(unittest.TestCase):
@@ -59,6 +59,25 @@ class WalkChecks(unittest.TestCase):
         self.assertEqual(report["3"], {"bytes": [0, 0, 0], "pixels": [0, 0]})
         self.assertEqual(report["4"], {"bytes": [0, 1, 0], "pixels": [0, 1]})
 
+    def test_extended_replay(self):
+        for mode in "234":
+            path = self.root / ("trail" + mode + "-hg-mid")
+            (self.root / ("walk" + mode + "-hg-mid")).rename(path)
+            (path / "script.txt").write_text(movement(self.fixture, mode) + TRAIL)
+            (path / "600").mkdir()
+            (path / "600/mainram.bin").write_bytes(b"aa" if mode == "4" else b"ab")
+            for i, (_, name) in enumerate(STEPS):
+                image = Image.new("RGB", (256, 384))
+                image.putpixel((1, 1), (i + 1, 2, 3))
+                image.save(path / name, format="PNG")
+        report = check_walk(self.root, self.fixture, extended=True)
+        self.assertEqual(report["4"]["bytes"], [0, 0, 0, 1])
+        self.assertEqual(report["3"]["pixels"], [0] * 6)
+        cpu = self.root / "trail2-hg-mid"
+        (cpu / "west").write_bytes((cpu / "south").read_bytes())
+        with self.assertRaisesRegex(ValueError, "Frozen"):
+            check_walk(self.root, self.fixture, extended=True)
+
     def test_changed_input(self):
         self.assertIn("hold DOWN 24", movement("pt-p10", "3"))
         path = self.root / "walk3-hg-mid/script.txt"
@@ -100,3 +119,18 @@ class WalkChecks(unittest.TestCase):
         row = next(line for line in html.splitlines() if ">Platinum</th>" in line)
         self.assertIn('class="review">PC walk · 1/2 return images', row)
         self.assertIn('class="pass">PC walk · 2/2 return images', row)
+
+    def test_extended_results_are_separate(self):
+        import json
+        from update_dashboard import section
+        data = json.loads(Path(__file__).with_name("results.json").read_bytes())
+        longer = data["dsReturn"]["extendedWalk"]
+        longer["heartgold-en"]["4"]["bytes"] = 12
+        longer["soulsilver-en"]["3"]["pixels"][2] = 7
+        html = section(data)
+        self.assertIn("Longer town walk · 15/16 images matched", html)
+        self.assertIn("regions matched in 3/4 runs", html)
+        self.assertIn("After walking · 12/12 captures matched", html)
+        del longer["soulsilver-en"]["3"]
+        with self.assertRaisesRegex(ValueError, "Missing extended"):
+            section(data)

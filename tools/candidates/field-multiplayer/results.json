@@ -767,7 +767,9 @@
               "2D+",
               "3D"
             ],
-            "limitation": "4D overhead"
+            "limitation": "4D overhead",
+            "maxFps": 59.8,
+            "intactFiles": 123
           },
           "2": {
             "samples": 61,
@@ -781,7 +783,9 @@
               "2D+",
               "3D"
             ],
-            "limitation": "4D overhead"
+            "limitation": "4D overhead",
+            "maxFps": 59.7,
+            "intactFiles": 160
           }
         }
       },
@@ -1314,6 +1318,46 @@
         },
         "observed": "Both players moved independently and switched through all four views. In 4D the camera moved behind the player. The visitor disappeared when one player entered the house and returned when both met inside. Both trackers agreed indoors. The guest received a notice when the host disconnected. All 295 prior save and state files kept their hashes.",
         "issue": "Thor 2 required opening Shared Map again from Settings. The library disabled trades and battles for Classic, while the in-game menu still listed them. Neither action was attempted."
+      },
+      "dragonsden": {
+        "link": "Shared Map",
+        "date": "2026-12-27",
+        "devices": {
+          "1": {
+            "samples": 111,
+            "meanFps": 59.68,
+            "minFps": 57.7,
+            "maxFps": 59.8,
+            "underruns": 0,
+            "pssKiB": 382181,
+            "fatalLogEntries": 0,
+            "intactFiles": 132,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D",
+              "4D Mode"
+            ]
+          },
+          "2": {
+            "samples": 111,
+            "meanFps": 59.68,
+            "minFps": 57.5,
+            "maxFps": 59.8,
+            "underruns": 0,
+            "pssKiB": 371544,
+            "fatalLogEntries": 0,
+            "intactFiles": 169,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D",
+              "4D Mode"
+            ]
+          }
+        },
+        "observed": "The players moved independently in New Bark Town. Both trackers agreed on the two-tile offset along each axis. Both devices switched through all four views and showed the angled 4D camera. The guest received the disconnect notice. All 301 prior save and state files retained their hashes.",
+        "issue": "Thor 2 opened the game without showing the join prompt. Opening Shared Map from Settings worked, as in Classic. The linked game reports shared story progress and the Co-op challenge as unavailable. Trade and battle support remains unknown."
       }
     }
   }

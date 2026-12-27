@@ -162,3 +162,19 @@ hash
 The new APK has a separate digest under startupRetest. The earlier device
 sessions still refer to their original builds. Native hashes refer to game
 output and emulator state. Rendered PC images can vary with frame timing.
+
+## Two-device reports
+
+Run the following checks with a completed local report and the two
+corresponding frame-rate logs. Keep all input logs private.
+
+~~~sh
+python check_thor.py summary.log first.log second.log
+python -m unittest test_camera test_thor
+~~~
+
+The checker recomputes frame-rate statistics and verifies that both file
+groups have an integrity report for each device. It preserves reported
+underruns and fatal entries. Only the aggregates belong in results.json.
+Verify the file hashes and inspect gameplay separately before recording
+a live session. The checker cannot establish connectivity or camera behavior.

@@ -175,11 +175,18 @@ def device_retest(data):
         if not case["link"].strip() or not case["observed"].strip():
             raise ValueError("Live coverage requires session observations")
         names = escape(profiles[key]["name"])
-        rates = " · ".join(f'Thor {n} · {r["meanFps"]:.2f} fps mean over {r["samples"]} samples'
-                           for n, r in case["devices"].items())
+        rates = []
+        for n, r in case["devices"].items():
+            if r["samples"] < 1 or not 0 <= r["minFps"] <= r["meanFps"] <= r["maxFps"]:
+                raise ValueError("Invalid live session frame-rate summary")
+            rates.append(f'<p><strong>Thor {n} · {r["meanFps"]:.2f} fps mean</strong><br>'
+                         f'{r["samples"]} samples · {r["minFps"]}–{r["maxFps"]} fps · '
+                         f'{r["pssKiB"]/1024:.1f} MiB PSS<br>'
+                         f'{r["underruns"]} audio underruns · {r["fatalLogEntries"]} fatal log entries<br>'
+                         f'{r["intactFiles"]} earlier save and state files unchanged</p>')
         warning = f'<p class="review">🟡 {escape(case["issue"])}</p>' if case.get("issue") else ""
         group.append(f'<h3>{names} · {escape(case["link"])} · {escape(case["date"])}</h3>'
-                        f'<p>{escape(case["observed"])}<br>{rates}</p>'
+                        f'<p>{escape(case["observed"])}</p><div class="hardware">{"".join(rates)}</div>'
                         f'{warning}')
     coverage = set(linked) | set(current)
     native = run["nativeChecks"]

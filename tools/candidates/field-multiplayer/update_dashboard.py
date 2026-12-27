@@ -10,6 +10,7 @@ from check_thor_link import link_panel
 from check_device_round import panel as device_round
 from check_contact import panel as contact_panel
 from check_depth import panel as depth_panel
+from check_receipt import receipt_panel
 from check_practice import battle_panel
 from check_cable_profiles import cable_panel
 import re
@@ -553,7 +554,8 @@ def section(data):
 {link_panel()}
 {contour_panel(data["lightContour"])}
 {trials_panel(data)}
-      <h3>Let’s Go Pikachu · native link retest · 2026-12-27</h3>
+{receipt_panel()}
+      <h3>Let’s Go Pikachu · earlier native link retest · 2026-12-27</h3>
       <p class="failure"><strong>Trade failed on both Thors.</strong> Preserving the starter and trading the second slot
         still left both games at the receive message. After leaving, each save retained its three original party members
         and the pre-exchange save counter of 2. Avoid using a valued save for this trade.</p>

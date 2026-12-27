@@ -1,0 +1,42 @@
+--- a/app/src/main/cpp/pk_link.c
++++ b/app/src/main/cpp/pk_link.c
+@@ -284,6 +284,28 @@
+     return copy;
+ }
+
++#include "../../../../3ds/core/pd_sha1.c"
++
++// This revision's clock hook loads an unmapped branch target when the game
++// disables reset after receiving a trade. Select the hook's existing return
++// literal for that branch. mGBA's cartridge patch uses a private copy on
++// write. The source VFile stays read-only and the normal player is unaffected.
++static bool linkClockReturn(struct mCore* core) {
++    struct GBA* gba = core->board;
++    if (gba->memory.romSize != 0x2000000 || !gba->memory.rom ||
++        core->busRead16(core, 0x08B20008) != 0x4BEE ||
++        core->busRead32(core, 0x08B2001C) != 0x08000445 ||
++        core->busRead32(core, 0x08B203C4) != 0x00B0101C) return true;
++    struct pd_sha1 id;
++    char hex[41];
++    pd_sha1_init(&id);
++    pd_sha1_update(&id, gba->memory.rom, gba->memory.romSize);
++    pd_sha1_hex(&id, hex);
++    if (strcmp(hex, "62bb900925118796fb963b7df92d02cb548c404e") != 0) return true;
++    core->rawWrite8(core, 0x08B20008, -1, 0x04);
++    return core->busRead16(core, 0x08B20008) == 0x4B04;
++}
++
+ static bool openGame(struct PkLinkPlayer* p, const char* romPath, const char* savePath, int sampleRate, int64_t epochMs) {
+     struct VFile* rom = VFileOpen(romPath, O_RDONLY);
+     if (!rom) return false;
+@@ -330,6 +352,10 @@
+     }
+     if (!p->core->loadROM(p->core, rom)) {
+         rom->close(rom);
++        closeGame(p);
++        return false;
++    }
++    if (!gb && !linkClockReturn(p->core)) {
+         closeGame(p);
+         return false;
+     }

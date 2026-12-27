@@ -61,14 +61,14 @@ def panel(data, run=None):
         if n in trades:
             native = 'Verified with ' + ', '.join(trades[n])
         if n in failures:
-            native = '<span class="failure">Failed · ' + escape(failures[n]['note']) + '</span>'
+            native = '<span class="failure">Failed on earlier build · ' + escape(failures[n]['note']) + '</span>'
         rows.append(f"<tr><th scope='row'>{escape(policy['name'])}</th>"
                     f"<td data-label='Practice'>{practice}</td><td data-label='Trade'>{native}</td></tr>")
     fps = [f for m in matches.values() for f in m['fps']] + retest['fps']
     if not fps:
         raise ValueError('No live sessions')
     return f"""
-      <h3>Live results on two Thors · 2026-12-27 · QA 1.6.1 (22)</h3>
+      <h3>Earlier results on two Thors · 2026-12-27 · QA 1.6.1 (22)</h3>
       <p><strong>{len(matches) + 1} practice matches on {len(matches)} profiles · {sum(m["turns"] for m in matches.values()) + retest['turns']} turns on the depth build · {len(run['trades'])} verified native trades across two builds · {len(failures)} failed</strong><br>
         Both saves in each verified trade contained the partner’s lead and retained the other two members.
         Fresh-start markers were present in both trial folders. The 502 protected files remained unchanged.</p>

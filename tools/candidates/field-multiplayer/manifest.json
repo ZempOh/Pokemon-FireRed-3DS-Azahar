@@ -19,7 +19,8 @@
     "practice-eligibility.patch": "effb85383be0fa0865d15bb22a992b687934e86d5522a3a19e0c07203e93cfc3",
     "field-depth.patch": "03c1d66520b55dbc6311e08af4322172fc969b041a04589c85064ed36be83e02",
     "field-penumbra.patch": "06daa15c5d45d350c7934d29454d767929e7136909bb274595380b9e13685a89",
-    "trade-warning.patch": "29956ca5c166e002c27ee646bef59c8b74582597fb4f892d662f6ee088d0e4f8"
+    "trade-warning.patch": "29956ca5c166e002c27ee646bef59c8b74582597fb4f892d662f6ee088d0e4f8",
+    "link-receipt.patch": "37232804458453d22ac8379c9104a41759811ec59603c4e31bb31ec895ccddc9"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -165,6 +166,10 @@
     "app/src/test/kotlin/com/pokedaisy/app/TradeWarningTest.kt": [
       null,
       "74617a48666c48efce93049fa5f56c1623c000bd750cb77ee5adf927635c6fef"
+    ],
+    "app/src/main/cpp/pk_link.c": [
+      "5943aaa6ce0d0de260a076ae9c6a20017afd8694488b22b94a1ce5d6a82764e5",
+      "86f69d752c3c56f1d0ede966d0cfe6f6e4613465c248802b5466555a00fc4a57"
     ]
   }
 }

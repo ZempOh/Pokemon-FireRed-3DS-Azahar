@@ -2199,5 +2199,210 @@
       "dsPaths": 1025,
       "lighting": 36
     }
+  },
+  "thorTrials": {
+    "date": "2026-12-27",
+    "source": "c94187c",
+    "apkSha256": "3e4e5afb9d40a4a775794c9e9d60d0d4e4fb45e984befa9d6c23049912b10881",
+    "apkBytes": 42949576,
+    "menuPeers": {
+      "ash-gray": 2,
+      "better-emerald-2": 2,
+      "blue-en": 2,
+      "crystal-en": 2,
+      "fakemon": 2,
+      "gold-en": 2,
+      "heartgold-en": 2,
+      "lazarus": 2,
+      "modern-emerald": 2,
+      "platinum": 2,
+      "red-en": 2,
+      "seaglass": 2,
+      "silver-en": 2,
+      "soulsilver-en": 2,
+      "yellow-en": 2
+    },
+    "menuApk": "0afdd34f96c8876b59c13d51d13e65004cc7a2e5941abc62f21152ba337607d4",
+    "sessions": {
+      "ash-gray": {
+        "devices": {
+          "1": {
+            "samples": 88,
+            "meanFps": 59.65,
+            "minFps": 55.5,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 314221,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 87,
+            "meanFps": 59.67,
+            "minFps": 56.8,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 437065,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Pallet Town. Trackers showed three tiles west and east. Thor 2 needed Settings to join. Snow appeared only on Thor 1."
+      },
+      "seaglass": {
+        "devices": {
+          "1": {
+            "samples": 33,
+            "meanFps": 59.58,
+            "minFps": 55.9,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 313238,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 33,
+            "meanFps": 59.58,
+            "minFps": 55.9,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 390573,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Littleroot Town. The two trackers agreed on two tiles east/west and two north/south. Both visitors appeared in angled views."
+      },
+      "better-emerald-2": {
+        "devices": {
+          "1": {
+            "samples": 36,
+            "meanFps": 59.64,
+            "minFps": 57.7,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 488973,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 36,
+            "meanFps": 59.64,
+            "minFps": 57.7,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 411141,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Rougeport City. Both trackers updated. The captures showed six tiles west versus four east during movement. Thor 1 joined through Settings."
+      },
+      "fakemon": {
+        "devices": {
+          "1": {
+            "samples": 16,
+            "meanFps": 59.4,
+            "minFps": 54.9,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 467123,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 16,
+            "meanFps": 59.52,
+            "minFps": 56.8,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 360721,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Pallet Town. Both linked. One tracker showed six tiles west, the other five east during movement. Thor 1 used Settings."
+      },
+      "lazarus": {
+        "devices": {
+          "1": {
+            "samples": 18,
+            "meanFps": 59.58,
+            "minFps": 57.5,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 476198,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 18,
+            "meanFps": 59.58,
+            "minFps": 57.6,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 507229,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Both trackers showed two tiles east/west and one north/south. Both players opened Shared Map through Settings."
+      },
+      "modern-emerald": {
+        "devices": {
+          "1": {
+            "samples": 11,
+            "meanFps": 59.52,
+            "minFps": 57.7,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 415259,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 11,
+            "meanFps": 59.52,
+            "minFps": 57.7,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 391359,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Littleroot Town. Both automatic prompts opened. The two trackers agreed on a two-tile offset in both axes. The guest appeared in angled and overhead views."
+      },
+      "red-en": {
+        "devices": {
+          "1": {
+            "samples": 10,
+            "meanFps": 59.31,
+            "minFps": 55.7,
+            "maxFps": 59.8,
+            "underruns": 0,
+            "pssKiB": 424233,
+            "fatalLogEntries": 0,
+            "intactFiles": 153
+          },
+          "2": {
+            "samples": 10,
+            "meanFps": 59.3,
+            "minFps": 55.7,
+            "maxFps": 59.7,
+            "underruns": 0,
+            "pssKiB": 407479,
+            "fatalLogEntries": 0,
+            "intactFiles": 191
+          }
+        },
+        "observed": "Pallet Town. The trackers agreed at three tiles. The visible guest moved between the flat and dimensional views."
+      }
+    },
+    "protected": {
+      "1": 153,
+      "2": 191
+    }
   }
 }

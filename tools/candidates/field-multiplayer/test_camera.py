@@ -50,6 +50,7 @@ class CameraChecks(unittest.TestCase):
 
     def test_live_coverage_requires_both_peers(self):
         data = json.loads(Path(__file__).with_name("results.json").read_bytes())
+        data["thorTrials"]["sessions"].clear()
         run = data["followUp"]
         data["startupRetest"]["liveSessions"] = {}
         sample = run.pop("additionalSessions")["frlgplus"]
@@ -77,6 +78,7 @@ class CameraChecks(unittest.TestCase):
     def test_distinct_live_profiles_across_builds(self):
         data = json.loads(Path(__file__).with_name("results.json").read_bytes())
         current = data["startupRetest"]
+        data["thorTrials"]["sessions"].clear()
         prior = data["followUp"]["additionalSessions"]
         classic = current["liveSessions"]["classic"]
         data["followUp"]["additionalSessions"] = {"leafgreen-en": prior["leafgreen-en"]}

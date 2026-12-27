@@ -5,6 +5,7 @@ from html import escape
 import json
 from pathlib import Path
 from check_loopback import loopback_panel
+from check_trials import trials_panel
 import re
 
 HERE = Path(__file__).resolve().parent
@@ -206,7 +207,7 @@ def device_retest(data):
         camera_summary = f"""
       <p><strong>Paired sessions on this build · {len(current)}/{len(profiles)}</strong><br>
         {angled} with angled 4D on both Thors · {overhead} overhead on both · {pending} mixed or unverified</p>"""
-    coverage = set(linked) | set(current)
+    coverage = set(linked) | set(current) | set(data["thorTrials"]["sessions"])
     native = run["nativeChecks"]
     return f"""
       <p><strong>Live multiplayer tested · {len(coverage)}/{len(profiles)} profiles ({len(coverage) / len(profiles):.0%})</strong><br>
@@ -320,7 +321,7 @@ def return_panel(data):
         and {host["dsPaths"]:,} DS multiplayer movement paths and {host["lighting"]} lighting checks.
         The tested headers matched the Android build inputs. These checks simulate partner movement offline.</p>
       <p>Incremental ARM64 QA APK · {escape(run["sourceRevision"][:7])} · {run["apkBytes"]:,} bytes ·
-        signature and alignment verified · ⚪ Untested on devices</p>
+        signature and alignment verified · Menu tested on two Thors · gameplay checked on the separate isolated build</p>
       <small>Camera return APK SHA-256 {escape(run["apkSha256"])}</small>"""
 
 
@@ -510,6 +511,11 @@ def section(data):
                 if method == "Settings":
                     concerns.add(8)
                 cells[8] += f" · Thor {number} via {method}"
+        trial = data["thorTrials"]
+        if key in trial["sessions"]:
+            cells[8] = "Shared Map · " + trial["apkSha256"][:10]
+            for number in ("1", "2"):
+                cells[5 + int(number)] = "Trial gameplay · " + str(trial["sessions"][key]["devices"][number]["meanFps"]) + " FPS"
         row = [f'<tr><th scope="row">{escape(profile["name"])}</th>']
         for i, (label, value) in enumerate(zip(headers, cells, strict=True)):
             tone = "pass" if value else "pending"
@@ -536,6 +542,7 @@ def section(data):
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
 {contour_panel(data["lightContour"])}
+{trials_panel(data)}
 {camera_return}
 {loopback_panel(data)}
 {device_retest(data)}

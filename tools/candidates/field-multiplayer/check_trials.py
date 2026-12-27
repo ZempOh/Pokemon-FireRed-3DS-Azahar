@@ -84,7 +84,7 @@ def trials_panel(data):
         views.append(f'<p><strong>{escape(profiles[key]["name"])}</strong><br>'
                      + escape(case["observed"]) + "<br>" + "<br>".join(names) + "</p>")
     return f"""
-      <h3>Partner visibility · {escape(visibility['source'])} · latest QA build</h3>
+      <h3>Partner visibility · {escape(visibility['source'])} · earlier QA build</h3>
       <p>Outdoor 3D draws a faint partner silhouette behind scenery. On PC, the Crystal roof test
         changed 420 of 544 sampled pixels by more than 40 red levels. All 12 state checkpoints
         and nine image controls matched, including the unobstructed views, 4D and disconnect.</p>

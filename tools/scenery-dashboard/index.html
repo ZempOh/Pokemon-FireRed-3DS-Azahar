@@ -171,6 +171,21 @@
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
 
+      <h3>Two Thors · live battles and trade · 2026-12-27</h3>
+      <p><strong>FireRed and LeafGreen · native single battle · d48f36e6c919</strong><br>
+        Both opened with their traded leads. FireRed finished with 3 HP and LeafGreen with 0.
+        Both returned to the Colosseum and retained their parties. Fresh-start markers stayed in trial storage.</p>
+      <p><strong>Modern Emerald · Shared Map · same APK</strong><br>
+        4D 59.57 FPS (28 samples) · 3D 59.62 FPS (28 samples). No audio underruns. Both players saw the empty-party explanation when inviting.
+        No match started in this test. All 476 protected save and state files matched their backups.</p>
+      <p><strong>FireRed and LeafGreen · native trade · 132815dd0f90</strong><br>
+        The leads exchanged places and the other two members on each side stayed unchanged.
+        Both save counters advanced from 2 to 4. The trial folder was read-only during this trade,
+        so fresh-start handling was checked separately in the battle above.</p>
+      <p><strong>Red · practice · 254745312262</strong><br>
+        Disposable parties completed two seven-turn matches. Remaining HP was 2–0 then 0–2.
+        The peer saw a disconnect notice. Other profiles still need live battle and trade checks where supported.</p>
+
       <h3>GBA light contours · 3D and 4D · 2026-12-27</h3>
       <p class="pass">PC lighting checks · 247/247.
         The detector recognized the original Seaglass gym opening.
@@ -180,7 +195,7 @@
         10/10 state checkpoints during walking, dialogue and 3D/4D switches inside Dewford Gym.</p>
       <small>Offline mask checks · ARM64 library 854c933dbcd7</small>
 
-      <h3>Partner visibility · b2cf1c0 · latest QA build</h3>
+      <h3>Partner visibility · b2cf1c0 · earlier QA build</h3>
       <p>Outdoor 3D draws a faint partner silhouette behind scenery. On PC, the Crystal roof test
         changed 420 of 544 sampled pixels by more than 40 red levels. All 12 state checkpoints
         and nine image controls matched, including the unobstructed views, 4D and disconnect.</p>

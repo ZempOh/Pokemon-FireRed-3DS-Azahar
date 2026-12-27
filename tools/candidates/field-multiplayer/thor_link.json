@@ -1,0 +1,95 @@
+{
+  "date": "2026-12-27",
+  "builds": {
+    "practiceLink": "2547453122622f8279dc4ca4d62f7b2bd24acc4af6c3f9da3dba33da59b5f2e7",
+    "trade": "132815dd0f900a4108275a0ba0f0141fd0ed9e09529ecbbdc79f402069db27b1",
+    "colosseum": "d48f36e6c919298e9bfd1978ec3dd80a9514e01027209c2b0f6a5ecd95e32d6d"
+  },
+  "red": {
+    "turns": [
+      7,
+      7
+    ],
+    "hp": [
+      [
+        2,
+        0
+      ],
+      [
+        0,
+        2
+      ]
+    ],
+    "disconnectNotice": true
+  },
+  "trade": {
+    "games": [
+      "firered",
+      "leafgreen-en"
+    ],
+    "saveCounters": [
+      [
+        2,
+        4
+      ],
+      [
+        2,
+        4
+      ]
+    ],
+    "partySize": [
+      3,
+      3
+    ],
+    "swappedLeads": [
+      true,
+      true
+    ],
+    "unchangedOthers": [
+      2,
+      2
+    ]
+  },
+  "colosseum": {
+    "leadFromTrade": [
+      true,
+      true
+    ],
+    "remainingHP": [
+      3,
+      0
+    ],
+    "returned": [
+      true,
+      true
+    ],
+    "partyPreserved": [
+      true,
+      true
+    ],
+    "trialMarkerOnly": [
+      true,
+      true
+    ]
+  },
+  "modernEmerald": [
+    {
+      "mode": "4D",
+      "meanFps": 59.57,
+      "samples": 28,
+      "underruns": 0,
+      "emptyPartyNotice": true
+    },
+    {
+      "mode": "3D",
+      "meanFps": 59.62,
+      "samples": 28,
+      "underruns": 0,
+      "emptyPartyNotice": true
+    }
+  ],
+  "protected": [
+    219,
+    257
+  ]
+}

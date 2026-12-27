@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from check_loopback import loopback_panel
 from check_trials import trials_panel
+from check_thor_link import link_panel
 from check_contact import panel as contact_panel
 from check_practice import battle_panel
 from check_cable_profiles import cable_panel
@@ -547,6 +548,7 @@ def section(data):
     return f"""{START}
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
+{link_panel()}
 {contour_panel(data["lightContour"])}
 {trials_panel(data)}
 {contact_panel(data)}

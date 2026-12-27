@@ -7,7 +7,8 @@
     "relay.patch": "b25cced32b41d680b524d6fdf542bbcb0e34eeb9fd25636bcdedabd314039ff7",
     "save-fixture.patch": "7cd0d9a85a79c4f9b8eea935d7c71d505863af83e8a612ab09793d742310f3a9",
     "field-dialogue-host.patch": "6c783ec6ec1f71b374beaee6e4a52766a2273c13afe0d8f433459227aeced8b6",
-    "field-dialogue-test.patch": "b354bc44a0c7ab0b0ad5008d06e3f970a6ef86e48494961faa6cfc348ceff896"
+    "field-dialogue-test.patch": "b354bc44a0c7ab0b0ad5008d06e3f970a6ef86e48494961faa6cfc348ceff896",
+    "first-draw.patch": "9c40210177f11f24558f54e03dd0971d11509a041079150a88a968b1a6bc935f"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -64,7 +65,7 @@
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_host.cpp": [
       "8b0f9b47daf1a65080ebf69de6d8f7ea033ea0f6629c0536e0174097ca2bd3f5",
-      "28ec05c37157878719ea0e6a9be5ebbbf77614cb9f59c7888b425bb46f0fa955"
+      "e0dffe06ca7bb55851ad1a42fb14f835b01ea287d8fe30057677888efc830837"
     ],
     "app/src/main/cpp/scene3d/pk_scene3d_light.h": [
       null,

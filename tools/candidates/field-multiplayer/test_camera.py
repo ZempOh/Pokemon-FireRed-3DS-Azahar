@@ -19,7 +19,11 @@ class CameraChecks(unittest.TestCase):
             log = folder / "out.log"
             text = "\n".join(lines)
             log.write_text(text)
-            self.assertEqual(classify(folder)["figures"]["warm"], 0)
+            with self.assertRaisesRegex(ValueError, "first town draw"):
+                classify(folder)
+            self.assertEqual(classify(folder, allow_empty_first=True)["figures"]["warm"], 0)
+            log.write_text(text.replace("figures 0", "figures 2"))
+            self.assertEqual(classify(folder)["figures"]["warm"], 2)
             for bad in (text.replace("gl 0", "gl 1"), text.replace("3D frames 3", "3D frames 2"),
                         text.replace("figures 3", "figures 0"), "\n".join(lines[:-2])):
                 log.write_text(bad)

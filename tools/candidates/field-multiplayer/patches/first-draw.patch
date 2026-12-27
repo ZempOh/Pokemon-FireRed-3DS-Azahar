@@ -1,0 +1,19 @@
+--- a/app/src/main/cpp/scene3d/pk_scene3d_host.cpp
++++ b/app/src/main/cpp/scene3d/pk_scene3d_host.cpp
+@@ -215,4 +215,5 @@
+     shownNow = nullptr; shownKey = 0; guestKnown = false;
+     std::lock_guard<std::mutex> hold(S.lock);
++    S.art.clear(); S.frames.clear();   // discard queued CPU art with the old game or state
+     ++S.generation; S.ready.clear(); S.recent.clear(); S.failed.clear(); S.jobs.clear(); S.maps.clear(); S.field = false; S.jumped = S.cut = S.straight = true;
+ }
+@@ -354,6 +355,8 @@
+     if (glOk && !quadInit()) { glOk = false; glError = "windows"; }
+     unbound();
+-    { std::lock_guard<std::mutex> hold(S.lock); S.art.clear(); S.frames.clear(); }
+-    relook = true;   // after the old looks are gone, or new ones could go with them
++    // The emulator can publish the first scene before GL exists. Its CPU art
++    // belongs to that scene. Keep it for the first draw, and ask the reader
++    // to resend any art previously uploaded to a lost context.
++    relook = true;
+     return glOk;
+ }

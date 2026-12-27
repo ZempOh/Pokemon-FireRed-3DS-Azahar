@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 
-def classify(folder):
+def classify(folder, *, allow_empty_first=False):
     text = (folder / "out.log").read_text(encoding="utf8", errors="replace")
     shots = re.findall(r"^shot (\w+): ([^\r\n]*)", text, re.M)
     names = [name for name, _ in shots]
@@ -26,16 +26,20 @@ def classify(folder):
         counts[name] = int(match[1])
     if "warm" not in counts or not all(counts[n] for n in ("top", "angled", "back")):
         raise ValueError(f"{folder.name}: rerun with warm-up and verify figures")
+    if not allow_empty_first and counts["warm"] == 0:
+        raise ValueError(f"{folder.name}: no figures on first town draw")
     return {"path": "scene", "figures": counts}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--allow-empty-first", action="store_true",
+                        help="Read historical logs before the first-draw fix")
     parser.add_argument("folders", nargs="+", type=Path)
     args = parser.parse_args()
     result = {}
     for folder in args.folders:
         if folder.name in result:
             parser.error(f"Duplicate profile {folder.name}")
-        result[folder.name] = classify(folder)
+        result[folder.name] = classify(folder, allow_empty_first=args.allow_empty_first)
     print(json.dumps(result, indent=2, sort_keys=True))

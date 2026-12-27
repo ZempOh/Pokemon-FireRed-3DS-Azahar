@@ -247,6 +247,10 @@ def return_panel(data):
     run = data["dsReturn"]
     if set(run["profiles"]) != set(data["dsReplay"]["profiles"]):
         raise ValueError("Missing DS return profile")
+    host = run["hostChecks"]
+    if any(type(host.get(k)) is not int or host[k] <= 0
+           for k in ("classicPaths", "dsPaths", "lighting")):
+        raise ValueError("Incomplete host regression counts")
     walking, total_walks = walk_summary(run)
     extended = run["extendedWalk"]
     if set(extended) != {"heartgold-en", "soulsilver-en"}:
@@ -311,6 +315,9 @@ def return_panel(data):
       <p>Differences from the software control at frame 120. Stationary results show before → after. Walking results use the patched build.</p>
       <div class="hardware">{"".join(results)}</div>
       <p class="review">🟡 {memory} These short replays do not cover cutscenes or map changes.</p>
+      <p>PC checks on the camera build’s source passed for {host["classicPaths"]} classic
+        and {host["dsPaths"]:,} DS multiplayer movement paths and {host["lighting"]} lighting checks.
+        The tested headers matched the Android build inputs. These checks simulate partner movement offline.</p>
       <p>Incremental ARM64 QA APK · {escape(run["sourceRevision"][:7])} · {run["apkBytes"]:,} bytes ·
         signature and alignment verified · ⚪ Untested on devices</p>
       <small>Camera return APK SHA-256 {escape(run["apkSha256"])}</small>"""
@@ -436,6 +443,11 @@ def section(data):
                 cells[column] = f"PC walk · {matched}/2 return images matched · {ram} at frame 120"
                 if residual or matched != 2:
                     concerns.add(column)
+                stationary = data["dsReturn"]["profiles"][key]["fixA" + mode]
+                if any(stationary["pixels"]) or stationary["bytes"][-1]:
+                    concerns.add(column)
+                    cells[column] += (f' · stationary {stationary["pixels"].count(0)}/2 images matched'
+                                      f' · {stationary["bytes"][-1]} bytes differ at frame 120')
                 if key in data["dsReturn"]["extendedWalk"]:
                     later = data["dsReturn"]["extendedWalk"][key][mode]
                     cells[column] += (f' · longer walk {later["pixels"].count(0)}/4 images matched'

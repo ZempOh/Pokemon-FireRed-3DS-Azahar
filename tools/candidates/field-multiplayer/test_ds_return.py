@@ -47,3 +47,13 @@ class ReturnTests(unittest.TestCase):
         case["nocam3"]["bytes"][-1] = 1
         with self.assertRaisesRegex(ValueError, "camera-off"):
             return_panel(data)
+
+    def test_stationary_mismatch_flags_only_affected_camera(self):
+        import json
+        from update_dashboard import section
+        data = json.loads(Path(__file__).with_name("results.json").read_bytes())
+        data["dsReturn"]["profiles"]["platinum"]["fixA4"]["pixels"][0] = 1
+        row = next(line for line in section(data).splitlines() if ">Platinum</th>" in line)
+        self.assertEqual(row.count('class="review">PC walk'), 1)
+        self.assertIn('class="pass">PC walk', row)
+        self.assertIn('stationary 1/2 images matched', row)

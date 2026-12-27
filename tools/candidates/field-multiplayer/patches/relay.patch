@@ -12,3 +12,40 @@
                      }
                  }
              }
+@@ -267,7 +270,9 @@
+
+     /** Someone who paired and then sends lengths, noise or nothing. */
+     @Test fun aWrongLengthEndsTheLink() {
++        val before = threads()
+         for (how in 0..2) {
++            val release = CountDownLatch(1)
+             val side = LanLinkSide(true, Random(1), ::now)
+             val other = object : LanLink.Adventure {
+                 @Volatile var bad = false
+@@ -276,14 +281,20 @@
+                     !bad -> byteArrayOf(0)
+                     how == 0 -> ByteArray(2048) { 0x7f }
+                     how == 1 -> byteArrayOf(1)
+-                    else -> { Thread.sleep(Long.MAX_VALUE); byteArrayOf() }
++                    else -> { release.await(); byteArrayOf() }
+                 }
+                 override fun incoming(bytes: ByteArray) { bad = true }
+             }
+-            Pair(1, 0, side, other).use {
+-                assertTrue("$how", it.h.gone.await(6, TimeUnit.SECONDS))
+-                assertTrue(side.over)
+-            }
+-        }
++            try {
++                Pair(1, 0, side, other).use {
++                    assertTrue("$how", it.h.gone.await(6, TimeUnit.SECONDS))
++                    assertTrue(side.over)
++                }
++            } finally {
++                // The silent peer must stay blocked until teardown, even if the host times out.
++                release.countDown()
++            }
++        }
++        until("threads end") { threads() <= before }
+     }
+ }

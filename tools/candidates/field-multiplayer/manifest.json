@@ -4,7 +4,7 @@
     "field-light-test.patch": "eac9b845830980e440787cd7c38dadcb8079a4f35dd77433c6e2691a71765f2b",
     "partner-motion.patch": "ce4f0df081a691d56b5588457cf2ca35c746b7420dca74fc09a6785855062416",
     "multiplayer-preview.patch": "d813663cc2c2846749859b7c663116dad71ff68e2d8ddbf5a40077ca123260c2",
-    "relay.patch": "bbc6b278a8debbfb71754a51b6fb85d96ce7834fbbac7c700d88097bca5ea7ab",
+    "relay.patch": "b25cced32b41d680b524d6fdf542bbcb0e34eeb9fd25636bcdedabd314039ff7",
     "save-fixture.patch": "7cd0d9a85a79c4f9b8eea935d7c71d505863af83e8a612ab09793d742310f3a9"
   },
   "files": {
@@ -98,7 +98,7 @@
     ],
     "app/src/test/kotlin/com/pokedaisy/app/LanLinkWireTest.kt": [
       "3f5c939ace68e36e92b69532fe9bcd5ff981340b55366eeee2149f49a764243c",
-      "cac07fadfd82c6c4bc44ebf3d941107e8d7a4dd148b208c37cbd43aa256fc4e9"
+      "ea7ffefc118b5c29f4bef2e90bc625e314cb7a04d14c44bfd98301056f3dfb89"
     ],
     "app/src/test/kotlin/com/pokedaisy/app/MultiplayerAvailabilityTest.kt": [
       null,

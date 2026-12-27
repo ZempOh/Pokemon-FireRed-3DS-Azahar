@@ -1,0 +1,136 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -2123,13 +2123,17 @@
+         }
+     }
+
+-    /** Opened by MULTIPLAYER > CO-OP or SHARED MAP: pairs once the player is in the field ([MultiplayerActivity.EXTRA_PAIR]). */
+-    @Volatile private var pairWanted = false
++    private val adventureLaunch = AdventureLaunch()
++
++    override fun onSaveInstanceState(outState: Bundle) {
++        outState.putBoolean("adventurePairPending", adventureLaunch.pending)
++        super.onSaveInstanceState(outState)
++    }
+
+     private fun multiplayerWanted(intent: Intent?) {
+         val asked = intent?.getBooleanExtra(MultiplayerActivity.EXTRA_PAIR, false) == true
+         dsWirelessWanted = MultiplayerActivity.Mode.entries.firstOrNull { asked && it.cable && it.name == intent?.getStringExtra(MultiplayerActivity.EXTRA_MODE) }
+-        pairWanted = asked && dsWirelessWanted == null
++        adventureLaunch.pending = asked && dsWirelessWanted == null
+     }
+
+     /** MULTIPLAYER in a game: the partner's menu while there is one, else what two players can do. A trade or a battle
+@@ -2142,7 +2146,10 @@
+             .setItems(modes.map { "${tr(it.label)}\n${tr(it.about)}" }.toTypedArray()) { _, i ->
+                 val mode = modes[i]
+                 val file = rom
+-                if (!mode.cable || file == null) return@setItems lanAdventure.menu()
++                if (!mode.cable || file == null) {
++                    adventureLaunch.pending = false
++                    return@setItems lanAdventure.menu()
++                }
+                 if (romIsNds) return@setItems dsWireless(mode)
+                 android.app.AlertDialog.Builder(this).setTitle(tr(mode.label))
+                     .setMessage(tr("Save in the game first. This game closes now, and the link starts from your last save there."))
+@@ -3369,6 +3376,7 @@
+         }
+         fromFrontend = intent?.getBooleanExtra(EXTRA_FROM_FRONTEND, false) ?: false
+         if (savedInstanceState == null) multiplayerWanted(intent)
++        else adventureLaunch.pending = savedInstanceState.getBoolean("adventurePairPending")
+         pendingFixtureDump = intent?.getStringExtra(EXTRA_DUMP_FIXTURE)?.let { File(it).apply { mkdirs() } }
+         forceFixtureDump = intent?.getBooleanExtra(EXTRA_DUMP_FIXTURE_FORCE, false) ?: false
+         loadRom(r)
+@@ -3752,9 +3760,12 @@
+             fieldShared = { lanAdventure.connected.value }
+             val afterSample: (com.pokedaisy.app.companion.data.SnapshotView, Long) -> Unit = { snap, capturedAt ->
+                 lanAdventure.sample(snap, onField.value, onMap, capturedAt)
+-                if (pairWanted && snap.connected && snap.game != null && (onField.value || romIsNds)) {
+-                    pairWanted = false
+-                    runOnUiThread { if (!isFinishing && !isDestroyed) lanAdventure.menu() }
++                if (adventureLaunch.pending) {
++                    val sampledEngine = this
++                    runOnUiThread {
++                        if (!tipsResumed || isFinishing || isDestroyed || engine !== sampledEngine) return@runOnUiThread
++                        if (lanAdventure.takeLaunch(adventureLaunch, playing, romIsNds)) lanAdventure.menu()
++                    }
+                 }
+                 if (!playing && snap.connected) {
+                     val moved = synchronized(playPositions) {
+--- a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+@@ -481,6 +481,14 @@
+         return other.group == me.mapGroup && other.map == me.mapNum
+     }
+
++    /** Use the same fresh game sample as the manual menu. Movement and battle actions
++     * still need their stricter place(), point() and handoffFrame() checks. */
++    fun takeLaunch(request: AdventureLaunch, playing: Boolean, ds: Boolean): Boolean {
++        val sample = current() ?: return false
++        if (gameFile() == null || TagNow.guest != null) return false
++        return request.take(playing, ds, sample.field, sample.view.inBattle, sample.view.replay)
++    }
++
+     fun menu() {
+         val peer = live
+         if (peer != null) {
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/AdventureLaunch.kt
+@@ -0,0 +1,14 @@
++package com.pokedaisy.app
++
++/** A library request opens the pairing menu once. A resumed player may be standing
++ * still before FfMenuWatch has learned the field callback from movement.
++ * Only the UI thread changes pending. The sample thread reads it to avoid posts. */
++internal class AdventureLaunch {
++    @Volatile var pending = false
++
++    fun take(playing: Boolean, ds: Boolean, field: Boolean, battle: Boolean, replay: Boolean): Boolean {
++        if (!pending || battle || replay || !(playing || ds || field)) return false
++        pending = false
++        return true
++    }
++}
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/AdventureLaunchTest.kt
+@@ -0,0 +1,40 @@
++package com.pokedaisy.app
++
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class AdventureLaunchTest {
++    private val request = AdventureLaunch()
++    private fun sample(playing: Boolean = false, ds: Boolean = false, field: Boolean = false,
++                       battle: Boolean = false, replay: Boolean = false) =
++        request.take(playing, ds, field, battle, replay)
++
++    @Test fun stationaryResumeOffersExactlyOnce() {
++        request.pending = true
++        assertTrue(sample(playing = true))
++        assertFalse(sample(playing = true, field = true))
++    }
++
++    @Test fun waitForTitleAndUnsafeSamples() {
++        request.pending = true
++        assertFalse(sample())
++        assertFalse(sample(playing = true, battle = true))
++        assertFalse(sample(playing = true, replay = true))
++        assertTrue(sample(field = true))
++    }
++
++    @Test fun noRequestAndManualCancellation() {
++        assertFalse(sample(playing = true))
++        request.pending = true
++        request.pending = false
++        assertFalse(sample(playing = true))
++    }
++
++    @Test fun restoredPendingRequestAndDs() {
++        request.pending = true
++        val restored = AdventureLaunch().apply { pending = request.pending }
++        assertTrue(restored.take(false, true, false, false, false))
++        assertFalse(restored.pending)
++    }
++}

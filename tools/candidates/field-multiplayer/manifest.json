@@ -11,7 +11,8 @@
     "first-draw.patch": "9c40210177f11f24558f54e03dd0971d11509a041079150a88a968b1a6bc935f",
     "ds-camera-return.patch": "e7bbb780078f36579bb276abd91b3fa1b5d4502323549da030e884b5bffc6ae0",
     "field-light-contour.patch": "b8e1519b51f02c3f9a4064c9bc9619dedeaba56a7a704355789fbae40f1f2918",
-    "qa-trials.patch": "04d657d482e9db5d6851c944371f56b3085c0f7d92eb7ae0fb8bc893cd57cd6f"
+    "qa-trials.patch": "04d657d482e9db5d6851c944371f56b3085c0f7d92eb7ae0fb8bc893cd57cd6f",
+    "adventure-launch.patch": "fe70116541a003a29c87485d7bb204603135c9965a63dfdc05449f8a8029edf5"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -116,11 +117,23 @@
     ],
     "app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt": [
       "03e430f18a78cb440395ec1b01ef4ab8e0465acc2c2db54f3a22769bbda01376",
-      "7c0e6561809f01bc4b648c16aafbca852f2dd63fb150fb422b1bfc41142949f6"
+      "2362caae2f2c37543c372d67f063566b2b05b9e5367a83c6e4f7064f402ca8a0"
     ],
     "app/src/main/kotlin/com/pokedaisy/app/SavesLocation.kt": [
       "b6e85afbd6026758fc84fe3de0dde16ae0d8d77c5869371d0694cc5a9e95ac0d",
       "13eedf1dc215bc1a93f3b0be0e570c4abf77eb791aa2ac04803fdad60c3b9bc8"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt": [
+      "4936385914263e2c21e28dc1dca4049967b2df8fe2b5d55a6bfe5b65a8db7511",
+      "10b3ef350e10fca67db9597fafd3b0964f95c19997c7519cb980332e43d41f3d"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/AdventureLaunch.kt": [
+      null,
+      "b5150098ed8ef467c8ef8f8a707de91d01bccd6cecefff0d325af9cc8cdcb2c6"
+    ],
+    "app/src/test/kotlin/com/pokedaisy/app/AdventureLaunchTest.kt": [
+      null,
+      "39650c31a5bbf9f4b7c8d969e37c2b7e1fb3379acb3606f987d736bbe4be6ccc"
     ]
   }
 }

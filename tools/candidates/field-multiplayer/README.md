@@ -178,3 +178,10 @@ groups have an integrity report for each device. It preserves reported
 underruns and fatal entries. Only the aggregates belong in results.json.
 Verify the file hashes and inspect gameplay separately before recording
 a live session. The checker cannot establish connectivity or camera behavior.
+
+For sessions with preflight manifests, append
+`--baselines first.json second.json` to the checker command. Each private
+manifest contains two objects, `private` and `external`, mapping paths to
+hashes. The checker compares each reported file count with its own baseline,
+excluding mutable `shared_prefs/` settings. It does not read device files
+or compare their hashes. Keep both manifests local.

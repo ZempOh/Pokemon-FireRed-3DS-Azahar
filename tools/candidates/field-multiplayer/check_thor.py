@@ -13,7 +13,7 @@ def one(pattern, summary):
     return rows[0]
 
 
-def metrics(number, log, summary):
+def metrics(number, log, summary, baseline=None):
     if number not in ("1", "2"):
         raise ValueError("Unknown Thor")
     readings = []
@@ -33,21 +33,41 @@ def metrics(number, log, summary):
     observed = (len(readings), round(mean(readings), 2), min(readings), max(readings), underruns)
     if observed != tuple(map(float, row[:5])):
         raise ValueError("Frame-rate report and samples disagree")
-    intact = sum(int(one(rf"^{number} {area} (\d+) unchanged[ \t\r]*$", summary))
-                 for area in ("private", "external"))
+    groups = {area: int(one(rf"^{number} {area} (\d+) unchanged[ \t\r]*$", summary))
+              for area in ("private", "external")}
+    if baseline is not None:
+        if not isinstance(baseline, dict) or set(baseline) != set(groups):
+            raise ValueError("Expected private and external baseline groups")
+        for area, count in groups.items():
+            files = baseline[area]
+            if not isinstance(files, dict) or count != sum(
+                    not path.startswith("shared_prefs/") for path in files):
+                raise ValueError(f"Thor {number} {area} count differs from baseline")
+    intact = sum(groups.values())
     return dict(samples=len(readings), meanFps=observed[1], minFps=observed[2],
                 maxFps=observed[3], underruns=underruns, pssKiB=int(row[5]),
                 fatalLogEntries=int(row[6]), intactFiles=intact)
 
 
-def collect(summary, first, second):
-    return {n: metrics(n, log, summary) for n, log in (("1", first), ("2", second))}
+def collect(summary, first, second, *, baselines=None):
+    if baselines is not None and (not isinstance(baselines, dict) or
+                                  set(baselines) != {"1", "2"} or
+                                  any(value is None for value in baselines.values())):
+        raise ValueError("Expected both Thor baselines")
+    return {n: metrics(n, log, summary, baselines[n] if baselines else None)
+            for n, log in (("1", first), ("2", second))}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("summary", "first", "second"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--baselines", nargs=2, type=Path, metavar=("FIRST", "SECOND"))
     args = parser.parse_args()
-    result = collect(*(p.read_text(encoding="utf8") for p in (args.summary, args.first, args.second)))
+    baselines = None
+    if args.baselines:
+        baselines = {str(i): json.loads(path.read_bytes())
+                     for i, path in enumerate(args.baselines, start=1)}
+    result = collect(*(p.read_text(encoding="utf8") for p in (args.summary, args.first, args.second)),
+                     baselines=baselines)
     print(json.dumps(result, indent=2))

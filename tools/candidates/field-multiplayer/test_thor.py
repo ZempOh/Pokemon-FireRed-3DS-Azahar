@@ -31,3 +31,21 @@ class ThorChecks(unittest.TestCase):
         for log in ("", self.sample.splitlines()[0], self.sample + "pokedaisy: fps=59.0"):
             with self.subTest(log=log), self.assertRaises(ValueError):
                 collect(self.summary, self.sample, log)
+
+    def test_counts_must_match_each_storage_area(self):
+        baseline = {"private": {f"files/saves/{i}": "hash" for i in range(4)},
+                    "external": {f"states/{i}": "hash" for i in range(9)}}
+        baseline["private"]["shared_prefs/settings.xml"] = "hash"
+        pair = {"1": baseline, "2": baseline}
+        data = collect(self.summary, self.sample, self.sample, baselines=pair)
+        self.assertEqual(data["2"]["intactFiles"], 13)
+        swapped = self.summary.replace("2 private 4", "2 private 5").replace(
+            "2 external 9", "2 external 8")
+        with self.assertRaisesRegex(ValueError, "Thor 2 private"):
+            collect(swapped, self.sample, self.sample, baselines=pair)
+
+    def test_reject_incomplete_baselines(self):
+        for bad in ({}, {"1": {}}, {"1": None, "2": None},
+                    {"1": {"private": {}, "external": []}, "2": {}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                collect(self.summary, self.sample, self.sample, baselines=bad)

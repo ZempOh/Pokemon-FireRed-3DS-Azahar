@@ -1,0 +1,51 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/SavesLocation.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/SavesLocation.kt
+@@ -10,6 +10,18 @@
+  * — it's the same raw save-RAM dump either way, so both are recognized.
+  */
+ object SavesLocation {
++    // Only disposable ROM copies in the dedicated debug package opt in.
++    internal fun trialRoot(context: Context, rom: File, root: File): File? {
++        if (context.packageName != "com.pokedaisy.app.qa898" ||
++            (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0
++        ) return null
++        if (!rom.name.startsWith("QA-trial")) return null
++        require(Regex("QA-trial[a-z0-9]{6,32}[.](gba|gb|gbc|nds)").matches(rom.name))
++        val dir = File(File(root, "qa-trials"), rom.nameWithoutExtension.removePrefix("QA-"))
++        check(dir.mkdirs() || dir.isDirectory)
++        return dir
++    }
++
+
+     /** The effective saves folder: [Prefs.savesDirOverride] if the user picked
+      * one (see Settings > Folders), else this app's own private files/saves/. */
+@@ -27,8 +39,13 @@
+      * new save in the saves folder. Only the folders themselves are looked in, never below. A DS game looks beside its
+      * ROM first, and starts a new save there ([dirsFor]).
+      */
+-    fun saveFor(context: Context, prefs: Prefs, rom: File): File =
+-        com.pokedaisy.app.adventure.TagNow.saveFor(rom) ?: resolve(dir(context), rom)
++    fun saveFor(context: Context, prefs: Prefs, rom: File): File {
++        com.pokedaisy.app.adventure.TagNow.saveFor(rom)?.let { return it }
++        val trial = trialRoot(context, rom, context.filesDir) ?: return resolve(dir(context), rom)
++        val folder = File(trial, "saves")
++        check(folder.mkdirs() || folder.isDirectory)
++        return File(folder, rom.nameWithoutExtension + ".sav")
++    }
+
+     /** [dirs] for [rom]: a DS game's own folder first - melonDS keeps a game's save beside it (`<rom name>.sav`), so
+      * that's the save the player has, and where a new one goes - while it can be written there (or already holds the
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -3420,7 +3420,10 @@
+         FeatureFlags.applyBlocked(this)
+         romBlocked = com.pokedaisy.app.companion.data.BlockedGames.forCrc(crc)
+         val guest = com.pokedaisy.app.adventure.TagNow.guest != null   // the co-op partner's game, for one battle: nothing of it is kept
+-        val ownFiles = com.pokedaisy.app.adventure.TagNow::filesDir
++        fun ownFiles(root: File): File {
++            if (!guest) SavesLocation.trialRoot(this, romFile, root)?.let { return it }
++            return com.pokedaisy.app.adventure.TagNow.filesDir(root)
++        }
+         flightArea = com.pokedaisy.app.companion.data.FlightArea.Keeper(ownFiles(filesDir).toOkioPath(), crc)
+         flightAreaAnywhereSent = false
+         flightAreaQueued = false

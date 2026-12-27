@@ -370,3 +370,23 @@ Compare the initial measurements with the short run before recording
 the additional four image comparisons and final memory difference.
 Each leg lasts 120 frames including 96 frames of directional input.
 A match at frame 600 does not rule out earlier discrepancies.
+
+## Disposable QA saves
+
+Only a debuggable com.pokedaisy.app.qa898 build routes a trial copy named
+QA-trial<token>.gba (or gb, gbc, nds) into its own directory. Use a fresh
+6–32 character lowercase alphanumeric token per run. Check first that the
+ROM name and both trial directories are absent. Never repurpose ordinary
+save folders. The ROM contents and the CRC used to choose the profile stay
+unchanged. Trial battery files live under files/qa-trials/trial<token>/saves
+and trial states under external files/qa-trials/trial<token>/states/<crc>.
+This isolates gameplay saves and resume files. Preferences and the game
+library are still shared within the QA package.
+
+The manifest now needs the matching PokeDaisyActivity.kt and SavesLocation.kt
+in addition to the earlier base files. Test the compiled pre-D8 app classes
+with Python and a JDK using the command below.
+
+~~~sh
+python check_trial_storage.py app.jar kotlin-stdlib.jar --jdk-bin /path/to/jdk/bin
+~~~

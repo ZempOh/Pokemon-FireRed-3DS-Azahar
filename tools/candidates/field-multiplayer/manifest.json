@@ -10,7 +10,8 @@
     "field-dialogue-test.patch": "b354bc44a0c7ab0b0ad5008d06e3f970a6ef86e48494961faa6cfc348ceff896",
     "first-draw.patch": "9c40210177f11f24558f54e03dd0971d11509a041079150a88a968b1a6bc935f",
     "ds-camera-return.patch": "e7bbb780078f36579bb276abd91b3fa1b5d4502323549da030e884b5bffc6ae0",
-    "field-light-contour.patch": "b8e1519b51f02c3f9a4064c9bc9619dedeaba56a7a704355789fbae40f1f2918"
+    "field-light-contour.patch": "b8e1519b51f02c3f9a4064c9bc9619dedeaba56a7a704355789fbae40f1f2918",
+    "qa-trials.patch": "04d657d482e9db5d6851c944371f56b3085c0f7d92eb7ae0fb8bc893cd57cd6f"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -112,6 +113,14 @@
     "app/src/main/cpp/nds/pk_nds_gl.cpp": [
       "7eb421426deacc922cab076061b37fc312b4fb1ef0bb92b6e300c36d2e97ea37",
       "f7b92c2d1168bbe3ba0b023eefc3c2d85966a7c2f34b1c29f4d724fe58712491"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt": [
+      "03e430f18a78cb440395ec1b01ef4ab8e0465acc2c2db54f3a22769bbda01376",
+      "7c0e6561809f01bc4b648c16aafbca852f2dd63fb150fb422b1bfc41142949f6"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/SavesLocation.kt": [
+      "b6e85afbd6026758fc84fe3de0dde16ae0d8d77c5869371d0694cc5a9e95ac0d",
+      "13eedf1dc215bc1a93f3b0be0e570c4abf77eb791aa2ac04803fdad60c3b9bc8"
     ]
   }
 }

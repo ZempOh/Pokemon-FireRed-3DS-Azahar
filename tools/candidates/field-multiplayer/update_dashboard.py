@@ -284,6 +284,15 @@ def section(data):
                 cells[column] = ", ".join(modes_seen)
             build = startup if latest_session else data["followUp"]
             cells[8] = session["link"] + " · " + build["apkSha256"][:10]
+            for number, test in session["devices"].items():
+                if "launch" not in test:
+                    continue
+                method = test["launch"]
+                if method not in ("Settings", "prompt after walking", "automatic prompt"):
+                    raise ValueError("Unknown live link launch method")
+                if method == "Settings":
+                    concerns.add(8)
+                cells[8] += f" · Thor {number} via {method}"
         row = [f'<tr><th scope="row">{escape(profile["name"])}</th>']
         for i, (label, value) in enumerate(zip(headers, cells, strict=True)):
             tone = "pass" if value else "pending"

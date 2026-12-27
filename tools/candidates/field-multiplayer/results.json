@@ -1313,11 +1313,12 @@
               "3D",
               "4D Mode"
             ],
-            "intactFiles": 166
+            "intactFiles": 166,
+            "launch": "Settings"
           }
         },
         "observed": "Both players moved independently and switched through all four views. In 4D the camera moved behind the player. The visitor disappeared when one player entered the house and returned when both met inside. Both trackers agreed indoors. The guest received a notice when the host disconnected. All 295 prior save and state files kept their hashes.",
-        "issue": "Thor 2 required opening Shared Map again from Settings. The library disabled trades and battles for Classic, while the in-game menu still listed them. Neither action was attempted."
+        "issue": "Thor 2 opened Shared Map again from Settings. The library disabled trades and battles for Classic, while the in-game menu still listed them. Neither action was attempted."
       },
       "dragonsden": {
         "link": "Shared Map",
@@ -1353,7 +1354,8 @@
               "2D+",
               "3D",
               "4D Mode"
-            ]
+            ],
+            "launch": "Settings"
           }
         },
         "observed": "The players moved independently in New Bark Town. Both trackers agreed on the two-tile offset along each axis. Both devices switched through all four views and showed the angled 4D camera. The guest received the disconnect notice. All 301 prior save and state files retained their hashes.",
@@ -1393,7 +1395,8 @@
               "2D+",
               "3D"
             ],
-            "limitation": "4D overhead"
+            "limitation": "4D overhead",
+            "launch": "Settings"
           }
         },
         "observed": "Thor 2 hosted. The trackers showed opposite two-tile offsets in Celanto Town. The visitor disappeared when one player entered a house. Both trackers showed Together during dialogue inside. The guest received the disconnect notice. All 307 prior save and state files retained their hashes. Session averages include launch time and cover different intervals.",
@@ -1433,11 +1436,54 @@
               "2D+",
               "3D"
             ],
-            "limitation": "4D overhead"
+            "limitation": "4D overhead",
+            "launch": "Settings"
           }
         },
         "observed": "Thor 1 hosted. After both players walked south, the trackers agreed on a four-tile east/west separation in Fibernia. The visitor disappeared during the map change and returned inside the Pokémon Center. The trackers showed two shared maps and a three-tile north/south separation. The host received the disconnect notice. All 314 prior save and state files retained their hashes.",
-        "issue": "Thor 2 required Settings to start Shared Map. Both devices kept the overhead view after selecting 4D. The outdoor scene appeared darker on Thor 1. Shared story and Co-op challenges were unavailable. Practice Battle and Trainer Trial were visible but untested."
+        "issue": "Thor 2 started Shared Map from Settings before moving. Both devices kept the overhead view after selecting 4D. The outdoor scene appeared darker on Thor 1. Shared story and Co-op challenges were unavailable. Practice Battle and Trainer Trial were visible but untested."
+      },
+      "radical": {
+        "link": "Shared Map",
+        "date": "2026-12-27",
+        "devices": {
+          "1": {
+            "samples": 112,
+            "meanFps": 59.68,
+            "minFps": 57.5,
+            "maxFps": 59.8,
+            "underruns": 0,
+            "pssKiB": 401295,
+            "fatalLogEntries": 0,
+            "intactFiles": 141,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead",
+            "launch": "automatic prompt"
+          },
+          "2": {
+            "samples": 112,
+            "meanFps": 59.68,
+            "minFps": 57.5,
+            "maxFps": 59.8,
+            "underruns": 0,
+            "pssKiB": 350486,
+            "fatalLogEntries": 0,
+            "intactFiles": 179,
+            "modes": [
+              "Normal 2D",
+              "2D+",
+              "3D"
+            ],
+            "limitation": "4D overhead",
+            "launch": "prompt after walking"
+          }
+        },
+        "observed": "Thor 1 hosted. The Wi-Fi Adventure prompt appeared on Thor 2 after walking east and south in Pallet Town, without reopening Settings. The trackers agreed on opposite five-tile horizontal and one-tile vertical offsets. Visitors disappeared when the players separated and both trackers showed Together during dialogue inside the house. The guest received the disconnect notice. Practice Battle rejected an empty party. All 320 prior save and state files retained their hashes.",
+        "issue": "Selecting 4D kept the overhead view on both devices. Day/night was enabled on Thor 1 and off by default on Thor 2. Thor 1 showed a darker outdoor scene. A full practice battle and Trainer Trial remain untested."
       }
     }
   }

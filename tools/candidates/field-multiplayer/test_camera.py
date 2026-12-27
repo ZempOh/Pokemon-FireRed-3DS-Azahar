@@ -87,3 +87,18 @@ class CameraChecks(unittest.TestCase):
         del current["liveSessions"]["leafgreen-en"]["devices"]["2"]
         with self.assertRaises(ValueError):
             section(data)
+
+    def test_manual_launch_is_distinct_from_automatic_prompt(self):
+        data = json.loads(Path(__file__).with_name("results.json").read_bytes())
+        case = data["startupRetest"]["liveSessions"]["classic"]
+        devices = case["devices"]
+        for method, tone in (("Settings", "review"), ("prompt after walking", "pass")):
+            devices["2"]["launch"] = method
+            html = section(data)
+            row = next(line for line in html.splitlines()
+                       if "<th scope=\"row\">" + data["policy"]["classic"]["name"] + "</th>" in line)
+            self.assertIn(f'data-label="Live link" class="{tone} device">Shared Map', row)
+            self.assertIn("Thor 2 via " + method, row)
+        devices["2"]["launch"] = "unknown"
+        with self.assertRaisesRegex(ValueError, "launch"):
+            section(data)

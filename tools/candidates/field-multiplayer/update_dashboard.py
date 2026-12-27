@@ -4,6 +4,7 @@ from collections import Counter
 from html import escape
 import json
 from pathlib import Path
+from check_loopback import loopback_panel
 import re
 
 HERE = Path(__file__).resolve().parent
@@ -536,6 +537,7 @@ def section(data):
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
 {contour_panel(data["lightContour"])}
 {camera_return}
+{loopback_panel(data)}
 {device_retest(data)}
       <h3>GBA town cameras on PC · {escape(camera["date"])} · {escape(camera["source"])}</h3>
       <p>After warm-up, {active}/{len(towns)} profiles showed the overhead view, angled camera and return to overhead.

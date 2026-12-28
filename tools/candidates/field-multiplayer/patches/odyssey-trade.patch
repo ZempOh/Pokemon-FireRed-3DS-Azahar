@@ -1,0 +1,85 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt
+@@ -94,6 +94,7 @@
+
+     // Only the selected game's preview is Compose state. Scanning the rest of a large
+     // library must not redraw the menu. Both the map and selection live on the UI thread.
++    private val tradeRisk = HashSet<File>()
+     private val previews = HashMap<File, MultiplayerAvailability>()
+     private var preview by mutableStateOf<MultiplayerAvailability?>(null)
+
+@@ -126,6 +127,7 @@
+                     val info = MultiplayerAvailability.forCart(ds, sha)
+                     runOnUiThread {
+                         if (!isDestroyed) {
++                            if (blocksOdysseyTrade(sha, true)) tradeRisk.add(cart)
+                             previews[cart] = info
+                             if (cart == game) preview = info
+                         }
+@@ -228,6 +230,8 @@
+             val save = SavesLocation.saveFor(this, prefs, rom)
+             val problem = when {
+                 sha == null -> tr("Can't read this game's file.")
++                blocksOdysseyTrade(sha, mode == Mode.TRADE) ->
++                    tr("Trading restarts one game and freezes the other on this Odyssey version. Use Battle and choose Colosseum instead.")
+                 LinkRooms.closed(sha) != null -> LinkRooms.closed(sha)
+                 else -> runCatching { RzipSave.unpackForPlay(save) }.getOrElse { it.message ?: "" }
+             }
+@@ -254,7 +258,10 @@
+     private fun connect(mode: Mode, sha: String, platform: Int, saves: CableSaves, pending: Boolean) {
+         val where = if (platform == CableSession.GB) tr("In the game, both go to a Pokémon Center and talk to the attendant at the link counter.")
+             else tr("In the game, both go upstairs in a Pokémon Center and talk to the attendant for trades or battles.")
+-        val about = (if (pending) settleHint() + "\n\n" else "") + tr("Save in the game first: the link starts from your last save there. When the link saves, anything you did after that save is lost.") +
++        val hint = if (blocksOdysseyTrade(sha, true))
++            tr("Choose Colosseum only. The Trade Center crashes this Odyssey version.") + "\n\n"
++        else ""
++        val about = hint + (if (pending) settleHint() + "\n\n" else "") + tr("Save in the game first: the link starts from your last save there. When the link saves, anything you did after that save is lost.") +
+             "\n\n" + where + "\n\n" + LinkRooms.note(sha)?.let { it + "\n\n" }.orEmpty() +
+             tr("Both devices need both game files. Your save and your button presses go to the other device, encrypted. Play only with someone you trust.")
+         ui?.close()
+@@ -564,7 +571,9 @@
+                         val rows = buildList {
+                             add(Triple(tk("GAME"), (if (game == null) tr("Pick a game") else gameLabel) as String?) { pick() })
+                             Mode.entries.forEach { mode ->
+-                                val detail = preview?.detail(mode.cable) ?: tr(mode.about)
++                                val detail = if (mode == Mode.TRADE && game in tradeRisk)
++                                    tr("Unavailable on this Odyssey version")
++                                else preview?.detail(mode.cable) ?: tr(mode.about)
+                                 add(Triple(tk(mode.label), detail as String?) { open(mode) })
+                             }
+                             add(Triple(tk("ON THIS DEVICE"), tr("Link two to four GBA games here") as String?) {
+@@ -627,3 +636,7 @@
+         private const val TAG = "pokedaisy/cable"
+     }
+ }
++
++// Only the Odyssey revision that restarted the guest in paired native replays.
++internal fun blocksOdysseyTrade(sha: String?, trade: Boolean): Boolean =
++    trade && "8745ddbdbfadf6abaf66de4e9055923b62eb4668".equals(sha, ignoreCase = true)
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/OdysseyTradeTest.kt
+@@ -0,0 +1,24 @@
++package com.pokedaisy.app
++
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class OdysseyTradeTest {
++    private val affected = "8745ddbdbfadf6abaf66de4e9055923b62eb4668"
++
++    @Test fun bothHashCases() {
++        assertTrue(blocksOdysseyTrade(affected, true))
++        assertTrue(blocksOdysseyTrade(affected.uppercase(), true))
++    }
++
++    @Test fun battleUnaffected() {
++        assertFalse(blocksOdysseyTrade(affected, false))
++        assertFalse(blocksOdysseyTrade("62bb900925118796fb963b7df92d02cb548c404e", true))
++    }
++
++    @Test fun otherVersionsUnaffected() {
++        assertFalse(blocksOdysseyTrade(affected.dropLast(1) + "0", true))
++        assertFalse(blocksOdysseyTrade(null, true))
++    }
++}

@@ -85,7 +85,7 @@
              // Before the games opened nothing else ends the link.
              if (!running) {
                  val open = saves.takeIf { it.pending() }
-@@ -564,7 +580,9 @@
+@@ -564,10 +580,12 @@
                          val rows = buildList {
                              add(Triple(tk("GAME"), (if (game == null) tr("Pick a game") else gameLabel) as String?) { pick() })
                              Mode.entries.forEach { mode ->
@@ -95,7 +95,11 @@
 +                                else preview?.detail(mode.cable) ?: tr(mode.about)
                                  add(Triple(tk(mode.label), detail as String?) { open(mode) })
                              }
-                             add(Triple(tk("ON THIS DEVICE"), tr("Link two to four GBA games here") as String?) {
+-                            add(Triple(tk("ON THIS DEVICE"), tr("Link two to four GBA games here") as String?) {
++                            add(Triple(tk("ON THIS DEVICE"), (if (game in tradeRisk) tr("Colosseum only. Trade Center crashes.") else tr("Link two to four GBA games here")) as String?) {
+                                 startActivity(Intent(this@MultiplayerActivity, LinkActivity::class.java).apply {
+                                     game?.takeIf { !RomIdentity.isGameBoy(it) && !RomIdentity.isNds(it) }
+                                         ?.let { putExtra(LinkActivity.EXTRA_ROM, it.absolutePath) }
 @@ -623,7 +641,12 @@
          const val EXTRA_PAIR = "pair"
          internal fun keptOld() = tr("Your save from before the link stays. The one from the link is in {0}, in case the other player's game has your trade after all.", tr("RESTORE BACKUP"))

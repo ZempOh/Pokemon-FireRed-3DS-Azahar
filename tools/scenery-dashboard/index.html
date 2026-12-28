@@ -170,6 +170,28 @@
     <!-- field-multiplayer begin -->
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
+      <h3>Native cable tests · 2026-12-27 · QA ca444bc670b1</h3>
+      <p>Two Thors used isolated test saves. PC tests used two linked emulator instances.
+        The parties were created for testing and do not establish story-mode compatibility.</p>
+      <table><thead><tr><th>Game</th><th>PC</th><th>Thor battle</th><th>Thor trade</th></tr></thead>
+      <tbody>
+      <tr><th>FRLG+ 1.5.1</th><td>Prior exchange control</td>
+      <td>🟡 Both leads reached 14/20 HP. Both returned after a forfeit with parties intact.</td><td>Earlier build only</td></tr>
+      <tr><th>Rocket</th><td>🟢 Battle and trade</td><td>⚪ Pending</td><td>🟢 Slot two exchanged on both saves</td></tr>
+      <tr><th>Fakemon</th><td>🟢 Battle and trade</td><td>⚪ Pending</td><td>🟢 Slot two exchanged on both saves</td></tr>
+      <tr><th>Odyssey</th><td>🟢 Battle completed · 🔴 Trade went black after seating for over 4,000 frames</td>
+      <td>🟡 Plusle and Minun exchanged Thundershock. Both returned after a forfeit with parties intact.</td><td>⚪ Pending</td></tr>
+      <tr><th>Better Than Better Emerald 2</th><td>🟢 Battle completed · 🟡 Trade rejected the selected Pokémon</td>
+      <td>🟢 Both showed Player A winning after replacements and poison. Both returned and retained all six party members.</td><td>⚪ Pending</td></tr>
+      <tr><th>Modern Emerald</th><td>🟡 Fresh save loaded. Wireless counter unavailable at this point in the story.</td><td>⚪ Pending</td><td>⚪ Pending</td></tr>
+      <tr><th>Lazarus</th><td>🟡 Town save loaded. Test route to the cable desk failed.</td><td>⚪ Pending</td><td>⚪ Pending</td></tr>
+      </tbody></table>
+      <p>All 804 protected files matched after restoring the prior QA build. Both Thor exchanges advanced each save counter from 2 to 4 and retained the unselected pair. Rocket and Fakemon both completed PC battles with replacements and matching results.
+        Both traded on PC and retained the two unselected members. Rocket showed garbled cable menu text on PC.</p>
+      <h3>3D and 4D · PC shader follow-up</h3>
+      <p>On slopes the shadow edge now fades before the center. Nine flat-ground replay pairs were
+        pixel-identical. Nine synthetic slopes showed a peak change of 3–4 RGB levels with unchanged
+        game state and draw counts. This shader revision is outside the tested APK.</p>
 
       <h3>Two Thors · live battles and trade · 2026-12-27</h3>
       <p><strong>FireRed and LeafGreen · native single battle · d48f36e6c919</strong><br>
@@ -229,8 +251,7 @@
         still needs visual verification on hardware.</p>
       <p>PC native link · Better Than Better Emerald 2, Fakemon, Lazarus, Odyssey and Rocket
         each reached the introduction on both peers after 1,044 frames with disposable blank saves.
-        All five source hashes matched after testing. Battles and trades remain untested for these
-        profiles pending eligible save pairs. Modern Emerald was outside this boot check.</p>
+        All five source hashes matched after testing. This initial check covered startup only. Later results appear in the cable table above. Modern Emerald was outside this boot check.</p>
 
       <h3>Let’s Go Pikachu · native trade retest · 0b23185172fd</h3>
       <p><strong>Verified on two Thors.</strong> Both trial saves finished at counter 3. The stalled PC control stopped at 2.

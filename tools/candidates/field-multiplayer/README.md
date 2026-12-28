@@ -425,3 +425,14 @@ python update_dashboard.py --check
 The manifest also requires the matching LanLinkAdventure.kt and renderer
 inputs. Trial builds share the QA ID. Avoid downgrading to a build without
 trial isolation while disposable game copies are present.
+
+## Native cable follow-up
+
+Use fresh test identities for each paired run. Rocket and Fakemon used
+three-member synthetic teams. Check both saved second-slot identities
+against the opposite input and verify all four unselected members.
+For Odyssey and Better Than Better Emerald 2, use separate save decoders.
+The party counts in section one begin at byte 52 and byte 564 respectively
+for the tested fixtures. Check slot checksums before comparing records.
+Treat a forfeit separately from a match with a confirmed winner.
+The latest shadow edge change was replayed on PC after the device build.

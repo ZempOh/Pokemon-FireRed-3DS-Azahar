@@ -474,7 +474,10 @@ For two handhelds with their own saves, choose Multiplayer instead.
 On December 28 both Thors booted two local instances each of Odyssey and
 Modern Emerald, one title at a time. Both screens showed gameplay intros or
 titles. All four launches returned to the Library. The Modern Emerald name
-truncated the save suffix on the second row. These checks cover startup
+truncated the save suffix on the second row. In QA 940e478885db both
+Thors displayed Save 2 before the shortened title. Both disposable saves
+remained unchanged and all 990 protected files matched after restoration.
+Only the label changed in this build. These checks cover startup
 and exit only. Five Kotlin tests include hash, roster and file selection.
 
 Modern Emerald reached the cable desk after the rival battle, Pokedex

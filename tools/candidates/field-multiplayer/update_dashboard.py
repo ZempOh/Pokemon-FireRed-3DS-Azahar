@@ -571,8 +571,10 @@ def section(data):
         then Same as Game 1 (separate save) to enable START LINK. Odyssey and Modern Emerald
         each booted on both screens of each Thor and returned to the Library. All 974 protected
         files matched after restoration. Five Kotlin tests passed.</p>
-      <p>🟡 Modern Emerald's long name clips the second save label. These four local launches
-        did not test trades. PC traces show Odyssey calling an overwritten game routine at
+      <p>🟢 QA 940e478885db places the save number first. Both Thors showed Save 2
+        even when the Modern Emerald title was shortened. All 990 protected files matched
+        after restoration. This check covered setup only.</p>
+      <p>🔴 The four local launches did not test trades. PC traces show Odyssey calling an overwritten game routine at
         the trade desk. The warning does not repair that routine.</p>
       <h3>Odyssey and Modern Emerald · two-device safety check · December 28</h3>
       <p>🟢 Both aedeadcfab87 and b0ce8f6f8c40 stopped Modern Emerald Trade against Odyssey Battle

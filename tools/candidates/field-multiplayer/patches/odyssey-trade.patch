@@ -116,6 +116,15 @@
 +    trade && "8745ddbdbfadf6abaf66de4e9055923b62eb4668".equals(sha, ignoreCase = true)
 --- a/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt
 +++ b/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt
+@@ -261,7 +261,7 @@
+     private fun slotValue(i: Int): String {
+         val rom = slots[i]
+         val copy = slots.take(i).count { it.absolutePath == rom.absolutePath }
+-        return if (copy == 0) label(rom) else tr("{0}, save {1}", label(rom), copy + 1)
++        return if (copy == 0) label(rom) else tr("Save {0} - {1}", copy + 1, label(rom))
+     }
+
+     /** [rom]'s save for its [copy]-th place in the link (0 = the game's own save). */
 @@ -561,6 +561,16 @@
 
      @Composable

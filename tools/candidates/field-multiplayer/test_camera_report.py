@@ -24,8 +24,17 @@ class CameraResults(unittest.TestCase):
             self.assertEqual(bool(g["offers"]), self.policy[key]["story"])
             self.assertEqual(g["balanceCases"], 4 * self.policy[key]["partnerBattle"])
         self.assertEqual(self.games["unbound"]["trade"], "disabled")
-        self.assertEqual(self.games["seaglass"]["trade"], "pc")
+        self.assertEqual({n for n, g in self.games.items() if g["trade"] == "device"},
+                         {"seaglass", "heartgold-en", "soulsilver-en"})
         self.assertEqual(sum(g["trade"] == "prior" for g in self.games.values()), 16)
+
+    def test_camera29_paired_results(self):
+        devices = json.loads(Path(__file__).with_name("camera29.json").read_bytes())["thor"]
+        self.assertEqual(set(devices), set(self.profiles))
+        for key, evidence in devices.items():
+            self.assertEqual("4D view" in evidence, self.games[key]["town"])
+            self.assertEqual("Co-op seeded" in evidence, self.policy[key]["story"])
+            self.assertEqual("battle rules" in evidence, self.policy[key]["partnerBattle"])
 
     def test_dashboard(self):
         self.assertEqual(camera_panel(self.profiles).count('<th scope="row">'), 26)

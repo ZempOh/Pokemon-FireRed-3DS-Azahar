@@ -585,3 +585,24 @@ to Unbound Cloud at its Cable Club. The Dragon's Den audit found 17 inherited
 lobbies outside the 634-map connected area. No trade desk appeared on the
 164-map Lazarus survey, including 14 Centers. Story-dependent access is
 still unknown for both games.
+
+### Camera29 paired qualification
+
+Both Thors ran the isolated QA package with native camera revision 42a58c6
+and Companion 418eaaf1 as the base. The installed classes passed ProfileProbe
+and a separate suite of 97 story and partner battle tests on each device.
+The first suite package lacked TagToy and TagToyRules. Including the test
+helpers resolved all 27 class-loading failures. No production code changed
+for that rerun.
+
+In-game trades completed in Seaglass and between HeartGold and SoulSilver.
+For the DS retry, SoulSilver initiated the conversation. A Potion and an
+Antidote distinguished the first slots. The complete 136-byte boxed records
+traded places while the two second-slot records stayed unchanged. Both
+general save blocks passed CRC checks. Allow time for the black transition
+before checking the save. The first conversation initiated from HeartGold
+timed out, so reliable connection setup remains open.
+
+Use the current dashboard panel for the 17 paired views and 13 Co-op launches.
+These checks leave live story catch-up, long campaign difficulty and Platinum
+trades open. Both devices returned to Companion QA after testing.

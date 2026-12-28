@@ -84,7 +84,7 @@
       "maps": 0,
       "offers": 1,
       "town": false,
-      "trade": "Wireless handshake unresolved"
+      "trade": "device"
     },
     "lazarus": {
       "balanceCases": 0,
@@ -126,7 +126,7 @@
       "maps": 0,
       "offers": 0,
       "town": false,
-      "trade": "Second trainer needed"
+      "trade": "No trade-ready save"
     },
     "radical": {
       "balanceCases": 0,
@@ -154,7 +154,7 @@
       "maps": 528,
       "offers": 0,
       "town": true,
-      "trade": "pc"
+      "trade": "device"
     },
     "silver-en": {
       "balanceCases": 4,
@@ -168,7 +168,7 @@
       "maps": 0,
       "offers": 1,
       "town": false,
-      "trade": "Wireless handshake unresolved"
+      "trade": "device"
     },
     "unbound": {
       "balanceCases": 0,
@@ -186,5 +186,32 @@
     }
   },
   "revision": "42a58c6",
-  "thor": {}
+  "thor": {
+    "ash-gray": "🟢 Track checks · 4D view",
+    "better-emerald-2": "🟢 Track checks · 4D view",
+    "blue-en": "🟢 Track checks + catch-up + battle rules · Co-op seeded",
+    "classic": "🟢 Track checks + catch-up · 4D view · Co-op seeded",
+    "crystal-en": "🟢 Track checks + catch-up + battle rules · Co-op seeded",
+    "dragonsden": "🟢 Track checks · 4D view",
+    "fakemon": "🟢 Track checks · 4D view",
+    "firered": "🟢 Track checks + catch-up + battle rules · 4D view · Co-op seeded",
+    "frlgplus": "🟢 Track checks + catch-up + battle rules · 4D view · Co-op seeded",
+    "gaia": "🟢 Track checks · 4D view",
+    "gold-en": "🟢 Track checks + catch-up + battle rules · Co-op seeded",
+    "heartgold-en": "🟢 Track checks + catch-up + battle rules · Co-op seeded",
+    "lazarus": "🟢 Track checks · 4D view",
+    "leafgreen-en": "🟢 Track checks + catch-up + battle rules · 4D view · Co-op seeded",
+    "letsgo": "🟢 Track checks · 4D view",
+    "modern-emerald": "🟢 Track checks + catch-up · 4D view · Co-op seeded",
+    "odyssey": "🟢 Track checks · 4D view",
+    "platinum": "🟢 Track checks",
+    "radical": "🟢 Track checks · 4D view",
+    "red-en": "🟢 Track checks + catch-up + battle rules · Co-op seeded",
+    "rocket": "🟢 Track checks · 4D view",
+    "seaglass": "🟢 Track checks · 4D view",
+    "silver-en": "🟢 Track checks + catch-up + battle rules · Co-op seeded",
+    "soulsilver-en": "🟢 Track checks + catch-up + battle rules · Co-op seeded",
+    "unbound": "🟢 Track checks · 4D view",
+    "yellow-en": "🟢 Track checks + catch-up + battle rules · Co-op seeded"
+  }
 }

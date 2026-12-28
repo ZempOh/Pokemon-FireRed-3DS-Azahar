@@ -30,7 +30,7 @@
                  LinkRooms.closed(sha) != null -> LinkRooms.closed(sha)
                  else -> runCatching { RzipSave.unpackForPlay(save) }.getOrElse { it.message ?: "" }
              }
-@@ -246,15 +252,18 @@
+@@ -246,40 +252,54 @@
              runOnUiThread {
                  if (isDestroyed || isFinishing) return@runOnUiThread
                  phase = Phase.MENU
@@ -44,15 +44,16 @@
 -        val where = if (platform == CableSession.GB) tr("In the game, both go to a Pokémon Center and talk to the attendant at the link counter.")
 +        val odyssey = blocksOdysseyTrade(sha, true)
 +        val where = if (sha == TRADE_COPY) tr("Choose Trade on both devices. Each needs the same Odyssey and US FireRed v1.0. A temporary copy repairs the trade desk for this session.")
-+            else if (odyssey) tr("At the cable desk choose Colosseum only. The Trade Center crashes this Odyssey version.")
++            else if (odyssey) tr("Choose Colosseum for Battle. For trades, select Trade on both devices before connecting.")
 +            else if (platform == CableSession.GB) tr("In the game, both go to a Pokémon Center and talk to the attendant at the link counter.")
              else tr("In the game, both go upstairs in a Pokémon Center and talk to the attendant for trades or battles.")
 -        val about = (if (pending) settleHint() + "\n\n" else "") + tr("Save in the game first: the link starts from your last save there. When the link saves, anything you did after that save is lost.") +
+-            "\n\n" + where + "\n\n" + LinkRooms.note(sha)?.let { it + "\n\n" }.orEmpty() +
 +        val about = (if (pending) settleHint(if (odyssey) "BATTLE" else "TRADE") + "\n\n" else "") + tr("Save in the game first: the link starts from your last save there. When the link saves, anything you did after that save is lost.") +
-             "\n\n" + where + "\n\n" + LinkRooms.note(sha)?.let { it + "\n\n" }.orEmpty() +
++            "\n\n" + where + "\n\n" + LinkRooms.note(sha)?.takeUnless { sha == TRADE_COPY }?.let { it + "\n\n" }.orEmpty() +
              tr("Both devices need both game files. Your save and your button presses go to the other device, encrypted. Play only with someone you trust.")
          ui?.close()
-@@ -262,24 +271,35 @@
+         ui = LanLinkUi(
              this, failure = { notice = it }, ready = { phase = Phase.STARTING; DsAwayService.start(this) }, frame = {}, buttons = { 0 },
              cable = LanLinkUi.Cable(tr(mode.label), gameLabel, platform, about) {
                  val bytes = saves.open()
@@ -97,7 +98,7 @@
          override fun failed(reason: String) {
 -            this.reason = reason
 +            this.reason = if (blockedTrade)
-+                tr("Trade stopped because the other player has an Odyssey version that crashes in the Trade Center.")
++                tr("Choose Trade on both devices with matching Odyssey and FireRed files.")
 +            else reason
              // Before the games opened nothing else ends the link.
              if (!running) {
@@ -131,7 +132,7 @@
                                  add(Triple(tk(mode.label), detail as String?) { open(mode) })
                              }
 -                            add(Triple(tk("ON THIS DEVICE"), tr("Link two to four GBA games here") as String?) {
-+                            add(Triple(tk("ON THIS DEVICE"), (if (game in tradeRisk) tr("Colosseum only. Trade Center crashes.") else tr("Link two to four GBA games here")) as String?) {
++                            add(Triple(tk("ON THIS DEVICE"), (if (game in tradeRisk) tr("Two Odyssey saves and US FireRed v1.0") else tr("Link two to four GBA games here")) as String?) {
                                  startActivity(Intent(this@MultiplayerActivity, LinkActivity::class.java).apply {
                                      game?.takeIf { !RomIdentity.isGameBoy(it) && !RomIdentity.isNds(it) }
                                          ?.let { putExtra(LinkActivity.EXTRA_ROM, it.absolutePath) }
@@ -152,7 +153,7 @@
 +
 +// Both peers must advertise the repaired identity. Never patch the library or a save.
 +private const val ODYSSEY = "8745ddbdbfadf6abaf66de4e9055923b62eb4668"
-+private const val FIRE_RED = "41cb23d8dccc8ebd7c649cd8fbb58eeace6e2fdc"
++internal const val FIRE_RED = "41cb23d8dccc8ebd7c649cd8fbb58eeace6e2fdc"
 +private const val TRADE_COPY = "ba21ca83cf40f07fad81992648165335cb0558cc"
 +
 +internal fun matchingTradeCopies(local: String, peer: String) = local == TRADE_COPY && peer == TRADE_COPY
@@ -195,7 +196,30 @@
 +}
 --- a/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt
 +++ b/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt
-@@ -261,7 +261,7 @@
+@@ -109,6 +109,7 @@
+     @Volatile private var lan: LanLink? = null
+     @Volatile private var guestScreen: LinkGameView? = null
+     private var temporary: LanLinkSaves? = null
++    private var localTradeFile: File? = null
+     private val wifi = LanLinkUi(this, ::endWifi, ::beginWifi, { pixels ->
+         guestScreen?.publish { it.put(pixels); true }
+     }, { wifiInput.sample() })
+@@ -168,11 +169,13 @@
+     }
+
+     private fun closeGames() {
++        val repaired = localTradeFile
++        localTradeFile = null
+         val temp = temporary
+         temporary = null
+         thread(name = "pokedaisy-link-close") {
+             // Up to CLOSE_FRAMES frames, which a link opened meanwhile must wait for.
+-            try { LinkCore.cable.withLock { LinkCore.pkLinkClose(CLOSE_FRAMES) } } finally { temp?.close() }
++            try { LinkCore.cable.withLock { LinkCore.pkLinkClose(CLOSE_FRAMES) } } finally { repaired?.delete(); temp?.close() }
+             runOnUiThread { if (!isDestroyed) finish() }
+         }
+     }
+@@ -261,7 +264,7 @@
      private fun slotValue(i: Int): String {
          val rom = slots[i]
          val copy = slots.take(i).count { it.absolutePath == rom.absolutePath }
@@ -204,7 +228,62 @@
      }
 
      /** [rom]'s save for its [copy]-th place in the link (0 = the game's own save). */
-@@ -561,6 +561,16 @@
+@@ -278,7 +281,19 @@
+         val link = lan
+         thread(name = "pokedaisy-link-open") {
+             var temp: LanLinkSaves? = null
++            var repaired: File? = null
+             val list = try {
++                // Resolve the cartridge before touching either save. Keep the original
++                // files as save keys even when the two slots use the same cartridge.
++                val identities = picked.distinct().associateWith { RomIdentity.sha1(it) }
++                if (localOdysseyPair(picked.map { identities[it] })) {
++                    val base = gbaGames().firstOrNull { FIRE_RED.equals(RomIdentity.sha1(it), true) }
++                        ?: error(tr("Add US FireRed v1.0 to the library for Odyssey trades. For battles, choose Multiplayer then Battle."))
++                    val file = File(cacheDir, "local-trade-" + java.util.UUID.randomUUID() + ".gba")
++                    prepareOdysseyTrade(RomArchive.playable(picked.first(), cacheDir) ?: picked.first(),
++                        RomArchive.playable(base, cacheDir) ?: base, file)
++                    repaired = file
++                }
+                 if (link != null) temp = LanLinkSaves(cacheDir)
+                 picked.mapIndexed { i, rom ->
+                     val copy = picked.take(i).count { it.absolutePath == rom.absolutePath }
+@@ -288,9 +303,10 @@
+                         RzipSave.unpackForPlay(original)?.let { error(it) }
+                         original
+                     }
+-                    Game(rom, RomArchive.playable(rom, cacheDir) ?: rom, save)
++                    Game(rom, repaired ?: RomArchive.playable(rom, cacheDir) ?: rom, save)
+                 }
+             } catch (e: Exception) {
++                repaired?.delete()
+                 temp?.close()
+                 runOnUiThread {
+                     phase = Phase.SETUP
+@@ -299,18 +315,20 @@
+                 }
+                 return@thread
+             }
+-            val ok = LinkCore.cable.withLock {
++            val ok = try { LinkCore.cable.withLock {
+                 LinkCore.pkLinkOpen(list.map { it.playable.absolutePath }.toTypedArray(), list.map { it.save.absolutePath }.toTypedArray(), 0)
+-            }
++            } } catch (_: Exception) { false }
+             Log.i(TAG, "open ${list.size} games: $ok (${list.joinToString { it.rom.name }})")
+             runOnUiThread {
+                 if (!ok) {
++                    repaired?.delete()
+                     temp?.close()
+                     if (link != null) endWifi()
+                     phase = Phase.SETUP
+                     notice = tr("The games couldn't be started. Check that each one is a GBA game that opens on its own.")
+                     return@runOnUiThread
+                 }
++                localTradeFile = repaired
+                 temporary = temp
+                 // Left while they opened: nothing would ever close them.
+                 if (isDestroyed || isFinishing || link != null && (lan !== link ||
+@@ -561,6 +579,16 @@
 
      @Composable
      private fun Setup(m: GbaTextMetrics) {
@@ -221,20 +300,20 @@
          BackHandler(enabled = !popup) { finish() }
          Box(Modifier.fillMaxSize()) {
              AppBackdrop()
-@@ -575,7 +585,11 @@
+@@ -575,7 +603,11 @@
                              onPick = { pick(it) }, onAdd = { pick(slots.size) }, modifier = Modifier.weight(1f, fill = false),
                          )
                          GbaText(
 -                            tr("Up to four GBA games run at once, joined as if by a link cable: trade, battle and mix records at the games' own Pokémon Centers. Tap a game to play it (L2 / R2 on a controller). The same game twice plays its second copy on a save of its own."),
-+                            if (tradeRisk == CableAdvice.ODYSSEY) tr("Odyssey: choose Colosseum only. The Trade Center crashes this version. Tap a game to switch players.")
-+                            else if (tradeRisk == CableAdvice.UNKNOWN) tr("Could not identify every game. Avoid the Odyssey Trade Center.")
++                            if (tradeRisk == CableAdvice.ODYSSEY) tr("For trades, select two Odyssey games and keep US FireRed v1.0 in the library. Use a separate save for each player.")
++                            else if (tradeRisk == CableAdvice.UNKNOWN) tr("Check the selected games before linking. One could not be identified.")
 +                            else if (tradeRisk == null) tr("Checking selected games...")
 +                            else if (roster.size == 1) tr("Select ADD A GAME to enable START LINK. Choose Same as Game 1 to use a separate save for the second player.")
 +                            else tr("Up to four GBA games run at once, joined as if by a link cable: trade, battle and mix records at the games' own Pokémon Centers. Tap a game to play it (L2 / R2 on a controller). The same game twice plays its second copy on a save of its own."),
                              OptionColors.label, OptionColors.labelShadow, rememberGbaTextMetrics(0.8f), maxLines = Int.MAX_VALUE,
                              modifier = Modifier.padding(m.u * 4),
                          )
-@@ -583,18 +597,25 @@
+@@ -583,18 +615,25 @@
                  }
                  Spacer(Modifier.height(m.u * 4))
                  Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
@@ -264,7 +343,7 @@
                      onPick = { f ->
                          picking = null
                          when {
-@@ -766,3 +787,14 @@
+@@ -766,3 +805,17 @@
          return true
      }
  }
@@ -279,9 +358,12 @@
 +
 +internal fun prioritizeFirstGame(games: List<File>, first: File?): List<File> =
 +    if (first == null || first !in games) games else listOf(first) + games.filterNot { it == first }
++
++internal fun localOdysseyPair(ids: List<String?>): Boolean =
++    ids.size == 2 && ids.all { blocksOdysseyTrade(it, true) }
 --- /dev/null
 +++ b/app/src/test/kotlin/com/pokedaisy/app/OdysseyTradeTest.kt
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,69 @@
 +package com.pokedaisy.app
 +
 +import org.junit.Assert.assertFalse
@@ -290,6 +372,14 @@
 +
 +class OdysseyTradeTest {
 +    private val affected = "8745ddbdbfadf6abaf66de4e9055923b62eb4668"
++
++    @Test fun localRepairRequiresTwoMatchingGames() {
++        assertTrue(localOdysseyPair(listOf(affected, affected.uppercase())))
++        assertFalse(localOdysseyPair(listOf(affected)))
++        assertFalse(localOdysseyPair(listOf(affected, null)))
++        assertFalse(localOdysseyPair(listOf(affected, "other")))
++        assertFalse(localOdysseyPair(listOf(affected, affected, affected)))
++    }
 +
 +    @Test fun bothPlayersMustChooseRepair() {
 +        val fixed = "ba21ca83cf40f07fad81992648165335cb0558cc"

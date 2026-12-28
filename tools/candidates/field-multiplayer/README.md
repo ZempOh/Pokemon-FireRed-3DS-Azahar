@@ -456,3 +456,15 @@ access to other locations remains unverified.
 
 Both devices ran the graphics build in both towns. FPS samples span
 menus and movement. They measure session pacing, not GPU throughput.
+
+### Tilted-ground comparison
+
+The PC control applies the same test-only shear to both world vertex shaders
+after placement and before projection. Raise z by half the x distance from
+the player and subtract half the original normal z from normal x before
+normalizing. Leave character geometry unchanged. This moves vertices as
+well as normals, unlike the earlier constant-normal test. Use the standard
+paired replay layout for Modern Emerald, Lazarus and Crystal, with the
+guest sequence for Crystal. Run `check_penumbra.audit_tilt(root)` on the
+private capture directory. The comparison rejects missing effects, unexpected
+darkening and shifts larger than five channel levels. Never ship the test shear.

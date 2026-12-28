@@ -3,7 +3,7 @@ import re
 from struct import pack
 import unittest
 
-from check_penumbra import HERE, measure, unchanged_frame
+from check_penumbra import HERE, check_tilt, measure, unchanged_frame
 from check_depth import routes
 
 
@@ -83,3 +83,16 @@ class TownFrameTests(unittest.TestCase):
     def test_matching_truncated_inputs(self):
         with self.assertRaises(ValueError):
             unchanged_frame(b"", b"")
+
+
+class TiltTests(unittest.TestCase):
+    def frame(self, rgb):
+        return pack("<ii", 512, 288) + bytes((*rgb, 255)) + bytes((512 * 288 - 1) * 4)
+
+    def test_softening(self):
+        self.assertEqual(check_tilt(self.frame((10, 10, 10)), self.frame((10, 14, 10)))["peak"], 4)
+
+    def test_no_effect_darkening_or_excessive_change(self):
+        for rgb in [(10, 10, 10), (11, 10, 10), (13, 8, 10), (16, 10, 10)]:
+            with self.subTest(rgb=rgb), self.assertRaises(ValueError):
+                check_tilt(self.frame((10, 10, 10)), self.frame(rgb))

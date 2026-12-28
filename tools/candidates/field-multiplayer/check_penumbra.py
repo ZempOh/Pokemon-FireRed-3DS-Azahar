@@ -36,6 +36,23 @@ def audit_towns(scene_root, fallback_root, data):
     return counts
 
 
+def check_tilt(before, after):
+    """Compare the two shader revisions on the same synthetic 1-in-2 grade."""
+    delta = measure(before, after)
+    if not delta["lighter"] or delta["darker"] or delta["peak"] > 5:
+        raise ValueError("Expected a small, visible reduction in shadow on the tilted surface")
+    return delta
+
+
+def audit_tilt(root):
+    report = {}
+    for name in ("modern-emerald", "lazarus", "crystal-en"):
+        folder = root / (name + "@direct")
+        _, frames = replay(folder, True, name == "crystal-en", check_tilt)
+        report[name] = frames
+    return report
+
+
 def audit(root, data):
     report = {}
     for name, scene in routes(data).items():

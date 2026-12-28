@@ -209,8 +209,12 @@
       <p>On slopes the shadow edge now fades before the center. On December 28, all 72 paired PC town checkpoints
         matched byte for byte against the previous slope shader. These covered 42 rendered views
         across 13 profiles and 30 native fallback frames across ten profiles, excluding DS.
-        The town routes showed no visible slope change. Nine synthetic slopes showed a peak change of 3–4 RGB levels with unchanged
-        game state and draw counts. Both Thors switched between 3D and 4D and walked in both modes on 4e8b9bbd063a.
+        A PC diagnostic found tilted surfaces in 41 of the 42 rendered views.
+        None showed a visible footprint on those surfaces.</p>
+      <p>In a separate PC control, the test renderer tilted the ground under the player in
+        Modern Emerald, Lazarus and Crystal. All 12 comparisons showed softer shadows with a
+        peak change of 3–4 RGB levels. Game state and draw counts matched.</p>
+      <p>Both Thors switched between 3D and 4D and walked in both modes on 4e8b9bbd063a.
         Modern Emerald averaged 59.70 and 59.65 FPS over 80 samples per device.
         Lazarus averaged 59.70 and 59.66 over 48 samples per device.
         These session averages include menus. No logged fatal errors or audio underruns.

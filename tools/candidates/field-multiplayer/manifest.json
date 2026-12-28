@@ -22,7 +22,8 @@
     "link-receipt.patch": "37232804458453d22ac8379c9104a41759811ec59603c4e31bb31ec895ccddc9",
     "odyssey-trade.patch": "e045b1996790a4d6a3fe0d3084c836c301ef15be1c4a89bcdad0dcef2b4052a6",
     "field-meet.patch": "dbedb84568f6a55f479fa0156df438d98a0344c205d23ff663ebceb2048e52e0",
-    "coop-tracks.patch": "e5c917e22d657e7652ec36ab3f4041c97a348d67b1aa74b3fc52dd9c1e78e2f9"
+    "coop-tracks.patch": "e5c917e22d657e7652ec36ab3f4041c97a348d67b1aa74b3fc52dd9c1e78e2f9",
+    "camera-revisions.patch": "d10ff3e402cf483254ff6614b7243cb89360eec27722abb45981eff6dabc7fdc"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -240,6 +241,10 @@
     "app/src/test/kotlin/com/pokedaisy/app/FairTest.kt": [
       null,
       "330eed0a262b2e764c6e7ad31b4065beee66dbd92122318a580d34e86f549428"
+    ],
+    "app/src/main/cpp/scene3d/pk_scene3d_app.cpp": [
+      "717f24decf9e81a318d1ef69a77e65b82f47a18bf8fa8732d030db9f2049e819",
+      "7236452d1d5fb017ca41c654d4f980034e20b92bd86a85fbaee569c9fb4c9680"
     ]
   }
 }

@@ -1,0 +1,39 @@
+--- a/app/src/main/cpp/scene3d/pk_scene3d_app.cpp
++++ b/app/src/main/cpp/scene3d/pk_scene3d_app.cpp
+@@ -125,12 +125,34 @@
+
+ void pks3_app_want(int on) { want = on != 0; }
+
++// These ROM revisions have a GBA scene reader but retain their voxel view
++// in standard 3D. Unknown revisions stay on the existing compatibility path.
++static bool extraSculptScene(uint32_t crc) {
++    switch (crc) {
++    case 0xdaffececu: // LeafGreen
++    case 0x63478921u: // Ash Gray
++    case 0x964763c0u: // FRLG+
++    case 0xb9465c5au: // Gaia
++    case 0x25c3d89fu: // Let's Go
++    case 0x5e704d77u: // Fakemon
++    case 0xfba55dd8u: // Radical Red
++    case 0xf2d16ebdu: // Rocket
++    case 0x4b3d4957u: // Unbound
++    case 0x6c5ee1b2u: // Odyssey
++        return true;
++    default:
++        return false;
++    }
++}
++
+ int pks3_app_frame(struct mCore* core, const uint32_t* frame, uint32_t crc, int usable) {
+     if (!core) { pks3_set_mode(0); pks3_reset(); shown = false; return 0; }
+     static int looked = 0;
+     if (want && looked++ % 30 == 0) { off = prop("off", 0) != 0; pks3_old3d(prop("old3d", 0)); allGames = prop("games", 0) != 0; }
+-    const bool on = want && !off && !broken && pks3_ready(core, crc, allGames);
+-    pks3_set_mode(on ? (pk_sculpt_enabled() ? 4 : 3) : 0);
++    const bool sculpt = pk_sculpt_enabled() != 0;
++    const bool on = want && !off && !broken &&
++        pks3_ready(core, crc, allGames || (sculpt && extraSculptScene(crc)));
++    pks3_set_mode(on ? (sculpt ? 4 : 3) : 0);
+     if (!on) { shown = false; return 0; }
+     if (!usable) { shown = false; return 0; }
+     const double t = now();

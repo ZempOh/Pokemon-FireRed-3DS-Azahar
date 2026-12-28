@@ -551,6 +551,15 @@ def section(data):
     return f"""{START}
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
+      <h3>Shared Map · December 28 · 326d9b0 · QA 7c1a91aea7ff</h3>
+      <p>🟢 Odyssey on both Thors. Face an adjacent partner and press A. Both saw the same snowy
+        Fibernia and the raised house southeast of the Pokémon Center. PC spring and snow replays
+        matched the roof shape. Both mode requests used the same fallback renderer.</p>
+      <p>🟢 Save in-game before inviting a trade. Both players reached Trade even when one opened it first.
+        Pair again and use the Trade Center. Exchange evidence below is from an earlier build.</p>
+      <p>🟡 Across earlier Odyssey trials we checked chat, trainer card, following and a practice battle.
+        Co-op assistance was unavailable. Odyssey showed session-only progress. Each player keeps
+        their own save. Other games and a separate 4D camera still need verification on this build.</p>
       <h3>Odyssey 4.1.1 · December 28 · QA fd7900dcdaaf</h3>
       <p>🟢 Local LINK PLAY passed on each Thor. Keep US FireRed v1.0 in the library.
         Choose ADD A GAME → Same as Game 1 (separate save), then START LINK.
@@ -558,7 +567,7 @@ def section(data):
         L2 or R2 and use the in-game trade desk for both.</p>
       <p>🟢 Two-Thor Multiplayer → Trade also passed on this build. Both devices need
         the same Odyssey and US FireRed v1.0 files. Pair first, then use the Trade Center.
-        Shared Map does not initiate trades by proximity. Choose Colosseum in Battle.</p>
+        The newer Shared Map menu can open the Trade lobby. Choose Colosseum in Battle.</p>
       <p>All three exchanges swapped Plusle and Minun while keeping both teammates.
         All six isolated saves advanced from 1 to 3. After exit the temporary game copies
         were gone. All 1,004 protected files matched after the original QA build was restored.

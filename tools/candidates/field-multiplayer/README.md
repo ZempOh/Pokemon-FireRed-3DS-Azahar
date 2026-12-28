@@ -449,8 +449,8 @@ matching Odyssey 4.1.1 and US FireRed v1.0 in its library.
   to the Trade Center. Start Link and switch players with L2 or R2.
 - On two devices, select Multiplayer → Trade on both and pair.
 
-Use the Trade Center on both games. Shared Map has no direct trade
-interaction. Use Battle for Colosseum. The local repair applies to exactly
+Use the Trade Center on both games. The new Shared Map invitation opens the Trade lobby.
+Pair again there. Use Battle for Colosseum. The local repair applies to exactly
 two matching Odyssey slots. Mixed and larger groups are unverified.
 
 Both Thors completed a local exchange, with trainer order reversed on

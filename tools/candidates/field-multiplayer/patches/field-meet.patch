@@ -1,0 +1,789 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+@@ -166,7 +166,7 @@
+     ) : LanLink.Adventure {
+         val room: AdventureRoom = AdventureRoom(host).also { room ->
+             if (before?.room?.challenge == true) room.wantChallenge(true)
+-            if (before?.room?.weather == true) room.toggle()
++            if (before?.room?.weather != false) room.toggle()
+         }
+         /** This connection, for [SaveBackups.keepNow]. */
+         val visit = Any()
+@@ -196,6 +196,13 @@
+             return disk.boulderToken(connection, sample.view)
+         }
+
++        val channel = MeetChannel()
++        private var lastLook = -1
++        val walk = MeetWalk()
++        val lines = mutableListOf<String>()
++        var chat: AlertDialog? = null
++        var tradeUntil = 0L
++        var coopUntil = 0L
+         val duel = PeerDuel(host)
+         @Volatile var session: AdventureSession? = null
+         private val unseen = tr("Walk a few steps, then your partner can see you.")
+@@ -315,8 +322,9 @@
+                 observed = sample.seq
+             }
+             if (host && sample == null && journal.assist != null) journal.cancelAssist()
+-            val report = LanLinkReport(sample?.seq ?: sequence.get(), place(sample), sample?.view?.inBattle == true,
+-                journal.frame(), duel.outgoing()).encode()
++            val report = channel.encode(LanLinkReport(sample?.seq ?: sequence.get(), place(sample), sample?.view?.inBattle == true,
++                journal.frame(), duel.outgoing()), sample?.view?.party?.size ?: -1,
++                if (host) (activity as? PokeDaisyActivity)?.sharedLook ?: -1 else -1)
+             val badge = evidence()
+             proven = if (room.invited) proven == true || badge != 0L else null
+             val packet = room.send(report, System.currentTimeMillis() / 1000, badge)
+@@ -362,7 +370,14 @@
+             // Timestamp arrival before the assist reply is parsed. The reply packet
+             // itself must never count as the subsequent live heartbeat.
+             val time = now()
+-            val data = LanLinkReport.decode(room.receive(lane?.open(bytes) ?: bytes))
++            val (data, event) = channel.decode(room.receive(lane?.open(bytes) ?: bytes))
++            if (!host) {
++                val look = if (room.shared && channel.capable) channel.style else -1
++                if (look != lastLook) {
++                    lastLook = look
++                    activity.runOnUiThread { if (live === this) (activity as? PokeDaisyActivity)?.applyRoomLook(look) }
++                }
++            }
+             val journal = checkNotNull(session)
+             watchChallenge()
+             check(journal.receive(data.journal))
+@@ -375,6 +390,7 @@
+             duel.incoming(data.duel ?: ByteArray(0))
+             partner = data.takeIf { fresh.fresh(it.sample, time) }
+             receivedAt = time
++            if (event != null) activity.runOnUiThread { receivedMeet(this, event) }
+             synchronized(this@LanLinkAdventure) {
+                 if (live === this) MgbaCore.pkRoomClock(room.clock())
+             }
+@@ -528,7 +544,7 @@
+                     live = candidate
+                     candidate?.challenge?.let(watchBattles)
+                     connected.value = true
+-                    message(if (before == null) tr("You’re connected. Tap the tracker to see what you can do together.") else tr("You’re connected again."))
++                    message(if (before == null) tr("Face your partner and press A.") else tr("You’re connected again."))
+                 }, frame = {}, buttons = { 0 }, adventure = { host ->
+                     Peer(host, game, digest, remember, challenge, profile?.scope, live).also { candidate = it }
+                 }, waits = { coop?.waiting == true })
+@@ -551,7 +567,7 @@
+                             "\n\n" + tr("You’re asked only once. While you’re connected, you can change it in the co-op menu."))
+                         .setNegativeButton(android.R.string.cancel, null)
+                         .setNeutralButton(tr("Don’t remember")) { _, _ -> answer(false) }
+-                        .setPositiveButton(tr("Remember")) { _, _ -> answer(true) }.show()
++                        .setPositiveButton(tr("Remember")) { _, _ -> answer(true) }.show().pixelWindow()
+                 }
+             }
+         }
+@@ -589,9 +605,9 @@
+                 })
+             }
+             option(when {
+-                peer.room.shared -> tr("Same weather for both: on • Stop")
+-                peer.room.weather -> tr("Same weather for both: waiting for your partner • Stop")
+-                else -> tr("Same weather for both")
++                peer.room.shared -> tr("Shared scenery: on • Stop")
++                peer.room.weather -> tr("Shared scenery: waiting for your partner • Stop")
++                else -> tr("Shared scenery")
+             }) {
+                 peer.room.toggle()
+                 MgbaCore.pkRoomClock(0)
+@@ -728,7 +744,7 @@
+             }
+         }
+         prompt?.dismiss()
+-        val dialog = builder.show()
++        val dialog = builder.show().pixelWindow()
+         prompt = dialog
+         // What it says changes with the partner's answers and the player's own game. Not while it still does: a remembered
+         // pair counts up its maps for seconds after joining, and a window made anew each time loses the player's taps.
+@@ -758,7 +774,7 @@
+                     if (LastTime.Choice.STORY in choices) peer.storyOn = true
+                     if (LastTime.Choice.CHALLENGE in choices) peer.room.wantChallenge(true)
+                 }
+-            }.show()
++            }.show().pixelWindow()
+     }
+
+     private fun challengeConsent(peer: Peer) {
+@@ -773,7 +789,7 @@
+                     peer.room.wantChallenge(true)
+                     if (!peer.room.asked) message(tr("Waiting for your partner to turn on the Co-op challenge too."))
+                 }
+-            }.show()
++            }.show().pixelWindow()
+     }
+
+     private fun storyConsent(peer: Peer) {
+@@ -789,7 +805,7 @@
+                     message(if (StorySteps.ON in peer.session?.partnerStory.orEmpty()) tr("You both share story progress now.")
+                         else tr("Story sharing is on for this connection. Your partner has to turn it on too."))
+                 }
+-            }.show()
++            }.show().pixelWindow()
+     }
+
+     private fun storyOffer(peer: Peer) {
+@@ -826,7 +842,7 @@
+         // The tracker comes straight here: this is the way to everything else.
+         option(tr("Co-op menu")) { if (live === peer) sessionMenu(peer) else prompt?.dismiss() }
+         builder.setMessage(null).setView(linkPage(activity, about, more))
+-        prompt = builder.show()
++        prompt = builder.show().pixelWindow()
+     }
+
+     /** The backup first: no backup of this very trainer's save, no change. */
+@@ -868,7 +884,7 @@
+         val taken = steps.take(count).joinToString("\n") { "• " + it.shown }
+         if (last == StorySteps.Result.BROKEN) {
+             prompt?.dismiss()
+-            prompt = AlertDialog.Builder(activity).setMessage(why).setPositiveButton(tr("OK"), null).show()
++            prompt = AlertDialog.Builder(activity).setMessage(why).setPositiveButton(tr("OK"), null).show().pixelWindow()
+             return
+         }
+         if (count == 0) return explain(why)
+@@ -878,7 +894,7 @@
+         prompt?.dismiss()
+         prompt = AlertDialog.Builder(activity).setTitle(tr("Now in your game"))
+             .setMessage("$taken\n\n$keep\n\n$why")
+-            .setPositiveButton(tr("OK"), null).show()
++            .setPositiveButton(tr("OK"), null).show().pixelWindow()
+     }
+
+     private fun requestHelp(peer: Peer, session: AdventureSession) {
+@@ -901,9 +917,9 @@
+                 .setPositiveButton(tr("Allow one move")) { _, _ ->
+                     if (eligible() && session.grantHandoff(view(), approval)) message(tr("Your partner can play one move now. Tap the tracker to stop it."))
+                     else expired()
+-                }.show()
+-        }
+-        prompt = dialog.show()
++                }.show().pixelWindow()
++        }
++        prompt = dialog.show().pixelWindow()
+     }
+
+     private fun battleMenu(peer: Peer, cooperative: Boolean = false) {
+@@ -923,7 +939,7 @@
+             .setNegativeButton(tr("Back"), null)
+             .setNeutralButton(tr("Disconnect")) { _, _ ->
+                 if (live === peer) this@LanLinkAdventure.close()
+-            }.show()
++            }.show().pixelWindow()
+         prompt = dialog
+
+         fun line(value: String) {
+@@ -1057,6 +1073,184 @@
+     /** A new engine runs the same game ([TagStage]): its trainers are watched as before. */
+     fun watchAgain() { live?.challenge?.let(watchBattles) }
+
++    private var heldA = false
++    private var consumedA = false
++    @Volatile private var meeting = false
++
++    // Called after physical, touch and tapped buttons have been merged.
++    fun fieldKeys(keys: Int): Int {
++        val a = MgbaCore.Key.A
++        val down = keys and a != 0
++        val edge = down && !heldA
++        heldA = down
++        if (!down) consumedA = false
++        if (consumedA) return keys and a.inv()
++        val peer = live ?: return keys
++        val walking = peer.walk
++        if (keys != 0 && walking.following) {
++            walking.stop()
++            activity.runOnUiThread { if (live === peer) message(tr("Stopped following.")) }
++        }
++        if (!edge && !walking.following) return keys
++        if (edge && meeting || peer.session == null || !peer.recent() || inputBusy() || TagNow.guest != null) {
++            walking.stop(); return keys
++        }
++        val me = point(current())
++        val other = peer.partner?.position
++        if (me == null || other == null || !me.sameMap(other)) {
++            if (other == null || place(current())?.sameMap(other) != true) walking.stop()
++            return keys
++        }
++        if (edge && keys == a && meetFacing(me, other)) {
++            consumedA = true
++            meeting = true
++            activity.runOnUiThread {
++                if (active(peer) && activity.hasWindowFocus() && !activity.isFinishing &&
++                    !activity.isDestroyed && point(current())?.let { p ->
++                        peer.partner?.position?.let { meetFacing(p, it) }
++                    } == true) meetMenu(peer)
++                else meeting = false
++            }
++            return 0
++        }
++        return if (keys == 0 && walking.following) walking.step(me, other, now()) else keys
++    }
++
++    private fun coopReady(peer: Peer) = peer.battles || peer.tag?.let { it.possible != false } == true
++    private fun enableTogether(peer: Peer) {
++        if (!active(peer) || !coopReady(peer) || CoopBattles.busy || TagNow.shared) return
++        if (peer.battles) coop?.wanted = true else peer.tag?.on = true
++        message(tr("Co-op enabled. Meet a Trainer to battle together."))
++    }
++
++    private fun meetMenu(peer: Peer) {
++        val choices = arrayOf(tr("Practice battle"), tr("Trade"), tr("Chat"), tr("Follow"),
++            tr("Invite to co-op"), tr("Trainer card"))
++        prompt?.dismiss()
++        prompt = AlertDialog.Builder(activity).setTitle(tr("What will you do?")).setItems(choices) { _, i ->
++            if (!active(peer)) return@setItems
++            when (i) {
++                0 -> battleMenu(peer)
++                1 -> inviteTrade(peer)
++                2 -> openChat(peer)
++                3 -> {
++                    peer.walk.following = true
++                    message(tr("Following nearby steps. Move or press a button to stop."))
++                }
++                4 -> if (!coopReady(peer)) explain(tr("Co-op battles are unavailable for this game or session."))
++                    else if (sendMeet(peer, MeetChannel.COOP, tr("Co-op invitation sent."))) peer.coopUntil = now() + 60000
++                5 -> {
++                    val p = peer.partner?.position
++                    val lines = listOfNotNull(if (peer.host) tr("Guest") else tr("Host"),
++                        peer.game, p?.area, p?.let { tr("Position {0}, {1}", it.x, it.y) },
++                        peer.channel.party.takeIf { it >= 0 }?.let { tr("Party size: {0}", it) },
++                        if (peer.durable) tr("Shared progress remembered") else tr("Session only"))
++                    note = AlertDialog.Builder(activity).setTitle(tr("Trainer card"))
++                        .setMessage(lines.joinToString("\n")).setPositiveButton(tr("OK"), null).show().pixelWindow()
++                }
++            }
++        }.setNegativeButton(tr("Back"), null).show().pixelWindow().also {
++            it.setOnDismissListener { meeting = false }
++        }
++    }
++
++    private fun sendMeet(peer: Peer, kind: Int, ok: String): Boolean {
++        if (!active(peer) || !peer.channel.capable) { explain(tr("Both players need the updated Shared Map.")); return false }
++        val sent = peer.channel.send(MeetChannel.Event(kind))
++        message(if (sent) ok else tr("Waiting for the previous message. Try again."))
++        return sent
++    }
++
++    private fun openChat(peer: Peer) {
++        if (!peer.channel.capable) return explain(tr("Both players need the updated Shared Map."))
++        val input = android.widget.EditText(activity).apply {
++            hint = tr("What do you want to say?")
++            setSingleLine()
++            filters = arrayOf(android.text.InputFilter.LengthFilter(76))
++        }
++        val dialog = AlertDialog.Builder(activity).setTitle(tr("Chat"))
++            .setMessage(peer.lines.joinToString("\n").ifEmpty { tr("Messages last only for this session.") })
++            .setView(input).setNegativeButton(tr("Close"), null).setPositiveButton(tr("Send"), null).show().pixelWindow()
++        note = dialog
++        peer.chat = dialog
++        dialog.setOnDismissListener { if (peer.chat === dialog) peer.chat = null }
++        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
++            val text = input.text.toString().trim()
++            if (text.isEmpty()) return@setOnClickListener
++            if (text.toByteArray().size > 76) { input.error = tr("Shorten this message."); return@setOnClickListener }
++            if (!active(peer) || !peer.channel.send(MeetChannel.Event(MeetChannel.CHAT, text))) {
++                input.error = tr("Waiting for your partner. Try again."); return@setOnClickListener
++            }
++            input.setText("")
++            addLine(peer, tr("You: {0}", text))
++        }
++    }
++
++    private fun addLine(peer: Peer, line: String) {
++        if (peer.lines.size >= 6) peer.lines.removeAt(0)
++        peer.lines.add(line)
++        peer.chat?.setMessage(peer.lines.joinToString("\n"))
++    }
++
++    private fun inviteTrade(peer: Peer) {
++        LinkRooms.closed(peer.digest)?.let { return explain(it) }
++        note = AlertDialog.Builder(activity).setTitle(tr("Trade"))
++            .setMessage(tr("Save in-game first. Trading leaves Shared Map and opens the cable lobby from your last save. Pair there and use the Trade Center."))
++            .setNegativeButton(tr("Cancel"), null).setPositiveButton(tr("Invite")) { _, _ ->
++                if (sendMeet(peer, MeetChannel.TRADE, tr("Trade invitation sent."))) peer.tradeUntil = now() + 60000
++            }.show().pixelWindow()
++    }
++
++    // The partner can leave the room first while we are still confirming.
++    private var tradeHandoff: AlertDialog? = null
++
++    private fun tradeLobby(peer: Peer) {
++        val file = gameFile() ?: return
++        val player = activity as? PokeDaisyActivity ?: return
++        tradeHandoff?.dismiss()
++        tradeHandoff = AlertDialog.Builder(activity).setTitle(tr("Trade accepted"))
++            .setMessage(tr("Open Trade from your last in-game save? Unsaved progress will be lost."))
++            .setNegativeButton(tr("Stay"), null).setPositiveButton(tr("Open Trade")) { _, _ ->
++                if (gameFile() == file && (live === peer || live == null) && !player.isFinishing)
++                    player.openPartnerTrade()
++            }.show().pixelWindow().also { dialog ->
++                dialog.setOnDismissListener { if (tradeHandoff === dialog) tradeHandoff = null }
++            }
++    }
++
++    private fun receivedMeet(peer: Peer, event: MeetChannel.Event) {
++        if (!active(peer) || activity.isDestroyed || activity.isFinishing) return
++        when (event.kind) {
++            MeetChannel.CHAT -> {
++                if (event.text.isBlank()) return
++                val line = tr("Partner: {0}", event.text)
++                addLine(peer, line)
++                if (peer.chat == null) message(line)
++            }
++            MeetChannel.TRADE, MeetChannel.COOP -> {
++                val trade = event.kind == MeetChannel.TRADE
++                if (note?.isShowing == true || prompt?.isShowing == true || point(current()) == null ||
++                    (trade && LinkRooms.closed(peer.digest) != null) || (!trade && !coopReady(peer))) {
++                    peer.channel.send(MeetChannel.Event(MeetChannel.DECLINE)); return
++                }
++                peer.walk.stop()
++                note = AlertDialog.Builder(activity).setTitle(if (trade) tr("Trade invitation") else tr("Co-op invitation"))
++                    .setMessage(if (trade) tr("Your partner wants to trade. Accept only after saving in-game. You will pair again in Trade.")
++                        else tr("Enable battles together for your next Trainer encounter?"))
++                    .setNegativeButton(tr("Decline")) { _, _ -> peer.channel.send(MeetChannel.Event(MeetChannel.DECLINE)) }
++                    .setPositiveButton(tr("Accept")) { _, _ ->
++                        if (sendMeet(peer, if (trade) MeetChannel.ACCEPT else MeetChannel.JOIN, tr("Accepted."))) {
++                            if (trade) tradeLobby(peer) else enableTogether(peer)
++                        }
++                    }.show().pixelWindow()
++            }
++            MeetChannel.ACCEPT -> if (peer.tradeUntil > now()) { peer.tradeUntil = 0; tradeLobby(peer) }
++            MeetChannel.JOIN -> if (peer.coopUntil > now()) { peer.coopUntil = 0; enableTogether(peer) }
++            MeetChannel.DECLINE -> { peer.tradeUntil = 0; peer.coopUntil = 0; message(tr("Your partner declined or is busy.")) }
++        }
++    }
++
++
+     private fun active(peer: Peer) = peer === live && peer.recent() && current() != null
+     private fun message(text: String) = linkToast(activity, text)
+
+@@ -1065,13 +1259,14 @@
+     private fun explain(text: String) {
+         if (activity.isFinishing || activity.isDestroyed) return
+         note?.dismiss()
+-        note = AlertDialog.Builder(activity).setTitle(tr("Wi-Fi Adventure")).setMessage(text).setPositiveButton(tr("OK"), null).show()
++        note = AlertDialog.Builder(activity).setTitle(tr("Wi-Fi Adventure")).setMessage(text).setPositiveButton(tr("OK"), null).show().pixelWindow()
+     }
+
+     /** [why]: what the partner is told. */
+     @Synchronized fun close(why: AdventureEnd = AdventureEnd.LEFT) {
+         generation++
+         connected.value = false
++        activity.runOnUiThread { (activity as? PokeDaisyActivity)?.applyRoomLook(-1) }
+         pending?.close(why)     // first: a closed session has nothing more to say
+         live?.session?.cancelAssist()
+         live?.session?.close()
+--- a/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/EmulatorEngine.kt
+@@ -760,6 +760,7 @@
+     @Volatile var onMap = false
+         private set
+     /** Another player sees where this one walks. */
++    @Volatile internal var partnerKeys: ((Int) -> Int)? = null
+     @Volatile internal var fieldShared: () -> Boolean = { false }
+     /** The co-op lock (PLAY TOGETHER ONLY): stepped every loop turn, also while a hold runs no frame. */
+     @Volatile var coopLock: CoopLock? = null
+@@ -1611,6 +1612,7 @@
+             // TURBO A / B: pressed 2 frames, released 2, in game frames - so FF mashes faster too.
+             val reset = if (softResetFrames > 0) { softResetFrames--; SOFT_RESET_KEYS } else 0
+             var keys = input.mask or reset or input.tapMask() or (if ((frame++ / 2) % 2 == 0L) input.turboMask else 0)
++            if (fieldShared()) keys = partnerKeys?.invoke(keys) ?: keys
+             // AUTO-RUN: B flipped while walking on the player's own field (holding it walks) - never in a script, a
+             // battle, a menu screen (B leaves it) or on a bike (the Acro Bike's wheelie is B). Nor with A held: the
+             // expansion's DexNav creeps on A (Seaglass & co.), but checks B's run first, so a held B scared the
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -2138,6 +2138,16 @@
+
+     /** MULTIPLAYER in a game: the partner's menu while there is one, else what two players can do. A trade or a battle
+      * runs on its own screen, from the game's save ([MultiplayerActivity]). */
++    internal fun openPartnerTrade() {
++        val file = rom ?: return
++        if (romIsNds) return
++        lanAdventure.close()
++        startActivity(Intent(this, MultiplayerActivity::class.java)
++            .putExtra(MultiplayerActivity.EXTRA_ROM, file.absolutePath)
++            .putExtra(MultiplayerActivity.EXTRA_MODE, MultiplayerActivity.Mode.TRADE.name))
++        finish()
++    }
++
+     private fun multiplayerMenu() {
+         if (tagStage.menu()) return
+         if (lanAdventure.connected.value && !romIsNds) return lanAdventure.menu()
+@@ -2159,9 +2169,9 @@
+                             .putExtra(MultiplayerActivity.EXTRA_ROM, file.absolutePath)
+                             .putExtra(MultiplayerActivity.EXTRA_MODE, mode.name))
+                         finish()
+-                    }.show()
+-            }
+-            .setNegativeButton(tr("CANCEL"), null).show()
++                    }.show().pixelWindow()
++            }
++            .setNegativeButton(tr("CANCEL"), null).show().pixelWindow()
+     }
+
+     private var dsLink: LanLinkUi? = null
+@@ -3758,6 +3768,7 @@
+             fieldVisitor = lanAdventure::fieldPartner
+             dsVisitor = lanAdventure::dsPartner
+             fieldShared = { lanAdventure.connected.value }
++            partnerKeys = lanAdventure::fieldKeys
+             val afterSample: (com.pokedaisy.app.companion.data.SnapshotView, Long) -> Unit = { snap, capturedAt ->
+                 lanAdventure.sample(snap, onField.value, onMap, capturedAt)
+                 if (adventureLaunch.pending) {
+@@ -5134,6 +5145,15 @@
+
+     /** Show the status bar above the game per SETTINGS > STATUS BAR, fit, stretch or widen
+      * the game per SETTINGS > ASPECT, and draw it through SETTINGS > SHADERS. */
++    @Volatile internal var sharedLook = -1
++        private set
++    private var roomLook = -1
++    internal fun applyRoomLook(look: Int) {
++        if (look == roomLook || isFinishing || isDestroyed) return
++        roomLook = look
++        syncGameScreen()
++    }
++
+     private fun syncGameScreen() {
+         if (!::statusBar.isInitialized) return
+         val prefs = Prefs(this)
+@@ -5195,7 +5215,37 @@
+         view.gbaColors = prefs.gbaColors
+         view.unlit = prefs.unlitScreen
+         prefs.forgetHiddenGraphicsOptions()
+-        MgbaCore.setGraphicsOptions(com.pokedaisy.app.companion.GraphicsOption.bits(MgbaCore.graphicsOptions, prefs::graphicsOption))
++        val savedOptions = com.pokedaisy.app.companion.GraphicsOption.bits(MgbaCore.graphicsOptions, prefs::graphicsOption)
++        var renderOptions = savedOptions
++        if (::engine.isInitialized) {
++            val mode = when {
++                engine.sculptProfile != 0 -> 3
++                engine.wideVoxelGame != WideScreen.OFF -> 2
++                engine.plus2dGame != WideScreen.OFF || engine.ndsPainted -> 1
++                else -> 0
++            }
++            sharedLook = mode or ((engine.voxelClimateConfig and 255) shl 2) or
++                ((savedOptions and 255) shl 10) or (if (engine.pokemonDetail) 1 shl 18 else 0)
++            // Render-only, never copy the host's CRC, camera controls or preference keys.
++            if (roomLook >= 0) {
++                val requested = roomLook and 3
++                if (companionSettings.visualClimateSupported)
++                    engine.voxelClimateConfig = (roomLook ushr 2) and 255
++                renderOptions = com.pokedaisy.app.companion.GraphicsOption.bits(MgbaCore.graphicsOptions) {
++                    ((roomLook ushr 10) and it.bit) != 0
++                }
++                engine.pokemonDetail = companionSettings.pokemonDetailSupported && (roomLook and (1 shl 18)) != 0
++                if (!romIsNds) {
++                    val depth = requested >= 2 && companionSettings.voxelFieldSupported
++                    val sculpt = depth && requested == 3 && companionSettings.sculptedSupported
++                    engine.wideVoxelGame = if (depth) wideGame else WideScreen.OFF
++                    engine.plus2dGame = if (requested == 1 && companionSettings.plus2dSupported) wideGame else WideScreen.OFF
++                    engine.sculptProfile = if (sculpt) romKey.toLongOrNull(16)?.toInt() ?: 0 else 0
++                    view.camera.sceneMax = if (sculpt) WideCamera.SCENE_MAX_4D else WideCamera.SCENE_MAX_3D
++                }
++            }
++        }
++        MgbaCore.setGraphicsOptions(renderOptions)
+         MgbaCore.setBattleCamera(prefs.battleCamera == com.pokedaisy.app.companion.BattleCamera.LOW)
+         // LIGHT COMPANION: no shader over the companion's views (one more pass over each, every frame).
+         val companionShaders = prefs.companionShaders && !com.pokedaisy.app.companion.LightCompanion.on
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/PixelWindow.kt
+@@ -0,0 +1,73 @@
++package com.pokedaisy.app
++
++import android.app.AlertDialog
++import android.graphics.Color
++import android.graphics.Typeface
++import android.graphics.drawable.GradientDrawable
++import android.graphics.drawable.LayerDrawable
++import android.graphics.drawable.StateListDrawable
++import android.view.View
++import android.view.ViewGroup
++import android.widget.*
++
++/** Shared by the Wi-Fi lobby, partner menus and invitations. Keep platform focus,
++ * IME, accessibility labels, scrolling and dialog cancellation intact. */
++internal fun AlertDialog.pixelWindow(): AlertDialog {
++    val panel = window?.decorView ?: return this
++    val density = context.resources.displayMetrics.density
++    val u = density.toInt().coerceAtLeast(1)
++    val ink = Color.rgb(49, 62, 77)
++    val accent = Color.rgb(171, 60, 25)
++    val paper = Color.rgb(255, 254, 244)
++    val shade = Color.rgb(214, 226, 233)
++    val face = MeetFont.get(context)
++    fun box(fill: Int, edge: Int, size: Int) = GradientDrawable().apply {
++        setColor(fill); setStroke(size * u, edge); cornerRadius = 3f * u
++    }
++    val frame = LayerDrawable(arrayOf(box(shade, ink, 2), box(paper, Color.rgb(113,135,153), 1)))
++    frame.setLayerInset(1, 4*u, 4*u, 4*u, 4*u)
++    window?.setBackgroundDrawable(frame)
++    window?.setDimAmount(.31f)
++    val styled = java.util.WeakHashMap<View,Boolean>()
++    fun style(v: View) {
++        if (styled.put(v,true) == null) {
++            if (v is TextView) {
++                val title = v.id != View.NO_ID && runCatching { v.resources.getResourceEntryName(v.id) }.getOrNull() == "alertTitle"
++                val option = v.parent is ListView
++                v.typeface = face
++                v.setTextColor(if (title || v is Button) accent else ink)
++                v.setHintTextColor(Color.rgb(83,99,109))
++                v.setShadowLayer(.1f,u.toFloat(),u.toFloat(),Color.rgb(223,226,220))
++                v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (if (title) 21f else if (v is Button) 16f else 18f)*density)
++                if (title) v.isAllCaps = true
++                if (v is Button || option) {
++                    v.background = StateListDrawable().apply {
++                        for (state in listOf(android.R.attr.state_pressed,android.R.attr.state_focused,android.R.attr.state_selected))
++                            addState(intArrayOf(state),box(Color.rgb(255,231,158),accent,1))
++                        addState(intArrayOf(),box(if (option) paper else shade,if (option) paper else ink,1))
++                    }
++                    v.setPadding(10*u,3*u,10*u,3*u)
++                } else if (v is EditText) {
++                    v.background = box(Color.WHITE,ink,1)
++                    v.setPadding(8*u,4*u,8*u,4*u)
++                }
++            }
++            if (v is ListView) {
++                v.divider = android.graphics.drawable.ColorDrawable(shade)
++                v.dividerHeight = u
++                v.setPadding(8*u,2*u,8*u,2*u)
++                v.selector = android.graphics.drawable.ColorDrawable(Color.rgb(255,231,158))
++            }
++        }
++        if (v is ViewGroup) for (i in 0 until v.childCount) style(v.getChildAt(i))
++    }
++    style(panel)
++    panel.viewTreeObserver.addOnGlobalLayoutListener { if (isShowing) style(panel) }
++    return this
++}
++
++private object MeetFont {
++    private var face: Typeface? = null
++    fun get(context: android.content.Context): Typeface =
++        face ?: Typeface.createFromAsset(context.assets,"fonts/PixelOperator.ttf").also { face = it }
++}
+--- a/app/src/main/kotlin/com/pokedaisy/app/LanLinkUi.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkUi.kt
+@@ -176,7 +176,7 @@
+
+     private fun show(builder: AlertDialog.Builder) {
+         dialog?.dismiss()
+-        dialog = builder.setOnCancelListener { if (dialog === it) close() }.show()
++        dialog = builder.setOnCancelListener { if (dialog === it) close() }.show().pixelWindow()
+     }
+
+     private fun prompt(title: String, body: String) = AlertDialog.Builder(activity)
+@@ -189,7 +189,7 @@
+             cable != null -> cable.about
+             adventure != null ->
+                 tr("Both devices need the same game or its sister version, like FireRed with LeafGreen. A ROM hack needs the very same file on both.") +
+-                    "\n\n" + tr("Your partner sees where you are, when you're in a battle, and which badges and places you've reached.") +
++                    "\n\n" + tr("Face your partner and press A. You share locations, battle status, party size and progress. Scenery follows the host.") +
+                     "\n\n" + tr("Each person controls their own game. No ROM or save is sent. Pair only with someone you trust.")
+             else ->
+                 tr("Pick two GBA games, then choose {0}. The other player controls game 2 and sees its screen, trainer details included. Play only with someone you trust.", tr("HOST")) +
+@@ -256,16 +256,16 @@
+         }
+         link = LanLink(local, prefix, target, object : LanLink.Events {
+             override fun listening() = ui {
+-                show(prompt(tr("Waiting for the other player"), tr("On the other device, choose {0} and pick this one.", tr("JOIN")) + "\n\n" +
++                show(prompt(tr("Waiting for a partner"), tr("On the other device, choose {0} and pick this one.", tr("JOIN")) + "\n\n" +
+                     tr("Address, if it isn't listed: {0}", local.hostAddress.orEmpty()) + "\n" + tr("This invitation lasts 90 seconds.")))
+                 find { LanFinder.offer(local, prefix, meeting, room, Build.MODEL.orEmpty()) }
+             }
+             override fun compare(code: String) = ui {
+                 stopFinding()
+-                show(prompt(tr("Compare on both screens"), "$code\n\n" + tr("Continue only if every character matches on both devices."))
++                show(prompt(tr("Do the codes match?"), "$code\n\n" + tr("Check every character on both screens before pairing."))
+                     .setPositiveButton(tr("CODES MATCH")) { d, _ ->
+                         if (dialog !== d || session !== link) return@setPositiveButton
+-                        show(prompt(title, tr("Waiting for the other player…")))
++                        show(prompt(title, tr("Waiting for a partner…")))
+                         link.accept()
+                     })
+             }
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/Meet.kt
+@@ -0,0 +1,110 @@
++package com.pokedaisy.app
++
++import java.nio.ByteBuffer
++import kotlin.math.abs
++
++/** One tile in the local player's line of sight. */
++internal fun meetFacing(me: LanLinkPosition, other: LanLinkPosition): Boolean {
++    if (!me.sameMap(other)) return false
++    val dx = other.x - me.x
++    val dy = other.y - me.y
++    return when (me.facing) {
++        1 -> dx == 0 && dy == 1
++        2 -> dx == 0 && dy == -1
++        3 -> dx == -1 && dy == 0
++        4 -> dx == 1 && dy == 0
++        else -> false
++    }
++}
++
++/** Use ordinary directional input. Never move coordinates or walk through obstacles. */
++internal class MeetWalk {
++    @Volatile var following = false
++    private var here: LanLinkPosition? = null
++    private var stepAt = 0L
++    private var pressed = 0
++    fun stop() { following = false }
++    fun step(me: LanLinkPosition, other: LanLinkPosition, now: Long): Int {
++        val dx = other.x - me.x
++        val dy = other.y - me.y
++        val distance = abs(dx) + abs(dy)
++        if (!following || !me.sameMap(other) || distance > 6) { stop(); return 0 }
++        if (distance <= 1) { here = null; return 0 }
++        val last = here
++        if (last != null && last.x == me.x && last.y == me.y) {
++            val elapsed = now - stepAt
++            if (elapsed > 1500) stop()
++            return if (elapsed in 0..110 || elapsed in 500..610 || elapsed in 1000..1110) pressed else 0
++        }
++        here = me
++        stepAt = now
++        pressed = if (abs(dx) >= abs(dy)) {
++            if (dx > 0) MgbaCore.Key.RIGHT else MgbaCore.Key.LEFT
++        } else if (dy > 0) MgbaCore.Key.DOWN else MgbaCore.Key.UP
++        return pressed
++    }
++}
++
++/** Session-only, inside the existing authenticated room. A high sample bit advertises
++ * support without changing serial order. Old peers receive only ordinary reports. */
++internal class MeetChannel {
++    companion object {
++        private const val FLAG = 1L shl 60
++        const val CHAT = 1
++        const val TRADE = 2
++        const val ACCEPT = 3
++        const val COOP = 4
++        const val DECLINE = 5
++        const val JOIN = 6
++    }
++    data class Event(val kind: Int, val text: String = "")
++    @Volatile var capable = false
++        private set
++    @Volatile var party = -1
++        private set
++    @Volatile var style = -1
++        private set
++    private var sent = 0
++    private var seen = 0
++    private var awaiting: Event? = null
++    @Synchronized fun send(event: Event): Boolean {
++        if (!capable || awaiting != null || event.text.toByteArray().size > 76) return false
++        awaiting = event
++        sent++
++        return true
++    }
++    @Synchronized fun encode(report: LanLinkReport, count: Int, look: Int = -1): ByteArray {
++        val raw = report.copy(sample = report.sample or FLAG).encode()
++        if (!capable) return raw
++        val event = awaiting
++        val text = event?.text.orEmpty().toByteArray()
++        // At most 1,918 report bytes + 93 extension bytes + 34 room bytes.
++        return ByteBuffer.allocate(raw.size + text.size + 17).apply {
++            put(0x81.toByte()); putInt(sent); putInt(seen); putInt(look); put(count.coerceIn(-1, 6).toByte())
++            put((event?.kind ?: 0).toByte()); putShort(text.size.toShort()); put(text); put(raw)
++        }.array()
++    }
++    @Synchronized fun decode(raw: ByteArray): Pair<LanLinkReport, Event?> {
++        var event: Event? = null
++        val buf = ByteBuffer.wrap(raw)
++        if (raw.firstOrNull() == 0x81.toByte()) {
++            buf.get()
++            val id = buf.int
++            val ack = buf.int
++            style = buf.int.takeIf { it in 0..0x7ffff } ?: -1
++            party = buf.get().toInt().takeIf { it in 0..6 } ?: -1
++            val kind = buf.get().toInt()
++            val size = buf.short.toInt()
++            require(size in 0..76 && size <= buf.remaining())
++            val text = ByteArray(size).also { buf.get(it) }.toString(Charsets.UTF_8)
++            if (ack == sent) awaiting = null
++            if (id > seen && kind in CHAT..JOIN) {
++                seen = id
++                event = Event(kind, text.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
++            }
++        }
++        val report = LanLinkReport.decode(if (buf.position() == 0) raw else raw.copyOfRange(buf.position(), raw.size))
++        capable = report.sample and FLAG != 0L
++        return report.copy(sample = report.sample and FLAG.inv()) to event.takeIf { capable }
++    }
++}
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/MeetTest.kt
+@@ -0,0 +1,60 @@
++package com.pokedaisy.app
++import org.junit.Test
++import org.junit.Assert.*
++
++class MeetTest {
++    private val p = LanLinkPosition(1,2,10,10,"Town",1)
++    private fun packet(n:Long=1L) = LanLinkReport(n,p,false,"journal",byteArrayOf(1,2))
++    @Test fun facing() {
++        for (d in 0..4) for (x in -2..2) for (y in -2..2) {
++            val expected = listOf(null,0 to 1,0 to -1,-1 to 0,1 to 0)[d]
++            assertEquals(expected == (x to y),meetFacing(p.copy(facing=d),p.copy(x=10+x,y=10+y)))
++        }
++        assertFalse(meetFacing(p,p.copy(map=3,y=11)))
++    }
++    @Test fun followStops() {
++        val w=MeetWalk()
++        w.following=true
++        assertEquals(0,w.step(p,p.copy(x=11),0))
++        assertEquals(MgbaCore.Key.RIGHT,w.step(p,p.copy(x=12),1))
++        assertEquals(0,w.step(p,p.copy(x=12),150))
++        assertEquals(0,w.step(p,p.copy(x=12),1600))
++        assertFalse(w.following)
++        w.following=true
++        assertEquals(0,w.step(p,p.copy(map=3),1700))
++        assertFalse(w.following)
++    }
++    @Test fun oldPeer() {
++        val a=MeetChannel()
++        assertFalse(a.send(MeetChannel.Event(1,"hello")))
++        assertEquals("journal",LanLinkReport.decode(a.encode(packet(),2)).journal)
++        assertEquals(1L,a.decode(packet().encode()).first.sample)
++        assertFalse(a.capable)
++    }
++    @Test fun messages() {
++        val a=MeetChannel();val b=MeetChannel()
++        a.decode(b.encode(packet(),3));b.decode(a.encode(packet(),2))
++        for(k in 1..6) {
++            assertTrue(a.send(MeetChannel.Event(k,"test")))
++            val data=a.encode(packet(),2)
++            val (report,event)=b.decode(data)
++            assertEquals(k,event!!.kind)
++            assertEquals("test",event.text)
++            assertArrayEquals(packet().duel,report.duel)
++            assertEquals(2,b.party)
++            assertNull(b.decode(data).second)
++            a.decode(b.encode(packet(),3))
++        }
++        assertFalse(a.send(MeetChannel.Event(1,"x".repeat(77))))
++    }
++    @Test fun roomBudget() {
++        val a=MeetChannel()
++        a.decode(a.encode(packet(),0))
++        assertTrue(a.send(MeetChannel.Event(1,"x".repeat(76))))
++        val msg=packet().copy(position=p.copy(area="界".repeat(48)),journal="j".repeat(1500),duel=ByteArray(240))
++        val bytes=a.encode(msg,6,0x7ffff)
++        assertTrue(bytes.size<=2014)
++        assertEquals(1500,a.decode(bytes).first.journal.length)
++        assertEquals(0x7ffff,a.style)
++    }
++}
+--- a/app/src/main/cpp/pk_scenery_buildings.h
++++ b/app/src/main/cpp/pk_scenery_buildings.h
+@@ -21,2 +21,3 @@
+  {0x6c5ee1b2,0x82d4a94,0x82d4b54,5,5,1,{80,80,8,16,40,8,16,64,80,2,0.5,48,40,0,80,80,0,80,0},{688,689,653,654,655,659,660,661,662,663,667,668,669,670,671,675,676,677,678,679,683,684,61,686,687}},
++ {0x6c5ee1b2,0x82d4a94,0x82d4b54,5,5,1,{80,80,8,16,40,8,16,64,80,2,0.5,48,40,0,80,80,0,80,0},{651,658,653,666,674,659,660,661,662,663,667,668,669,670,671,675,676,677,678,679,683,684,61,686,687}},
+  {0x6c5ee1b2,0x82d4a94,0x82d4b54,5,5,1,{80,80,8,32,48,8,16,48,80,0,0.5,0,48,2,78,80,0,80,0},{640,641,642,643,383,72,73,74,75,391,80,81,82,83,399,88,89,90,91,407,96,97,98,390,415}},

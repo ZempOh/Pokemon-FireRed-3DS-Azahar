@@ -16,22 +16,35 @@
                              previews[cart] = info
                              if (cart == game) preview = info
                          }
-@@ -228,6 +230,8 @@
+@@ -225,9 +227,13 @@
+         thread(name = "pokedaisy-cable-save") {
+             val platform = if (RomIdentity.isGameBoy(rom)) CableSession.GB else CableSession.GBA
+             val sha = RomIdentity.sha1(rom)?.lowercase()
++            val repair = blocksOdysseyTrade(sha, mode == Mode.TRADE)
++            if (repair) cartsRead.await()
              val save = SavesLocation.saveFor(this, prefs, rom)
              val problem = when {
                  sha == null -> tr("Can't read this game's file.")
-+                blocksOdysseyTrade(sha, mode == Mode.TRADE) ->
-+                    tr("Trading restarts one game and freezes the other on this Odyssey version. Use Battle and choose Colosseum instead.")
++                repair && synchronized(carts) { FIRE_RED !in carts } ->
++                    tr("Odyssey trades require the US FireRed v1.0 game in both libraries. Use Battle and choose Colosseum without it.")
                  LinkRooms.closed(sha) != null -> LinkRooms.closed(sha)
                  else -> runCatching { RzipSave.unpackForPlay(save) }.getOrElse { it.message ?: "" }
              }
-@@ -252,9 +256,11 @@
+@@ -246,15 +252,18 @@
+             runOnUiThread {
+                 if (isDestroyed || isFinishing) return@runOnUiThread
+                 phase = Phase.MENU
+-                if (problem != null) notice = problem else connect(mode, checkNotNull(sha), platform, saves, pending)
++                if (problem != null) notice = problem else connect(mode, if (repair) TRADE_COPY else checkNotNull(sha), platform, saves, pending)
+             }
+         }
      }
 
      private fun connect(mode: Mode, sha: String, platform: Int, saves: CableSaves, pending: Boolean) {
 -        val where = if (platform == CableSession.GB) tr("In the game, both go to a Pokémon Center and talk to the attendant at the link counter.")
 +        val odyssey = blocksOdysseyTrade(sha, true)
-+        val where = if (odyssey) tr("At the cable desk choose Colosseum only. The Trade Center crashes this Odyssey version.")
++        val where = if (sha == TRADE_COPY) tr("Choose Trade on both devices. Each needs the same Odyssey and US FireRed v1.0. A temporary copy repairs the trade desk for this session.")
++            else if (odyssey) tr("At the cable desk choose Colosseum only. The Trade Center crashes this Odyssey version.")
 +            else if (platform == CableSession.GB) tr("In the game, both go to a Pokémon Center and talk to the attendant at the link counter.")
              else tr("In the game, both go upstairs in a Pokémon Center and talk to the attendant for trades or battles.")
 -        val about = (if (pending) settleHint() + "\n\n" else "") + tr("Save in the game first: the link starts from your last save there. When the link saves, anything you did after that save is lost.") +
@@ -39,7 +52,7 @@
              "\n\n" + where + "\n\n" + LinkRooms.note(sha)?.let { it + "\n\n" }.orEmpty() +
              tr("Both devices need both game files. Your save and your button presses go to the other device, encrypted. Play only with someone you trust.")
          ui?.close()
-@@ -262,17 +268,18 @@
+@@ -262,24 +271,35 @@
              this, failure = { notice = it }, ready = { phase = Phase.STARTING; DsAwayService.start(this) }, frame = {}, buttons = { 0 },
              cable = LanLinkUi.Cable(tr(mode.label), gameLabel, platform, about) {
                  val bytes = saves.open()
@@ -60,8 +73,12 @@
          @Volatile var reason: String? = null
          @Volatile var unfinished = false
          @Volatile var failed = false
-@@ -280,6 +287,13 @@
-         override fun has(rom: String) = synchronized(carts) { rom in carts }
+
+-        override fun has(rom: String) = synchronized(carts) { rom in carts }
++        override fun has(rom: String) = when {
++            mine == TRADE_COPY || rom == TRADE_COPY -> matchingTradeCopies(mine, rom)
++            else -> synchronized(carts) { rom in carts }
++        }
 
          override fun asks(rom: String): Boolean {
 +            // The peer may choose a different game after our local preflight.
@@ -74,7 +91,7 @@
              val text = LinkRooms.mixed(mine, rom) ?: return false
              runOnUiThread { if (session != null && phase == Phase.STARTING) mixed = text else session?.answer(false) }
              return true
-@@ -306,7 +320,9 @@
+@@ -306,7 +326,9 @@
          override fun vouch() = saves.vouch()
          override fun keep() { saves.keep(); kept++ }
          override fun failed(reason: String) {
@@ -85,13 +102,31 @@
              // Before the games opened nothing else ends the link.
              if (!running) {
                  val open = saves.takeIf { it.pending() }
-@@ -564,10 +580,12 @@
+@@ -323,7 +345,16 @@
+         }
+         var opened = false
+         try {
+-            val roms = start.roms.map { sha ->
++            val roms = if (TRADE_COPY in start.roms) {
++                require(start.roms.size == 2 && start.roms.all { it == TRADE_COPY })
++                fun source(id: String): File {
++                    val file = checkNotNull(synchronized(carts) { carts[id] })
++                    return RomArchive.playable(file, cacheDir) ?: file
++                }
++                val copy = File(folder, "trade.gba")
++                prepareOdysseyTrade(source(ODYSSEY), source(FIRE_RED), copy)
++                listOf(copy.absolutePath, copy.absolutePath)
++            } else start.roms.map { sha ->
+                 val cart = checkNotNull(synchronized(carts) { carts[sha] })
+                 (RomArchive.playable(cart, cacheDir) ?: cart).absolutePath
+             }
+@@ -564,10 +595,12 @@
                          val rows = buildList {
                              add(Triple(tk("GAME"), (if (game == null) tr("Pick a game") else gameLabel) as String?) { pick() })
                              Mode.entries.forEach { mode ->
 -                                val detail = preview?.detail(mode.cable) ?: tr(mode.about)
 +                                val detail = if (mode == Mode.TRADE && game in tradeRisk)
-+                                    tr("Unavailable on this Odyssey version")
++                                    tr("Requires matching FireRed on both devices")
 +                                else preview?.detail(mode.cable) ?: tr(mode.about)
                                  add(Triple(tk(mode.label), detail as String?) { open(mode) })
                              }
@@ -100,7 +135,7 @@
                                  startActivity(Intent(this@MultiplayerActivity, LinkActivity::class.java).apply {
                                      game?.takeIf { !RomIdentity.isGameBoy(it) && !RomIdentity.isNds(it) }
                                          ?.let { putExtra(LinkActivity.EXTRA_ROM, it.absolutePath) }
-@@ -623,7 +641,12 @@
+@@ -623,7 +656,56 @@
          const val EXTRA_PAIR = "pair"
          internal fun keptOld() = tr("Your save from before the link stays. The one from the link is in {0}, in case the other player's game has your trade after all.", tr("RESTORE BACKUP"))
          /** With the question about a save in doubt: the way to not have to answer it. */
@@ -113,7 +148,51 @@
 +
 +// Only the Odyssey revision that restarted the guest in paired native replays.
 +internal fun blocksOdysseyTrade(sha: String?, trade: Boolean): Boolean =
-+    trade && "8745ddbdbfadf6abaf66de4e9055923b62eb4668".equals(sha, ignoreCase = true)
++    trade && ODYSSEY.equals(sha, ignoreCase = true)
++
++// Both peers must advertise the repaired identity. Never patch the library or a save.
++private const val ODYSSEY = "8745ddbdbfadf6abaf66de4e9055923b62eb4668"
++private const val FIRE_RED = "41cb23d8dccc8ebd7c649cd8fbb58eeace6e2fdc"
++private const val TRADE_COPY = "ba21ca83cf40f07fad81992648165335cb0558cc"
++
++internal fun matchingTradeCopies(local: String, peer: String) = local == TRADE_COPY && peer == TRADE_COPY
++
++internal fun prepareOdysseyTrade(game: File, base: File, target: File) {
++    fun digest(file: File): String {
++        val hash = java.security.MessageDigest.getInstance("SHA-256")
++        file.inputStream().use { input ->
++            val buffer = ByteArray(65536)
++            while (true) {
++                val n = input.read(buffer)
++                if (n < 0) break
++                hash.update(buffer, 0, n)
++            }
++        }
++        return java.math.BigInteger(1, hash.digest()).toString(16).padStart(64, '0')
++    }
++    require(digest(game) == "44c7e3eafab19c39df7c39d54bafb78a1d9caf7c371244b6f5efb12cfd98d0d0")
++    require(digest(base) == "3d0c79f1627022e18765766f6cb5ea067f6b5bf7dca115552189ad65a5c3a8ac")
++    check(target.createNewFile())
++    try {
++        game.inputStream().use { input -> target.outputStream().use { input.copyTo(it) } }
++        java.io.RandomAccessFile(base, "r").use { src ->
++            java.io.RandomAccessFile(target, "rw").use { dst ->
++                // The intervening bytes belong to the hack. Restore only the three damaged spans.
++                for ((offset, length) in listOf(0x4d790L to 512, 0x4da90L to 512, 0x4e590L to 1536)) {
++                    val bytes = ByteArray(length)
++                    src.seek(offset)
++                    src.readFully(bytes)
++                    dst.seek(offset)
++                    dst.write(bytes)
++                }
++            }
++        }
++        check(digest(target) == "f1ac2d811b4e84a3e3f3f9fbb19cc76c7540668eb73839d49f759b86e9752dee")
++    } catch (e: Exception) {
++        target.delete()
++        throw e
++    }
++}
 --- a/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt
 +++ b/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt
 @@ -261,7 +261,7 @@
@@ -202,7 +281,7 @@
 +    if (first == null || first !in games) games else listOf(first) + games.filterNot { it == first }
 --- /dev/null
 +++ b/app/src/test/kotlin/com/pokedaisy/app/OdysseyTradeTest.kt
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,61 @@
 +package com.pokedaisy.app
 +
 +import org.junit.Assert.assertFalse
@@ -211,6 +290,25 @@
 +
 +class OdysseyTradeTest {
 +    private val affected = "8745ddbdbfadf6abaf66de4e9055923b62eb4668"
++
++    @Test fun bothPlayersMustChooseRepair() {
++        val fixed = "ba21ca83cf40f07fad81992648165335cb0558cc"
++        assertTrue(matchingTradeCopies(fixed, fixed))
++        assertFalse(matchingTradeCopies(affected, fixed))
++        assertFalse(matchingTradeCopies(fixed, affected))
++        assertFalse(matchingTradeCopies(affected, affected))
++    }
++
++    @Test fun invalidGameCannotCreateCopy() {
++        val dir = java.nio.file.Files.createTempDirectory("cable-check").toFile()
++        try {
++            val game = java.io.File(dir, "game").apply { writeText("example") }
++            val target = java.io.File(dir, "out")
++            assertTrue(runCatching { prepareOdysseyTrade(game, game, target) }.exceptionOrNull() is IllegalArgumentException)
++            assertFalse(target.exists())
++            assertTrue(game.readText() == "example")
++        } finally { dir.deleteRecursively() }
++    }
 +
 +    @Test fun matchingTitlesKeepDistinctFiles() {
 +        val a = java.io.File("a/game.gba")

@@ -20,7 +20,7 @@
     "field-depth.patch": "03c1d66520b55dbc6311e08af4322172fc969b041a04589c85064ed36be83e02",
     "field-penumbra.patch": "de422e19642c97979aee55403d14b6d93397c66b0bf9624059d74d8d30c0d284",
     "link-receipt.patch": "37232804458453d22ac8379c9104a41759811ec59603c4e31bb31ec895ccddc9",
-    "odyssey-trade.patch": "ab2d7beb23df76ebeef8152dd4d29d1f58509e9ac917c217482ba617b7f9a7ff"
+    "odyssey-trade.patch": "3179c2a1c78b1e8aa9152d852925e67e1cd2f016e436b4592229f08a03045f5f"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -101,7 +101,7 @@
     ],
     "app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt": [
       "7eaf60f74f3e353979170aaa5ad25f0367ec3b4192e908086a5587af8620e73d",
-      "3d43ad9420806b0a446b3afc9e6fe463586497927f6db9199c509886f773b7d9"
+      "dc1d4abfb78b2d4663970169a86d3709b4d5a89e926352c7d800795a452e719e"
     ],
     "app/src/main/kotlin/com/pokedaisy/app/MultiplayerAvailability.kt": [
       null,
@@ -169,7 +169,7 @@
     ],
     "app/src/test/kotlin/com/pokedaisy/app/OdysseyTradeTest.kt": [
       null,
-      "4428e8cf9b99e0356c7950d52628ef7f233be721c9bca6562c3bed7207ed296c"
+      "85c5e63f6f1999ad12ecc5cc70af27bca999fa46670758f5ba8193ef20699a47"
     ],
     "app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt": [
       "2130dcd503b6a9cf54aca7869a78638a1da565765bb490660498fa15aa7d5865",

@@ -133,7 +133,7 @@
          BackHandler(enabled = !popup) { finish() }
          Box(Modifier.fillMaxSize()) {
              AppBackdrop()
-@@ -575,7 +585,10 @@
+@@ -575,7 +585,11 @@
                              onPick = { pick(it) }, onAdd = { pick(slots.size) }, modifier = Modifier.weight(1f, fill = false),
                          )
                          GbaText(
@@ -141,11 +141,12 @@
 +                            if (tradeRisk == CableAdvice.ODYSSEY) tr("Odyssey: choose Colosseum only. The Trade Center crashes this version. Tap a game to switch players.")
 +                            else if (tradeRisk == CableAdvice.UNKNOWN) tr("Could not identify every game. Avoid the Odyssey Trade Center.")
 +                            else if (tradeRisk == null) tr("Checking selected games...")
++                            else if (roster.size == 1) tr("Select ADD A GAME to enable START LINK. Choose Same as Game 1 to use a separate save for the second player.")
 +                            else tr("Up to four GBA games run at once, joined as if by a link cable: trade, battle and mix records at the games' own Pokémon Centers. Tap a game to play it (L2 / R2 on a controller). The same game twice plays its second copy on a save of its own."),
                              OptionColors.label, OptionColors.labelShadow, rememberGbaTextMetrics(0.8f), maxLines = Int.MAX_VALUE,
                              modifier = Modifier.padding(m.u * 4),
                          )
-@@ -583,10 +596,10 @@
+@@ -583,18 +597,25 @@
                  }
                  Spacer(Modifier.height(m.u * 4))
                  Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
@@ -158,7 +159,24 @@
                      )
                  }
              }
-@@ -766,3 +779,11 @@
+             picking?.let { (slot, list) ->
+                 val remove = slot < slots.size
+-                val options: List<File?> = list + if (remove) listOf(null) else emptyList()
++                val repeatGame = if (!remove) slots.singleOrNull()?.takeIf { it in list } else null
++                val options: List<File?> = prioritizeFirstGame(list, repeatGame) + if (remove) listOf(null) else emptyList()
+                 OptionSelector(
+-                    tk("PICK A GAME"), options, slots.getOrNull(slot), { it?.let(::label) ?: tk("REMOVE") }, m,
++                    tk("PICK A GAME"), options, slots.getOrNull(slot), { file ->
++                        when (file) {
++                            null -> tk("REMOVE")
++                            repeatGame -> tr("Same as Game 1 (separate save)")
++                            else -> label(file)
++                        }
++                    }, m,
+                     onPick = { f ->
+                         picking = null
+                         when {
+@@ -766,3 +787,14 @@
          return true
      }
  }
@@ -170,9 +188,12 @@
 +    hashes.any { it == null } -> CableAdvice.UNKNOWN
 +    else -> CableAdvice.STANDARD
 +}
++
++internal fun prioritizeFirstGame(games: List<File>, first: File?): List<File> =
++    if (first == null || first !in games) games else listOf(first) + games.filterNot { it == first }
 --- /dev/null
 +++ b/app/src/test/kotlin/com/pokedaisy/app/OdysseyTradeTest.kt
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,42 @@
 +package com.pokedaisy.app
 +
 +import org.junit.Assert.assertFalse
@@ -181,6 +202,15 @@
 +
 +class OdysseyTradeTest {
 +    private val affected = "8745ddbdbfadf6abaf66de4e9055923b62eb4668"
++
++    @Test fun matchingTitlesKeepDistinctFiles() {
++        val a = java.io.File("a/game.gba")
++        val b = java.io.File("b/game.gba")
++        val games = listOf(b, a)
++        assertTrue(prioritizeFirstGame(games, a) == listOf(a, b))
++        assertTrue(prioritizeFirstGame(games, null) == games)
++        assertTrue(prioritizeFirstGame(games, java.io.File("missing")) == games)
++    }
 +
 +    @Test fun rosterChanges() {
 +        val other = "62bb900925118796fb963b7df92d02cb548c404e"

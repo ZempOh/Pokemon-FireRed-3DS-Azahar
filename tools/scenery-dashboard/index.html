@@ -185,9 +185,14 @@
       <p>🔴 Avoid the Odyssey Trade Center even when using LINK PLAY. Code inspection
         confirmed that both Library shortcuts skip the Multiplayer warning. Use Colosseum
         for battles. Trading on this revision still crashes the game.</p>
-      <p>🔵 QA 210319fca8ad adds a separate warning in LINK PLAY whenever the selected games
-        include the affected Odyssey version. Four Kotlin tests passed on PC. The new setup
-        screen still needs verification on both Thors.</p>
+      <p>🟢 December 28 · LINK PLAY setup and startup. Both Thors displayed the Odyssey
+        warning on 210319fca8ad and 766d9564e223. On the latter build, choose ADD A GAME,
+        then Same as Game 1 (separate save) to enable START LINK. Odyssey and Modern Emerald
+        each booted on both screens of each Thor and returned to the Library. All 974 protected
+        files matched after restoration. Five Kotlin tests passed.</p>
+      <p>🟡 Modern Emerald's long name clips the second save label. These four local launches
+        did not test trades. PC traces show Odyssey calling an overwritten game routine at
+        the trade desk. The warning does not repair that routine.</p>
       <h3>Odyssey and Modern Emerald · two-device safety check · December 28</h3>
       <p>🟢 Both aedeadcfab87 and b0ce8f6f8c40 stopped Modern Emerald Trade against Odyssey Battle
         before gameplay, with each device taking a turn as host. The newer build explains the

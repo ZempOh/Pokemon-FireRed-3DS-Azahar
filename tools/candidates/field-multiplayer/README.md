@@ -459,9 +459,23 @@ skip the Multiplayer menu. QA 210319fca8ad now checks the selected
 games on the Link Play setup screen after each roster change. It checks
 each distinct file off the UI thread before enabling Start Link and Wi-Fi.
 An unknown identity triggers a caution. The affected Odyssey hash takes
-priority even when another game could not be identified. The four Kotlin
-tests include mixed rosters. Device verification of this screen is pending.
-This is a warning only. Avoid the Trade Center and use Colosseum instead.
+priority even when another game could not be identified. Both Thors showed the warning
+for Odyssey and ordinary guidance for Modern Emerald. This is a warning only.
+Avoid the Trade Center and use Colosseum instead.
+
+### Starting two local games
+
+Start Link requires at least two slots. In QA 766d9564e223, select Add a Game
+and choose Same as Game 1 (separate save). The picker uses the exact first
+file even when multiple games share its display name. If it is no longer
+listed, the shortcut is omitted. The second player uses a separate save.
+For two handhelds with their own saves, choose Multiplayer instead.
+
+On December 28 both Thors booted two local instances each of Odyssey and
+Modern Emerald, one title at a time. Both screens showed gameplay intros or
+titles. All four launches returned to the Library. The Modern Emerald name
+truncated the save suffix on the second row. These checks cover startup
+and exit only. Five Kotlin tests include hash, roster and file selection.
 
 Modern Emerald reached the cable desk after the rival battle, Pokedex
 pickup and welcome sequence. The minimum requirements are unknown.

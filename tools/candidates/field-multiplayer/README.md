@@ -439,6 +439,31 @@ The latest shadow edge change was replayed on PC after the device build.
 
 ## December 28 cable and graphics follow-up
 
+### Odyssey 4.1.1 native Trade · December 28
+
+With QA ec258c711d47 on both handhelds, put Odyssey and FireRed US v1.0
+in each library. Save in-game, choose Multiplayer → Trade on both devices,
+pair, then use the Trade Center. The generic unknown-version hint refers to
+the temporary file. Battle and local Link Play still use the original game.
+Choose Colosseum only on those routes.
+
+The original Trade Center restarted the guest and froze the host in nine
+PC trials. Restoring the first damaged region alone still left a communication
+failure. The working candidate reads three regions from each player's own
+matching FireRed file. It checks both full input hashes and the result before
+opening the temporary file in the cable cache. Both peers must advertise
+the repaired identity. Save selection still uses the original Odyssey file.
+
+Two PC runs with different timing and one two-Thor exchange passed with
+isolated Plusle and Minun parties. Compare first-slot identities across
+trainers and second-slot identities against the same trainer after exit.
+Each counter advanced from 1 to 3. Missing and mismatched base files and an
+existing output were rejected on PC. The signed QA build still displays an
+unknown-version advisory. Other parties, revisions and story progression
+are unverified. No game data is included in the patch.
+
+### Earlier Odyssey builds
+
 QA bcfc414ea7a3 adds the Odyssey trade guard to the native graphics build
 4e8b9bbd063a. Only classes4.dex changed. Check the selected file again
 before save unpacking, even if the asynchronous menu preview is incomplete.

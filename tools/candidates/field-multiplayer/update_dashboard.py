@@ -551,9 +551,18 @@ def section(data):
     return f"""{START}
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
+      <h3>Odyssey 4.1.1 · native Trade repaired · December 28 · QA ec258c711d47</h3>
+      <p>🟢 On both Thors, use Multiplayer → Trade with the same Odyssey revision and US
+        FireRed v1.0 in each library. Both players must choose Trade. The app checks both
+        files and opens a temporary session copy. Neither library file changes.</p>
+      <p>Plusle and Minun switched trainers. Both second party members stayed in place.
+        Both saves advanced from 1 to 3 and the temporary copies were gone after exit.
+        All 994 protected files matched after restoring the previous QA build.</p>
+      <p>🔴 The repair does not run through Battle or local LINK PLAY. Avoid the Trade
+        Center on those routes. Other revisions and story saves are unverified.</p>
       <h3>Odyssey · peer check · QA aedeadcfab87</h3>
       <p>When Trade is selected, the app also checks the cartridge reported by the other player
-        before the different-game prompt. The affected Odyssey version cannot trade safely.
+        before the different-game prompt. That build predates the repaired Trade route.
         The Battle screen directs both players to the Colosseum and uses Battle for its reconnect hint.
         Both Thors blocked local Trade before pairing, then completed a native Colosseum battle.
         Each side replaced a fainted lead. Both showed Player B winning, returned to the lobby and
@@ -603,8 +612,8 @@ def section(data):
       <td>🟡 Both leads reached 14/20 HP. Both returned after a forfeit with parties intact.</td><td>Earlier build only</td></tr>
       <tr><th>Rocket</th><td>🟢 Battle and trade</td><td>🟢 Both showed Player A winning and retained all six members</td><td>🟢 Slot two exchanged on both saves</td></tr>
       <tr><th>Fakemon</th><td>🟢 Battle and trade</td><td>🟢 Final knockout, save and lobby return. Winner panel missed. All six members retained.</td><td>🟢 Slot two exchanged on both saves</td></tr>
-      <tr><th>Odyssey</th><td>🟢 Battle completed · 🔴 Nine PC trade trials reproduced a guest restart after seating. The host stayed black.</td>
-      <td>🟢 Full match on aedeadcfab87. Both showed Player B winning and retained their parties.</td><td>🔴 Native exchange unavailable. Both Thors stopped Trade before pairing on the affected revision.</td></tr>
+      <tr><th>Odyssey</th><td>🟢 Battle completed · 🟢 Two repaired exchanges passed after nine failures on the original game.</td>
+      <td>🟢 Full match on aedeadcfab87. Both showed Player B winning and retained their parties.</td><td>🟢 Native exchange saved on both Thors with ec258c711d47 and matching FireRed. Multiplayer → Trade only.</td></tr>
       <tr><th>Better Than Better Emerald 2</th><td>🟢 Battle and eligible trade. Pidgey was rejected at this progression.</td>
       <td>🟢 Both showed Player A winning after replacements and poison. Both returned and retained all six party members.</td><td>🟢 Cyndaquil and Sentret swapped in slot one. Both counters advanced from 1 to 3 and four teammates stayed in place.</td></tr>
       <tr><th>Modern Emerald</th><td>🟢 Two trades and one full battle after normal progression.</td><td>🟢 Both confirmed Player A won, returned to the Colosseum and retained both teams</td><td>🟢 Mudkip and Wurmple exchanged. Both Poochyena stayed with their trainers.</td></tr>

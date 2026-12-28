@@ -451,8 +451,15 @@ Modern Emerald reached the cable desk after the rival battle, Pokedex
 pickup and welcome sequence. The minimum requirements are unknown.
 Two PC exchanges and one Thor exchange preserved both second slots.
 Both platforms completed a single battle and retained all four identities.
-Lazarus used an innkeeper in all ten surveyed Centers. Later scripted
-access to other locations remains unverified.
+Lazarus used an innkeeper in all ten surveyed Centers. The read-only PC
+check compared all direct references to the three legacy clerk scripts
+with the NPC records on all 682 indexed maps. All 51 references were NPC
+records on 17 maps outside the 125-map component connected to the starting
+town by conventional warps and map connections. Each underlying service
+entry point had one direct reference, from its corresponding clerk script.
+This narrows the search for a cable desk. It cannot rule out scripted
+travel, indirect calls or custom services later in the story. Native
+trades and battles remain untested.
 
 Both devices ran the graphics build in both towns. FPS samples span
 menus and movement. They measure session pacing, not GPU throughput.

@@ -558,21 +558,21 @@ def section(data):
       <tbody>
       <tr><th>FRLG+ 1.5.1</th><td>Prior exchange control</td>
       <td>🟡 Both leads reached 14/20 HP. Both returned after a forfeit with parties intact.</td><td>Earlier build only</td></tr>
-      <tr><th>Rocket</th><td>🟢 Battle and trade</td><td>⚪ Pending</td><td>🟢 Slot two exchanged on both saves</td></tr>
-      <tr><th>Fakemon</th><td>🟢 Battle and trade</td><td>⚪ Pending</td><td>🟢 Slot two exchanged on both saves</td></tr>
-      <tr><th>Odyssey</th><td>🟢 Battle completed · 🔴 Trade went black after seating for over 4,000 frames</td>
+      <tr><th>Rocket</th><td>🟢 Battle and trade</td><td>🟢 Both showed Player A winning and retained all six members</td><td>🟢 Slot two exchanged on both saves</td></tr>
+      <tr><th>Fakemon</th><td>🟢 Battle and trade</td><td>🟢 Final knockout, save and lobby return. Winner panel missed. All six members retained.</td><td>🟢 Slot two exchanged on both saves</td></tr>
+      <tr><th>Odyssey</th><td>🟢 Battle completed · 🔴 Nine PC trade trials reproduced a guest restart after seating. The host stayed black.</td>
       <td>🟡 Plusle and Minun exchanged Thundershock. Both returned after a forfeit with parties intact.</td><td>⚪ Pending</td></tr>
-      <tr><th>Better Than Better Emerald 2</th><td>🟢 Battle completed · 🟡 Trade rejected the selected Pokémon</td>
-      <td>🟢 Both showed Player A winning after replacements and poison. Both returned and retained all six party members.</td><td>⚪ Pending</td></tr>
+      <tr><th>Better Than Better Emerald 2</th><td>🟢 Battle and eligible trade. Pidgey was rejected at this progression.</td>
+      <td>🟢 Both showed Player A winning after replacements and poison. Both returned and retained all six party members.</td><td>🟢 Cyndaquil and Sentret swapped in slot one. Both counters advanced from 1 to 3 and four teammates stayed in place.</td></tr>
       <tr><th>Modern Emerald</th><td>🟡 Fresh save loaded. Wireless counter unavailable at this point in the story.</td><td>⚪ Pending</td><td>⚪ Pending</td></tr>
       <tr><th>Lazarus</th><td>🟡 Town save loaded. Test route to the cable desk failed.</td><td>⚪ Pending</td><td>⚪ Pending</td></tr>
       </tbody></table>
-      <p>All 804 protected files matched after restoring the prior QA build. Both Thor exchanges advanced each save counter from 2 to 4 and retained the unselected pair. Rocket and Fakemon both completed PC battles with replacements and matching results.
-        Both traded on PC and retained the two unselected members. Rocket showed garbled cable menu text on PC.</p>
+      <p>All 854 protected files matched after restoring the previous QA build in the follow-up session. Rocket and Fakemon trades on the Thors advanced each save counter from 2 to 4 and retained the unselected pair. Rocket and Fakemon both completed PC battles with replacements and matching results.
+        Both traded on PC and retained the two unselected members. Rocket showed garbled cable menu text on PC and both Thors. Its help text still identified the battle option.</p>
       <h3>3D and 4D · PC shader follow-up</h3>
       <p>On slopes the shadow edge now fades before the center. Nine flat-ground replay pairs were
         pixel-identical. Nine synthetic slopes showed a peak change of 3–4 RGB levels with unchanged
-        game state and draw counts. This shader revision is outside the tested APK.</p>
+        game state and draw counts. Signed QA build 4e8b9bbd063a includes this shader. Its device test is pending. Cable results above use ca444bc670b1.</p>
 {link_panel()}
 {contour_panel(data["lightContour"])}
 {trials_panel(data)}

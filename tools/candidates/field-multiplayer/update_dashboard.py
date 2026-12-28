@@ -565,6 +565,10 @@ def section(data):
         Odyssey crash risk to the player who selected Trade. All four trial saves matched byte for byte
         on each run. After restoration, all 932 protected files matched in the first session and
         all 940 matched in the second.</p>
+      <p>🟢 With Modern Emerald on both Thors, build b0ce8f6f8c40 allowed the native trade.
+        The saved parties confirmed Mudkip and Wurmple exchanged places and each trainer kept
+        their original Poochyena. Both save counters reached 4. After restoring the previous
+        QA build, all 948 protected files matched their backups.</p>
       <p>With Battle selected on both devices, each build showed the different-games prompt.
         The testers cancelled there. This checks the warning only. Cross-game battles remain unverified.
         The affected Odyssey version still offers the unsafe Trade Center within Battle.</p>

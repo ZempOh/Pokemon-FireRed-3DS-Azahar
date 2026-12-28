@@ -436,3 +436,23 @@ The party counts in section one begin at byte 52 and byte 564 respectively
 for the tested fixtures. Check slot checksums before comparing records.
 Treat a forfeit separately from a match with a confirmed winner.
 The latest shadow edge change was replayed on PC after the device build.
+
+## December 28 cable and graphics follow-up
+
+QA bcfc414ea7a3 adds the Odyssey trade guard to the native graphics build
+4e8b9bbd063a. Only classes4.dex changed. Check the selected file again
+before save unpacking, even if the asynchronous menu preview is incomplete.
+The affected revision restarts one peer after seating in the Trade Center.
+The guard blocks the Trade entry point. The game itself still offers the
+Trade Center through other cable routes. Use Colosseum only on this version.
+The three Kotlin tests cover the matching hash, Battle and other versions.
+
+Modern Emerald reached the cable desk after the rival battle, Pokedex
+pickup and welcome sequence. The minimum requirements are unknown.
+Two PC exchanges and one Thor exchange preserved both second slots.
+Both platforms completed a single battle and retained all four identities.
+Lazarus used an innkeeper in all ten surveyed Centers. Later scripted
+access to other locations remains unverified.
+
+Both devices ran the graphics build in both towns. FPS samples span
+menus and movement. They measure session pacing, not GPU throughput.

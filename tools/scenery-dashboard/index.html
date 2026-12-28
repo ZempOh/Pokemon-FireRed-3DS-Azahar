@@ -170,7 +170,7 @@
     <!-- field-multiplayer begin -->
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
-      <h3>Native cable tests · 2026-12-27 · QA ca444bc670b1</h3>
+      <h3>Native cable tests · updated 2026-12-28</h3>
       <p>Two Thors used isolated test saves. PC tests used two linked emulator instances.
         The parties were created for testing and do not establish story-mode compatibility.</p>
       <table><thead><tr><th>Game</th><th>PC</th><th>Thor battle</th><th>Thor trade</th></tr></thead>
@@ -180,18 +180,22 @@
       <tr><th>Rocket</th><td>🟢 Battle and trade</td><td>🟢 Both showed Player A winning and retained all six members</td><td>🟢 Slot two exchanged on both saves</td></tr>
       <tr><th>Fakemon</th><td>🟢 Battle and trade</td><td>🟢 Final knockout, save and lobby return. Winner panel missed. All six members retained.</td><td>🟢 Slot two exchanged on both saves</td></tr>
       <tr><th>Odyssey</th><td>🟢 Battle completed · 🔴 Nine PC trade trials reproduced a guest restart after seating. The host stayed black.</td>
-      <td>🟡 Plusle and Minun exchanged Thundershock. Both returned after a forfeit with parties intact.</td><td>⚪ Pending</td></tr>
+      <td>🟡 Plusle and Minun exchanged Thundershock. Both returned after a forfeit with parties intact.</td><td>🔴 Native exchange unavailable. Both Thors stopped Trade before pairing on the affected revision.</td></tr>
       <tr><th>Better Than Better Emerald 2</th><td>🟢 Battle and eligible trade. Pidgey was rejected at this progression.</td>
       <td>🟢 Both showed Player A winning after replacements and poison. Both returned and retained all six party members.</td><td>🟢 Cyndaquil and Sentret swapped in slot one. Both counters advanced from 1 to 3 and four teammates stayed in place.</td></tr>
-      <tr><th>Modern Emerald</th><td>🟡 Fresh save loaded. Wireless counter unavailable at this point in the story.</td><td>⚪ Pending</td><td>⚪ Pending</td></tr>
-      <tr><th>Lazarus</th><td>🟡 Town save loaded. Test route to the cable desk failed.</td><td>⚪ Pending</td><td>⚪ Pending</td></tr>
+      <tr><th>Modern Emerald</th><td>🟢 Two trades and one full battle after normal progression.</td><td>🟢 Both confirmed Player A won, returned to the Colosseum and retained both teams</td><td>🟢 Mudkip and Wurmple exchanged. Both Poochyena stayed with their trainers.</td></tr>
+      <tr><th>Lazarus</th><td>🟡 Both instances reached the inn. All ten Centers on the surveyed route use the innkeeper script.</td><td>⚪ No cable desk found</td><td>⚪ No cable desk found</td></tr>
       </tbody></table>
-      <p>All 854 protected files matched after restoring the previous QA build in the follow-up session. Rocket and Fakemon trades on the Thors advanced each save counter from 2 to 4 and retained the unselected pair. Rocket and Fakemon both completed PC battles with replacements and matching results.
+      <p>QA bcfc414ea7a3 covered Modern Emerald and the Odyssey guard. Odyssey Battle still opens. Avoid the in-game Trade Center even through Battle, as it can reboot one game and freeze the other. The remaining cable checks used ca444bc670b1. All 898 protected files matched after restoring the previous QA build on December 28. Rocket and Fakemon trades on the Thors advanced each save counter from 2 to 4 and retained the unselected pair. Rocket and Fakemon both completed PC battles with replacements and matching results.
         Both traded on PC and retained the two unselected members. Rocket showed garbled cable menu text on PC and both Thors. Its help text still identified the battle option.</p>
       <h3>3D and 4D · PC shader follow-up</h3>
       <p>On slopes the shadow edge now fades before the center. Nine flat-ground replay pairs were
         pixel-identical. Nine synthetic slopes showed a peak change of 3–4 RGB levels with unchanged
-        game state and draw counts. Signed QA build 4e8b9bbd063a includes this shader. Its device test is pending. Cable results above use ca444bc670b1.</p>
+        game state and draw counts. Both Thors switched between 3D and 4D and walked in both modes on 4e8b9bbd063a.
+        Modern Emerald averaged 59.70 and 59.65 FPS over 80 samples per device.
+        Lazarus averaged 59.70 and 59.66 over 48 samples per device.
+        These session averages include menus. No logged fatal errors or audio underruns.
+        Field checks covered towns, without isolating a steep slope. The same native library ships in bcfc414ea7a3.</p>
 
       <h3>Two Thors · live battles and trade · 2026-12-27</h3>
       <p><strong>FireRed and LeafGreen · native single battle · d48f36e6c919</strong><br>

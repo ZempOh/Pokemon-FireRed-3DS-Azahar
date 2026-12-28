@@ -114,9 +114,65 @@
 +// Only the Odyssey revision that restarted the guest in paired native replays.
 +internal fun blocksOdysseyTrade(sha: String?, trade: Boolean): Boolean =
 +    trade && "8745ddbdbfadf6abaf66de4e9055923b62eb4668".equals(sha, ignoreCase = true)
+--- a/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LinkActivity.kt
+@@ -561,6 +561,16 @@
+
+     @Composable
+     private fun Setup(m: GbaTextMetrics) {
++        val roster = slots.toList()
++        var tradeRisk by remember(roster) { mutableStateOf<CableAdvice?>(null) }
++        androidx.compose.runtime.LaunchedEffect(roster) {
++            tradeRisk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
++                cableAdvice(roster.distinct().map {
++                    try { RomIdentity.sha1(it) } catch (_: java.io.IOException) { null }
++                    catch (_: SecurityException) { null }
++                })
++            }
++        }
+         BackHandler(enabled = !popup) { finish() }
+         Box(Modifier.fillMaxSize()) {
+             AppBackdrop()
+@@ -575,7 +585,10 @@
+                             onPick = { pick(it) }, onAdd = { pick(slots.size) }, modifier = Modifier.weight(1f, fill = false),
+                         )
+                         GbaText(
+-                            tr("Up to four GBA games run at once, joined as if by a link cable: trade, battle and mix records at the games' own Pokémon Centers. Tap a game to play it (L2 / R2 on a controller). The same game twice plays its second copy on a save of its own."),
++                            if (tradeRisk == CableAdvice.ODYSSEY) tr("Odyssey: choose Colosseum only. The Trade Center crashes this version. Tap a game to switch players.")
++                            else if (tradeRisk == CableAdvice.UNKNOWN) tr("Could not identify every game. Avoid the Odyssey Trade Center.")
++                            else if (tradeRisk == null) tr("Checking selected games...")
++                            else tr("Up to four GBA games run at once, joined as if by a link cable: trade, battle and mix records at the games' own Pokémon Centers. Tap a game to play it (L2 / R2 on a controller). The same game twice plays its second copy on a save of its own."),
+                             OptionColors.label, OptionColors.labelShadow, rememberGbaTextMetrics(0.8f), maxLines = Int.MAX_VALUE,
+                             modifier = Modifier.padding(m.u * 4),
+                         )
+@@ -583,10 +596,10 @@
+                 }
+                 Spacer(Modifier.height(m.u * 4))
+                 Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+-                    OptionButton(tk("WI-FI"), m, onClick = { wifi.choose(slots.size == 2) }, enabled = phase == Phase.SETUP)
++                    OptionButton(tk("WI-FI"), m, onClick = { wifi.choose(slots.size == 2) }, enabled = phase == Phase.SETUP && tradeRisk != null)
+                     OptionButton(
+                         if (phase == Phase.STARTING) tr("STARTING…") else tr("START LINK"), m, onClick = { start() },
+-                        emphasis = true, enabled = slots.size >= 2 && phase == Phase.SETUP,
++                        emphasis = true, enabled = slots.size >= 2 && phase == Phase.SETUP && tradeRisk != null,
+                     )
+                 }
+             }
+@@ -766,3 +779,11 @@
+         return true
+     }
+ }
++
++internal enum class CableAdvice { STANDARD, ODYSSEY, UNKNOWN }
++
++internal fun cableAdvice(hashes: List<String?>): CableAdvice = when {
++    hashes.any { blocksOdysseyTrade(it, true) } -> CableAdvice.ODYSSEY
++    hashes.any { it == null } -> CableAdvice.UNKNOWN
++    else -> CableAdvice.STANDARD
++}
 --- /dev/null
 +++ b/app/src/test/kotlin/com/pokedaisy/app/OdysseyTradeTest.kt
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,33 @@
 +package com.pokedaisy.app
 +
 +import org.junit.Assert.assertFalse
@@ -125,6 +181,15 @@
 +
 +class OdysseyTradeTest {
 +    private val affected = "8745ddbdbfadf6abaf66de4e9055923b62eb4668"
++
++    @Test fun rosterChanges() {
++        val other = "62bb900925118796fb963b7df92d02cb548c404e"
++        assertTrue(cableAdvice(listOf(other, other)) == CableAdvice.STANDARD)
++        assertTrue(cableAdvice(listOf(other, null)) == CableAdvice.UNKNOWN)
++        assertTrue(cableAdvice(listOf(other, null, other, affected.uppercase())) == CableAdvice.ODYSSEY)
++        assertTrue(cableAdvice(listOf(affected, other)) == CableAdvice.ODYSSEY)
++        assertTrue(cableAdvice(listOf(other)) == CableAdvice.STANDARD)
++    }
 +
 +    @Test fun bothHashCases() {
 +        assertTrue(blocksOdysseyTrade(affected, true))

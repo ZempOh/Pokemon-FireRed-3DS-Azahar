@@ -455,10 +455,13 @@ and retained the usual instructions for Modern Emerald.
 
 Library Tools and the per-game LINK PLAY shortcut launch LinkActivity
 directly. Static inspection of the candidate classes confirmed both paths
-skip the Multiplayer menu. Neither path was tested in-game on this build.
-Avoid the Odyssey Trade Center on both paths. To cover these shortcuts,
-check the selected games inside LinkActivity after every roster change
-and again before starting a link. Keep Colosseum available.
+skip the Multiplayer menu. QA 210319fca8ad now checks the selected
+games on the Link Play setup screen after each roster change. It checks
+each distinct file off the UI thread before enabling Start Link and Wi-Fi.
+An unknown identity triggers a caution. The affected Odyssey hash takes
+priority even when another game could not be identified. The four Kotlin
+tests include mixed rosters. Device verification of this screen is pending.
+This is a warning only. Avoid the Trade Center and use Colosseum instead.
 
 Modern Emerald reached the cable desk after the rival battle, Pokedex
 pickup and welcome sequence. The minimum requirements are unknown.

@@ -5,6 +5,7 @@ from html import escape
 import json
 from pathlib import Path
 from check_tracks import track_panel
+from camera_report import camera_panel
 from check_loopback import loopback_panel
 from check_trials import trials_panel
 from check_thor_link import link_panel
@@ -552,6 +553,7 @@ def section(data):
     return f"""{START}
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
+      {camera_panel(profiles)}
       {track_panel(profiles)}
       <h3>Shared Map · December 28 · 326d9b0 · QA 7c1a91aea7ff</h3>
       <p>🟢 Odyssey on both Thors. Face an adjacent partner and press A. Both saw the same snowy

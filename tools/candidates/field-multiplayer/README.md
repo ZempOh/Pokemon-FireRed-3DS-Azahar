@@ -569,3 +569,19 @@ paired replay layout for Modern Emerald, Lazarus and Crystal, with the
 guest sequence for Crystal. Run `check_penumbra.audit_tilt(root)` on the
 private capture directory. The comparison rejects missing effects, unexpected
 darkening and shifts larger than five channel levels. Never ship the test shear.
+
+### Camera29 on December 28
+
+Commit 42a58c6 enables angled rendering for ten additional GBA revisions in
+4D Mode. Standard 3D keeps its existing route. Town replays compared four
+gameplay checksums and two standard 3D frame captures per game across 17
+profiles. The map sweeps used the PC software renderer and cover 9,560 map
+entries including inherited areas that may be unreachable in normal play.
+See [the regression probes](qa29/README.md) and [results](camera29.json).
+Run python update_dashboard.py after changes, then use its --check option.
+
+Two paired PC trainers completed the Seaglass trade. Unbound directed both
+to Unbound Cloud at its Cable Club. The Dragon's Den audit found 17 inherited
+lobbies outside the 634-map connected area. No trade desk appeared on the
+164-map Lazarus survey, including 14 Centers. Story-dependent access is
+still unknown for both games.

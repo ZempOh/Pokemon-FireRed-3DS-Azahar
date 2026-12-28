@@ -26,6 +26,26 @@ class PenumbraTests(unittest.TestCase):
         values = [weight(i / 1000) for i in range(820, 1001)]
         self.assertTrue(all(0 <= b - a < .012 for a, b in zip(values, values[1:])))
 
+    def test_contact_halo_fades_before_core(self):
+        source = (HERE / "patches/field-penumbra.patch").read_text()
+        self.assertIn(".56*core*core+.44*halo*edge*edge", source)
+        start, end = map(float, re.search(
+            r"halo=smoothstep\(([.0-9]+),([.0-9]+),N.z\)", source
+        ).groups())
+        self.assertGreater(start, .83)
+        self.assertLess(start, end)
+        self.assertLessEqual(end, 1.)
+
+        def opacity(z, core, edge):
+            t = min(1., max(0., (z - start) / (end - start)))
+            halo = t * t * (3 - 2 * t)
+            return .56 * core**2 + .44 * halo * edge**2
+
+        self.assertAlmostEqual(opacity(1., 1., 1.), 1.)
+        self.assertEqual(opacity(.84, 0., .5), 0.)
+        self.assertGreater(opacity(.84, 1., 1.), 0.)
+        self.assertTrue(0. < opacity(.895, 0., .5) < opacity(1., 0., .5))
+
     def test_rgb_direction_and_rounding(self):
         header = pack("<ii", 512, 288)
         data = bytes(512 * 288 * 4 - 4)

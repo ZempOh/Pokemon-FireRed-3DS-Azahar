@@ -556,7 +556,10 @@ def section(data):
 {trials_panel(data)}
       <h3>QA candidate · 2026-12-27 · ca444bc670b1</h3>
       <p>Let’s Go Pikachu now uses the standard Trade flow. The signed APK retains the native
-        exchange fix. Device retest pending. Both Thors were occupied during this check.</p>
+        exchange fix. Verified on both Thors. The standard pairing screen appeared without the warning.
+        Pidgey and Spearow traded in slot two. Decoded saves advanced from 1 to 3 on each device
+        and retained both starters and both third members. All 794 protected files matched before
+        and after restoring the previous QA build. This retest covered trading only.</p>
       <p>3D and 4D foot shadows fade gradually where the ground gets steeper.
         Nine paired flat-ground replay checks passed across Modern Emerald and Crystal,
         with matching pixels and draw counts. Nine synthetic slope checks showed lighter shadows with unchanged game state and draw counts. Real terrain

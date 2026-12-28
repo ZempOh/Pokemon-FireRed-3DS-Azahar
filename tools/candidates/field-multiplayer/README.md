@@ -12,8 +12,9 @@ The standard Trade screen is restored. Keep link-receipt.patch in the series.
 The earlier two-device exchange evidence belongs to 0b23185172fd.
 The signed ca444bc670b1 build retains the same native link object and adds
 a smooth transition for foot shadows near the ground-normal cutoff.
-Verify the Trade screen and reciprocal saved parties again on idle QA devices
-before attributing device coverage to this build.
+Both Thors reached pairing without a warning and exchanged the second
+party members on ca444bc670b1. Both saved teams passed reciprocal identity
+checks. All 794 protected files matched after restoring the prior QA APK.
 
 ## GBA light contour checks
 

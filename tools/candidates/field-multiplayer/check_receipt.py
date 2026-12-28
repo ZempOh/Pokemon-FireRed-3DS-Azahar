@@ -21,7 +21,7 @@ def exchanged(before, after, slot):
 
 def receipt_panel():
     r = json.loads((HERE / 'receipt.json').read_bytes())
-    if r['baseline'] != [2, 2] or r['pc'] != [3, 3] or r['pcExchange'] != [True, True]:
+    if r['stalledPc'] != [2, 2] or r['pc'] != [3, 3] or r['pcExchange'] != [True, True]:
         raise ValueError('Check both PC saves')
     if (r['thor'] != [3, 3] or r['thorExchange'] != [True, True]
             or r['retained'] != [2, 2] or r['protected'] != [373, 411]):
@@ -31,7 +31,7 @@ def receipt_panel():
         raise ValueError('Check package digest')
     return f"""
       <h3>Let’s Go Pikachu · native trade retest · {r['apk'][:12]}</h3>
-      <p><strong>Verified on two Thors.</strong> Both trial saves advanced from counter 2 to 3.
+      <p><strong>Verified on two Thors.</strong> Both trial saves finished at counter 3. The stalled PC control stopped at 2.
         Each retained its starter and third member and received the other player’s second member.
         All 784 protected files matched their backups.</p>
       <p>The same PC replay stalled before the correction and exchanged the leads after it.

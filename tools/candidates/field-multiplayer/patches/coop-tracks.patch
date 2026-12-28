@@ -1,0 +1,561 @@
+--- a/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt
+@@ -2031,7 +2031,7 @@
+         onField = { ::engine.isInitialized && engine.onField.value },
+         onMap = { ::engine.isInitialized && engine.onMap },
+         gameFile = { romData },
+-        saveFile = { rom?.let { SavesLocation.saveFor(this, Prefs(this), it) } },
++        saveFile = { rom?.let { trackSave(it) } },
+         inputBusy = { !::engine.isInitialized || engine.battleInputBusy },
+         selectMove = { battleInput.selectMove(it) },
+         giveStory = ::giveStory,
+@@ -2123,6 +2123,20 @@
+         }
+     }
+
++    internal var progressKey: String? = null
++        private set
++    private val trackBadge by lazy {
++        android.widget.TextView(this).apply {
++            textSize = 11f
++            setTextColor(android.graphics.Color.WHITE)
++            setPadding(12,3,12,3)
++        }
++    }
++    private fun trackSave(file: File): File {
++        com.pokedaisy.app.adventure.TagNow.saveFor(file)?.let { return it }
++        val key = progressKey ?: return SavesLocation.saveFor(this, Prefs(this), file)
++        return ProgressTrack.save(ProgressTrack.root(this,file,key))
++    }
+     private val adventureLaunch = AdventureLaunch()
+
+     override fun onSaveInstanceState(outState: Bundle) {
+@@ -2143,7 +2157,7 @@
+         if (romIsNds) return
+         lanAdventure.close()
+         startActivity(Intent(this, MultiplayerActivity::class.java)
+-            .putExtra(MultiplayerActivity.EXTRA_ROM, file.absolutePath)
++            .putExtra(MultiplayerActivity.EXTRA_ROM, file.absolutePath).putExtra(ProgressTrack.EXTRA, progressKey)
+             .putExtra(MultiplayerActivity.EXTRA_MODE, MultiplayerActivity.Mode.TRADE.name))
+         finish()
+     }
+@@ -2166,7 +2180,7 @@
+                     .setNegativeButton(tr("CANCEL"), null)
+                     .setPositiveButton(tr("CONTINUE")) { _, _ ->
+                         startActivity(Intent(this, MultiplayerActivity::class.java)
+-                            .putExtra(MultiplayerActivity.EXTRA_ROM, file.absolutePath)
++                            .putExtra(MultiplayerActivity.EXTRA_ROM, file.absolutePath).putExtra(ProgressTrack.EXTRA, progressKey)
+                             .putExtra(MultiplayerActivity.EXTRA_MODE, mode.name))
+                         finish()
+                     }.show().pixelWindow()
+@@ -2241,7 +2255,7 @@
+                     runOnUiThread { if (up && dsLink != null && dsLink === mine) dsLinkLost(tr("The other player's DS is out of range. Your own game goes on.")) }
+                 }, backUp = {
+                     // A trade saves in both games, one a moment after the other: a link lost in that moment keeps it in one only.
+-                    val save = SavesLocation.saveFor(applicationContext, prefs, file)
++                    val save = trackSave(file)
+                     save.length() == 0L || SaveBackups.keepNow(save, session = Any()) != null
+                 }).also { dsCable = it }
+             },
+@@ -3336,6 +3350,7 @@
+         // Compose on the stage runs on its own recomposer, for this activity's life (see stageRecomposer).
+         root.compositionContext = stageRecomposer
+         setContentView(root)
++        addContentView(trackBadge, android.widget.FrameLayout.LayoutParams(-2,-2,android.view.Gravity.TOP or android.view.Gravity.START).apply { leftMargin = (resources.displayMetrics.widthPixels * 0.20f).toInt() })
+         // Compose's window-level recomposer looks for a ViewTreeLifecycleOwner
+         // starting from the window's root view, not just the individual
+         // ComposeViews added above (the status bar, the debug mirror) -
+@@ -3389,6 +3404,7 @@
+         else adventureLaunch.pending = savedInstanceState.getBoolean("adventurePairPending")
+         pendingFixtureDump = intent?.getStringExtra(EXTRA_DUMP_FIXTURE)?.let { File(it).apply { mkdirs() } }
+         forceFixtureDump = intent?.getBooleanExtra(EXTRA_DUMP_FIXTURE_FORCE, false) ?: false
++        progressKey = ProgressTrack.request(intent)
+         loadRom(r)
+     }
+
+@@ -3438,7 +3454,10 @@
+         FeatureFlags.applyBlocked(this)
+         romBlocked = com.pokedaisy.app.companion.data.BlockedGames.forCrc(crc)
+         val guest = com.pokedaisy.app.adventure.TagNow.guest != null   // the co-op partner's game, for one battle: nothing of it is kept
++        trackBadge.text = if (guest) tr("PARTNER BATTLE") else if (progressKey != null) tr("CO-OP SAVE") else tr("SINGLE PLAYER")
++        trackBadge.setBackgroundColor(if (progressKey != null) 0xe0206156.toInt() else 0xc02a3044.toInt())
+         fun ownFiles(root: File): File {
++            if (!guest) progressKey?.let { return ProgressTrack.root(this,romFile,it) }
+             if (!guest) SavesLocation.trialRoot(this, romFile, root)?.let { return it }
+             return com.pokedaisy.app.adventure.TagNow.filesDir(root)
+         }
+@@ -3458,8 +3477,8 @@
+         Prefs(this).let { prefs ->
+             com.pokedaisy.app.companion.FavoriteItems.load(prefs.favoriteItemsFor(crc)) { prefs.setFavoriteItemsFor(crc, it) }
+             com.pokedaisy.app.companion.Nuzlocke.load(
+-                prefs.nuzlockeFor(crc), prefs.nuzlockeRunFor(crc),
+-                saveOn = { prefs.setNuzlockeFor(crc, it) }, saveRun = { if (!guest) prefs.setNuzlockeRunFor(crc, it) },
++                prefs.nuzlockeFor(crc), prefs.nuzlockeRunFor(progressKey ?: crc),
++                saveOn = { prefs.setNuzlockeFor(crc, it) }, saveRun = { if (!guest) prefs.setNuzlockeRunFor(progressKey ?: crc, it) },
+             )
+         }
+         // RetroAchievements unlocks play the game's level-up fanfare, rendered the same way.
+@@ -3896,7 +3915,7 @@
+         }
+         // PLAYER LOOK: this ROM's scan and patches, in the background; the engine gets the pick once they're in.
+         lookPatch = null
+-        lookRunner.load(r, crc, if (gba && romBlocked == null) gameCode else "", if (gba) SavesLocation.saveFor(this, Prefs(this), romFile) else null)
++        lookRunner.load(r, crc, if (gba && romBlocked == null) gameCode else "", if (gba) trackSave(romFile) else null)
+         setUpCoopPresence(r, gba, gameCode)
+     }
+
+@@ -4061,7 +4080,7 @@
+             multiplayerWanted(intent)
+             if (com.pokedaisy.app.adventure.TagNow.guest != null) { tagStage.stopNow(); tagStage.goHome(start = tipsResumed) }
+             val next = intent.getStringExtra(LibraryActivity.EXTRA_ROM)?.let(::File)?.takeIf { it.isFile }
+-            if (next != null && next.absolutePath != rom?.absolutePath) {
++            if (next != null && (next.absolutePath != rom?.absolutePath || progressKey != ProgressTrack.request(intent))) {
+                 val running = ::engine.isInitialized && engine.running
+                 if (running) {
+                     closeDsWireless()   // the old game's: startGame lifts its LOAD STATE block
+@@ -4071,6 +4090,7 @@
+                     stopEngineWithResume()
+                     tagStage.closed()
+                 }
++                progressKey = ProgressTrack.request(intent)
+                 rom = next
+                 telemetry.reset()
+                 loadRom(next)
+@@ -4223,7 +4243,7 @@
+      * it; null: not in this game, or not now. The session's own thread, and only in retail English Emerald. */
+     private fun coopHello(): com.pokedaisy.app.companion.coop.CoopHello? {
+         if (Prefs(this).cheatsEnabled && cheats().any { it.enabled }) return null
+-        val save = rom?.let { SavesLocation.saveFor(this, Prefs(this), it) } ?: return null
++        val save = rom?.let { trackSave(it) } ?: return null
+         val id = com.pokedaisy.app.companion.coop.CoopSaveId.read(save) ?: return null
+         runOnUiThread(::attachLanCoop)
+         return com.pokedaisy.app.companion.coop.CoopHello(com.pokedaisy.app.companion.coop.COOP_PROTOCOL,
+@@ -4283,7 +4303,7 @@
+             private fun saveId(): com.pokedaisy.app.companion.coop.CoopSaveId? {
+                 coopSaveId?.let { return it }
+                 val r = rom ?: return null
+-                return com.pokedaisy.app.companion.coop.CoopSaveId.read(SavesLocation.saveFor(this@PokeDaisyActivity, Prefs(this@PokeDaisyActivity), r))
++                return com.pokedaisy.app.companion.coop.CoopSaveId.read(trackSave(r))
+                     ?.also { coopSaveId = it }
+             }
+             override fun identity(): com.pokedaisy.app.companion.data.coop.CoopIdentity {
+@@ -4292,7 +4312,7 @@
+             }
+             override fun beforeSave(): Boolean {
+                 val r = rom ?: return false
+-                val save = SavesLocation.saveFor(this@PokeDaisyActivity, Prefs(this@PokeDaisyActivity), r)
++                val save = trackSave(r)
+                 return coopBackup(save)
+             }
+             override fun busyChanged(busy: Boolean) { RetroAchievements.coopBattle = busy }
+@@ -4464,7 +4484,7 @@
+         val st = states ?: return false
+         AudioEffects.load(Prefs(this))
+         AudioEffectsTrack.open(this)
+-        val save = SavesLocation.saveFor(this, Prefs(this), r)
++        val save = trackSave(r)
+         engine.ndsCore = if (dsperate) MgbaCore.NDS_CORE_DSPERATE else MgbaCore.NDS_CORE_MELONDS   // DS CORE (pickDsCore)
+         engine.stockJohtoDsClock = stockJohtoDsProfile
+         // Cheats may have changed in the library's Settings since the game was last up.
+@@ -7354,7 +7374,7 @@
+             DsLinkLife.roomFile(it).delete()
+             com.pokedaisy.app.companion.data.SnapshotCache.fileFor(it.toOkioPath()).delete()
+         }
+-        val save = SavesLocation.saveFor(this, Prefs(this), r)
++        val save = trackSave(r)
+         syncCheats()
+         waitForPlay()
+         // DS CORE changed while the game ran: the restart is on the new one.
+--- a/app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt
+@@ -215,11 +215,15 @@
+         }
+         // A DS game has wireless of its own: it stays the player's one game, in its own screen, and links from there.
+         if (!mode.cable || RomIdentity.isNds(rom)) {
+-            startActivity(Intent(this, PokeDaisyActivity::class.java)
++            fun launchTrack(key: String?) {
++                startActivity(Intent(this, PokeDaisyActivity::class.java)
++                .putExtra(ProgressTrack.EXTRA,key)
+                 .putExtra(LibraryActivity.EXTRA_ROM, rom.absolutePath)
+                 .putExtra(LibraryActivity.EXTRA_LAUNCHED_FROM, CrashReports.LAUNCHED_FROM_LIBRARY)
+                 .putExtra(EXTRA_PAIR, true).putExtra(EXTRA_MODE, mode.name))
+-            finish()
++                finish()
++            }
++            if (mode.cable) launchTrack(null) else ProgressTrack.choose(this,rom,::launchTrack)
+             return
+         }
+         if (phase != Phase.MENU) return
+@@ -229,7 +233,13 @@
+             val sha = RomIdentity.sha1(rom)?.lowercase()
+             val repair = blocksOdysseyTrade(sha, mode == Mode.TRADE)
+             if (repair) cartsRead.await()
+-            val save = SavesLocation.saveFor(this, prefs, rom)
++            val key = intent.getStringExtra(ProgressTrack.EXTRA)
++            if (key != null && key != sha) {
++                runOnUiThread { phase = Phase.MENU; notice = tr("Reopen the game from your Co-op save.") }
++                return@thread
++            }
++            val track = key?.let { ProgressTrack.root(this,rom,it) }
++            val save = track?.let { ProgressTrack.save(it) } ?: SavesLocation.saveFor(this, prefs, rom)
+             val problem = when {
+                 sha == null -> tr("Can't read this game's file.")
+                 repair && synchronized(carts) { FIRE_RED !in carts } ->
+@@ -240,7 +250,7 @@
+             var fresh: File? = null
+             if (problem == null) {
+                 synchronized(carts) { carts[checkNotNull(sha)] = rom }
+-                fresh = runCatching { SavesLocation.freshBootFor(this, rom) }.getOrNull()
++                fresh = runCatching { track?.let { SaveStates(it,SaveStates.crc32(rom)).freshBootFile } ?: SavesLocation.freshBootFor(this, rom) }.getOrNull()
+                 cartsRead.await()
+             }
+             val link = Any()
+--- a/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt
+@@ -236,7 +236,7 @@
+         override val lasting get() = durable
+
+         /** The story steps this game has a checked list of; null = no story sharing here. */
+-        val story = StorySteps.of(world)
++        val story = if ((activity as? PokeDaisyActivity)?.progressKey != null) StorySteps.of(world) else null
+
+         /** A word when the partner asks for the challenge, and when it starts or ends for both. */
+         private fun watchChallenge() {
+@@ -254,7 +254,7 @@
+         private val notices = CoopNotices(host)
+
+         /** Turned on by this player, for this connection. */
+-        @Volatile var storyOn: Boolean = before?.storyOn == true
++        @Volatile var storyOn: Boolean = story != null && before?.storyOn == true
+         val offers = StoryOffers()
+         /** Both share it. Nobody takes that back while connected, and a session being closed forgets what the partner said. */
+         private var storyBoth = false
+@@ -771,7 +771,7 @@
+             .setPositiveButton(tr("YES")) { _, _ ->
+                 peer.last?.answer(true)
+                 if (live === peer) {
+-                    if (LastTime.Choice.STORY in choices) peer.storyOn = true
++                    if (peer.story != null && LastTime.Choice.STORY in choices) peer.storyOn = true
+                     if (LastTime.Choice.CHALLENGE in choices) peer.room.wantChallenge(true)
+                 }
+             }.show().pixelWindow()
+--- /dev/null
++++ b/app/src/main/kotlin/com/pokedaisy/app/ProgressTrack.kt
+@@ -0,0 +1,97 @@
++package com.pokedaisy.app
++
++import android.app.AlertDialog
++import android.content.Context
++import android.widget.Toast
++import com.pokedaisy.app.companion.i18n.tr
++import java.io.File
++import kotlin.concurrent.thread
++
++internal object ProgressTrack {
++    const val EXTRA = "pokedaisy.coop.track"
++    fun request(intent: android.content.Intent?) = intent?.getStringExtra(EXTRA)?.takeIf {
++        it.matches(Regex("[0-9a-f]{40}")) && intent.getBooleanExtra(MultiplayerActivity.EXTRA_PAIR,false)
++    }
++    fun root(c: Context, rom: File, key: String): File {
++        require(key.matches(Regex("[0-9a-f]{40}")))
++        val base = SavesLocation.trialRoot(c, rom, c.filesDir) ?: c.filesDir
++        val slot = java.util.UUID.nameUUIDFromBytes(rom.absolutePath.toByteArray()).toString()
++        return File(File(base, "coop-progress/$key"), slot)
++    }
++    fun save(root: File) = File(root, "trainer.sav")
++
++    private fun valid(f: File) = f.isFile && f.length() in 1L..(16L shl 20)
++    private fun replace(bytes: ByteArray, target: File) {
++        val tmp = File.createTempFile("track", ".new", target.parentFile)
++        try {
++            tmp.outputStream().use { it.write(bytes); it.fd.sync() }
++            check(bytes.contentEquals(tmp.readBytes()))
++            java.nio.file.Files.move(tmp.toPath(),target.toPath(),
++                java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
++        } finally { tmp.delete() }
++    }
++    @Synchronized fun seed(solo: File, root: File) {
++        check(root.mkdirs() || root.isDirectory)
++        val coop = save(root)
++        if (coop.exists()) { check(valid(coop)); return }
++        check(valid(solo))
++        replace(solo.readBytes(), coop)
++    }
++    @Synchronized fun promote(solo: File, root: File, fresh: File, restore: Boolean = false): File {
++        val coop = if (restore) checkNotNull(root.listFiles()?.filter {
++            it.name.startsWith("single-before-coop-") && it.extension == "sav" && valid(it)
++        }?.maxByOrNull { it.lastModified() }) else save(root)
++        check(valid(coop) && valid(solo) && coop.canonicalFile != solo.canonicalFile)
++        check(!File(fresh.parentFile, "aside").exists())
++        val old = solo.readBytes()
++        val incoming = coop.readBytes()
++        check(old.size == incoming.size)
++        val backup = File.createTempFile("single-before-coop-", ".sav", root)
++        replace(old, backup)
++        check(fresh.isFile || fresh.createNewFile())
++        check(solo.readBytes().contentEquals(old))
++        replace(incoming, solo)
++        return backup
++    }
++
++    fun choose(a: MultiplayerActivity, rom: File, launch: (String?) -> Unit) {
++        fun notice(s: String) { Toast.makeText(a,s,Toast.LENGTH_LONG).show() }
++        var busy = false
++        fun work(promote: Boolean, restore: Boolean = false) {
++            if (busy) return
++            busy = true
++            thread(name="progress-track") {
++                val result = runCatching {
++                    val key = checkNotNull(RomIdentity.sha1(rom)).lowercase()
++                    val dir = root(a,rom,key)
++                    val solo = SavesLocation.saveFor(a,Prefs(a),rom)
++                    if (promote) {
++                        val backup = promote(solo,dir,SavesLocation.freshBootFor(a,rom),restore)
++                        backup.name
++                    } else { seed(solo,dir); key }
++                }
++                a.runOnUiThread {
++                    busy = false
++                    if (!a.isFinishing && !a.isDestroyed) result.fold({
++                        if (promote) notice(tr("Single Player updated. Backup: {0}", it)) else launch(it)
++                    }, { notice(tr("Check your in-game saves and storage. Use matching saves and finish any partner battle first.")) })
++                }
++            }
++        }
++        AlertDialog.Builder(a).setTitle(tr("Which save will you use?"))
++            .setItems(arrayOf(tr("Single Player • use my regular save"),tr("Co-op • separate save + optional story sync"),tr("Copy Co-op to Single Player…"),tr("Restore last Single Player backup…"))) { _, i ->
++                when(i) {
++                    0 -> launch(null)
++                    1 -> AlertDialog.Builder(a).setTitle(tr("Co-op save"))
++                        .setMessage(tr("First visit copies your last in-game save. Later visits resume your co-op track. Both players must allow story sharing in the partner menu. Review catch-up steps before applying them. Some games only support shared goals."))
++                        .setPositiveButton(tr("Continue")) { _,_ -> work(false) }.setNegativeButton(tr("Cancel"),null).show().pixelWindow()
++                    3 -> AlertDialog.Builder(a).setTitle(tr("Restore Single Player?"))
++                        .setMessage(tr("Use the most recent backup for this game? Your current Single Player save will be backed up first."))
++                        .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Restore")) { _,_ -> work(true,true) }.show().pixelWindow()
++                    2 -> AlertDialog.Builder(a).setTitle(tr("Replace Single Player?"))
++                        .setMessage(tr("Replace this device’s entire in-game save for {0} with your last Co-op save, including your team, items and story? Unsaved play is excluded. Your old save will be backed up. Your partner and Co-op save stay unchanged.",rom.nameWithoutExtension))
++                        .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Back up and replace")) { _,_ -> work(true) }.show().pixelWindow()
++                }
++            }.setNegativeButton(tr("Cancel"),null).show().pixelWindow()
++    }
++}
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/ProgressTrackTest.kt
+@@ -0,0 +1,44 @@
++package com.pokedaisy.app
++import org.junit.Assert.*
++import org.junit.Test
++import java.io.File
++import java.nio.file.Files
++
++class ProgressTrackTest {
++    private val dir = Files.createTempDirectory("progress").toFile()
++    private val solo = File(dir,"solo.sav").apply { writeText("one") }
++    private val root = File(dir,"coop")
++    private val fresh = File(dir,"boot_fresh")
++    private val coop get() = ProgressTrack.save(root)
++    @Test fun seedOnlyOnce() {
++        ProgressTrack.seed(solo,root)
++        assertEquals("one",coop.readText())
++        coop.writeText("two")
++        ProgressTrack.seed(solo,root)
++        assertEquals("two",coop.readText())
++        assertEquals("one",solo.readText())
++        assertFalse(fresh.exists())
++    }
++    @Test fun replaceAndBackUp() {
++        ProgressTrack.seed(solo,root)
++        coop.writeText("two")
++        val backup = ProgressTrack.promote(solo,root,fresh)
++        assertEquals("one",backup.readText())
++        assertEquals("two",solo.readText())
++        assertEquals("two",coop.readText())
++        assertTrue(fresh.isFile)
++        ProgressTrack.promote(solo,root,fresh,true)
++        assertEquals("one",solo.readText())
++        assertEquals("two",coop.readText())
++    }
++    @Test fun rejectInvalidOrBusy() {
++        ProgressTrack.seed(solo,root)
++        for (text in listOf("", "longer", "two")) {
++            coop.writeText(text)
++            if (text=="two") File(dir,"aside").createNewFile()
++            assertTrue(runCatching { ProgressTrack.promote(solo,root,fresh) }.isFailure)
++            assertEquals("one",solo.readText())
++            assertFalse(fresh.exists())
++        }
++    }
++}
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen1.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen1.kt
+@@ -99,6 +99,11 @@
+         return end > 0 && (0 until end).all { b.u8(at + it) >= 0x7F || ot && b.u8(at + it) == TRAINER_NAME }
+     }
+
++    override fun balanced(m: TagMemory, team: List<ByteArray>): Boolean {
++        val own = m.read(c.partyCount, PARTY)
++        return TagBalance.allows(able(own).take(THREE).map { record(own, it).u8(LEVEL) }, team.map { it.u8(LEVEL) })
++    }
++
+     override fun begin(m: TagMemory, team: List<ByteArray>): Boolean {
+         if (!sound(team) || !starting(m)) return false
+         val own = m.read(c.partyCount, PARTY)
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen2.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen2.kt
+@@ -126,6 +126,11 @@
+             }
+     }
+
++    override fun balanced(m: TagMemory, team: List<ByteArray>): Boolean {
++        val own = m.read(g.partyCount, PARTY)
++        return TagBalance.allows(able(own).map { u8(record(own, it), LEVEL) }, team.map { u8(it, LEVEL) })
++    }
++
+     override fun begin(m: TagMemory, team: List<ByteArray>): Boolean {
+         if (offer(m) == null || !sound(team) || !team.all { real(m, it) } || !fits(m)) return false
+         party = m.read(g.partyCount, PARTY)
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen3.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen3.kt
+@@ -115,6 +115,11 @@
+
+     override fun sound(team: List<ByteArray>): Boolean = team.size in 1..THREE && team.all(::sound)
+
++    override fun balanced(m: TagMemory, team: List<ByteArray>): Boolean {
++        val own = m.read(game.party, SIX * MON)
++        return TagBalance.allows(healthy(m).map { u8(own, it * MON + LEVEL) }, team.map { u8(it, LEVEL) })
++    }
++
+     override fun begin(m: TagMemory, team: List<ByteArray>): Boolean {
+         if (phase != Phase.IDLE || !sound(team) || offer(m) == null || !team.all { pp(m, it) }) return false
+         this.team = team.map { it.copyOf() }
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen4.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen4.kt
+@@ -188,6 +188,13 @@
+                 else -> n + 5
+             }
+         }
++    }
++
++    override fun balanced(m: TagMemory, team: List<ByteArray>): Boolean {
++        val setup = waiting(m) ?: return false
++        val own = party(m, m.pointer(setup + PARTIES) ?: return false) ?: return false
++        val hosts = (0 until count(own)).map { record(own, it) }.filter { canFight(it) }.take(EACH)
++        return TagBalance.allows(hosts.map { Gen4BoxMon.read(it, 0, game).level }, team.map { Gen4BoxMon.read(it, 0, game).level })
+     }
+
+     override fun begin(m: TagMemory, team: List<ByteArray>): Boolean {
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/TagRules.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/TagRules.kt
+@@ -24,6 +24,8 @@
+     fun team(m: TagMemory): List<ByteArray>
+     /** A partner's bytes are untrusted: everything about them is checked here. */
+     fun sound(team: List<ByteArray>): Boolean
++    /** Called after sound, before any battle changes. Synthetic rules without levels keep their existing behavior. */
++    fun balanced(m: TagMemory, team: List<ByteArray>): Boolean = true
+     /** Both devices, on the same frame of the same state. */
+     fun begin(m: TagMemory, team: List<ByteArray>): Boolean
+     /** Both devices, once before each frame; may write; depends only on [m] and on [keep]. */
+@@ -52,3 +54,12 @@
+     val lost = was.count { it != 0 && it !in now }
+     return ups && lost <= new && (new == 0 || grew || SKETCH in was)
+ }
++
++/** Read-only admission check. The optional challenge remains the sole source of opponent scaling. */
++internal object TagBalance {
++    fun allows(host: List<Int>, guest: List<Int>): Boolean {
++        if (host.size !in 1..3 || guest.size !in 1..3 || host.any { it !in 1..100 }) return false
++        val ceiling = host.maxOrNull() ?: return false
++        return guest.all { it in 1..ceiling }
++    }
++}
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/TagSession.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/TagSession.kt
+@@ -65,6 +65,8 @@
+     UNFIT,
+     /** The partner has battles together turned off. */
+     OFF,
++    // Append only. Existing wire ordinals must remain stable.
++    LEVEL,
+ }
+
+ /**
+@@ -632,6 +634,7 @@
+         val ok = quietly {
+             val rules = checkNotNull(b.rules)
+             if (!rules.sound(b.team)) return stop(b, m, TagEnd.UNFIT, 0)
++            if (!rules.balanced(m, b.team)) return stop(b, m, TagEnd.LEVEL, 0)
+             check(m.load(state))
+             m.clock(b.wall)
+             rules.begin(m, b.team)
+--- a/app/src/main/kotlin/com/pokedaisy/app/adventure/TagWords.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/adventure/TagWords.kt
+@@ -15,6 +15,7 @@
+             else -> tr("Your partner is about to fight {0} and asks you to join in.", foe)
+         },
+         tr("You bring your first three healthy Pokémon. The battle opens here in your partner’s game, and your own game waits unharmed."),
++        tr("Your team must be at or below the highest level on the host’s first three healthy Pokémon."),
+         tr("Then you’re back where you are now. Your Pokémon keep the experience they earned and the damage they took.") + " " + tr("Answer within {0} seconds.", ASK_SECONDS),
+     ).joinToString("\n\n")
+
+@@ -36,6 +37,7 @@
+         val reason = if (mine) "" else when (why) {
+             TagEnd.DECLINED -> tr("Your partner doesn’t want to fight now.")
+             TagEnd.BUSY -> tr("Your partner can’t join right now.")
++            TagEnd.LEVEL -> tr("Level limit. The guest’s first three healthy Pokémon must be at or below the highest level among the host’s first three healthy Pokémon.")
+             TagEnd.OFF -> tr("Your partner has turned off battles together.")
+             TagEnd.NO_ROM -> if (game.isBlank()) tr("Your partner doesn’t have this game. Both of you need the same file.")
+                 else tr("Your partner doesn’t have {0}. Both of you need the same file.", game)
+--- a/app/src/main/kotlin/com/pokedaisy/app/companion/data/coop/CoopLinkFlow.kt
++++ b/app/src/main/kotlin/com/pokedaisy/app/companion/data/coop/CoopLinkFlow.kt
+@@ -334,6 +334,16 @@
+             CoopBattle.check(a.team.copyOfRange(it * CoopBattle.MON_SIZE, (it + 1) * CoopBattle.MON_SIZE)) != CoopMonCheck.Ok
+         }
+         if (bad) { log("the partner team failed the check (${a.count} Pokemon)"); return failStart(CoopCancel.DECLINED, tell = true) }
++        // Match the same party selection as the native Emerald join answer. No changes to either team.
++        val roster = env.party()
++        val packed = roster.fold(ByteArray(0)) { acc, mon -> acc + mon }
++        val hosts = CoopBattle.firstThreeAble(packed, roster.size)
++        fun levels(bytes: ByteArray, size: Int) = (0 until size).map { bytes[it * CoopBattle.MON_SIZE + 84].toInt() and 255 }
++        if (!com.pokedaisy.app.adventure.TagBalance.allows(levels(hosts, hosts.size / CoopBattle.MON_SIZE), levels(a.team, a.count))) {
++            failStart(CoopCancel.DECLINED, tell = true)
++            hostUi.notice("Level limit. The guest’s team cannot exceed the highest level among your first three healthy Pokémon.")
++            return
++        }
+         otherName = a.name; otherGender = a.gender; otherOt = a.otId
+         phaseAt = now(); tries = 0
+         val installed = engine.install()
+--- /dev/null
++++ b/app/src/test/kotlin/com/pokedaisy/app/FairTest.kt
+@@ -0,0 +1,32 @@
++package com.pokedaisy.app
++
++import com.pokedaisy.app.adventure.TagBalance
++import com.pokedaisy.app.adventure.TagEnd
++import org.junit.Assert.*
++import org.junit.Test
++
++class FairTest {
++    @Test fun everyLevelAndGuestSlot() {
++        for (cap in 1..100) for (guest in 1..100) for (slot in 0..2) {
++            val team = MutableList(3) { 1 }
++            team[slot] = guest
++            assertEquals(guest <= cap, TagBalance.allows(listOf(1, cap, 1), team))
++            assertEquals(guest, team[slot])
++        }
++    }
++
++    @Test fun noInvalidOrEmptyParty() {
++        val good = listOf(10)
++        for (bad in listOf(emptyList(), listOf(0), listOf(-1), listOf(101), listOf(1,2,3,4))) {
++            assertFalse(TagBalance.allows(bad, good))
++            assertFalse(TagBalance.allows(good, bad))
++        }
++        assertTrue(TagBalance.allows(good, good))
++        assertFalse(TagBalance.allows(good, listOf(11)))
++    }
++
++    @Test fun keepExistingWireCodes() {
++        assertEquals("FINISHED DECLINED BUSY NO_ROM VERSION TEAM LEFT LOST SLOW APART FAILED UNFIT OFF LEVEL",
++            TagEnd.entries.joinToString(" ") { it.name })
++    }
++}

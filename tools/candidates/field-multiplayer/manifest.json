@@ -21,7 +21,8 @@
     "field-penumbra.patch": "de422e19642c97979aee55403d14b6d93397c66b0bf9624059d74d8d30c0d284",
     "link-receipt.patch": "37232804458453d22ac8379c9104a41759811ec59603c4e31bb31ec895ccddc9",
     "odyssey-trade.patch": "e045b1996790a4d6a3fe0d3084c836c301ef15be1c4a89bcdad0dcef2b4052a6",
-    "field-meet.patch": "dbedb84568f6a55f479fa0156df438d98a0344c205d23ff663ebceb2048e52e0"
+    "field-meet.patch": "dbedb84568f6a55f479fa0156df438d98a0344c205d23ff663ebceb2048e52e0",
+    "coop-tracks.patch": "e5c917e22d657e7652ec36ab3f4041c97a348d67b1aa74b3fc52dd9c1e78e2f9"
   },
   "files": {
     "app/src/main/cpp/nds/pk_guest_motion.h": [
@@ -102,7 +103,7 @@
     ],
     "app/src/main/kotlin/com/pokedaisy/app/MultiplayerActivity.kt": [
       "7eaf60f74f3e353979170aaa5ad25f0367ec3b4192e908086a5587af8620e73d",
-      "c3c2a0fd8ec49a785284011525bca921842010387254f0b996989594d680f407"
+      "9dadda25c9c21ab16b02c463d5e2e6ca8c3144271fe846c61cad232f8c2651bd"
     ],
     "app/src/main/kotlin/com/pokedaisy/app/MultiplayerAvailability.kt": [
       null,
@@ -126,7 +127,7 @@
     ],
     "app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt": [
       "03e430f18a78cb440395ec1b01ef4ab8e0465acc2c2db54f3a22769bbda01376",
-      "97840d4a51a452d6e21c43e521c5fada8e157869b3efee00f5dc30891f484893"
+      "024bb5103f7ce7431a016eb42414b2627981a380cd8a34d382aff17f09e8a6a5"
     ],
     "app/src/main/kotlin/com/pokedaisy/app/SavesLocation.kt": [
       "b6e85afbd6026758fc84fe3de0dde16ae0d8d77c5869371d0694cc5a9e95ac0d",
@@ -134,7 +135,7 @@
     ],
     "app/src/main/kotlin/com/pokedaisy/app/LanLinkAdventure.kt": [
       "4936385914263e2c21e28dc1dca4049967b2df8fe2b5d55a6bfe5b65a8db7511",
-      "1b694a3c5beb28f6001621cc63484dd757ce03a3eb9a4578370a7cae49e081bc"
+      "9f3759006a77d56d59fd98c59b778499ee04118184cd37d346547a1e2d7fce0c"
     ],
     "app/src/main/kotlin/com/pokedaisy/app/AdventureLaunch.kt": [
       null,
@@ -195,6 +196,50 @@
     "app/src/test/kotlin/com/pokedaisy/app/MeetTest.kt": [
       null,
       "357c7fa3aaf81f67389be2a048c3c431004549f7836e3267d8991a2c3222aeb7"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/ProgressTrack.kt": [
+      null,
+      "19bba72df09c398a7ab1bf61d529923337ff3241dc476ca3f2f5dd8817be6503"
+    ],
+    "app/src/test/kotlin/com/pokedaisy/app/ProgressTrackTest.kt": [
+      null,
+      "6c4cc31499a2274f1338d097b84636e5f97a30e4bd1d83b7035136aab0b14b82"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen1.kt": [
+      "88d565da56eafb1b40166899fd69dc7b84d67e402ec0b725e54be5296de5b7d3",
+      "18ab86a181dcabcf8b185ccb1cc7c98a3a9b5c2fafc98195dd7bc54fb25525c7"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen2.kt": [
+      "88a35887994a3ff1cf297881edeb7fcc41090c5342436b0bf76f66387fd6ae0f",
+      "50b95d29701a9e830632efedccadb466a6f1ba5a28640105eb17653ce68aa0d5"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen3.kt": [
+      "b2b3501e12adeacd04355c842e9b36bfad39275bdbefe9dccea07298a65f3b74",
+      "855923d614675b9296e07fc399983cb094fba9f365c44a846d5d220dba512522"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/adventure/TagGen4.kt": [
+      "c8939b3a01f7639d1ece68d8ce8eecea2d30396fb5b121bf2a813e6b9a8f37d7",
+      "43b503dd6febacbe94dbe767eef990e141f865eb8179348430695012559a1db5"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/adventure/TagRules.kt": [
+      "31d2b24f9f591baff62c2611dc0560e3db8a68e29890976a86816bde092a31d4",
+      "b97b23a55746e43f212fb6fda56066b9b483f2d1d442319cbf84347d252df1c9"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/adventure/TagSession.kt": [
+      "9c99d7d1683e0968f9177fafb88e5372a1154ad8b50c3361e2f43fe1b3383445",
+      "f6cfd81c8c4ccf7bd78954a54415273bf504f1519556d17ddf6e9772c6e89403"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/adventure/TagWords.kt": [
+      "40d1208e530b412fee1b0c96ceb6edbe7fa6b623547b401776f02f18f1a0fcd6",
+      "71e385dbb8004eee327fd72357e185a048610863209ca932f76cd437a7a9134b"
+    ],
+    "app/src/main/kotlin/com/pokedaisy/app/companion/data/coop/CoopLinkFlow.kt": [
+      "a77ac1630166c8fa46b0ebd96e264a4a62dd5254cde6422cea0d06f5bc5857d8",
+      "3b60867a4bf29ac28c3cb1e724dbeefa15a0a8b17789d5d70a13e6635e2b2f29"
+    ],
+    "app/src/test/kotlin/com/pokedaisy/app/FairTest.kt": [
+      null,
+      "330eed0a262b2e764c6e7ad31b4065beee66dbd92122318a580d34e86f549428"
     ]
   }
 }

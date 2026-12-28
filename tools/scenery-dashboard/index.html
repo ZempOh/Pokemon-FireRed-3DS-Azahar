@@ -174,8 +174,12 @@
       <p>When Trade is selected, the app also checks the cartridge reported by the other player
         before the different-game prompt. The affected Odyssey version cannot trade safely.
         The Battle screen directs both players to the Colosseum and uses Battle for its reconnect hint.
-        Three Kotlin tests passed and PC inspection verified the compiled check. A paired device
-        test of this change is pending. The game still offers the unsafe Trade Center inside Battle.</p>
+        Both Thors blocked local Trade before pairing, then completed a native Colosseum battle.
+        Each side replaced a fainted lead. Both showed Player B winning, returned to the lobby and
+        retained all four party members in order. Each test save advanced from counter 1 to 2.
+        All 922 protected files matched after restoring the previous QA build.</p>
+      <p>Three Kotlin tests passed. PC inspection verified the remote cartridge check.
+        Mixed-game rejection still needs a device test. The game still offers the unsafe Trade Center inside Battle.</p>
       <h3>Native cable tests · updated 2026-12-28</h3>
       <p>Two Thors used isolated test saves. PC tests used two linked emulator instances.
         The parties were created for testing and do not establish story-mode compatibility.</p>
@@ -186,13 +190,13 @@
       <tr><th>Rocket</th><td>🟢 Battle and trade</td><td>🟢 Both showed Player A winning and retained all six members</td><td>🟢 Slot two exchanged on both saves</td></tr>
       <tr><th>Fakemon</th><td>🟢 Battle and trade</td><td>🟢 Final knockout, save and lobby return. Winner panel missed. All six members retained.</td><td>🟢 Slot two exchanged on both saves</td></tr>
       <tr><th>Odyssey</th><td>🟢 Battle completed · 🔴 Nine PC trade trials reproduced a guest restart after seating. The host stayed black.</td>
-      <td>🟡 Plusle and Minun exchanged Thundershock. Both returned after a forfeit with parties intact.</td><td>🔴 Native exchange unavailable. Both Thors stopped Trade before pairing on the affected revision.</td></tr>
+      <td>🟢 Full match on aedeadcfab87. Both showed Player B winning and retained their parties.</td><td>🔴 Native exchange unavailable. Both Thors stopped Trade before pairing on the affected revision.</td></tr>
       <tr><th>Better Than Better Emerald 2</th><td>🟢 Battle and eligible trade. Pidgey was rejected at this progression.</td>
       <td>🟢 Both showed Player A winning after replacements and poison. Both returned and retained all six party members.</td><td>🟢 Cyndaquil and Sentret swapped in slot one. Both counters advanced from 1 to 3 and four teammates stayed in place.</td></tr>
       <tr><th>Modern Emerald</th><td>🟢 Two trades and one full battle after normal progression.</td><td>🟢 Both confirmed Player A won, returned to the Colosseum and retained both teams</td><td>🟢 Mudkip and Wurmple exchanged. Both Poochyena stayed with their trainers.</td></tr>
       <tr><th>Lazarus</th><td>🟡 Both instances reached the inn. All ten Centers on the surveyed route use the innkeeper script.</td><td>⚪ No cable desk found</td><td>⚪ No cable desk found</td></tr>
       </tbody></table>
-      <p>QA bcfc414ea7a3 covered Modern Emerald and the Odyssey guard. Odyssey Battle still opens. Avoid the in-game Trade Center even through Battle, as it can reboot one game and freeze the other. The remaining cable checks used ca444bc670b1. All 898 protected files matched after restoring the previous QA build on December 28. Rocket and Fakemon trades on the Thors advanced each save counter from 2 to 4 and retained the unselected pair. Rocket and Fakemon both completed PC battles with replacements and matching results.
+      <p>QA bcfc414ea7a3 covered Modern Emerald and the Odyssey guard. Odyssey Battle still opens. Avoid the in-game Trade Center even through Battle, as it can reboot one game and freeze the other. FRLG+, Rocket, Fakemon and Better Than Better Emerald 2 used ca444bc670b1. All 898 protected files matched after restoring the previous QA build on December 28. Rocket and Fakemon trades on the Thors advanced each save counter from 2 to 4 and retained the unselected pair. Rocket and Fakemon both completed PC battles with replacements and matching results.
         Both traded on PC and retained the two unselected members. Rocket showed garbled cable menu text on PC and both Thors. Its help text still identified the battle option.</p>
       <h3>3D and 4D · PC shader follow-up</h3>
       <p>On slopes the shadow edge now fades before the center. Nine flat-ground replay pairs were

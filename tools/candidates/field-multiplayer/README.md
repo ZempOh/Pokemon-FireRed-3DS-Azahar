@@ -441,52 +441,44 @@ The latest shadow edge change was replayed on PC after the device build.
 
 ### Odyssey 4.1.1 native Trade · December 28
 
-With QA ec258c711d47 on both handhelds, put Odyssey and FireRed US v1.0
-in each library. Save in-game, choose Multiplayer → Trade on both devices,
-pair, then use the Trade Center. The generic unknown-version hint refers to
-the temporary file. Battle and local Link Play still use the original game.
-Choose Colosseum only on those routes.
+QA fd7900dcdaaf supports two ways to trade. Each device needs the
+matching Odyssey 4.1.1 and US FireRed v1.0 in its library.
+
+- On one device, open LINK PLAY from Odyssey, choose Add a Game, then
+  Same as Game 1 (separate save). Both trainers need their own progress
+  to the Trade Center. Start Link and switch players with L2 or R2.
+- On two devices, select Multiplayer → Trade on both and pair.
+
+Use the Trade Center on both games. Shared Map has no direct trade
+interaction. Use Battle for Colosseum. The local repair applies to exactly
+two matching Odyssey slots. Mixed and larger groups are unverified.
+
+Both Thors completed a local exchange, with trainer order reversed on
+the second device. One exchange between Thors also passed. All six test
+saves advanced from 1 to 3, exchanged the first party members and kept
+the second members. Both temporary file paths were clear after exit.
+All 1,004 protected files matched after restoration. Eight Kotlin tests
+cover version matching, roster changes, peer selection and invalid input.
 
 The original Trade Center restarted the guest and froze the host in nine
 PC trials. Restoring the first damaged region alone still left a communication
 failure. The working candidate reads three regions from each player's own
 matching FireRed file. It checks both full input hashes and the result before
-opening the temporary file in the cable cache. Both peers must advertise
+opening the temporary file in the cable cache. On the two-device route, both peers must advertise
 the repaired identity. Save selection still uses the original Odyssey file.
 
 Two PC runs with different timing and one two-Thor exchange passed with
 isolated Plusle and Minun parties. Compare first-slot identities across
 trainers and second-slot identities against the same trainer after exit.
 Each counter advanced from 1 to 3. Missing and mismatched base files and an
-existing output were rejected on PC. The signed QA build still displays an
-unknown-version advisory. Other parties, revisions and story progression
-are unverified. No game data is included in the patch.
+existing output were rejected on PC. The earlier ec258c711d47 build covered two-device trading only.
+The current build removes its generic unknown-version hint on repaired
+sessions. No game data is included in the patch.
 
-### Earlier Odyssey builds
-
-QA bcfc414ea7a3 adds the Odyssey trade guard to the native graphics build
-4e8b9bbd063a. Only classes4.dex changed. Check the selected file again
-before save unpacking, even if the asynchronous menu preview is incomplete.
-The affected revision restarts one peer after seating in the Trade Center.
-The guard blocks the Trade entry point. The game itself still offers the
-Trade Center through other cable routes. Use Colosseum only on this version.
-The three Kotlin tests cover the matching hash, Battle and other versions.
-
-QA b0ce8f6f8c40 stopped mixed Odyssey Battle and Modern Emerald Trade
-before gameplay with each device hosting in turn. A separate Modern Emerald
-trade succeeded on that build. QA 6a518351cd1b adds a warning to the
-Multiplayer menu's ON THIS DEVICE row. Both Thors displayed it for Odyssey
-and retained the usual instructions for Modern Emerald.
-
-Library Tools and the per-game LINK PLAY shortcut launch LinkActivity
-directly. Static inspection of the candidate classes confirmed both paths
-skip the Multiplayer menu. QA 210319fca8ad now checks the selected
-games on the Link Play setup screen after each roster change. It checks
-each distinct file off the UI thread before enabling Start Link and Wi-Fi.
-An unknown identity triggers a caution. The affected Odyssey hash takes
-priority even when another game could not be identified. Both Thors showed the warning
-for Odyssey and ordinary guidance for Modern Emerald. This is a warning only.
-Avoid the Trade Center and use Colosseum instead.
+Earlier regression controls on b0ce8f6f8c40 stopped mixed Odyssey Battle
+and Modern Emerald Trade with either host. A same-game Modern Emerald
+trade passed. Both Library shortcuts open LinkActivity directly, which
+is why the local repair checks its own roster before save preparation.
 
 ### Starting two local games
 

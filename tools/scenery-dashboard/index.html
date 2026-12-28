@@ -170,15 +170,20 @@
     <!-- field-multiplayer begin -->
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
-      <h3>Odyssey 4.1.1 · native Trade repaired · December 28 · QA ec258c711d47</h3>
-      <p>🟢 On both Thors, use Multiplayer → Trade with the same Odyssey revision and US
-        FireRed v1.0 in each library. Both players must choose Trade. The app checks both
-        files and opens a temporary session copy. Neither library file changes.</p>
-      <p>Plusle and Minun switched trainers. Both second party members stayed in place.
-        Both saves advanced from 1 to 3 and the temporary copies were gone after exit.
-        All 994 protected files matched after restoring the previous QA build.</p>
-      <p>🔴 The repair does not run through Battle or local LINK PLAY. Avoid the Trade
-        Center on those routes. Other revisions and story saves are unverified.</p>
+      <h3>Odyssey 4.1.1 · December 28 · QA fd7900dcdaaf</h3>
+      <p>🟢 Local LINK PLAY passed on each Thor. Keep US FireRed v1.0 in the library.
+        Choose ADD A GAME → Same as Game 1 (separate save), then START LINK.
+        Each trainer needs a save with access to the Trade Center. Switch players with
+        L2 or R2 and use the in-game trade desk for both.</p>
+      <p>🟢 Two-Thor Multiplayer → Trade also passed on this build. Both devices need
+        the same Odyssey and US FireRed v1.0 files. Pair first, then use the Trade Center.
+        Shared Map does not initiate trades by proximity. Choose Colosseum in Battle.</p>
+      <p>All three exchanges swapped Plusle and Minun while keeping both teammates.
+        All six isolated saves advanced from 1 to 3. After exit the temporary game copies
+        were gone. All 1,004 protected files matched after the original QA build was restored.
+        Other revisions, mixed games, larger groups and story saves remain unverified.</p>
+      <h3>Earlier builds · native Trade · ec258c711d47</h3>
+      <p>One two-Thor trade passed and all 994 protected files matched after restoration.</p>
       <h3>Odyssey · peer check · QA aedeadcfab87</h3>
       <p>When Trade is selected, the app also checks the cartridge reported by the other player
         before the different-game prompt. That build predates the repaired Trade route.
@@ -191,9 +196,6 @@
         6a518351cd1b. Modern Emerald retained its usual link instructions on both devices.
         All four trial saves and 958 protected files matched after testing. This check covered
         the Multiplayer menu only.</p>
-      <p>🔴 Avoid the Odyssey Trade Center even when using LINK PLAY. Code inspection
-        confirmed that both Library shortcuts skip the Multiplayer warning. Use Colosseum
-        for battles. Trading on this revision still crashes the game.</p>
       <p>🟢 December 28 · LINK PLAY setup and startup. Both Thors displayed the Odyssey
         warning on 210319fca8ad and 766d9564e223. On the latter build, choose ADD A GAME,
         then Same as Game 1 (separate save) to enable START LINK. Odyssey and Modern Emerald
@@ -207,8 +209,6 @@
         All eight native libraries matched graphics build 4e8b9bbd063a byte for byte.
         PC rechecks covered 72 town comparisons and 12 synthetic slope comparisons.
         The town captures did not show sloped ground under the player.</p>
-      <p>🔴 The four local launches did not test trades. PC traces show Odyssey calling an overwritten game routine at
-        the trade desk. The warning does not repair that routine.</p>
       <h3>Odyssey and Modern Emerald · two-device safety check · December 28</h3>
       <p>🟢 Both aedeadcfab87 and b0ce8f6f8c40 stopped Modern Emerald Trade against Odyssey Battle
         before gameplay, with each device taking a turn as host. The newer build explains the
@@ -232,13 +232,13 @@
       <tr><th>Rocket</th><td>🟢 Battle and trade</td><td>🟢 Both showed Player A winning and retained all six members</td><td>🟢 Slot two exchanged on both saves</td></tr>
       <tr><th>Fakemon</th><td>🟢 Battle and trade</td><td>🟢 Final knockout, save and lobby return. Winner panel missed. All six members retained.</td><td>🟢 Slot two exchanged on both saves</td></tr>
       <tr><th>Odyssey</th><td>🟢 Battle completed · 🟢 Two repaired exchanges passed after nine failures on the original game.</td>
-      <td>🟢 Full match on aedeadcfab87. Both showed Player B winning and retained their parties.</td><td>🟢 Native exchange saved on both Thors with ec258c711d47 and matching FireRed. Multiplayer → Trade only.</td></tr>
+      <td>🟢 Full match on aedeadcfab87. Both showed Player B winning and retained their parties.</td><td>🟢 Two local trades and one two-Thor exchange saved on fd7900dcdaaf with matching FireRed.</td></tr>
       <tr><th>Better Than Better Emerald 2</th><td>🟢 Battle and eligible trade. Pidgey was rejected at this progression.</td>
       <td>🟢 Both showed Player A winning after replacements and poison. Both returned and retained all six party members.</td><td>🟢 Cyndaquil and Sentret swapped in slot one. Both counters advanced from 1 to 3 and four teammates stayed in place.</td></tr>
       <tr><th>Modern Emerald</th><td>🟢 Two trades and one full battle after normal progression.</td><td>🟢 Both confirmed Player A won, returned to the Colosseum and retained both teams</td><td>🟢 Mudkip and Wurmple exchanged. Both Poochyena stayed with their trainers.</td></tr>
       <tr><th>Lazarus</th><td>🟡 Both instances reached the inn. All ten Centers on the surveyed route use the innkeeper script. The three legacy cable clerks occur on 17 maps outside the 125-map route. Later story access remains unknown.</td><td>⚪ No cable desk found</td><td>⚪ No cable desk found</td></tr>
       </tbody></table>
-      <p>QA bcfc414ea7a3 covered Modern Emerald and the Odyssey guard. Odyssey Battle still opens. Avoid the in-game Trade Center even through Battle, as it can reboot one game and freeze the other. FRLG+, Rocket, Fakemon and Better Than Better Emerald 2 used ca444bc670b1. All 898 protected files matched after restoring the previous QA build on December 28. Rocket and Fakemon trades on the Thors advanced each save counter from 2 to 4 and retained the unselected pair. Rocket and Fakemon both completed PC battles with replacements and matching results.
+      <p>QA bcfc414ea7a3 covered Modern Emerald and the Odyssey guard. Odyssey Battle still opens. Use the current build and select Trade or two-slot LINK PLAY for exchanges. FRLG+, Rocket, Fakemon and Better Than Better Emerald 2 used ca444bc670b1. All 898 protected files matched after restoring the previous QA build on December 28. Rocket and Fakemon trades on the Thors advanced each save counter from 2 to 4 and retained the unselected pair. Rocket and Fakemon both completed PC battles with replacements and matching results.
         Both traded on PC and retained the two unselected members. Rocket showed garbled cable menu text on PC and both Thors. Its help text still identified the battle option.</p>
       <h3>3D and 4D · PC shader follow-up</h3>
       <p>On slopes the shadow edge now fades before the center. On December 28, all 72 paired PC town checkpoints

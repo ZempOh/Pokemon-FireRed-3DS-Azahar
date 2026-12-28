@@ -551,6 +551,12 @@ def section(data):
     return f"""{START}
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
+      <h3>Odyssey · peer check · QA aedeadcfab87</h3>
+      <p>When Trade is selected, the app also checks the cartridge reported by the other player
+        before the different-game prompt. The affected Odyssey version cannot trade safely.
+        The Battle screen directs both players to the Colosseum and uses Battle for its reconnect hint.
+        Three Kotlin tests passed and PC inspection verified the compiled check. A paired device
+        test of this change is pending. The game still offers the unsafe Trade Center inside Battle.</p>
       <h3>Native cable tests · updated 2026-12-28</h3>
       <p>Two Thors used isolated test saves. PC tests used two linked emulator instances.
         The parties were created for testing and do not establish story-mode compatibility.</p>

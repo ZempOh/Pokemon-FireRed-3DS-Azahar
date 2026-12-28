@@ -25,19 +25,51 @@
                  LinkRooms.closed(sha) != null -> LinkRooms.closed(sha)
                  else -> runCatching { RzipSave.unpackForPlay(save) }.getOrElse { it.message ?: "" }
              }
-@@ -254,7 +258,10 @@
+@@ -252,9 +256,11 @@
+     }
+
      private fun connect(mode: Mode, sha: String, platform: Int, saves: CableSaves, pending: Boolean) {
-         val where = if (platform == CableSession.GB) tr("In the game, both go to a Pokémon Center and talk to the attendant at the link counter.")
+-        val where = if (platform == CableSession.GB) tr("In the game, both go to a Pokémon Center and talk to the attendant at the link counter.")
++        val odyssey = blocksOdysseyTrade(sha, true)
++        val where = if (odyssey) tr("At the cable desk choose Colosseum only. The Trade Center crashes this Odyssey version.")
++            else if (platform == CableSession.GB) tr("In the game, both go to a Pokémon Center and talk to the attendant at the link counter.")
              else tr("In the game, both go upstairs in a Pokémon Center and talk to the attendant for trades or battles.")
 -        val about = (if (pending) settleHint() + "\n\n" else "") + tr("Save in the game first: the link starts from your last save there. When the link saves, anything you did after that save is lost.") +
-+        val hint = if (blocksOdysseyTrade(sha, true))
-+            tr("Choose Colosseum only. The Trade Center crashes this Odyssey version.") + "\n\n"
-+        else ""
-+        val about = hint + (if (pending) settleHint() + "\n\n" else "") + tr("Save in the game first: the link starts from your last save there. When the link saves, anything you did after that save is lost.") +
++        val about = (if (pending) settleHint(if (odyssey) "BATTLE" else "TRADE") + "\n\n" else "") + tr("Save in the game first: the link starts from your last save there. When the link saves, anything you did after that save is lost.") +
              "\n\n" + where + "\n\n" + LinkRooms.note(sha)?.let { it + "\n\n" }.orEmpty() +
              tr("Both devices need both game files. Your save and your button presses go to the other device, encrypted. Play only with someone you trust.")
          ui?.close()
-@@ -564,7 +571,9 @@
+@@ -262,14 +268,14 @@
+             this, failure = { notice = it }, ready = { phase = Phase.STARTING; DsAwayService.start(this) }, frame = {}, buttons = { 0 },
+             cable = LanLinkUi.Cable(tr(mode.label), gameLabel, platform, about) {
+                 val bytes = saves.open()
+-                CableSession(CableSession.Mine(sha, platform, gameLabel, bytes), Link(sha, saves)).also { session = it }
++                CableSession(CableSession.Mine(sha, platform, gameLabel, bytes), Link(sha, saves, mode)).also { session = it }
+             },
+         ).also { it.choose(twoGames = true) }
+     }
+
+     // --- the link ---
+
+-    private inner class Link(private val mine: String, private val saves: CableSaves) : CableSession.Events {
++    private inner class Link(private val mine: String, private val saves: CableSaves, private val mode: Mode) : CableSession.Events {
+         @Volatile private var running = false
+         val started get() = running
+         @Volatile var kept = 0
+@@ -280,6 +286,12 @@
+         override fun has(rom: String) = synchronized(carts) { rom in carts }
+
+         override fun asks(rom: String): Boolean {
++            // The peer may choose a different game after our local preflight.
++            if (blocksOdysseyTrade(rom, mode == Mode.TRADE)) {
++                val current = session
++                runOnUiThread { current?.answer(false) }
++                return true
++            }
+             val text = LinkRooms.mixed(mine, rom) ?: return false
+             runOnUiThread { if (session != null && phase == Phase.STARTING) mixed = text else session?.answer(false) }
+             return true
+@@ -564,7 +576,9 @@
                          val rows = buildList {
                              add(Triple(tk("GAME"), (if (game == null) tr("Pick a game") else gameLabel) as String?) { pick() })
                              Mode.entries.forEach { mode ->
@@ -48,7 +80,13 @@
                                  add(Triple(tk(mode.label), detail as String?) { open(mode) })
                              }
                              add(Triple(tk("ON THIS DEVICE"), tr("Link two to four GBA games here") as String?) {
-@@ -627,3 +636,7 @@
+@@ -623,7 +637,12 @@
+         const val EXTRA_PAIR = "pair"
+         internal fun keptOld() = tr("Your save from before the link stays. The one from the link is in {0}, in case the other player's game has your trade after all.", tr("RESTORE BACKUP"))
+         /** With the question about a save in doubt: the way to not have to answer it. */
+-        internal fun settleHint() = tr("Best: link with the same player and the same two games again, with {0} on both devices. The two devices then settle this by themselves.", tr("TRADE"))
++        internal fun settleHint() = settleHint("TRADE")
++        private fun settleHint(action: String) = tr("Best: link with the same player and the same two games again, with {0} on both devices. The two devices then settle this by themselves.", tr(action))
          private const val TAG = "pokedaisy/cable"
      }
  }

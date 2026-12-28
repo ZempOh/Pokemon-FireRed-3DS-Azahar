@@ -19,6 +19,23 @@ def measure(before, after):
             "lighter": sum(d > 1 for d in delta), "darker": sum(d < -1 for d in delta)}
 
 
+def unchanged_frame(before, after):
+    """Strict check for the fixed town route, not a visual tolerance test."""
+    if len(before) != 8 + 512 * 288 * 4 or not before.startswith(pack("<ii", 512, 288)):
+        raise ValueError("Invalid town readback")
+    if before != after:
+        raise ValueError("Town frame changed")
+
+
+def audit_towns(scene_root, fallback_root, data):
+    counts = {"scene": 0, "fallback": 0}
+    for name, scene in routes(data).items():
+        folder = scene_root / (name + "@direct") if scene else fallback_root / name
+        count, _ = replay(folder, scene, name == "crystal-en", unchanged_frame)
+        counts["scene" if scene else "fallback"] += count
+    return counts
+
+
 def audit(root, data):
     report = {}
     for name, scene in routes(data).items():

@@ -587,8 +587,10 @@ def section(data):
       <p>QA bcfc414ea7a3 covered Modern Emerald and the Odyssey guard. Odyssey Battle still opens. Avoid the in-game Trade Center even through Battle, as it can reboot one game and freeze the other. FRLG+, Rocket, Fakemon and Better Than Better Emerald 2 used ca444bc670b1. All 898 protected files matched after restoring the previous QA build on December 28. Rocket and Fakemon trades on the Thors advanced each save counter from 2 to 4 and retained the unselected pair. Rocket and Fakemon both completed PC battles with replacements and matching results.
         Both traded on PC and retained the two unselected members. Rocket showed garbled cable menu text on PC and both Thors. Its help text still identified the battle option.</p>
       <h3>3D and 4D · PC shader follow-up</h3>
-      <p>On slopes the shadow edge now fades before the center. Nine flat-ground replay pairs were
-        pixel-identical. Nine synthetic slopes showed a peak change of 3–4 RGB levels with unchanged
+      <p>On slopes the shadow edge now fades before the center. On December 28, all 72 paired PC town checkpoints
+        matched byte for byte against the previous slope shader. These covered 42 rendered views
+        across 13 profiles and 30 native fallback frames across ten profiles, excluding DS.
+        The town routes showed no visible slope change. Nine synthetic slopes showed a peak change of 3–4 RGB levels with unchanged
         game state and draw counts. Both Thors switched between 3D and 4D and walked in both modes on 4e8b9bbd063a.
         Modern Emerald averaged 59.70 and 59.65 FPS over 80 samples per device.
         Lazarus averaged 59.70 and 59.66 over 48 samples per device.

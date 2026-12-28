@@ -3,7 +3,7 @@ import re
 from struct import pack
 import unittest
 
-from check_penumbra import HERE, measure
+from check_penumbra import HERE, measure, unchanged_frame
 from check_depth import routes
 
 
@@ -71,3 +71,15 @@ class PenumbraTests(unittest.TestCase):
                     self.assertGreater(frame["lighter"], 0)
                 if label in ("guest3", "guest4"):
                     self.assertGreater(frame["darker"], 0)
+
+
+class TownFrameTests(unittest.TestCase):
+    def test_single_channel_difference(self):
+        frame = pack("<ii", 512, 288) + bytes(512 * 288 * 4)
+        unchanged_frame(frame, frame)
+        with self.assertRaises(ValueError):
+            unchanged_frame(frame, frame[:-4] + bytes([1, 0, 0, 0]))
+
+    def test_matching_truncated_inputs(self):
+        with self.assertRaises(ValueError):
+            unchanged_frame(b"", b"")

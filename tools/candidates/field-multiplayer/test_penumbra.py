@@ -1,4 +1,5 @@
 import json
+import re
 from struct import pack
 import unittest
 
@@ -7,6 +8,24 @@ from check_depth import routes
 
 
 class PenumbraTests(unittest.TestCase):
+    def test_contact_fades_at_floor_cutoff(self):
+        source = (HERE / "patches/field-penumbra.patch").read_text()
+        start, end = map(float, re.search(
+            r"contact\*\(.+?\)\*smoothstep\(([.0-9]+),([.0-9]+),N.z\)", source
+        ).groups())
+        self.assertEqual(start, .83)
+        self.assertLess(start, end)
+        self.assertLessEqual(end, 1.)
+
+        def weight(z):
+            t = min(1., max(0., (z - start) / (end - start)))
+            return t * t * (3 - 2 * t)
+
+        self.assertEqual(weight(.83), 0.)
+        self.assertEqual(weight(1.), 1.)
+        values = [weight(i / 1000) for i in range(820, 1001)]
+        self.assertTrue(all(0 <= b - a < .012 for a, b in zip(values, values[1:])))
+
     def test_rgb_direction_and_rounding(self):
         header = pack("<ii", 512, 288)
         data = bytes(512 * 288 * 4 - 4)

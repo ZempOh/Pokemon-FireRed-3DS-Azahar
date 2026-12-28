@@ -36,4 +36,4 @@ def receipt_panel():
         All 784 protected files matched their backups.</p>
       <p>The same PC replay stalled before the correction and exchanged the leads after it.
         The compatibility change applies in memory to the affected revision. The original cartridge
-        files remain unchanged. The APK retains the earlier caution before pairing. Earlier failures below refer to previous builds.</p>"""
+        files remain unchanged. The warning applied to an older build and has been removed from the current candidate.</p>"""

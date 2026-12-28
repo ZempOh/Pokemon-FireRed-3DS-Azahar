@@ -554,11 +554,22 @@ def section(data):
 {link_panel()}
 {contour_panel(data["lightContour"])}
 {trials_panel(data)}
+      <h3>QA candidate · 2026-12-27 · ca444bc670b1</h3>
+      <p>Let’s Go Pikachu now uses the standard Trade flow. The signed APK retains the native
+        exchange fix. Device retest pending. Both Thors were occupied during this check.</p>
+      <p>3D and 4D foot shadows fade gradually where the ground gets steeper.
+        Nine paired flat-ground replay checks passed across Modern Emerald and Crystal,
+        with matching pixels and draw counts. The slope transition passed a numerical test
+        and still needs visual verification on hardware.</p>
+      <p>PC native link · Better Than Better Emerald 2, Fakemon, Lazarus, Odyssey and Rocket
+        each reached the introduction on both peers after 1,044 frames with disposable blank saves.
+        All five source hashes matched after testing. Battles and trades remain untested for these
+        profiles pending eligible save pairs. Modern Emerald was outside this boot check.</p>
 {receipt_panel()}
       <h3>Let’s Go Pikachu · earlier native link retest · 2026-12-27</h3>
-      <p class="failure"><strong>Trade failed on both Thors.</strong> Preserving the starter and trading the second slot
+      <p><strong>Historical failure on both Thors.</strong> Preserving the starter and trading the second slot
         still left both games at the receive message. After leaving, each save retained its three original party members
-        and the pre-exchange save counter of 2. Avoid using a valued save for this trade.</p>
+        and the pre-exchange save counter of 2.</p>
       <p>On PC the same stall occurred without Wi-Fi. Each game ran 11,104 frames.
         Fourteen consecutive samples taken 320 frames apart showed the same receive screen.
         FRLG+ completed the exchange under the same test conditions.</p>
@@ -567,7 +578,7 @@ def section(data):
         The trade retest used 9e33a3018e32 and the battle used 5ea401a1c8ff.</p>
       <p>QA 1.6.1 (22) · 24d704da66cc · Both Thors showed the affected version’s warning on the Trade row
         and before pairing. Battle remained available without the warning. All 764 prior files matched their backups.
-        The warning does not repair the exchange.</p>
+        The exchange fix came in the subsequent build.</p>
       <h3>3D and 4D contact shadows · PC replay</h3>
       <p>A tighter shadow under each player blends into a wider soft edge. All 72 paired checks across
         23 profiles matched game state and draw counts. The effect was visible in 41 of 42 enhanced frames.

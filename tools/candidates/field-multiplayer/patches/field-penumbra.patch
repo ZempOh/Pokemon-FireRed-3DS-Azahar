@@ -1,6 +1,6 @@
 --- a/app/src/main/cpp/scene3d/pk_scene3d_glsl.h
 +++ b/app/src/main/cpp/scene3d/pk_scene3d_glsl.h
-@@ -273,7 +273,11 @@
+@@ -273,9 +273,14 @@
        for(int i=0;i<2;i++){
          vec3 d=(vW-uFoot[i].xyz)*vec3(1.85,2.65,6.);
          float a=max(0.,1.-dot(d,d));
@@ -11,5 +11,9 @@
 +        float edge=max(0.,1.-dot(d,d)+.34*dot(d.xy,d.xy));
 +        contact=max(contact,uFoot[i].w*(.56*core*core+.44*edge*edge));
        }
-       c*=1.-contact*(.68+.32*sh);
+-      c*=1.-contact*(.68+.32*sh);
++      // Fade at the floor cutoff to avoid popping across sloped terrain.
++      c*=1.-contact*(.68+.32*sh)*smoothstep(.83,.96,N.z);
      }
+ #endif
+     if(leaf) c+=alb*uSun*sh*.16*pow(max(dot(-V,uSunDir),0.),2.);

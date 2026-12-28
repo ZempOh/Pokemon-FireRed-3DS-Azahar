@@ -6,6 +6,15 @@ multiplayer recovery changes. The main Android patch series in this branch ends 
 builds. The manifest identifies each input and result by its SHA-256 with LF
 line endings. Null denotes a new file.
 
+## December 27 QA follow-up
+
+The standard Trade screen is restored. Keep link-receipt.patch in the series.
+The earlier two-device exchange evidence belongs to 0b23185172fd.
+The signed ca444bc670b1 build retains the same native link object and adds
+a smooth transition for foot shadows near the ground-normal cutoff.
+Verify the Trade screen and reciprocal saved parties again on idle QA devices
+before attributing device coverage to this build.
+
 ## GBA light contour checks
 
 The 3D and 4D renderer now requires a continuous opening that tapers toward

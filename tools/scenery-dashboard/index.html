@@ -178,8 +178,15 @@
         Each side replaced a fainted lead. Both showed Player B winning, returned to the lobby and
         retained all four party members in order. Each test save advanced from counter 1 to 2.
         All 922 protected files matched after restoring the previous QA build.</p>
-      <p>Three Kotlin tests passed. PC inspection verified the remote cartridge check.
-        Mixed-game rejection still needs a device test. The game still offers the unsafe Trade Center inside Battle.</p>
+      <h3>Odyssey and Modern Emerald · two-device safety check · December 28</h3>
+      <p>🟢 Both aedeadcfab87 and b0ce8f6f8c40 stopped Modern Emerald Trade against Odyssey Battle
+        before gameplay, with each device taking a turn as host. The newer build explains the
+        Odyssey crash risk to the player who selected Trade. All four trial saves matched byte for byte
+        on each run. After restoration, all 932 protected files matched in the first session and
+        all 940 matched in the second.</p>
+      <p>With Battle selected on both devices, each build showed the different-games prompt.
+        The testers cancelled there. This checks the warning only. Cross-game battles remain unverified.
+        The affected Odyssey version still offers the unsafe Trade Center within Battle.</p>
       <h3>Native cable tests · updated 2026-12-28</h3>
       <p>Two Thors used isolated test saves. PC tests used two linked emulator instances.
         The parties were created for testing and do not establish story-mode compatibility.</p>

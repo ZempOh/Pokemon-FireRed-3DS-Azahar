@@ -39,7 +39,7 @@
              "\n\n" + where + "\n\n" + LinkRooms.note(sha)?.let { it + "\n\n" }.orEmpty() +
              tr("Both devices need both game files. Your save and your button presses go to the other device, encrypted. Play only with someone you trust.")
          ui?.close()
-@@ -262,14 +268,14 @@
+@@ -262,17 +268,18 @@
              this, failure = { notice = it }, ready = { phase = Phase.STARTING; DsAwayService.start(this) }, frame = {}, buttons = { 0 },
              cable = LanLinkUi.Cable(tr(mode.label), gameLabel, platform, about) {
                  val bytes = saves.open()
@@ -56,12 +56,17 @@
          @Volatile private var running = false
          val started get() = running
          @Volatile var kept = 0
-@@ -280,6 +286,12 @@
++        @Volatile private var blockedTrade = false
+         @Volatile var reason: String? = null
+         @Volatile var unfinished = false
+         @Volatile var failed = false
+@@ -280,6 +287,13 @@
          override fun has(rom: String) = synchronized(carts) { rom in carts }
 
          override fun asks(rom: String): Boolean {
 +            // The peer may choose a different game after our local preflight.
 +            if (blocksOdysseyTrade(rom, mode == Mode.TRADE)) {
++                blockedTrade = true
 +                val current = session
 +                runOnUiThread { current?.answer(false) }
 +                return true
@@ -69,7 +74,18 @@
              val text = LinkRooms.mixed(mine, rom) ?: return false
              runOnUiThread { if (session != null && phase == Phase.STARTING) mixed = text else session?.answer(false) }
              return true
-@@ -564,7 +576,9 @@
+@@ -306,7 +320,9 @@
+         override fun vouch() = saves.vouch()
+         override fun keep() { saves.keep(); kept++ }
+         override fun failed(reason: String) {
+-            this.reason = reason
++            this.reason = if (blockedTrade)
++                tr("Trade stopped because the other player has an Odyssey version that crashes in the Trade Center.")
++            else reason
+             // Before the games opened nothing else ends the link.
+             if (!running) {
+                 val open = saves.takeIf { it.pending() }
+@@ -564,7 +580,9 @@
                          val rows = buildList {
                              add(Triple(tk("GAME"), (if (game == null) tr("Pick a game") else gameLabel) as String?) { pick() })
                              Mode.entries.forEach { mode ->
@@ -80,7 +96,7 @@
                                  add(Triple(tk(mode.label), detail as String?) { open(mode) })
                              }
                              add(Triple(tk("ON THIS DEVICE"), tr("Link two to four GBA games here") as String?) {
-@@ -623,7 +637,12 @@
+@@ -623,7 +641,12 @@
          const val EXTRA_PAIR = "pair"
          internal fun keptOld() = tr("Your save from before the link stays. The one from the link is in {0}, in case the other player's game has your trade after all.", tr("RESTORE BACKUP"))
          /** With the question about a save in doubt: the way to not have to answer it. */

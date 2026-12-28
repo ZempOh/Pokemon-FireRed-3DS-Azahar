@@ -559,9 +559,10 @@ def section(data):
         Each side replaced a fainted lead. Both showed Player B winning, returned to the lobby and
         retained all four party members in order. Each test save advanced from counter 1 to 2.
         All 922 protected files matched after restoring the previous QA build.</p>
-      <p>🔵 The next build warns players who select the affected Odyssey version under
-        ON THIS DEVICE to use Colosseum only. The warning compiled on PC. Its layout still
-        needs a device check. The in-game Trade Center remains unsafe.</p>
+      <p>🟢 Both Thors displayed the full ON THIS DEVICE warning for Odyssey on QA build
+        6a518351cd1b. Modern Emerald retained its usual link instructions on both devices.
+        All four trial saves and 958 protected files matched after testing. This check covered
+        the Multiplayer menu only. The in-game Odyssey Trade Center remains unsafe.</p>
       <h3>Odyssey and Modern Emerald · two-device safety check · December 28</h3>
       <p>🟢 Both aedeadcfab87 and b0ce8f6f8c40 stopped Modern Emerald Trade against Odyssey Battle
         before gameplay, with each device taking a turn as host. The newer build explains the

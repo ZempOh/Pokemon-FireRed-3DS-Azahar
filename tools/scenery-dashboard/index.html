@@ -170,6 +170,34 @@
     <!-- field-multiplayer begin -->
     <section id="fieldMultiplayer" aria-labelledby="fieldQAHeading">
       <h2 id="fieldQAHeading">Field views and multiplayer · QA 28 candidate</h2>
+      <h3>Single Player and Co-op saves · December 28 · ad25339 · QA 3ec5dac1c183</h3>
+      <p>🟢 Odyssey on two Thors using disposable trainers. Each Co-op save matched its own
+        starting save. A native trade changed only the selected party slots in Single Player.
+        Both devices copied Co-op to Single Player on confirmation and restored the traded
+        save byte for byte from backup.</p>
+      <p>Save in-game first. In Multiplayer choose Co-op or Shared Map, then select the save.
+        Check the label during play. To share supported milestones, both players choose Co-op
+        saves and enable story sharing in the partner menu. The receiving player reviews each
+        offer. Copying back replaces the entire local in-game save, including team and items.</p>
+      <p>13 profiles list story catch-up and 11 list partner battles. The guest level
+        limit uses the strongest of the host’s first three healthy team members. The optional
+        challenge has separate game rules. Equal difficulty in live battles remains unverified.</p>
+      <p>PC checks passed for save isolation, backup and restore, battle level limits and wire
+        compatibility. All 846 JVM regression cases passed across the original run and targeted retests. On both Thors,
+        19 profiles reached the Trade lobby without a completed exchange in this round, including three with restrictions.
+        7 profiles showed a low camera in the sampled area. Ten retained an overhead view. Nine had no 4D device check in this round.</p>
+      <details>
+        <summary>Save and battle rules plus paired device checks for 26 profiles</summary>
+        <p>Listed means that the game file matched a rule in the candidate. A dash means no rule
+          matched. The last two columns record this round on both devices. A lobby check does
+          not establish that an exchange can finish.</p>
+        <div class="matrix" tabindex="0" role="region" aria-label="Save and battle compatibility">
+          <table><thead><tr><th scope="col">Game</th><th scope="col">Story catch-up</th>
+            <th scope="col">Partner battle</th><th scope="col">Challenge</th>
+            <th scope="col">Trade</th><th scope="col">4D view</th></tr></thead>
+            <tbody><tr><th scope="row"><span>Ash Gray</span></th><td>—</td><td>—</td><td>—</td><td>➖ No Trade room</td><td>🟡 Overhead after selecting 4D</td></tr><tr><th scope="row"><span>Better Than Better Emerald 2</span></th><td>—</td><td>—</td><td>—</td><td>🟡 Trade lobby opened</td><td>🟢 Low camera observed</td></tr><tr><th scope="row"><span>Blue</span></th><td>Listed</td><td>Listed</td><td>Listed</td><td>🟡 Trade lobby opened</td><td>⚪ Untested</td></tr><tr><th scope="row"><span>Crystal</span></th><td>Listed</td><td>Listed</td><td>Listed</td><td>🟡 Trade lobby opened</td><td>⚪ Untested</td></tr><tr><th scope="row"><span>Dragonsden 1.5</span></th><td>—</td><td>—</td><td>—</td><td>🟡 Lobby with game restrictions</td><td>🟢 Low camera observed</td></tr><tr><th scope="row"><span>Emerald Seaglass</span></th><td>—</td><td>—</td><td>—</td><td>🟡 Lobby with game restrictions</td><td>🟢 Low camera observed</td></tr><tr><th scope="row"><span>Fakemon FireRed</span></th><td>—</td><td>—</td><td>—</td><td>🟡 Trade lobby opened</td><td>🟡 Overhead after selecting 4D</td></tr><tr><th scope="row"><span>FireRed</span></th><td>Listed</td><td>Listed</td><td>Listed</td><td>🟡 Trade lobby opened</td><td>🟢 Low camera observed</td></tr><tr><th scope="row"><span>FireRed &amp; LeafGreen+</span></th><td>Listed</td><td>Listed</td><td>Listed</td><td>🟡 Trade lobby opened</td><td>🟡 Overhead after selecting 4D</td></tr><tr><th scope="row"><span>FireRed Rocket Edition</span></th><td>—</td><td>—</td><td>—</td><td>🟡 Trade lobby opened</td><td>🟡 Overhead after selecting 4D</td></tr><tr><th scope="row"><span>Gaia 3.2</span></th><td>—</td><td>—</td><td>—</td><td>➖ No Trade room</td><td>🟡 Overhead after selecting 4D</td></tr><tr><th scope="row"><span>Gold</span></th><td>Listed</td><td>Listed</td><td>Listed</td><td>🟡 Trade lobby opened</td><td>⚪ Untested</td></tr><tr><th scope="row"><span>HeartGold</span></th><td>Listed</td><td>Listed</td><td>Listed</td><td>⚪ DS wireless untested</td><td>⚪ Untested</td></tr><tr><th scope="row"><span>Lazarus</span></th><td>—</td><td>—</td><td>—</td><td>🟡 Trade lobby opened</td><td>🟢 Low camera observed</td></tr><tr><th scope="row"><span>LeafGreen</span></th><td>Listed</td><td>Listed</td><td>Listed</td><td>🟡 Trade lobby opened</td><td>🟡 Overhead after selecting 4D</td></tr><tr><th scope="row"><span>Let&#x27;s Go Pikachu</span></th><td>—</td><td>—</td><td>—</td><td>🟡 Trade lobby opened</td><td>🟡 Overhead after selecting 4D</td></tr><tr><th scope="row"><span>Modern Emerald 3.6</span></th><td>Listed</td><td>—</td><td>—</td><td>🟡 Trade lobby opened</td><td>🟢 Low camera observed</td></tr><tr><th scope="row"><span>Odyssey 4.1.1</span></th><td>—</td><td>—</td><td>—</td><td>🟢 Trade saved and verified</td><td>🟡 Overhead after selecting 4D</td></tr><tr><th scope="row"><span>Platinum</span></th><td>—</td><td>—</td><td>—</td><td>⚪ DS wireless untested</td><td>⚪ Untested</td></tr><tr><th scope="row"><span>Pokémon Classic</span></th><td>Listed</td><td>—</td><td>Listed</td><td>➖ No Trade room</td><td>🟢 Low camera observed</td></tr><tr><th scope="row"><span>Radical Red</span></th><td>—</td><td>—</td><td>—</td><td>🟡 Trade lobby opened</td><td>🟡 Overhead after selecting 4D</td></tr><tr><th scope="row"><span>Red</span></th><td>Listed</td><td>Listed</td><td>Listed</td><td>🟡 Trade lobby opened</td><td>⚪ Untested</td></tr><tr><th scope="row"><span>Silver</span></th><td>Listed</td><td>Listed</td><td>Listed</td><td>🟡 Trade lobby opened</td><td>⚪ Untested</td></tr><tr><th scope="row"><span>SoulSilver</span></th><td>Listed</td><td>Listed</td><td>Listed</td><td>⚪ DS wireless untested</td><td>⚪ Untested</td></tr><tr><th scope="row"><span>Unbound</span></th><td>—</td><td>—</td><td>—</td><td>🟡 Lobby with game restrictions</td><td>🟡 Overhead after selecting 4D</td></tr><tr><th scope="row"><span>Yellow</span></th><td>Listed</td><td>Listed</td><td>Listed</td><td>🟡 Trade lobby opened</td><td>⚪ Untested</td></tr></tbody></table>
+        </div>
+      </details>
       <h3>Shared Map · December 28 · 326d9b0 · QA 7c1a91aea7ff</h3>
       <p>🟢 Odyssey on both Thors. Face an adjacent partner and press A. Both saw the same snowy
         Fibernia and the raised house southeast of the Pokémon Center. PC spring and snow replays

@@ -6,6 +6,50 @@ multiplayer recovery changes. The main Android patch series in this branch ends 
 builds. The manifest identifies each input and result by its SHA-256 with LF
 line endings. Null denotes a new file.
 
+## December 28 · Choosing a progression track
+
+Start from the library, save in-game, then choose Multiplayer and either
+Co-op or Shared Map. The label above the play area identifies the active
+save. A normal game launch uses Single Player. Opening the partner menu
+during play keeps the current track.
+
+- **Single Player** uses the regular save, even when a partner joins.
+- **Co-op** starts with a private copy of this device's last in-game save.
+  It has separate resume states. Return through the same menu with the
+  same ROM at the same path. Changing ROM paths creates another slot.
+- **Story sharing** is optional on the Co-op track. Both players enable
+  it in the partner menu. The player who is behind reviews the supported
+  milestones and saves in-game after applying them. Teams, items and
+  complete saves are never merged by this feature. Supported story
+  rewards may include badges, HMs and key items.
+- **Copy Co-op to Single Player** replaces the whole local in-game save
+  after confirmation and backup. The next launch boots from the new
+  save. Old manual states still contain the earlier timeline. Loading
+  one can bring that progress back. Use **Restore last Single Player
+  backup** to undo a copy. Save in-game before switching tracks.
+- **Partner battles** reject guest team members above the highest level
+  among the host's first three healthy Pokémon. Reorder the guest party
+  and try again. This guard leaves opponent stats and rewards alone.
+  Co-op Challenge remains a separate option. The rule does not imply
+  equal difficulty in every encounter.
+
+The December 28 ARM64 QA package has SHA-256
+`3ec5dac1c18360416822639c032a65ee62c95e872e9be3073db911bd5d942f5f`.
+See `progress_tracks.json` for per-ROM rule matches and paired device
+checks. The checks used isolated QA trainers. Never promote a real save
+for a test.
+
+The 846-case JVM run initially had 40 failures. Repeating the seven
+affected suites with the JSON library, test phone package name, synthetic
+save fixtures and source working directory resolved all but the battle
+figure index case. The newer QA source supports species through 4095.
+This APK retained the earlier 1023 limit. All ten original loader tests
+passed against the packaged classes after rebinding the test caller's
+internal Kotlin method name to the app module. No game code or assertions
+were changed for that rerun. Counts include each regression once.
+Six new save and balance tests ran separately. The 30,000 level and slot
+combinations form one test. These checks do not quantify difficulty.
+
 ## December 27 QA follow-up
 
 The standard Trade screen is restored. Keep link-receipt.patch in the series.

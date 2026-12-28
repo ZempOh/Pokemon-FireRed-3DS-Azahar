@@ -6,7 +6,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def exchanged(before, after, slot):
-    """The selected pair must cross and every other member must stay local."""
+    """The selected pair must cross and every other member must stay in its original slot."""
     if len(before) != 2 or len(after) != 2 or not 0 <= slot < 6:
         return False
     expected = [list(team) for team in before]
@@ -16,7 +16,7 @@ def exchanged(before, after, slot):
     if a[slot] in b or b[slot] in a:
         return False
     a[slot], b[slot] = b[slot], a[slot]
-    return all(sorted(team) == sorted(actual) for team, actual in zip(expected, after))
+    return all(team == list(actual) for team, actual in zip(expected, after))
 
 
 def receipt_panel():

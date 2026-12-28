@@ -19,3 +19,9 @@ class ReceiptTest(unittest.TestCase):
 
     def test_wrong_slot(self):
         self.assertFalse(exchanged(self.before, [[1, 2, 5], [1, 4, 3]], 1))
+
+    def test_received_in_wrong_position(self):
+        self.assertFalse(exchanged(self.before, [[1, 3, 4], [1, 2, 5]], 1))
+
+    def test_retained_members_swapped(self):
+        self.assertFalse(exchanged(self.before, [[3, 4, 1], [1, 2, 5]], 1))

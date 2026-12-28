@@ -447,9 +447,22 @@ The guard blocks the Trade entry point. The game itself still offers the
 Trade Center through other cable routes. Use Colosseum only on this version.
 The three Kotlin tests cover the matching hash, Battle and other versions.
 
+QA b0ce8f6f8c40 stopped mixed Odyssey Battle and Modern Emerald Trade
+before gameplay with each device hosting in turn. A separate Modern Emerald
+trade succeeded on that build. QA 6a518351cd1b adds a warning to the
+Multiplayer menu's ON THIS DEVICE row. Both Thors displayed it for Odyssey
+and retained the usual instructions for Modern Emerald.
+
+Library Tools and the per-game LINK PLAY shortcut launch LinkActivity
+directly. Static inspection of the candidate classes confirmed both paths
+skip the Multiplayer menu. Neither path was tested in-game on this build.
+Avoid the Odyssey Trade Center on both paths. To cover these shortcuts,
+check the selected games inside LinkActivity after every roster change
+and again before starting a link. Keep Colosseum available.
+
 Modern Emerald reached the cable desk after the rival battle, Pokedex
 pickup and welcome sequence. The minimum requirements are unknown.
-Two PC exchanges and one Thor exchange preserved both second slots.
+Two PC exchanges and two Thor exchanges preserved both second slots.
 Both platforms completed a single battle and retained all four identities.
 Lazarus used an innkeeper in all ten surveyed Centers. The read-only PC
 check compared all direct references to the three legacy clerk scripts
